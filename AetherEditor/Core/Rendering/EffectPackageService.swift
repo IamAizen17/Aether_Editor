@@ -352,6 +352,24 @@ final class EffectPackageService {
         }
     }
 
+    func bundledPackages(from bundledDirectory: URL? = nil) throws -> [CompiledEffectPackage] {
+        let directory = bundledDirectory ?? Bundle.main.resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
+        guard let directory, fileManager.fileExists(atPath: directory.path) else { return [] }
+        try installBundledPackages(from: directory)
+        let packageURLs = try fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )
+        .filter { $0.pathExtension == "aethereffect" }
+        .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        return try packageURLs.map { packageURL in
+            let manifest = try validate(at: packageURL)
+            let installedURL = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
+            return try compile(at: installedURL)
+        }
+    }
+
     func installedPackages() throws -> [CompiledEffectPackage] {
         try installBundledPackages()
         let urls = try fileManager.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [])
