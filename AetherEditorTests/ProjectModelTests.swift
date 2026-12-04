@@ -3,6 +3,29 @@ import XCTest
 @testable import AetherEditor
 
 final class ProjectModelTests: XCTestCase {
+
+    func testEncryptedProjectPackageRoundTripsWithoutMedia() throws {
+        let project = EditorProject.make(name: "Encrypted")
+        let data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [], password: "correct horse")
+        XCTAssertFalse(data.isEmpty)
+        let decoded = try ProjectPackageService.decode(data, password: "correct horse")
+        XCTAssertEqual(decoded.project.name, "Encrypted")
+        XCTAssertTrue(decoded.mediaFiles.isEmpty)
+    }
+
+    func testEncryptedProjectPackageRejectsIncorrectPassword() throws {
+        let project = EditorProject.make(name: "Encrypted")
+        let data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [], password: "correct horse")
+        XCTAssertThrowsError(try ProjectPackageService.decode(data, password: "wrong horse"))
+    }
+
+    func testEncryptedProjectPackageRejectsTampering() throws {
+        let project = EditorProject.make(name: "Encrypted")
+        var data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [], password: "correct horse")
+        data[data.count - 1] ^= 0x01
+        XCTAssertThrowsError(try ProjectPackageService.decode(data, password: "correct horse"))
+    }
+
     func testMediaLayerLabelColorPersists() throws {
         var asset = MediaAsset(originalName: "clip.mov", relativePath: "Media/clip.mov", kind: .video)
         asset.labelColor = "Blue"

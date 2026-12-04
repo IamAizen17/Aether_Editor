@@ -156,7 +156,7 @@ struct ProjectsView: View {
             Text("The project manifest and its imported media will be deleted.")
         }
         .fileExporter(isPresented: $showingExporter, document: exportDocument, contentType: .data,
-                      defaultFilename: selectedProject?.name.replacingOccurrences(of: " ", with: "-") ?? "Aether-Project") { result in
+                      defaultFilename: (selectedProject?.name.replacingOccurrences(of: " ", with: "-") ?? "Aether-Project") + ".aetherpjf") { result in
             if case .failure(let error) = result { store.lastError = "Project export failed: \(error.localizedDescription)" }
         }
         .sheet(isPresented: $showingPackageExport) {
@@ -251,10 +251,8 @@ struct ProjectsView: View {
         }
         Button { onOpen(project) } label: { Label("Open Project", systemImage: "arrow.up.right.square") }
         Button {
-            guard let data = store.exportProject(project) else { return }
-            exportDocument = AetherProjectDocument(data: data)
             selectedProject = project
-            showingExporter = true
+            showingPackageExport = true
         } label: { Label("Export as Project File", systemImage: "square.and.arrow.up") }
         Button {
             selectedProject = project
