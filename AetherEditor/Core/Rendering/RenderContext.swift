@@ -32,7 +32,7 @@ final class MetalDeviceManager {
         cpuImageContext = CIContext(options: [.cacheIntermediates: false])
         shaderCompiler = device.map(MetalShaderCompiler.init(device:))
         pipelineCache = device.map(MetalPipelineCache.init(device:))
-        texturePool = device.map(MetalTexturePool.init(device:))
+        texturePool = device.map { MetalTexturePool(device: $0) }
         computeDispatcher = queue.map(MetalComputeDispatcher.init(commandQueue:))
     }
 
