@@ -1396,6 +1396,16 @@ final class TimelinePackageEffectModelTests: XCTestCase {
         XCTAssertEqual(decoded.displayKeyframes.filter { $0.property.hasPrefix("effect:") }.count, 2)
     }
 
+    func testLegacyEffectKindsResolveToBundledPackageIdentifiers() {
+        XCTAssertEqual(TimelineEffectKind.radialBlur.builtInPackageID, "com.aether.builtin.radial-blur")
+        XCTAssertEqual(TimelineEffectKind.gaussianBlur.builtInPackageID, "com.aether.builtin.gaussian-blur")
+        XCTAssertEqual(TimelineEffectKind.brightnessContrast.builtInPackageID, "com.aether.builtin.brightness-contrast")
+        XCTAssertEqual(TimelineEffectKind.saturation.builtInPackageID, "com.aether.builtin.saturation")
+        XCTAssertEqual(TimelineEffectKind.vignette.builtInPackageID, "com.aether.builtin.vignette")
+        XCTAssertEqual(TimelineEffectKind.hueShift.builtInPackageID, "com.aether.builtin.hue-shift")
+        XCTAssertEqual(TimelineEffectKind.colorInvert.builtInPackageID, "com.aether.builtin.color-invert")
+    }
+
     func testPackageParametersAreAnimatableByDefault() {
         let definition = EffectPackageParameter(
             key: "amount", title: "Amount", defaultValue: 0,
