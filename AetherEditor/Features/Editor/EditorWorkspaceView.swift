@@ -672,7 +672,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in rootComposition.flatMap { previewCache.precompositionFrame(projectID: project.id, compositionID: id, revision: project.compositions.first(where: { $0.id == id })?.revision ?? 0, frame: currentFrame) } } : nil, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in rootComposition.flatMap { previewCache.precompositionFrame(projectID: project.id, compositionID: id, revision: project.compositions.first(where: { $0.id == id })?.revision ?? 0, frame: max(currentFrame - (rootComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0)) } } : nil, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -1031,6 +1031,7 @@ struct EditorWorkspaceView: View {
         } else {
             player?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             scheduleSelectedFramePrefetch(sourceFrame: boundedFrame, idle: true)
+            schedulePrecompositionPrefetch()
         }
     }
 
@@ -1187,13 +1188,27 @@ struct EditorWorkspaceView: View {
 
     private func schedulePrecompositionPrefetch() {
         guard cacheFramesWhenIdle else { return }
-        let compositions = project.compositions.filter { $0.id != project.rootCompositionID }
+        let snapshot = project
+        let projectID = project.id
+        let root = snapshot.compositions.first { $0.id == snapshot.rootCompositionID }
+        let compositions = snapshot.compositions.filter { $0.id != snapshot.rootCompositionID }
         guard !compositions.isEmpty else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_200_000_000)
-            guard cacheFramesWhenIdle else { return }
+            guard cacheFramesWhenIdle, project.id == projectID else { return }
+            let compositor = TimelineFrameCompositor()
             for composition in compositions {
-                previewCache.invalidatePrecomposition(projectID: project.id, compositionID: composition.id, keeping: composition.revision)
+                guard let parentLayer = root?.layers.first(where: { $0.precompositionID == composition.id }) else { continue }
+                let localFrame = max(currentFrame - parentLayer.startFrame, 0)
+                previewCache.invalidatePrecomposition(projectID: projectID, compositionID: composition.id, keeping: composition.revision)
+                await compositor.preRender(
+                    composition: composition,
+                    project: snapshot,
+                    repository: repository,
+                    cache: previewCache,
+                    startFrame: localFrame,
+                    frameCount: 60
+                )
             }
         }
     }

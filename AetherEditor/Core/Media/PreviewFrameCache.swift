@@ -10,21 +10,19 @@ final class PreviewFrameCache: ObservableObject {
     private let memory = NSCache<NSString, UIImage>()
     private var prefetchTask: Task<Void, Never>?
     private var activeProjectID: UUID?
+    private var memoryWarningObserver: NSObjectProtocol?
     private let fileManager = FileManager.default
 
     init() {
         memory.countLimit = 36
         memory.totalCostLimit = 96 * 1024 * 1024
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleMemoryWarning),
-            name: UIApplication.didReceiveMemoryWarningNotification,
-            object: nil
-        )
+        memoryWarningObserver = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.memory.removeAllObjects()
+        }
     }
 
     deinit {
-        NotificationCenter.default.removeObserver(self)
+        if let memoryWarningObserver { NotificationCenter.default.removeObserver(memoryWarningObserver) }
         prefetchTask?.cancel()
     }
 
@@ -104,6 +102,7 @@ final class PreviewFrameCache: ObservableObject {
         guard let data = image.jpegData(compressionQuality: 0.92) else { return }
         try? data.write(to: url, options: .atomic)
         memory.setObject(image, forKey: precompositionKey(projectID, compositionID, revision, frame) as NSString, cost: imageCost(image))
+        cachedFrameCount += 1
     }
 
     func precompositionFrame(
@@ -153,10 +152,6 @@ final class PreviewFrameCache: ObservableObject {
             .appendingPathComponent("Aether/TimelineFrames", isDirectory: true) {
             try? fileManager.removeItem(at: root)
         }
-    }
-
-    @objc private func handleMemoryWarning() {
-        memory.removeAllObjects()
     }
 
     private func store(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int) {
