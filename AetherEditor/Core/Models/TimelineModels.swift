@@ -8,7 +8,11 @@ struct TimelineClip: Codable, Identifiable, Equatable {
     var sourceStartFrame: Int
     var durationFrames: Int
     var playbackRate: Double
+    var isReversed: Bool?
+    var isHoldFrame: Bool?
 
+    var reversesPlayback: Bool { isReversed == true }
+    var holdsSourceFrame: Bool { isHoldFrame == true }
     var endFrame: Int { startFrame + durationFrames }
 
     init(
@@ -18,7 +22,9 @@ struct TimelineClip: Codable, Identifiable, Equatable {
         startFrame: Int = 0,
         sourceStartFrame: Int = 0,
         durationFrames: Int,
-        playbackRate: Double = 1
+        playbackRate: Double = 1,
+        isReversed: Bool = false,
+        isHoldFrame: Bool = false
     ) {
         self.id = id
         self.mediaID = mediaID
@@ -27,6 +33,8 @@ struct TimelineClip: Codable, Identifiable, Equatable {
         self.sourceStartFrame = max(sourceStartFrame, 0)
         self.durationFrames = max(durationFrames, 1)
         self.playbackRate = playbackRate.isFinite ? min(max(playbackRate, 0.05), 16) : 1
+        self.isReversed = isReversed ? true : nil
+        self.isHoldFrame = isHoldFrame ? true : nil
     }
 }
 
