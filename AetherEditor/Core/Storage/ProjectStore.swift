@@ -272,7 +272,7 @@ final class ProjectStore: ObservableObject {
         guard let snapshot = pendingSaves.removeValue(forKey: projectID) else { return }
         saveTasks.removeValue(forKey: projectID)
         do {
-            try await repository.saveOffMain(snapshot)
+            try await repository.save(snapshot)
             updateSavedProject(snapshot)
             lastError = nil
         } catch {
