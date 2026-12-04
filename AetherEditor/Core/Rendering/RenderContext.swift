@@ -22,7 +22,6 @@ final class MetalDeviceManager {
     let pipelineCache: MetalPipelineCache?
     let texturePool: MetalTexturePool?
     let computeDispatcher: MetalComputeDispatcher?
-    let texturePixelFormat: MTLPixelFormat
 
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         self.device = device
@@ -100,6 +99,7 @@ struct RenderContext {
     let pipelineCache: MetalPipelineCache?
     let texturePool: MetalTexturePool?
     let computeDispatcher: MetalComputeDispatcher?
+    let texturePixelFormat: MTLPixelFormat
 
     init(
         backend: RenderingBackend,

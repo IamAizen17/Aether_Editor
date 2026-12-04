@@ -83,7 +83,7 @@ final class MetalPackageEffectExecutor {
         let input = try bridge.makeInputTexture(from: image, context: context)
         var ownedTextures: [MTLTexture] = [input]
         var parameterBuffers: [MTLBuffer] = []
-        defer { ownedTextures.forEach(pool.recycle) }
+        defer { ownedTextures.forEach { pool.recycle($0) } }
 
         let commandBuffer = try dispatcher.makeCommandBuffer()
         var current = input
@@ -132,4 +132,5 @@ final class MetalPackageEffectExecutor {
             throw MetalTextureBridgeError.imageConversionFailed
         }
         return CIImage(cgImage: cgImage)
-    }}
+    }
+}

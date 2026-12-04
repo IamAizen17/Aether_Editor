@@ -111,8 +111,7 @@ final class TimelineFrameCompositor {
                 requestID: requestID,
                 soloLayerID: soloLayerID,
                 hiddenLayerID: hiddenLayerID,
-                isRealTimePlayback: isRealTimePlayback,
-                textureQuality: textureQuality
+                isRealTimePlayback: isRealTimePlayback
             ) else { continue }
             previewQualityController.record(
                 renderDuration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
@@ -252,7 +251,8 @@ final class TimelineFrameCompositor {
                         requestID: activeRequestID,
                         renderScale: renderScale,
                         usePrecompositionCache: usePrecompositionCache,
-                        isRealTimePlayback: isRealTimePlayback
+                        isRealTimePlayback: isRealTimePlayback,
+                        textureQuality: textureQuality
                       ) else { continue }
                 guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
                 let matteCanvas = renderer.image { output in
