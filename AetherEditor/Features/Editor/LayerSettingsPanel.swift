@@ -5,6 +5,7 @@ struct LayerSettingsPanel: View {
     @Binding var transform: TimelineTransform
     @Binding var shape: TimelineShape?
     @Binding var textContent: String
+    @Binding var textStyle: TimelineTextStyle
     let currentFrame: Int
     let frameRate: Int
     let onAddKeyframe: (TimelineInterpolation) -> Void
@@ -128,6 +129,30 @@ struct LayerSettingsPanel: View {
                             .padding(12)
                             .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                             .onSubmit(onCommitChanges)
+                        HStack {
+                            Text("Font Size").font(.system(size: 11, weight: .semibold))
+                            Spacer()
+                            Text("\(Int(textStyle.fontSize)) pt").font(.system(size: 10, design: .monospaced)).foregroundStyle(AetherTheme.accent)
+                        }
+                        Stepper("", value: $textStyle.fontSize, in: 8...512, step: 2).labelsHidden()
+                        HStack(spacing: 12) {
+                            Toggle("Bold", isOn: $textStyle.isBold).font(.system(size: 10, weight: .medium)).tint(AetherTheme.accent)
+                            Toggle("Italic", isOn: $textStyle.isItalic).font(.system(size: 10, weight: .medium)).tint(AetherTheme.accent)
+                            Toggle("Shadow", isOn: $textStyle.shadowEnabled).font(.system(size: 10, weight: .medium)).tint(AetherTheme.accent)
+                        }
+                        Picker("Alignment", selection: $textStyle.alignment) {
+                            Text("Left").tag(TimelineTextAlignment.left)
+                            Text("Center").tag(TimelineTextAlignment.center)
+                            Text("Right").tag(TimelineTextAlignment.right)
+                        }
+                        .pickerStyle(.segmented).tint(AetherTheme.accent)
+                        AetherColorPicker(title: "Text Color", hex: $textStyle.colorHex)
+                        HStack {
+                            Text("Letter Spacing").font(.system(size: 10, weight: .medium))
+                            Spacer()
+                            Text(String(format: "%.1f", textStyle.letterSpacing)).font(.system(size: 10, design: .monospaced)).foregroundStyle(AetherTheme.accent)
+                        }
+                        Slider(value: $textStyle.letterSpacing, in: -5...20, step: 0.5).tint(AetherTheme.accent)
                     }
                 }
                 .padding(18)
@@ -159,6 +184,10 @@ struct LayerSettingsPanel: View {
         case .precomposition: return "square.stack.3d.up"
         case .shape: return "shapes"
         case .text: return "textformat"
+        case .null: return "point.3.connected.trianglepath.dotted"
+        case .adjustment: return "slider.horizontal.3"
+        case .group: return "folder"
+        case .camera: return "camera"
         case .null: return "scope"
         case .adjustment: return "slider.horizontal.3"
         case .group: return "square.stack.3d.up"

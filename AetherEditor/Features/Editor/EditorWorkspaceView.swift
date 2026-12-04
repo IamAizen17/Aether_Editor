@@ -410,6 +410,7 @@ struct EditorWorkspaceView: View {
                     transform: selectedLayerTransformBinding,
                     shape: selectedLayerShapeBinding,
                     textContent: selectedLayerTextBinding,
+                    textStyle: selectedLayerTextStyleBinding,
                     currentFrame: currentFrame,
                     frameRate: activeComposition?.frameRate ?? project.frameRate,
                     onAddKeyframe: { addCurrentKeyframe(interpolation: $0) },
@@ -1586,6 +1587,13 @@ struct EditorWorkspaceView: View {
         Binding(
             get: { activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.text ?? "" },
             set: { value in updateSelectedLayer { $0.text = value; $0.name = value.isEmpty ? "Text" : value } }
+        )
+    }
+
+    private var selectedLayerTextStyleBinding: Binding<TimelineTextStyle> {
+        Binding(
+            get: { activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle ?? TimelineTextStyle() },
+            set: { value in updateSelectedLayer { $0.textStyle = value } }
         )
     }
 

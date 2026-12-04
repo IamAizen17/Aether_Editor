@@ -182,7 +182,7 @@ final class TimelineFrameCompositor {
             guard let shape = layer.shape else { return nil }
             return renderShape(shape)
         case .text:
-            return renderText(layer.text ?? layer.name, size: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)))
+            return renderText(layer.text ?? layer.name, style: layer.textStyle, size: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)))
         case .precomposition:
             guard let id = layer.precompositionID,
                   let nested = project.compositions.first(where: { $0.id == id }) else { return nil }
@@ -321,17 +321,38 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func renderText(_ text: String, size: CGSize) -> UIImage {
+    private func renderText(_ text: String, style: TimelineTextStyle?, size: CGSize) -> UIImage {
+        let style = style ?? TimelineTextStyle()
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
             let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = .center
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: max(size.height * 0.08, 24), weight: .bold),
-                .foregroundColor: UIColor.white,
-                .paragraphStyle: paragraph
+            switch style.alignment {
+            case .left: paragraph.alignment = .left
+            case .center: paragraph.alignment = .center
+            case .right: paragraph.alignment = .right
+            }
+            paragraph.lineSpacing = CGFloat(max(style.lineSpacing, 0))
+            let fontSize = CGFloat(min(max(style.fontSize, 8), 512))
+            var font = UIFont.systemFont(ofSize: fontSize, weight: style.isBold ? .bold : .regular)
+            if style.isItalic {
+                if let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)) {
+                    font = UIFont(descriptor: descriptor, size: fontSize)
+                }
+            }
+            var attributes: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: color(style.colorHex),
+                .paragraphStyle: paragraph,
+                .kern: CGFloat(style.letterSpacing)
             ]
-            let bounds = CGRect(x: 24, y: size.height * 0.35, width: size.width - 48, height: size.height * 0.3)
+            if style.shadowEnabled {
+                let shadow = NSShadow()
+                shadow.shadowColor = UIColor.black.withAlphaComponent(0.75)
+                shadow.shadowBlurRadius = 8
+                shadow.shadowOffset = CGSize(width: 2, height: 3)
+                attributes[.shadow] = shadow
+            }
+            let bounds = CGRect(x: 24, y: 24, width: size.width - 48, height: size.height - 48)
             (text as NSString).draw(in: bounds, withAttributes: attributes)
         }
     }

@@ -185,6 +185,23 @@ struct TimelineEffect: Codable, Identifiable, Equatable {
     }
 }
 
+enum TimelineTextAlignment: String, Codable, CaseIterable {
+    case left
+    case center
+    case right
+}
+
+struct TimelineTextStyle: Codable, Equatable {
+    var fontSize: Double = 72
+    var colorHex: String = "#FFFFFF"
+    var isBold = true
+    var isItalic = false
+    var alignment: TimelineTextAlignment = .center
+    var letterSpacing: Double = 0
+    var lineSpacing: Double = 1
+    var shadowEnabled = false
+}
+
 enum TimelineMatteMode: String, Codable {
     case alpha
     case alphaInverted
@@ -212,6 +229,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     var matteSourceLayerID: UUID?
     var matteMode: TimelineMatteMode?
     var effects: [TimelineEffect]?
+    var textStyle: TimelineTextStyle?
 
     init(
         id: UUID = UUID(),
@@ -232,7 +250,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         parentLayerID: UUID? = nil,
         matteSourceLayerID: UUID? = nil,
         matteMode: TimelineMatteMode? = nil,
-        effects: [TimelineEffect]? = []
+        effects: [TimelineEffect]? = [],
+        textStyle: TimelineTextStyle? = nil
     ) {
         self.id = id
         self.name = name
@@ -253,6 +272,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         self.matteSourceLayerID = matteSourceLayerID
         self.matteMode = matteMode
         self.effects = effects
+        self.textStyle = textStyle
     }
 
     var endFrame: Int { startFrame + durationFrames }
