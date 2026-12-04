@@ -1116,6 +1116,68 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 19))
     }
 
+    func testReverseClipMapsBackwardFromItsSourceInFrame() {
+        let mediaID = UUID()
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 20,
+            durationFrames: 6,
+            playbackRate: 2,
+            isReversed: true
+        )
+        let layer = TimelineLayer(
+            name: "Reverse",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: mediaID,
+            clips: [clip],
+            durationFrames: 20
+        )
+
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 10), 20)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 12), 16)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 15), 10)
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 16))
+    }
+
+    func testReverseClipReturnsNilWhenItMovesBeforeSourceZero() {
+        let mediaID = UUID()
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 0,
+            sourceStartFrame: 2,
+            durationFrames: 4,
+            playbackRate: 2,
+            isReversed: true
+        )
+        let layer = TimelineLayer(name: "Reverse", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 4)
+
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 2))
+    }
+
+    func testHoldClipAlwaysUsesItsSourceFrame() {
+        let mediaID = UUID()
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 5,
+            sourceStartFrame: 11,
+            durationFrames: 8,
+            playbackRate: 4,
+            isHoldFrame: true
+        )
+        let layer = TimelineLayer(name: "Hold", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 20)
+
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 5), 11)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 10), 11)
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 13))
+    }
+
     func testUnsegmentedLayerMapsCompositionFrameToLocalSourceFrame() {
         let layer = TimelineLayer(name: "Video", trackIndex: 0, source: .media,
             startFrame: 5, durationFrames: 20)
