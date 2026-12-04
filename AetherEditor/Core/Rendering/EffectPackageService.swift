@@ -14,6 +14,26 @@ struct EffectPackageParameter: Codable, Equatable {
 
     var range: ClosedRange<Double> { minimum...maximum }
     var supportsAnimation: Bool { animatable ?? true }
+
+    init(
+        key: String,
+        title: String,
+        defaultValue: Double,
+        minimum: Double,
+        maximum: Double,
+        step: Double,
+        unit: String? = nil,
+        animatable: Bool? = nil
+    ) {
+        self.key = key
+        self.title = title
+        self.defaultValue = defaultValue
+        self.minimum = minimum
+        self.maximum = maximum
+        self.step = step
+        self.unit = unit
+        self.animatable = animatable
+    }
 }
 
 struct EffectPackageManifest: Codable, Equatable {
