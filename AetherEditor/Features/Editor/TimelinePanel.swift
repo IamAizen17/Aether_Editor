@@ -6,78 +6,117 @@ struct TimelinePanel: View {
     var isSelectedLayerLocked: Bool = false
     var showKeyframeTracks: Bool = false
     var markers: [Double] = []
-    @State private var scale: CGFloat = 1
+    @Binding var currentTime: Double
+    var duration: Double
+    var frameRate: Int
+    var onSeek: (Double) -> Void
+
+    @State private var scrubStartTime: Double?
+
+    private let labelWidth: CGFloat = 112
+    private let pointsPerSecond: CGFloat = 68.0 / 30.0
 
     var body: some View {
-        VStack(spacing: 0) {
-            timelineRuler
-            if media.isEmpty {
-                emptyState
-            } else {
-                ScrollView(.vertical) {
-                    VStack(spacing: 0) {
-                        ForEach(media.indices, id: \.self) { index in
-                            trackRow(media[index], index: index)
-                            if showKeyframeTracks && selectedAssetID == media[index].id {
-                                keyframeTrackRow
+        GeometryReader { geometry in
+            let laneWidth = max(geometry.size.width - labelWidth, 1)
+            let safeDuration = max(duration.isFinite ? duration : 60, 60)
+            let contentWidth = max(laneWidth * 2, CGFloat(safeDuration) * pointsPerSecond + laneWidth)
+            let offset = laneWidth / 2 - CGFloat(max(currentTime, 0)) * pointsPerSecond
+
+            VStack(spacing: 0) {
+                ruler(laneWidth: laneWidth, contentWidth: contentWidth, offset: offset)
+                if media.isEmpty {
+                    emptyState
+                } else {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            ForEach(media.indices, id: \.self) { index in
+                                let asset = media[index]
+                                trackRow(asset, index: index, laneWidth: laneWidth, contentWidth: contentWidth, offset: offset)
+                                if showKeyframeTracks && selectedAssetID == asset.id {
+                                    keyframeTrackRow
+                                }
                             }
                         }
+                        .padding(.bottom, 18)
                     }
-                    .padding(.bottom, 18)
                 }
+            }
+            .overlay(alignment: .topLeading) {
+                Rectangle()
+                    .fill(AetherTheme.accent)
+                    .frame(width: 1.5, height: max(geometry.size.height - 35, 1))
+                    .shadow(color: AetherTheme.accent.opacity(0.35), radius: 3)
+                    .offset(x: labelWidth + laneWidth / 2, y: 35)
+                    .allowsHitTesting(false)
             }
         }
         .background(AetherTheme.background)
     }
 
-    private var timelineRuler: some View {
+    private func ruler(laneWidth: CGFloat, contentWidth: CGFloat, offset: CGFloat) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "square.stack.3d.up").font(.system(size: 10, weight: .semibold))
                 Text("LAYERS").font(.system(size: 8, weight: .bold)).tracking(1)
             }
             .foregroundStyle(AetherTheme.secondaryText)
-            .frame(width: 112, alignment: .leading)
+            .frame(width: labelWidth, alignment: .leading)
             .padding(.leading, 12)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    ForEach(0..<13, id: \.self) { tick in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(tick == 0 ? "00:00" : String(format: "%02d:%02d", tick / 2, tick.isMultiple(of: 2) ? 0 : 30))
-                                .font(.system(size: 8, weight: .medium, design: .monospaced))
-                                .foregroundStyle(AetherTheme.secondaryText)
-                            Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 8)
+
+            GeometryReader { proxy in
+                ZStack(alignment: .topLeading) {
+                    HStack(spacing: 0) {
+                        ForEach(0..<max(Int(ceil(contentWidth / 68)) + 1, 2), id: \.self) { tick in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(tick == 0 ? "00:00" : String(format: "%02d:%02d", tick / 2, tick.isMultiple(of: 2) ? 0 : 30))
+                                    .font(.system(size: 8, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(AetherTheme.secondaryText)
+                                Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 8)
+                            }
+                            .frame(width: 68, alignment: .leading)
                         }
-                        .frame(width: 68, alignment: .leading)
+                    }
+                    .offset(x: offset + 9)
+
+                    ForEach(markers.indices, id: \.self) { index in
+                        VStack(spacing: 0) {
+                            Image(systemName: "diamond.fill")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(.orange)
+                            Rectangle().fill(Color.orange.opacity(0.8)).frame(width: 1, height: 17)
+                        }
+                        .offset(x: offset + CGFloat(markers[index]) * pointsPerSecond + 9, y: 0)
                     }
                 }
-                .padding(.leading, 9)
+                .frame(width: proxy.size.width, height: 35, alignment: .topLeading)
+                .clipped()
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            if scrubStartTime == nil { scrubStartTime = currentTime }
+                            let delta = (value.location.x - laneWidth / 2) / pointsPerSecond
+                            let raw = max((scrubStartTime ?? currentTime) + delta, 0)
+                            onSeek(snappedTime(raw))
+                        }
+                        .onEnded { _ in scrubStartTime = nil }
+                )
             }
-            .overlay(alignment: .topLeading) {
-                ForEach(markers.indices, id: \.self) { index in
-                    VStack(spacing: 0) {
-                        Image(systemName: "diamond.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Color.orange)
-                        Rectangle()
-                            .fill(Color.orange.opacity(0.8))
-                            .frame(width: 1, height: 17)
-                    }
-                    .offset(x: CGFloat(max(markers[index], 0) / 30 * 68) + 9, y: 0)
-                }
-                .allowsHitTesting(false)
-            }
+            .frame(width: laneWidth, height: 35)
+            .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
         }
         .frame(height: 35)
         .background(AetherTheme.surface)
-        .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
     }
 
-    private func trackRow(_ asset: MediaAsset, index: Int) -> some View {
+    private func trackRow(_ asset: MediaAsset, index: Int, laneWidth: CGFloat, contentWidth: CGFloat, offset: CGFloat) -> some View {
         let selected = selectedAssetID == asset.id
         let tint = color(for: asset.labelColor)
         return HStack(spacing: 0) {
-            Button { selectedAssetID = selected ? nil : asset.id } label: {
+            Button {
+                selectedAssetID = selected ? nil : asset.id
+            } label: {
                 HStack(spacing: 7) {
                     Text(String(format: "%02d", index + 1))
                         .font(.system(size: 8, weight: .bold, design: .monospaced))
@@ -99,17 +138,16 @@ struct TimelinePanel: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 8)
-                .frame(width: 112, height: 46)
+                .frame(width: labelWidth, height: 46)
                 .background(selected ? AetherTheme.elevated : AetherTheme.surface)
             }
             .buttonStyle(.plain)
-            .disabled(selected && isSelectedLayerLocked)
             .contextMenu {
-                Button { selectedAssetID = asset.id } label: { Label("Select Layer", systemImage: "cursorarrow") }
+                Button { selectedAssetID = selected ? nil : asset.id } label: { Label(selected ? "Deselect Layer" : "Select Layer", systemImage: "cursorarrow") }
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(selected ? tint.opacity(0.25) : tint.opacity(0.13))
                         .frame(width: clipWidth(for: asset), height: 30)
@@ -124,16 +162,14 @@ struct TimelinePanel: View {
                             .padding(.horizontal, 8)
                         }
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.32), lineWidth: selected ? 1.4 : 0.8))
-                        .onTapGesture {
-                            if !(selected && isSelectedLayerLocked) {
-                                selectedAssetID = asset.id
-                            }
-                        }
-                    Spacer(minLength: 260)
+                        .offset(x: offset + 9)
+                        .contentShape(Rectangle())
+                        .onTapGesture { selectedAssetID = selected ? nil : asset.id }
                 }
-                .padding(.leading, 9)
-                .frame(minHeight: 46)
+                .frame(width: proxy.size.width, height: 46, alignment: .leading)
+                .clipped()
             }
+            .frame(width: laneWidth, height: 46)
             .background(AetherTheme.background.opacity(0.8))
         }
         .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
@@ -145,15 +181,13 @@ struct TimelinePanel: View {
                 .font(.system(size: 7, weight: .bold, design: .monospaced))
                 .tracking(0.8)
                 .foregroundStyle(AetherTheme.secondaryText)
-                .frame(width: 112, alignment: .leading)
+                .frame(width: labelWidth, alignment: .leading)
                 .padding(.leading, 12)
             Rectangle()
                 .fill(AetherTheme.accent.opacity(0.25))
                 .frame(height: 1)
                 .overlay(alignment: .leading) {
-                    Image(systemName: "diamond.fill")
-                        .font(.system(size: 7))
-                        .foregroundStyle(AetherTheme.accent)
+                    Image(systemName: "diamond.fill").font(.system(size: 7)).foregroundStyle(AetherTheme.accent)
                 }
             Spacer(minLength: 0)
         }
@@ -170,8 +204,18 @@ struct TimelinePanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private func snappedTime(_ seconds: Double) -> Double {
+        let fps = Double(max(frameRate, 1))
+        let frameSnapped = (seconds * fps).rounded() / fps
+        if let marker = markers.min(by: { abs($0 - frameSnapped) < abs($1 - frameSnapped) }),
+           abs(marker - frameSnapped) <= 0.5 {
+            return marker
+        }
+        return frameSnapped
+    }
+
     private func clipWidth(for asset: MediaAsset) -> CGFloat {
-        CGFloat(min(max(asset.originalName.count * 7, 112), 260)) * scale
+        CGFloat(min(max(asset.originalName.count * 7, 112), 260))
     }
 
     private func color(for name: String) -> Color {

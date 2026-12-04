@@ -31,7 +31,8 @@ The full UI specification, interaction states, panel inventory, and acceptance c
 - Custom width and height inputs are shown only for the Custom aspect preset.
 - Preview parameter controls use a custom ruler/tick interaction instead of the default system slider.
 - Appearance presets include Aether Default, White Theme, OLED-oriented Dark Theme, Eye Protection and Custom interface colours.
-- The timeline presentation is being refined toward a layered mobile-editor layout. Current rows still represent imported assets, not editable clips; nonlinear timeline behavior remains deferred to the engine phase.
+- The timeline ruler is connected to source playback time. Scrubbing snaps to composition-frame boundaries and nearby manual markers; the playhead remains fixed while ruler ticks, markers and placeholder layer lanes scroll beneath it. Tapping the selected layer/clip again clears the selection.
+- Timeline rows still represent imported assets, not editable clips with independent start/end times. Clip placement, trim, split, move, reorder, snapping between clip edges and nonlinear editing remain deferred to the engine phase.
 
 ## Selected-layer workflow
 

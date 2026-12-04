@@ -53,6 +53,7 @@ struct EditorWorkspaceView: View {
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
     @State private var isPlaying = false
+    @State private var currentTime: Double = 0
     @State private var selectedAssetHasAudio = false
     @State private var loopEnabled = false
     @State private var beatMarkers: [Double] = []
@@ -70,6 +71,10 @@ struct EditorWorkspaceView: View {
     }
 
     private var selectedAsset: MediaAsset? { project.media.first { $0.id == selectedAssetID } }
+    private var timelineDuration: Double {
+        guard let duration = player?.currentItem?.duration.seconds, duration.isFinite, duration > 0 else { return 60 }
+        return max(duration, 1)
+    }
     private var selectedURL: URL? {
         guard let selectedAsset else { return nil }
         return try? repository.mediaURL(for: selectedAsset, projectID: project.id)
@@ -89,7 +94,7 @@ struct EditorWorkspaceView: View {
                         Rectangle().fill(AetherTheme.separator).frame(width: 1)
                         VStack(spacing: 0) {
                             timelineHeader
-                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks, markers: beatMarkers)
+                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks, markers: beatMarkers, currentTime: $currentTime, duration: timelineDuration, frameRate: project.frameRate, onSeek: seekTimeline)
                         }
                         .frame(width: min(geometry.size.width * 0.4, 460))
                     }
@@ -98,7 +103,7 @@ struct EditorWorkspaceView: View {
                     preview.frame(maxWidth: .infinity, maxHeight: .infinity)
                     transport
                     timelineHeader
-                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks, markers: beatMarkers)
+                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks, markers: beatMarkers, currentTime: $currentTime, duration: timelineDuration, frameRate: project.frameRate, onSeek: seekTimeline)
                         .frame(height: timelineExpanded ? geometry.size.height * 0.52 : 190)
                     bottomDock
                 }
@@ -427,25 +432,79 @@ struct EditorWorkspaceView: View {
 
     private var transport: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: 9) {
                 Button {} label: { Image(systemName: "arrow.uturn.backward") }
                     .disabled(true).accessibilityLabel("Undo")
                 Button {} label: { Image(systemName: "arrow.uturn.forward") }
                     .disabled(true).accessibilityLabel("Redo")
+                Button { showingFullscreenComposition = true } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .frame(width: 30, height: 36)
+                }
+                .accessibilityLabel("Full screen composition")
             }
-            .frame(height: 38)
-            .padding(.horizontal, 10)
-            .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
-            Spacer(minLength: 8)
-            Button { showingFullscreenComposition = true } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .frame(width: 34, height: 36)
+            .frame(width: 104, alignment: .leading)
+
+            Spacer(minLength: 0)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 7) {
+                Button { addMarker() } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "bookmark.fill").font(.system(size: 12, weight: .bold))
+                        Text("MARK").font(.system(size: 7, weight: .heavy, design: .monospaced))
+                    }
+                    .foregroundStyle(AetherTheme.accent)
+                    .frame(width: 40, height: 38)
+                    .background(AetherTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(AetherTheme.accent.opacity(0.28), lineWidth: 1))
+                    .overlay(alignment: .topTrailing) {
+                        if !beatMarkers.isEmpty {
+                            Text("\(beatMarkers.count)")
+                                .font(.system(size: 7, weight: .bold, design: .monospaced))
+                                .foregroundStyle(AetherTheme.background)
+                                .padding(3).background(AetherTheme.accent, in: Circle()).offset(x: 3, y: -3)
+                        }
+                    }
+                }
+                .accessibilityLabel("Add timeline marker")
+                Menu {
+                    Button { selectedAssetID = project.media.first?.id } label: { Label("Select First Layer", systemImage: "square.stack") }
+                    Button { duplicateSelectedLayer() } label: { Label("Duplicate Layer", systemImage: "plus.square.on.square") }.disabled(selectedAsset == nil)
+                    Button { copySelectedLayer() } label: { Label("Copy Layer", systemImage: "doc.on.doc") }.disabled(selectedAsset == nil)
+                    Button { pasteLayer() } label: { Label("Paste Layer", systemImage: "doc.on.clipboard") }.disabled(copiedAsset == nil)
+                    Button { copyStyle() } label: { Label("Copy Style", systemImage: "paintbrush.pointed") }.disabled(selectedAsset == nil)
+                    Button { pasteStyle() } label: { Label("Paste Style", systemImage: "paintbrush") }.disabled(copiedStyleColor == nil || selectedAsset == nil)
+                } label: { Image(systemName: "square.stack.3d.up").frame(width: 30, height: 38) }
+                .accessibilityLabel("Layer clipboard")
+                Menu {
+                    Picker("Composition Scale", selection: $compositionScale) {
+                        Text("25%").tag(0.25)
+                        Text("50%").tag(0.50)
+                        Text("75%").tag(0.75)
+                        Text("100%").tag(1.0)
+                        Text("200%").tag(2.0)
+                    }
+                    .disabled(project.previewSettings.lockCompositionScale)
+                    Button("Reset to 100%") { compositionScale = 1.0 }
+                        .disabled(project.previewSettings.lockCompositionScale)
+                    Divider()
+                    Picker("Camera", selection: $cameraMode) {
+                        Text("Main Camera").tag("Main Camera")
+                        Text("3D Camera · Coming Soon").tag("3D Camera").disabled(true)
+                    }
+                    Toggle("Grid", isOn: $showGrid)
+                    Toggle("Loop Preview", isOn: $loopEnabled)
+                } label: { Image(systemName: "square.dashed").frame(width: 30, height: 38) }
+                .accessibilityLabel("Composition view")
             }
-            .accessibilityLabel("Full screen composition")
-            Spacer(minLength: 10)
-            HStack(spacing: 12) {
+            .frame(width: 116, alignment: .trailing)
+        }
+        .overlay(alignment: .center) {
+            HStack(spacing: 13) {
                 Button { jumpToMarker(-1) } label: {
-                    Image(systemName: "backward.end.fill").frame(width: 27, height: 36)
+                    Image(systemName: "backward.end.fill").frame(width: 26, height: 36)
                 }
                 .accessibilityLabel("Previous marker")
                 Button {
@@ -455,7 +514,7 @@ struct EditorWorkspaceView: View {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(AetherTheme.background)
-                        .frame(width: 38, height: 38)
+                        .frame(width: 40, height: 40)
                         .background(AetherTheme.accent, in: Circle())
                 }
                 .disabled(player == nil)
@@ -465,61 +524,11 @@ struct EditorWorkspaceView: View {
                     if loopEnabled { player?.seek(to: .zero); player?.play(); isPlaying = true }
                 }
                 Button { jumpToMarker(1) } label: {
-                    Image(systemName: "forward.end.fill").frame(width: 27, height: 36)
+                    Image(systemName: "forward.end.fill").frame(width: 26, height: 36)
                 }
                 .accessibilityLabel("Next marker")
             }
-            Spacer(minLength: 8)
-            Button { addMarker() } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "bookmark.fill").font(.system(size: 12, weight: .bold))
-                    Text("MARK").font(.system(size: 7, weight: .heavy, design: .monospaced))
-                }
-                .foregroundStyle(AetherTheme.accent)
-                .frame(width: 42, height: 38)
-                .background(AetherTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(AetherTheme.accent.opacity(0.28), lineWidth: 1))
-                .overlay(alignment: .topTrailing) {
-                    if !beatMarkers.isEmpty {
-                        Text("\(beatMarkers.count)")
-                            .font(.system(size: 7, weight: .bold, design: .monospaced))
-                            .foregroundStyle(AetherTheme.background)
-                            .padding(3)
-                            .background(AetherTheme.accent, in: Circle())
-                            .offset(x: 3, y: -3)
-                    }
-                }
-            }
-            .accessibilityLabel("Add timeline marker")
-            Menu {
-                Button { selectedAssetID = project.media.first?.id } label: { Label("Select First Layer", systemImage: "square.stack") }
-                Button { duplicateSelectedLayer() } label: { Label("Duplicate Layer", systemImage: "plus.square.on.square") }.disabled(selectedAsset == nil)
-                Button { copySelectedLayer() } label: { Label("Copy Layer", systemImage: "doc.on.doc") }.disabled(selectedAsset == nil)
-                Button { pasteLayer() } label: { Label("Paste Layer", systemImage: "doc.on.clipboard") }.disabled(copiedAsset == nil)
-                Button { copyStyle() } label: { Label("Copy Style", systemImage: "paintbrush.pointed") }.disabled(selectedAsset == nil)
-                Button { pasteStyle() } label: { Label("Paste Style", systemImage: "paintbrush") }.disabled(copiedStyleColor == nil || selectedAsset == nil)
-            } label: { Image(systemName: "square.stack.3d.up").frame(width: 32, height: 38) }
-            .accessibilityLabel("Layer clipboard")
-            Menu {
-                Picker("Composition Scale", selection: $compositionScale) {
-                    Text("25%").tag(0.25)
-                    Text("50%").tag(0.50)
-                    Text("75%").tag(0.75)
-                    Text("100%").tag(1.0)
-                    Text("200%").tag(2.0)
-                }
-                .disabled(project.previewSettings.lockCompositionScale)
-                Button("Reset to 100%") { compositionScale = 1.0 }
-                    .disabled(project.previewSettings.lockCompositionScale)
-                Divider()
-                Picker("Camera", selection: $cameraMode) {
-                    Text("Main Camera").tag("Main Camera")
-                    Text("3D Camera · Coming Soon").tag("3D Camera").disabled(true)
-                }
-                Toggle("Grid", isOn: $showGrid)
-                Toggle("Loop Preview", isOn: $loopEnabled)
-            } label: { Image(systemName: "square.dashed").frame(width: 32, height: 38) }
-            .accessibilityLabel("Composition view")
+            .frame(width: 124)
         }
         .font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
         .padding(.horizontal, 8).frame(height: 52)
@@ -534,7 +543,7 @@ struct EditorWorkspaceView: View {
             Text("\(project.media.count) LAYERS").font(.system(size: 8, weight: .semibold))
                 .foregroundStyle(AetherTheme.subtleText)
             Spacer()
-            Text(timecode(player?.currentTime().seconds ?? 0))
+            Text(timecode(currentTime))
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.75))
             Button { timelineExpanded.toggle() } label: {
@@ -616,6 +625,16 @@ struct EditorWorkspaceView: View {
         showingImporter = true
     }
 
+    private func seekTimeline(to seconds: Double) {
+        let frameRate = Double(max(project.frameRate, 1))
+        let snapped = (max(seconds, 0) * frameRate).rounded() / frameRate
+        let bounded = min(snapped, timelineDuration)
+        currentTime = bounded
+        player?.pause()
+        isPlaying = false
+        player?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
     private func configurePlayer() {
         removeLoopObserver()
         guard let selectedAsset,
@@ -624,6 +643,7 @@ struct EditorWorkspaceView: View {
             selectedAssetHasAudio = false
             player?.pause()
             player = nil
+            currentTime = 0
             isPlaying = false
             return
         }
@@ -646,12 +666,15 @@ struct EditorWorkspaceView: View {
         let newPlayer = AVPlayer(url: url)
         player = newPlayer
         let loopBinding = $loopEnabled
-        loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { time in
+        loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / Double(max(project.frameRate, 1)), preferredTimescale: 600), queue: .main) { time in
+            let seconds = time.seconds
+            if seconds.isFinite { currentTime = max(seconds, 0) }
             guard loopBinding.wrappedValue, let duration = newPlayer.currentItem?.duration.seconds,
-                  duration.isFinite, duration > 0, time.seconds >= duration else { return }
+                  duration.isFinite, duration > 0, seconds >= duration else { return }
             newPlayer.seek(to: .zero)
             newPlayer.play()
         }
+        currentTime = 0
         isPlaying = false
     }
 

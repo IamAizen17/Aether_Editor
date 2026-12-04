@@ -20,16 +20,6 @@ struct EditorPreviewCanvas: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(AetherTheme.surface)
-                    .overlay(alignment: .topLeading) {
-                        HStack(spacing: 6) {
-                            Circle().fill(AetherTheme.accent).frame(width: 5, height: 5)
-                            Text("ACTIVE COMPOSITION")
-                                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                                .tracking(1.1)
-                                .foregroundStyle(AetherTheme.secondaryText)
-                        }
-                        .padding(10)
-                    }
                 ZStack {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(Color(hex: project.backgroundHex))

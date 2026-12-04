@@ -45,6 +45,11 @@
 - [x] Add Aether Default, White, OLED Dark, Eye Protection and Custom appearance themes.
 - [x] Replace the composition Media dock action with a Photos / Files import menu while retaining the direct Photos picker beside preview quality.
 - [x] Reorder transport controls to Previous, Play/Pause, Next, with a separate marker control and spacing for Undo/Redo and full-screen preview.
+- [x] Center the transport cluster independently of the left and right tool groups.
+- [x] Remove the decorative ACTIVE COMPOSITION overlay from the preview canvas.
+- [x] Connect ruler scrubbing to source playback time and keep the playhead fixed while ruler ticks, markers and layer lanes scroll beneath it.
+- [x] Snap ruler scrubbing to composition frames and nearby manual markers.
+- [x] Allow tapping the active layer or clip again to clear its selection, including when the layer is locked.
 - [x] Add a full-screen composition preview action.
 - [x] Remove the timeline add button and reduce layer-row and clip heights.
 - [x] Replace the normal bottom dock with a compact three-row contextual panel when a layer is selected.
@@ -93,6 +98,6 @@
 
 ## Current status
 - Menu and editor UI work remains the active priority. Engine implementation is intentionally deferred.
-- The selected-layer panel and overflow menus are present. Timeline-dependent editing, audio controls, true layer compositing, and precomposition remain engine work.
+- The selected-layer panel and overflow menus are present. The ruler now scrubs the selected source player, snaps to frame boundaries/nearby markers, and scrolls the placeholder layer lanes beneath a fixed playhead. Real clip start/end timing, clip editing, audio controls, true layer compositing, and precomposition remain engine work.
 - Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
 - Active development branch: `test-flight`; active PR: #2.
