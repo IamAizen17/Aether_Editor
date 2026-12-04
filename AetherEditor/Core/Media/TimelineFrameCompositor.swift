@@ -8,6 +8,7 @@ final class TimelineFrameCompositor {
     private var generatorAccessOrder: [String] = []
     private let maximumGeneratorCount = 6
     private let effectRenderer = MetalEffectRenderer()
+    private let previewQualityController = PreviewQualityController()
     private let context: CIContext = {
         let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
         return CIContext(options: [.cacheIntermediates: !lowMemoryDevice])
@@ -30,7 +31,7 @@ final class TimelineFrameCompositor {
         let start = min(max(startFrame, 0), max(composition.durationFrames - 1, 0))
         let end = min(start + max(frameCount, 1), composition.durationFrames)
         guard start < end else { return }
-        let dimension = Self.previewDimension(for: project.previewSettings.quality)
+        let dimension = previewDimension(for: project.previewSettings.quality)
         let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let requestID = beginRequest(
             projectID: project.id,
@@ -127,6 +128,7 @@ final class TimelineFrameCompositor {
         soloLayerID: UUID? = nil,
         hiddenLayerID: UUID? = nil
     ) async -> UIImage? {
+        let renderStartedAt = ProcessInfo.processInfo.systemUptime
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
         let previewDimension = Self.previewDimension(for: project.previewSettings.quality)
         let previewScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
@@ -234,6 +236,12 @@ final class TimelineFrameCompositor {
             }
         }
         guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
+        if project.previewSettings.quality == "Auto", outputSize == nil, renderScaleOverride == nil {
+            previewQualityController.record(
+                renderDuration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
+                frameRate: composition.frameRate
+            )
+        }
         return composite
     }
 
@@ -288,6 +296,7 @@ final class TimelineFrameCompositor {
         generatorAccessOrder.removeAll()
         context.clearCaches()
         effectRenderer.releaseResources()
+        previewQualityController.reduceForMemoryPressure()
     }
 
     private func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> UUID {
@@ -329,20 +338,13 @@ final class TimelineFrameCompositor {
         return String(hash, radix: 16)
     }
 
-    private static func previewDimension(for quality: String) -> CGFloat {
+    private func previewDimension(for quality: String) -> CGFloat {
         switch quality {
         case "Full": return 1080
         case "Half": return 540
         case "Quarter": return 270
         case "Eighth": return 135
-        default:
-            let memory = ProcessInfo.processInfo.physicalMemory
-            switch ProcessInfo.processInfo.thermalState {
-            case .serious, .critical: return 270
-            case .fair: return memory <= 4 * 1_024 * 1_024 * 1_024 ? 360 : 480
-            case .nominal: return memory <= 4 * 1_024 * 1_024 * 1_024 ? 420 : 540
-            @unknown default: return 360
-            }
+        default: return previewQualityController.dimension()
         }
     }
 
