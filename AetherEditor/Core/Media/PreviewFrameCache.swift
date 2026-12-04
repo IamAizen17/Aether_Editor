@@ -204,7 +204,7 @@ final class PreviewFrameCache: ObservableObject {
                 $0.cacheVariant == variant &&
                 $0.frame <= frame
             }
-            .map(\\.frame)
+            .map(\.frame)
         var candidateFrames = candidates
         if candidateFrames.isEmpty,
            let directory = precompositionDirectory(
