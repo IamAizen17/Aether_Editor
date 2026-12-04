@@ -2,6 +2,7 @@ import AVFoundation
 import AVKit
 import SwiftUI
 import PhotosUI
+import CoreTransferable
 import UniformTypeIdentifiers
 
 private enum ImportMode { case media, audio }
