@@ -339,8 +339,11 @@ User-requested acceptance criteria, in priority order:
 - [x] Remove password creation and password prompts from new package export/import; only legacy v1 imports request a password.
 
 ### Deferred follow-up requested by the user
-- [ ] Research official After Effects effect SDK and Alight Motion public workflows, then document effect identity, descriptions, parameter naming/units/defaults/ranges, keyframe behavior and stack ordering.
-- [ ] Reconcile effect packages with the researched host/plugin model and document authoring, validation, compilation and installation.
+- [x] Research official After Effects effect SDK and Alight Motion public workflows, then document effect identity, descriptions, parameter naming/units/defaults/ranges, keyframe behavior and stack ordering.
+- [x] Document effect package authoring, validation, compilation, build-time bundling and runtime installation.
+- [ ] Remove the remaining hardcoded TimelineEffectKind/CPU effect registry so package discovery is the single source of truth.
+- [ ] Add typed parameter controls, parameter keyframes and one interleaved ordered stack for built-in and third-party effects.
+- [ ] Add plugin author/description/version detail UI and effect/stack copy-paste.
 - [ ] Continue FFX parsing only after the engine/UI milestone is stable.
 
 - [x] Generate cached PCM peak waveforms for audio assets and draw source-trim-aware waveforms in timeline clips.
