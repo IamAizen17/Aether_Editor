@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import CoreGraphics
 import CoreVideo
 import Foundation
@@ -74,12 +75,12 @@ enum CompositionExportError: LocalizedError {
 }
 
 @MainActor
-final class CompositionExportService {
+final class CompositionExportService: ObservableObject {
     private let compositor = TimelineFrameCompositor()
     private var activeWriter: AVAssetWriter?
     private var cancellationRequested = false
-    private(set) var isExporting = false
-    private(set) var progress: Double = 0
+    @Published private(set) var isExporting = false
+    @Published private(set) var progress: Double = 0
 
     func cancel() {
         cancellationRequested = true
