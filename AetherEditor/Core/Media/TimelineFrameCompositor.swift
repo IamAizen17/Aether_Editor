@@ -43,7 +43,7 @@ final class TimelineFrameCompositor {
             hiddenLayerID: hiddenLayerID
         )
         defer { requestCoordinator.finish(requestID) }
-        let cacheVariant = Self.cacheVariant(for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
+        let cacheVariant = cacheVariant(for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         await cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 6, 0)...min(end + 6, max(composition.durationFrames - 1, 0)), cacheVariant: cacheVariant)
         for layer in composition.layers where layer.source == .media {
             guard let mediaID = layer.sourceMediaID,
