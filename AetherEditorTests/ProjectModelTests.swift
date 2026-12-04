@@ -1264,8 +1264,9 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         cache.clearMemory()
         XCTAssertNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
-        XCTAssertNotNil(cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
-            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
+        let restored = await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1")
+        XCTAssertNotNil(restored)
         cache.close(projectID: projectID)
     }
 }
