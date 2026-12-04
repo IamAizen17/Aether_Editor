@@ -57,6 +57,7 @@ enum TimelineAudioScheduler {
                 : layer.clips
 
             for clip in clips {
+                guard !clip.reversesPlayback, !clip.holdsSourceFrame else { continue }
                 guard clip.startFrame < composition.durationFrames else { continue }
                 let duration = min(max(clip.durationFrames, 0), composition.durationFrames - clip.startFrame)
                 guard duration > 0 else { continue }
