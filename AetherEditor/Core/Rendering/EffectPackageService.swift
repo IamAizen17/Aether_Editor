@@ -363,11 +363,17 @@ final class EffectPackageService {
         )
         .filter { $0.pathExtension == "aethereffect" }
         .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        return try packageURLs.map { packageURL in
+        var identifiers = Set<String>()
+        var compiled: [CompiledEffectPackage] = []
+        for packageURL in packageURLs {
             let manifest = try validate(at: packageURL)
+            guard identifiers.insert(manifest.id).inserted else {
+                throw EffectPackageError.invalidPackage("Bundled packages contain duplicate ID: \\(manifest.id)")
+            }
             let installedURL = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
-            return try compile(at: installedURL)
+            compiled.append(try compile(at: installedURL))
         }
+        return compiled
     }
 
     func installedPackages() throws -> [CompiledEffectPackage] {
