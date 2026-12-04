@@ -72,6 +72,7 @@ struct EditorWorkspaceView: View {
     @State private var cameraMode = "Main Camera"
     @State private var timelineExpanded = false
     @State private var previewQuality = "Auto"
+    @State private var compositionPrefetchTask: Task<Void, Never>?
 
     private let repository = ProjectRepository()
 
@@ -122,7 +123,7 @@ struct EditorWorkspaceView: View {
 
     private var selectedAsset: MediaAsset? { timelineMedia.first { $0.id == selectedAssetID } }
     private var selectedAssets: [MediaAsset] { timelineMedia.filter { selectedAssetIDs.contains($0.id) } }
-    private var currentFrame: Int { frameCache.latestFrameIndex ?? TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate) }
+    private var currentFrame: Int { TimelineTimebase.frame(for: currentTime, frameRate: activeComposition?.frameRate ?? project.frameRate) }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
     private var timelineDuration: Double {
         let frames = activeComposition?.durationFrames ?? project.clips.map(\.endFrame).max() ?? 0
@@ -222,18 +223,26 @@ struct EditorWorkspaceView: View {
             .onDisappear {
                 player?.pause()
                 removeLoopObserver()
+                compositionPrefetchTask?.cancel()
+                compositionPrefetchTask = nil
                 frameCache.removeAll()
                 previewCache.close(projectID: project.id)
             }
             .onChange(of: scenePhase) { phase in
                 if phase == .background {
+                    compositionPrefetchTask?.cancel()
+                    compositionPrefetchTask = nil
                     frameCache.removeAll()
                     previewCache.clearAll()
                 }
             }
             .onChange(of: cacheFramesWhenIdle) { enabled in
                 if enabled { scheduleSelectedFramePrefetch(idle: true) }
-                else { previewCache.cancelPrefetch() }
+                else {
+                    previewCache.cancelPrefetch()
+                    compositionPrefetchTask?.cancel()
+                    compositionPrefetchTask = nil
+                }
             }
             .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
             .confirmationDialog("Add Shape Layer", isPresented: $showingShapePicker, titleVisibility: .visible) {
@@ -704,7 +713,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in activeComposition.flatMap { previewCache.precompositionFrame(projectID: project.id, compositionID: id, revision: project.compositions.first(where: { $0.id == id })?.revision ?? 0, frame: max(currentFrame - ($0.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0)) } } : nil, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.precompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0)) } } : nil, compositionFrame: activeComposition.flatMap { composition in previewCache.precompositionFrame(projectID: project.id, compositionID: composition.id, revision: composition.revision, frame: currentFrame) }, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -949,6 +958,7 @@ struct EditorWorkspaceView: View {
         selectedAssetIDs = Set(duplicatedIDs)
         selectedAssetID = duplicatedIDs.first
         isSelectionMode = duplicatedIDs.count > 1
+        schedulePrecompositionPrefetch()
     }
 
     private func applySelectedTimelineClips(_ operation: ([TimelineClip]) -> [TimelineClip]) {
@@ -1183,6 +1193,9 @@ struct EditorWorkspaceView: View {
         let bounded = TimelineTimebase.seconds(for: boundedFrame, frameRate: project.frameRate)
         currentTime = bounded
         frameCache.removeAll()
+        previewCache.cancelPrefetch()
+        compositionPrefetchTask?.cancel()
+        compositionPrefetchTask = nil
         player?.pause()
         isPlaying = false
         if let clip = selectedTimelineClips.first {
@@ -1191,15 +1204,19 @@ struct EditorWorkspaceView: View {
             let sourceTime = TimelineTimebase.seconds(for: sourceFrame, frameRate: project.frameRate)
             player?.seek(to: CMTime(seconds: sourceTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             scheduleSelectedFramePrefetch(sourceFrame: sourceFrame, idle: true)
+            schedulePrecompositionPrefetch()
         } else {
             player?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             scheduleSelectedFramePrefetch(sourceFrame: boundedFrame, idle: true)
-            schedulePrecompositionPrefetch()
+            schedulePrecompositionPrefetch(idle: false)
         }
     }
 
     private func configurePlayer() {
         removeLoopObserver()
+        previewCache.cancelPrefetch()
+        compositionPrefetchTask?.cancel()
+        compositionPrefetchTask = nil
         frameCache.removeAll()
         guard let selectedAsset,
               selectedAsset.kind == .video || selectedAsset.kind == .audio,
@@ -1245,7 +1262,10 @@ struct EditorWorkspaceView: View {
                 let compositionFrame = (selectedClip?.startFrame ?? 0) + Int((Double(localFrames) / (selectedClip?.playbackRate ?? 1)).rounded())
                 currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate)
             }
-            if cacheFramesWhenIdle, sourceFrame.isMultiple(of: 12) { scheduleSelectedFramePrefetch(sourceFrame: selectedClip.map { clip in clip.sourceStartFrame + max(sourceFrame - clip.startFrame, 0) } ?? sourceFrame, idle: false) }
+            if cacheFramesWhenIdle, sourceFrame.isMultiple(of: 12) {
+                scheduleSelectedFramePrefetch(sourceFrame: selectedClip.map { clip in clip.sourceStartFrame + max(sourceFrame - clip.startFrame, 0) } ?? sourceFrame, idle: false)
+                schedulePrecompositionPrefetch(idle: false)
+            }
             if let output {
                 let outputTime = output.itemTime(forHostTime: CACurrentMediaTime())
                 if output.hasNewPixelBuffer(forItemTime: outputTime) {
@@ -1273,6 +1293,7 @@ struct EditorWorkspaceView: View {
             scheduleSelectedFramePrefetch(sourceFrame: 0, idle: true)
         }
         isPlaying = false
+        schedulePrecompositionPrefetch()
     }
 
     private func removeLoopObserver() {
@@ -1376,33 +1397,60 @@ struct EditorWorkspaceView: View {
         )
     }
 
-    private func schedulePrecompositionPrefetch() {
-        guard cacheFramesWhenIdle else { return }
+    private func schedulePrecompositionPrefetch(idle: Bool = true) {
+        guard cacheFramesWhenIdle, compositionPrefetchTask == nil, let active = activeComposition else { return }
         let snapshot = project
         let projectID = project.id
-        let activeID = activeCompositionID ?? project.rootCompositionID
-        let parent = snapshot.compositions.first { $0.id == activeID }
-        let compositions = snapshot.compositions.filter { $0.id != activeID }
-        guard let parent, !compositions.isEmpty else { return }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            guard cacheFramesWhenIdle, project.id == projectID else { return }
+        let rootID = project.rootCompositionID
+        let activeID = active.id
+        let activeFrame = currentFrame
+
+        compositionPrefetchTask = Task { @MainActor in
+            if idle { try? await Task.sleep(nanoseconds: 900_000_000) }
+            guard !Task.isCancelled, cacheFramesWhenIdle, project.id == projectID else {
+                compositionPrefetchTask = nil
+                return
+            }
+
+            var targets: [UUID: (TimelineComposition, Int)] = [active.id: (active, activeFrame)]
+            for layer in active.layers {
+                guard let childID = layer.precompositionID,
+                      let child = snapshot.compositions.first(where: { $0.id == childID }) else { continue }
+                targets[childID] = (child, max(activeFrame - layer.startFrame, 0))
+            }
+
+            var childID = activeID
+            var frameInChild = activeFrame
+            while childID != rootID {
+                guard let parent = snapshot.compositions.first(where: { composition in
+                    composition.layers.contains(where: { $0.precompositionID == childID })
+                }), let parentLayer = parent.layers.first(where: { $0.precompositionID == childID }) else { break }
+                frameInChild += parentLayer.startFrame
+                if parent.id != rootID {
+                    targets[parent.id] = (parent, frameInChild)
+                }
+                childID = parent.id
+            }
+
             let compositor = TimelineFrameCompositor()
-            for composition in compositions {
-                guard let parentLayer = parent.layers.first(where: { $0.precompositionID == composition.id }) else { continue }
-                let localFrame = max(currentFrame - parentLayer.startFrame, 0)
+            for (_, target) in targets {
+                if Task.isCancelled { break }
+                let composition = target.0
+                let startFrame = min(max(target.1, 0), max(composition.durationFrames - 1, 0))
                 previewCache.invalidatePrecomposition(projectID: projectID, compositionID: composition.id, keeping: composition.revision)
                 await compositor.preRender(
                     composition: composition,
                     project: snapshot,
                     repository: repository,
                     cache: previewCache,
-                    startFrame: localFrame,
-                    frameCount: 60
+                    startFrame: startFrame,
+                    frameCount: idle ? 48 : 24
                 )
             }
+            compositionPrefetchTask = nil
         }
     }
+
 
 
 
@@ -1451,7 +1499,7 @@ struct EditorWorkspaceView: View {
             let updatedByID = Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0) })
             project.clips.removeAll { $0.mediaID == project.compositions[compositionIndex].layers[layerIndex].sourceMediaID && !updatedByID.keys.contains($0.id) }
             project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
-            project.clips.append(contentsOf: clips.filter { !project.clips.contains(where: { $0.id == $1.id }) })
+            project.clips.append(contentsOf: clips.filter { clip in !project.clips.contains(where: { $0.id == clip.id }) })
         }
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
@@ -1613,6 +1661,7 @@ struct EditorWorkspaceView: View {
         selectedAssetID = id
         selectedAssetIDs = [id]
         isSelectionMode = false
+        schedulePrecompositionPrefetch()
         layerHidden = false
         layerSolo = false
     }

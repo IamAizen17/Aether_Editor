@@ -11,6 +11,7 @@ struct EditorPreviewCanvas: View {
     let player: AVPlayer?
     var cachedFrame: CVPixelBuffer? = nil
     var cachedImage: UIImage? = nil
+    var compositionFrame: UIImage? = nil
     @Binding var scale: Double
     var isScaleLocked: Bool = false
     var showGrid: Bool = false
@@ -28,7 +29,10 @@ struct EditorPreviewCanvas: View {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(Color(hex: project.backgroundHex))
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.13), lineWidth: 1))
-                    if let asset = selectedAsset, let mediaURL {
+                    if let compositionFrame {
+                        Image(uiImage: compositionFrame).resizable().scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if let asset = selectedAsset, let mediaURL {
                         mediaContent(for: asset, at: mediaURL, cachedFrame: cachedFrame).clipShape(RoundedRectangle(cornerRadius: 6))
                     } else {
                         emptyPreview
