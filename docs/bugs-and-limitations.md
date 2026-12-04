@@ -60,3 +60,6 @@
 - The audio scheduler intentionally omits reversed and held clips. Reverse audio, pitch-preserving time stretch and explicit hold-audio behavior are not implemented.
 
 - Composition preview now applies transient selected-layer hide/solo filtering, deterministic track order and evaluated opacity. Blend modes, adjustment-layer solo semantics and persistent solo state are not implemented.
+
+- Blend modes are persisted and rendered for eight initial modes. Adjustment-layer blend modes and advanced colour blend models remain open.
+- Solo/hide preview state is transient and not persisted. Soloing an adjustment layer does not yet include the lower-track source stack it modifies.
