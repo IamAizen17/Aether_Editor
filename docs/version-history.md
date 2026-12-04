@@ -156,3 +156,5 @@
 - Added persistent layer presets and measured render-latency/thermal-aware Auto preview quality.
 
 - Added chunked PCM waveform extraction, disk caching, source-trim-aware timeline rendering and lifecycle cancellation.
+
+- Replaced placeholder project cards with cached media-derived thumbnails for imported images and video.
