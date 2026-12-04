@@ -170,6 +170,7 @@ final class PreviewFrameCache: ObservableObject {
         let key = precompositionKey(projectID, compositionID, revision, frame, variant: variant)
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
         precompositionFrameKeys[key] = (projectID, compositionID, revision, max(frame, 0), variant)
+        indexPrecompositionFrame(projectID: projectID, compositionID: compositionID, revision: revision, frame: max(frame, 0), cacheVariant: variant)
         cachedFrameCount += 1
     }
 
@@ -320,6 +321,9 @@ final class PreviewFrameCache: ObservableObject {
             memory.removeObject(forKey: key as NSString)
             precompositionFrameKeys.removeValue(forKey: key)
         }
+        precompositionFrameIndex = precompositionFrameIndex.filter {
+            $0.key.projectID != projectID || $0.key.compositionID != compositionID || $0.key.revision == revision
+        }
         guard let root = cacheRoot(projectID: projectID)?.appendingPathComponent("Precomps/\(compositionID.uuidString)", isDirectory: true),
               let versions = try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
         for version in versions where version.lastPathComponent != "v\(revision)" {
@@ -333,6 +337,7 @@ final class PreviewFrameCache: ObservableObject {
         memory.removeAllObjects()
         mediaFrameKeys.removeAll()
         precompositionFrameKeys.removeAll()
+        precompositionFrameIndex.removeAll()
         cachedFrameCount = 0
         if let root = cacheRoot(projectID: projectID) {
             try? fileManager.removeItem(at: root)
