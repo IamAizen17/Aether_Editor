@@ -130,3 +130,7 @@ Audio waveform data is generated from float32 PCM in bounded 8,192-frame chunks 
 
 ## Layer preset persistence
 Layer presets are stored as versioned Codable model records in app-owned Application Support storage. A preset captures transform, border, shadow, blend mode, built-in effect values, package-effect values, and shape/text styling when applicable. Applying a preset updates only compatible shape/text-specific properties while reusing the target layer's identity, source, clips and timeline placement. Presets are local to the app installation and are not embedded in project packages.
+
+
+## Project thumbnail generation
+Home and Projects cards request a thumbnail from the first image/video asset in a project. Image thumbnails are orientation-corrected and downsampled through ImageIO; video thumbnails use AVAssetImageGenerator with preferred track transform. JPEG thumbnails are cached under Caches using asset identity, path, file size and modification time. Generation runs at utility priority and returns a small data payload to the UI.
