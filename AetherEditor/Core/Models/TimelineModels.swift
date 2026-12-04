@@ -20,7 +20,7 @@ struct TimelineClip: Codable, Identifiable, Equatable {
         let effectKeyframes = (packageEffects ?? []).flatMap { effect in
             (effect.keyframes ?? []).map { keyframe in
                 var displayKeyframe = keyframe
-                displayKeyframe.property = "effect:\\(effect.packageID):\\(keyframe.property)"
+                displayKeyframe.property = "effect:\(effect.packageID):\(keyframe.property)"
                 return displayKeyframe
             }
         }
