@@ -56,6 +56,7 @@ struct EditorWorkspaceView: View {
     @State private var loopObserver: Any?
     @StateObject private var frameCache = DecodedFrameCache()
     @StateObject private var previewCache = PreviewFrameCache()
+    @StateObject private var exportService = CompositionExportService()
     @State private var frameCompositor = TimelineFrameCompositor()
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @State private var layerDockExpanded = false
@@ -88,6 +89,7 @@ struct EditorWorkspaceView: View {
     @State private var showingEffectsPanel = false
     @State private var showingAudioSettings = false
     @State private var showingBlendSettings = false
+    @State private var showingExportSheet = false
     @State private var notice = ""
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
@@ -238,6 +240,18 @@ struct EditorWorkspaceView: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingExportSheet) {
+            if let composition = activeComposition {
+                CompositionExportPanel(
+                    project: project,
+                    composition: composition,
+                    repository: repository,
+                    service: exportService
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
         }
         .sheet(isPresented: $showingMore) {
             moreToolsSheet
@@ -803,7 +817,7 @@ struct EditorWorkspaceView: View {
                     .frame(width: 38, height: 38).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
             }
             .accessibilityLabel("Composition settings")
-            Button { showNotice("Video rendering and export are not available yet. You can export the project file from Projects.") } label: {
+            Button { showingExportSheet = true } label: {
                 Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .bold))
                     .foregroundStyle(AetherTheme.background).frame(width: 40, height: 38)
                     .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 12))
