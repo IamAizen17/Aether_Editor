@@ -25,9 +25,14 @@ struct AudioWaveformService {
             return cached
         }
 
-        let result = try await Task.detached(priority: .utility) {
+        let generation = Task.detached(priority: .utility) {
             try await Self.generate(url: url, sampleCount: count)
-        }.value
+        }
+        let result = try await withTaskCancellationHandler {
+            try await generation.value
+        } onCancel: {
+            generation.cancel()
+        }
         try fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         let encoded = try JSONEncoder().encode(result)
         try encoded.write(to: cacheURL, options: .atomic)
