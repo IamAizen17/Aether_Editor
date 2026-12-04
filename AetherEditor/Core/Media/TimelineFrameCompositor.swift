@@ -175,7 +175,7 @@ final class TimelineFrameCompositor {
             colourSpace: "linear-srgb-premultiplied-v1"))
     }
 
-    private static func cacheVariant(for composition: TimelineComposition, project: EditorProject) -> String {
+    static func cacheVariant(for composition: TimelineComposition, project: EditorProject) -> String {
         let dimension = previewDimension(for: project.previewSettings.quality)
         let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let width = max(Int(CGFloat(composition.width) * scale), 1)
