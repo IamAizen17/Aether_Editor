@@ -89,6 +89,20 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertEqual(Set(TimelineShapeKind.allCases.map(\.title)).count, 22)
     }
 
+    func testLayerPresetStoreSavesLoadsAndDeletesPresets() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherPresets-\\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LayerPresetStore(rootDirectory: root)
+        let layer = TimelineLayer(name: "Preset", trackIndex: 0, source: .shape)
+        let preset = TimelineLayerPreset(name: "Reusable", from: layer)
+
+        try store.save(preset)
+        XCTAssertEqual(try store.load(), [preset])
+        try store.delete(preset.id)
+        XCTAssertTrue(try store.load().isEmpty)
+    }
+
     func testLayerPresetRoundTripsTransformAndAppearance() throws {
         var layer = TimelineLayer(name: "Preset Source", trackIndex: 2, source: .shape,
             shape: TimelineShape(kind: .star, width: 240, height: 240),
