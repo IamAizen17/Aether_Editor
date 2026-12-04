@@ -349,6 +349,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func prepareWorkspace() {
+        activateAudioSession()
         activeCompositionID = project.rootCompositionID
         previewCache.configure(projectID: project.id)
         ensureTimelineClips()
@@ -392,6 +393,7 @@ struct EditorWorkspaceView: View {
         audioMixPendingSignature = nil
         audioMixPlayer?.pause()
         audioMixPlayer = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         videoOutput = nil
         playerGeneration = UUID()
         frameCompositor.cancelActiveRender()
@@ -401,6 +403,17 @@ struct EditorWorkspaceView: View {
         compositionPrefetchTask = nil
         frameCache.removeAll()
         previewCache.close(projectID: project.id)
+    }
+
+    private func activateAudioSession() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
+            try session.setActive(true)
+        } catch {
+            notice = "Audio session could not be activated: \(error.localizedDescription)"
+            showingNotice = true
+        }
     }
 
     private func handleAudioSessionInterruption(_ notification: Notification) {
