@@ -56,8 +56,8 @@ enum TimelineAudioScheduler {
             visibleEnd: Double(composition.durationFrames) / Double(composition.frameRate),
             inheritedVolume: 1,
             inheritedMute: false,
-            inheritedFadeInSeconds: 0,
-            inheritedFadeOutSeconds: 0,
+            inheritedFadeInEndTime: nil,
+            inheritedFadeOutStartTime: nil,
             ancestors: &visited,
             into: &result
         )
@@ -79,8 +79,8 @@ enum TimelineAudioScheduler {
         visibleEnd: Double,
         inheritedVolume: Double,
         inheritedMute: Bool,
-        inheritedFadeInSeconds: Double,
-        inheritedFadeOutSeconds: Double,
+        inheritedFadeInEndTime: Double?,
+        inheritedFadeOutStartTime: Double?,
         ancestors: inout Set<UUID>,
         into result: inout [TimelineAudioSegment]
     ) {
@@ -94,15 +94,6 @@ enum TimelineAudioScheduler {
             let settings = layer.audioSettings ?? TimelineAudioSettings()
             let volume = inheritedVolume * (settings.volume.isFinite ? min(max(settings.volume, 0), 4) : 1)
             let isMuted = inheritedMute || settings.isMuted
-            let fadeInSeconds = max(
-                inheritedFadeInSeconds,
-                Double(max(settings.fadeInFrames, 0)) / frameRate
-            )
-            let fadeOutSeconds = max(
-                inheritedFadeOutSeconds,
-                Double(max(settings.fadeOutFrames, 0)) / frameRate
-            )
-
             if layer.source == .precomposition, let nestedID = layer.precompositionID,
                let nested = project.compositions.first(where: { $0.id == nestedID }) {
                 let nestedStart = timeOffset + Double(layer.startFrame) / frameRate
@@ -111,6 +102,14 @@ enum TimelineAudioScheduler {
                     nestedStart + Double(max(layer.durationFrames, 0)) / frameRate
                 )
                 guard nestedEnd > max(visibleStart, nestedStart) else { continue }
+                let ownFadeInEnd = settings.fadeInFrames > 0
+                    ? nestedStart + Double(settings.fadeInFrames) / frameRate
+                    : nil
+                let ownFadeOutStart = settings.fadeOutFrames > 0
+                    ? nestedEnd - Double(settings.fadeOutFrames) / frameRate
+                    : nil
+                let combinedFadeInEnd = [inheritedFadeInEndTime, ownFadeInEnd].compactMap { $0 }.max()
+                let combinedFadeOutStart = [inheritedFadeOutStartTime, ownFadeOutStart].compactMap { $0 }.min()
                 appendSegments(
                     in: nested,
                     project: project,
@@ -120,8 +119,8 @@ enum TimelineAudioScheduler {
                     visibleEnd: nestedEnd,
                     inheritedVolume: volume,
                     inheritedMute: isMuted,
-                    inheritedFadeInSeconds: fadeInSeconds,
-                    inheritedFadeOutSeconds: fadeOutSeconds,
+                    inheritedFadeInEndTime: combinedFadeInEnd,
+                    inheritedFadeOutStartTime: combinedFadeOutStart,
                     ancestors: &ancestors,
                     into: &result
                 )
@@ -165,12 +164,16 @@ enum TimelineAudioScheduler {
 
                 let localFadeIn = Double(min(max(settings.fadeInFrames, 0), duration)) / frameRate
                 let localFadeOut = Double(min(max(settings.fadeOutFrames, 0), duration)) / frameRate
+                let clipFadeInEnd = destinationStartSeconds + localFadeIn
+                let clipFadeOutStart = destinationEndSeconds - localFadeOut
+                let effectiveFadeInEnd = max(inheritedFadeInEndTime ?? clipStartSeconds, clipFadeInEnd)
+                let effectiveFadeOutStart = min(inheritedFadeOutStartTime ?? clipEndSeconds, clipFadeOutStart)
                 let fadeIn = min(
-                    max(Int((max(fadeInSeconds, localFadeIn) * Double(rootFrameRate)).rounded()), 0),
+                    max(Int((max(effectiveFadeInEnd - clippedStart, 0) * Double(rootFrameRate)).rounded()), 0),
                     destinationDurationFrames
                 )
                 let fadeOut = min(
-                    max(Int((max(fadeOutSeconds, localFadeOut) * Double(rootFrameRate)).rounded()), 0),
+                    max(Int((max(clippedEnd - effectiveFadeOutStart, 0) * Double(rootFrameRate)).rounded()), 0),
                     max(destinationDurationFrames - fadeIn, 0)
                 )
 
