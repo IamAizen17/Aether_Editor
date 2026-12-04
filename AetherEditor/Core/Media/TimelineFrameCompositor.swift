@@ -117,6 +117,7 @@ final class TimelineFrameCompositor {
         depth: Int,
         outputSize: CGSize? = nil,
         renderScaleOverride: CGFloat? = nil,
+        usePrecompositionCache: Bool = true,
         requestID: UUID? = nil,
         soloLayerID: UUID? = nil,
         hiddenLayerID: UUID? = nil
@@ -172,7 +173,8 @@ final class TimelineFrameCompositor {
                 cache: cache,
                 depth: depth,
                 requestID: activeRequestID,
-                renderScale: renderScale
+                renderScale: renderScale,
+                usePrecompositionCache: usePrecompositionCache
             ) else { continue }
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
@@ -326,7 +328,8 @@ final class TimelineFrameCompositor {
         cache: PreviewFrameCache,
         depth: Int,
         requestID: UUID,
-        renderScale: CGFloat
+        renderScale: CGFloat,
+        usePrecompositionCache: Bool
     ) async -> UIImage? {
         switch layer.source {
         case .media:
@@ -379,7 +382,8 @@ final class TimelineFrameCompositor {
             let nestedFrame = TimelineFrameScheduler.nestedCompositionFrame(parentLocalFrame: localFrame, parentFrameRate: composition.frameRate, nestedFrameRate: nested.frameRate, nestedDurationFrames: nested.durationFrames)
             let nestedOutputSize = CGSize(width: max(CGFloat(nested.width) * renderScale, 1), height: max(CGFloat(nested.height) * renderScale, 1))
             let nestedCacheVariant = Self.cacheVariant(for: nested, project: project, renderScaleOverride: renderScale)
-            if let cached = await cache.precompositionFrame(
+            if usePrecompositionCache,
+               let cached = await cache.precompositionFrame(
                 projectID: project.id,
                 compositionID: nested.id,
                 revision: nested.revision,
@@ -395,10 +399,11 @@ final class TimelineFrameCompositor {
                 depth: depth + 1,
                 outputSize: nestedOutputSize,
                 renderScaleOverride: renderScale,
+                usePrecompositionCache: usePrecompositionCache,
                 requestID: requestID
             )
             guard requestCoordinator.isCurrent(requestID) else { return nil }
-            if let rendered {
+            if usePrecompositionCache, let rendered {
                 await cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame, cacheVariant: nestedCacheVariant)
             }
             return rendered
