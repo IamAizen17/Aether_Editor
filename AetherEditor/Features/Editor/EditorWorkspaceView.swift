@@ -1326,16 +1326,16 @@ struct EditorWorkspaceView: View {
                     let assetDuration = try await source.load(.duration)
                     let duration = assetDuration.seconds
                     guard duration.isFinite, duration > 0, project.id == inspectedProjectID else { continue }
-                    let measuredFrames = max(TimelineTimebase.frame(for: duration, frameRate: project.frameRate), 1)
+                    let rootMeasuredFrames = max(TimelineTimebase.frame(for: duration, frameRate: project.frameRate), 1)
                     var changed = false
-                    let defaultDurationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
+                    let rootDefaultDurationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
                     let rootClips = project.clips.indices.filter { project.clips[$0].mediaID == asset.id }
                     for index in rootClips {
                         var clip = project.clips[index]
-                        clip.sourceDurationFrames = measuredFrames
-                        clip.sourceStartFrame = min(clip.sourceStartFrame, measuredFrames - 1)
+                        clip.sourceDurationFrames = rootMeasuredFrames
+                        clip.sourceStartFrame = min(clip.sourceStartFrame, rootMeasuredFrames - 1)
                         let availableDuration = clip.maximumSourceBoundedDurationFrames
-                        if clip.durationFrames == defaultDurationFrames || clip.durationFrames > availableDuration {
+                        if clip.durationFrames == rootDefaultDurationFrames || clip.durationFrames > availableDuration {
                             clip.durationFrames = availableDuration
                         } else {
                             clip.durationFrames = min(clip.durationFrames, availableDuration)
@@ -1348,16 +1348,24 @@ struct EditorWorkspaceView: View {
 
                     var changedCompositionIDs: [UUID] = []
                     for compositionIndex in project.compositions.indices {
+                        let compositionFrameDuration = max(
+                            TimelineTimebase.frame(for: duration, frameRate: project.compositions[compositionIndex].frameRate),
+                            1
+                        )
+                        let compositionDefaultDuration = TimelineTimebase.frame(
+                            for: project.duration,
+                            frameRate: project.compositions[compositionIndex].frameRate
+                        )
                         var compositionChanged = false
                         for layerIndex in project.compositions[compositionIndex].layers.indices
                         where project.compositions[compositionIndex].layers[layerIndex].sourceMediaID == asset.id {
                             let layer = project.compositions[compositionIndex].layers[layerIndex]
                             for clipIndex in project.compositions[compositionIndex].layers[layerIndex].clips.indices {
                                 var clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
-                                clip.sourceDurationFrames = measuredFrames
-                                clip.sourceStartFrame = min(clip.sourceStartFrame, measuredFrames - 1)
+                                clip.sourceDurationFrames = compositionFrameDuration
+                                clip.sourceStartFrame = min(clip.sourceStartFrame, compositionFrameDuration - 1)
                                 let availableDuration = clip.maximumSourceBoundedDurationFrames
-                                if clip.durationFrames == defaultDurationFrames || clip.durationFrames > availableDuration {
+                                if clip.durationFrames == compositionDefaultDuration || clip.durationFrames > availableDuration {
                                     clip.durationFrames = availableDuration
                                 } else {
                                     clip.durationFrames = min(clip.durationFrames, availableDuration)
@@ -1370,7 +1378,7 @@ struct EditorWorkspaceView: View {
 
                             let updatedClips = project.compositions[compositionIndex].layers[layerIndex].clips
                             if !updatedClips.isEmpty {
-                                let end = updatedClips.map(\.endFrame).max() ?? layer.startFrame
+                                let end = updatedClips.map(\\.endFrame).max() ?? layer.startFrame
                                 let layerDuration = max(end - layer.startFrame, 1)
                                 if project.compositions[compositionIndex].layers[layerIndex].durationFrames != layerDuration {
                                     project.compositions[compositionIndex].layers[layerIndex].durationFrames = layerDuration
