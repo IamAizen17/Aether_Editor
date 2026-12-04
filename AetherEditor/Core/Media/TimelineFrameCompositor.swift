@@ -140,9 +140,22 @@ final class TimelineFrameCompositor {
         let previewDimension = previewDimension(for: project.previewSettings.quality)
         let previewScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
-        let renderScale = renderScaleOverride.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-            ?? outputSize.map { min($0.width / max(compositionSize.width, 1), $0.height / max(compositionSize.height, 1)) }
-            ?? previewScale
+        let overrideScale: CGFloat?
+        if let renderScaleOverride, renderScaleOverride.isFinite, renderScaleOverride > 0 {
+            overrideScale = renderScaleOverride
+        } else {
+            overrideScale = nil
+        }
+        let outputScale: CGFloat?
+        if let outputSize {
+            outputScale = min(
+                outputSize.width / max(compositionSize.width, 1),
+                outputSize.height / max(compositionSize.height, 1)
+            )
+        } else {
+            outputScale = nil
+        }
+        let renderScale = overrideScale ?? outputScale ?? previewScale
         let rendererSize = outputSize ?? CGSize(
             width: max(compositionSize.width * renderScale, 1),
             height: max(compositionSize.height * renderScale, 1)
