@@ -105,6 +105,11 @@ struct EditorWorkspaceView: View {
         _previewQuality = State(initialValue: project.previewSettings.quality)
     }
 
+    private var playbackClockConfiguration: String {
+        guard let composition = activeComposition else { return "none" }
+        return "\(composition.id.uuidString):\(composition.frameRate):\(composition.durationFrames)"
+    }
+
     private var rootComposition: TimelineComposition? {
         project.compositions.first { $0.id == project.rootCompositionID }
     }
@@ -257,6 +262,7 @@ struct EditorWorkspaceView: View {
             refreshAudioMix()
         }
         .onChange(of: project.compositions) { _ in refreshAudioMix() }
+        .onChange(of: playbackClockConfiguration) { _ in configurePlaybackClock() }
         .onChange(of: activeCompositionID) { _ in
             configurePlaybackClock()
             refreshAudioMix()
