@@ -304,3 +304,24 @@ Alight Motion also exposes a large catalogue, effect-specific guides, effect cop
 - ABI v2 must plan input regions and output bounds before rendering, including blur/glow expansion and displacement limits.
 - GPU support, temporal dependencies, deterministic output and concurrent-frame safety must be declared independently. Never infer one capability from another.
 - The current seven built-in effects still have a legacy Swift enum and CPU fallback path. The next effects milestone must remove that registry and use package discovery as the single source of truth; adding a new effect must not require Swift source changes.
+
+
+### Additional verified Alight Motion workflows
+
+- The official Effects Guide describes more than one hundred effects and exposes effect-specific guides from the in-app effect browser. Aether should therefore show each plugin's description and a Guide/Documentation action, rather than relying on generic names alone.
+- The official copy/paste workflow supports copying one effect or an entire ordered effect stack. Aether's implementation should duplicate parameter values, keyframes, enabled state, package version and ordering, not only the shader ID.
+- The official Extract Audio action creates a separate audio layer from a selected video layer. Aether's implementation now follows this user-facing behavior, while retaining the video layer and muting its audio to avoid duplicate playback.
+- The official custom-font guidance recommends TTF files. Aether supports TTF plus OTF/TTC and stores imported files in app-owned storage.
+- Alight Motion's iOS performance guidance recommends matching source media to composition resolution/frame rate and limiting heavy effects such as large blur, glow and shadow values across many active layers. It notes iOS automatically manages preview resolution. Aether's Auto preview strategy should therefore be measured by frame time and thermal state, not a fixed "iPhone 11 = X fps" assumption.
+
+Primary references:
+- https://guide.alightmotion.com/effects/
+- https://support.alightmotion.com/hc/en-us/articles/10536991943569-Effects-Guide
+- https://support.alightmotion.com/hc/en-us/articles/13725250940689-How-do-I-copy-and-paste-effects
+- https://support.alightmotion.com/hc/en-us/articles/13398462602257-How-do-I-extract-audio-from-a-video-layer
+- https://support.alightmotion.com/hc/en-us/articles/10536992041617-How-do-I-import-my-own-fonts
+- https://support.alightmotion.com/hc/en-us/articles/10537513451793-Performance-Guide
+- https://guide.alightmotion.com/effects/brightness-contrast
+- https://guide.alightmotion.com/effects/motion-blur
+- https://guide.alightmotion.com/effects/soft-glow
+- https://guide.alightmotion.com/effects/light-glow
