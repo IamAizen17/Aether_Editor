@@ -203,3 +203,40 @@ RE:Vision's product pages describe retiming, frame-by-frame keyframable control,
 Twixtor is a proprietary temporal motion-estimation and warping system. Aether can implement a native retiming effect with matching conceptual controls and its own optical-flow pipeline, but must not represent a basic Metal image filter as equivalent to Twixtor Pro. Motion vectors require adjacent source frames and temporal processing, so this feature belongs in the clip/time-remap pipeline rather than the ordinary single-frame spatial shader stack.
 
 Sources: https://revisionfx.com/products/twixtor/motion/ ; https://revisionfx.com/products/twixtor/pricing/ ; https://revisionfx.com/products/twixtor/after-effects/release-notes/ ; https://revisionfx.com/products/twixtor/premiere-pro/release-notes/ ; https://manualzilla.com/doc/5703977/twixtor-users--guide
+
+## Effect architecture research: After Effects and Alight Motion (2026-12-04)
+
+### After Effects public effect SDK
+
+The public After Effects SDK describes a host-driven plug-in contract. After Effects calls a single effect entry point with a command selector, host state, parameter definitions/current values, and an output surface. The host asks the effect to perform setup, declare parameters, render, and handle lifecycle or interaction selectors. Aether should retain this separation: the app owns effect lifecycle, parameter evaluation, scheduling, caching and output publication; an effect implementation receives a bounded render context and returns a frame result.
+
+After Effects parameters are typed value streams, not just UI sliders. The SDK documents float sliders, angles, checkboxes, colours, popups, layer references, paths, 3D points, groups and arbitrary data. The host provides parameter values at the render time and handles parameter interpolation. Stable parameter IDs allow an effect to reorder or extend its UI without breaking existing projects. This suggests that Aether's next manifest revision should add stable parameter IDs, typed controls and keyframe-aware parameter streams. ABI v1 currently supports up to 32 scalar Float32 parameters, so it is a deliberately narrower first contract.
+
+After Effects also makes rendering capabilities explicit. Effects can declare GPU support and multi-frame thread safety; concurrent rendering requires the effect to be safe across threads. Its Compute Cache is designed to share expensive derived data across render threads. Aether should keep package kernels stateless per frame where possible, put shared immutable resources in the renderer cache, key cached output by all render-affecting inputs, and only advertise concurrent rendering when package/runtime ownership is proven safe.
+
+Sources:
+- https://ae-plugins.docsforadobe.dev/effect-basics/entry-point/
+- https://ae-plugins.docsforadobe.dev/effect-basics/command-selectors/
+- https://ae-plugins.docsforadobe.dev/effect-basics/parameters/
+- https://ae-plugins.docsforadobe.dev/effect-basics/PF_ParamDef/
+- https://ae-plugins.docsforadobe.dev/effect-details/multi-frame-rendering-in-ae/
+
+### Alight Motion public effect workflow
+
+Alight Motion publicly documents a catalogue of more than one hundred effects, with individual guides accessible from the effect's own UI. Its help material documents copying either one effect or a complete effect stack between layers. The public catalogue spans spatial blur/distortion, colour correction, stylization, masks/mattes, geometry, text/path effects and temporal effects. This is evidence for a discoverable catalogue, effect-specific controls/help, and reusable effect stacks. It does not expose Alight Motion's internal shader language, plugin ABI, packaging format or renderer implementation; Aether must not claim knowledge of those internals.
+
+Sources:
+- https://support.alightmotion.com/hc/en-us/articles/10536991943569-Effects-Guide
+- https://guide.alightmotion.com/effects/
+- https://support.alightmotion.com/hc/en-us/articles/13725250940689-How-do-I-copy-and-paste-effects
+
+### Aether decisions
+
+- Keep each effect implementation isolated in its own .aethereffect package with effects.json metadata and a Metal shader.
+- Bundle built-in packages under AetherEditor/AetherEffects; XcodeGen copies them into the app bundle. The app validates and installs changed versions into Application Support and compiles each package into an isolated MTLLibrary on first load.
+- Keep parameter metadata, UI generation, package resolution and shader execution separate. Adding a package must not require a new Swift enum case, catalogue switch, renderer switch or custom SwiftUI control.
+- Preserve stable effect IDs and package versions in projects. Parameter IDs/order must be treated as schema compatibility data; parameter reordering requires a migration or a new package version.
+- Continue to use Aether's timeline frame as the render-time input. Keyframe evaluation should happen in the host before parameter packing, not inside a stateless spatial shader.
+- Future manifest work: typed float/angle/toggle/colour/enum/point/vector controls, parameter grouping, keyframe capability metadata, effect preview/help metadata, stable parameter IDs, and a versioned ABI with explicit colour/alpha semantics.
+- Future renderer work: one interleaved effect-instance stack, effect copy/paste for both built-in and package effects, deterministic cache identity, explicit temporal/multipass capabilities, cancellation and concurrency declarations.
+- Security constraint: Metal packages are executable code. Manifest validation is not a sandbox. Before distributing third-party packages, add signing, publisher identity, trust prompts and a clear update/rollback policy.
