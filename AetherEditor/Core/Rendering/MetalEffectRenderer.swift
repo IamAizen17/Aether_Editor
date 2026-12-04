@@ -6,12 +6,22 @@ import UIKit
 final class MetalEffectRenderer {
     private let deviceManager: MetalDeviceManager
     private let renderEngine = AetherRenderEngine()
+    private let packageService: EffectPackageService?
+    private let packageCacheLock = NSLock()
+    private var bundledEffectPackages: [String: CompiledEffectPackage]?
 
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         deviceManager = MetalDeviceManager(device: device)
+        packageService = try? EffectPackageService(device: device)
     }
 
     var isGPUAvailable: Bool { deviceManager.isGPUAvailable }
+
+    func reloadBundledEffectPackages() {
+        packageCacheLock.lock()
+        bundledEffectPackages = nil
+        packageCacheLock.unlock()
+    }
 
     func render(
         image: UIImage,
@@ -30,8 +40,85 @@ final class MetalEffectRenderer {
     ) throws -> UIImage? {
         guard let cgImage = image.cgImage else { return nil }
         let context = try deviceManager.makeRenderContext(backend: backend)
+        let useMetalPackages = backend != .cpu && deviceManager.isGPUAvailable
+        if !packageEffects.isEmpty && !useMetalPackages {
+            throw EffectPackageError.missingMetalDevice
+        }
 
         var graph = RenderGraph()
+        if useMetalPackages {
+            let packages = try builtInEffectPackages()
+            for effect in effects where effect.isEnabled {
+                let packageID = Self.builtInPackageID(for: effect.kind)
+                guard let package = packages[packageID] else {
+                    throw EffectPackageError.packageUnavailable(packageID)
+                }
+                graph.appendPackageEffect(
+                    package,
+                    overrides: normalizedParameters(for: effect, manifest: package.manifest)
+                )
+            }
+        } else {
+            appendLegacyCoreImageEffects(effects, to: &graph)
+        }
+
+        for packageEffect in packageEffects {
+            graph.appendPackageEffect(packageEffect.package, overrides: packageEffect.parameterOverrides)
+        }
+
+        guard let rendered = try renderEngine.renderThrowing(
+            input: CIImage(cgImage: cgImage),
+            graph: graph,
+            context: context
+        ) else {
+            return nil
+        }
+        return UIImage(cgImage: rendered, scale: image.scale, orientation: image.imageOrientation)
+    }
+
+    private func builtInEffectPackages() throws -> [String: CompiledEffectPackage] {
+        packageCacheLock.lock()
+        let cached = bundledEffectPackages
+        packageCacheLock.unlock()
+        if let cached { return cached }
+
+        guard let packageService else {
+            throw EffectPackageError.fileOperation("Bundled effect storage is unavailable.")
+        }
+        let loaded = try packageService.bundledPackages()
+            .filter { $0.manifest.id.hasPrefix("com.aether.builtin.") }
+        let packages = Dictionary(uniqueKeysWithValues: loaded.map { ($0.manifest.id, $0) })
+
+        packageCacheLock.lock()
+        if bundledEffectPackages == nil {
+            bundledEffectPackages = packages
+        }
+        let result = bundledEffectPackages ?? packages
+        packageCacheLock.unlock()
+        return result
+    }
+
+    private func normalizedParameters(
+        for effect: TimelineEffect,
+        manifest: EffectPackageManifest
+    ) -> [String: Double] {
+        Dictionary(uniqueKeysWithValues: manifest.parameters.map { parameter in
+            let supplied = effect.parameters[parameter.key] ?? parameter.defaultValue
+            let value = supplied.isFinite ? supplied : parameter.defaultValue
+            return (parameter.key, min(max(value, parameter.minimum), parameter.maximum))
+        })
+    }
+
+    private static func builtInPackageID(for kind: TimelineEffectKind) -> String {
+        let slug = kind.rawValue.replacingOccurrences(
+            of: "([a-z0-9])([A-Z])",
+            with: "$1-$2",
+            options: .regularExpression
+        ).lowercased()
+        return "com.aether.builtin.\(slug)"
+    }
+
+    private func appendLegacyCoreImageEffects(_ effects: [TimelineEffect], to graph: inout RenderGraph) {
         for effect in effects where effect.isEnabled {
             graph.append { input, _ in
                 switch effect.kind {
@@ -75,17 +162,5 @@ final class MetalEffectRenderer {
                 }
             }
         }
-        for packageEffect in packageEffects {
-            graph.appendPackageEffect(packageEffect.package, overrides: packageEffect.parameterOverrides)
-        }
-
-        guard let rendered = try renderEngine.renderThrowing(
-            input: CIImage(cgImage: cgImage),
-            graph: graph,
-            context: context
-        ) else {
-            return nil
-        }
-        return UIImage(cgImage: rendered, scale: image.scale, orientation: image.imageOrientation)
     }
 }
