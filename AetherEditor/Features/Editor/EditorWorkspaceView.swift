@@ -235,13 +235,13 @@ struct EditorWorkspaceView: View {
             Button { jumpToMarker(1) } label: { Image(systemName: "forward.end.alt").frame(width: 30, height: 38) }
                 .accessibilityLabel("Next beat marker")
             Menu {
-                Button("Select All Layers", systemImage: "square.stack") { selectedAssetID = project.media.first?.id }
+                Button { selectedAssetID = project.media.first?.id } label: { Label("Select All Layers", systemImage: "square.stack") }
                 Divider()
-                Button("Duplicate Layer", systemImage: "plus.square.on.square") { showNotice("Layer duplication requires the clip model.") }.disabled(selectedAsset == nil)
-                Button("Save Preset", systemImage: "bookmark") { showNotice("Preset saving is not connected yet.") }.disabled(selectedAsset == nil)
-                Button("Copy Layer", systemImage: "doc.on.doc") { showNotice("Layer copying is not connected yet.") }.disabled(selectedAsset == nil)
-                Button("Paste Layer", systemImage: "doc.on.clipboard") { showNotice("There is no copied layer.") }
-                Button("Paste Style", systemImage: "paintbrush.pointed") { showNotice("Style clipboard is not connected yet.") }
+                Button { showNotice("Layer duplication requires the clip model.") } label: { Label("Duplicate Layer", systemImage: "plus.square.on.square") }.disabled(selectedAsset == nil)
+                Button { showNotice("Preset saving is not connected yet.") } label: { Label("Save Preset", systemImage: "bookmark") }.disabled(selectedAsset == nil)
+                Button { showNotice("Layer copying is not connected yet.") } label: { Label("Copy Layer", systemImage: "doc.on.doc") }.disabled(selectedAsset == nil)
+                Button { showNotice("There is no copied layer.") } label: { Label("Paste Layer", systemImage: "doc.on.clipboard") }
+                Button { showNotice("Style clipboard is not connected yet.") } label: { Label("Paste Style", systemImage: "paintbrush.pointed") }
             } label: { Image(systemName: "square.stack.3d.up").frame(width: 34, height: 38) }
             .accessibilityLabel("Layer actions")
             Menu {

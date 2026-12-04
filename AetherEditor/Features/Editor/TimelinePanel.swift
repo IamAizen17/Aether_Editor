@@ -13,8 +13,8 @@ struct TimelinePanel: View {
             } else {
                 ScrollView(.vertical) {
                     VStack(spacing: 1) {
-                        ForEach(Array(media.enumerated()), id: \.element.id) { index, asset in
-                            trackRow(asset, index: index)
+                        ForEach(media.indices, id: \.self) { index in
+                            trackRow(media[index], index: index)
                         }
                     }
                     .padding(.bottom, 12)
@@ -82,7 +82,7 @@ struct TimelinePanel: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
-                Button("Select Layer", systemImage: "cursorarrow") { selectedAssetID = asset.id }
+                Button { selectedAssetID = asset.id } label: { Label("Select Layer", systemImage: "cursorarrow") }
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
