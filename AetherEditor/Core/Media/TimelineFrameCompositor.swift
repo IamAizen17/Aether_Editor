@@ -101,6 +101,12 @@ final class TimelineFrameCompositor {
                 depth: depth
             ) else { continue }
 
+            rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
+            var layerCanvas = renderer.image { output in
+                output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
+                draw(rendered, for: layer, composition: composition, frame: frame, in: output.cgContext, canvas: rendererSize)
+            }
+
             if let matteID = layer.matteSourceLayerID {
                 guard let matteLayer = composition.layers.first(where: { $0.id == matteID }),
                       frame >= matteLayer.startFrame,
@@ -118,13 +124,13 @@ final class TimelineFrameCompositor {
                     output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
                     draw(matte, for: matteLayer, composition: composition, frame: frame, in: output.cgContext, canvas: rendererSize)
                 }
-                rendered = applyMatte(rendered, matte: matteCanvas, mode: layer.matteMode ?? .alpha)
+                layerCanvas = applyMatte(layerCanvas, matte: matteCanvas, mode: layer.matteMode ?? .alpha)
             }
-            rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
+
             let previous = composite
             composite = renderer.image { output in
                 previous.draw(in: CGRect(origin: .zero, size: rendererSize))
-                draw(rendered, for: layer, composition: composition, frame: frame, in: output.cgContext, canvas: rendererSize)
+                layerCanvas.draw(in: CGRect(origin: .zero, size: rendererSize))
             }
         }
         return composite
