@@ -54,6 +54,24 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertTrue(decoded.editingSettings.magneticTimeline)
     }
 
+    func testPreviewSettingsDecodeWhenScaleLockKeyIsMissing() throws {
+        var project = EditorProject.make(name: "Older Preview Settings")
+        project.previewSettings.quality = "Half"
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var preview = try XCTUnwrap(object["previewSettings"] as? [String: Any])
+        preview.removeValue(forKey: "lockCompositionScale")
+        object["previewSettings"] = preview
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: legacyData)
+        XCTAssertEqual(decoded.previewSettings.quality, "Half")
+        XCTAssertFalse(decoded.previewSettings.lockCompositionScale)
+    }
+
     func testTimelineSettingsPersistThroughProjectEncoding() throws {
         var project = EditorProject.make(name: "Timeline Settings")
         project.previewSettings.quality = "Half"
