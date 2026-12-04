@@ -59,6 +59,7 @@ struct EditorWorkspaceView: View {
     @StateObject private var exportService = CompositionExportService()
     @State private var frameCompositor = TimelineFrameCompositor()
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
+    @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
     @State private var layerDockExpanded = false
     @State private var selectedAssetID: UUID?
     @State private var selectedAssetIDs: Set<UUID> = []
@@ -137,8 +138,8 @@ struct EditorWorkspaceView: View {
     private var timelineMedia: [MediaAsset] {
         guard let activeComposition else { return project.media }
         let visibleLayers = activeComposition.layers
-            .sorted { $0.trackIndex < $1.trackIndex }
-            .filter { selectedAssetID == nil || selectedAssetIDs.count > 1 || $0.id == selectedAssetID }
+            .sorted { $0.trackIndex > $1.trackIndex }
+            .filter { selectedAssetID == nil || showAllLayersWhenSelected || selectedAssetIDs.count > 1 || $0.id == selectedAssetID }
             .compactMap { layer -> MediaAsset? in
                 switch layer.source {
                 case .media:
