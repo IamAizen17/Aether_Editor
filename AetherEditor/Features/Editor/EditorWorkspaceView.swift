@@ -12,14 +12,14 @@ private enum ImportMode { case media, audio }
 
 @MainActor
 private struct CompositionPlaybackObserver: ViewModifier {
-    @ObservedObject var driver: CompositionPlaybackDriver
+    @ObservedObject var state: CompositionPlaybackState
     let onFrame: (Int) -> Void
     let onStateChange: (Bool) -> Void
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: driver.frame, perform: onFrame)
-            .onChange(of: driver.isPlaying, perform: onStateChange)
+            .onChange(of: state.frame, perform: onFrame)
+            .onChange(of: state.isPlaying, perform: onStateChange)
     }
 }
 
@@ -87,7 +87,7 @@ struct EditorWorkspaceView: View {
     @State private var importMode: ImportMode = .media
     @State private var isPlaying = false
     @State private var playbackClipID: UUID?
-    @StateObject private var playbackDriver = CompositionPlaybackDriver()
+    @State private var playbackDriver = CompositionPlaybackDriver()
     @State private var currentTime: Double = 0
     @State private var selectedAssetHasAudio = false
     @State private var loopEnabled = false
@@ -250,7 +250,7 @@ struct EditorWorkspaceView: View {
         .onAppear(perform: prepareWorkspace)
         .onChange(of: selectedAssetID, perform: handleSelectionChange)
         .onChange(of: project.previewSettings.quality) { previewQuality = $0 }
-         .modifier(CompositionPlaybackObserver(driver: playbackDriver, onFrame: handlePlaybackFrameChange, onStateChange: handlePlaybackStateChange))
+         .modifier(CompositionPlaybackObserver(state: playbackDriver.state, onFrame: handlePlaybackFrameChange, onStateChange: handlePlaybackStateChange))
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
         .onChange(of: project.media) { media in
             handleMediaChange(media)

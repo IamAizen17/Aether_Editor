@@ -3,9 +3,16 @@ import QuartzCore
 import UIKit
 
 @MainActor
-final class CompositionPlaybackDriver: NSObject, ObservableObject {
-    @Published private(set) var frame = 0
-    @Published private(set) var isPlaying = false
+final class CompositionPlaybackState: ObservableObject {
+    @Published fileprivate(set) var frame = 0
+    @Published fileprivate(set) var isPlaying = false
+}
+
+@MainActor
+final class CompositionPlaybackDriver: NSObject {
+    let state = CompositionPlaybackState()
+    var frame: Int { state.frame }
+    var isPlaying: Bool { state.isPlaying }
 
     private var clock = CompositionPlaybackClock(frameRate: 30, durationFrames: 1)
     private var displayLink: CADisplayLink?
@@ -18,17 +25,17 @@ final class CompositionPlaybackDriver: NSObject, ObservableObject {
             initialFrame: initialFrame,
             loopEnabled: loopEnabled
         )
-        frame = clock.anchorFrame
+        state.frame = clock.anchorFrame
     }
 
     func play() {
         guard !isPlaying else { return }
         if !clock.loopEnabled, frame >= clock.durationFrames - 1 {
             clock.seek(to: 0, at: CACurrentMediaTime())
-            frame = 0
+            state.frame = 0
         }
         clock.play(at: CACurrentMediaTime())
-        isPlaying = true
+        state.isPlaying = true
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         displayLink = link
@@ -40,15 +47,15 @@ final class CompositionPlaybackDriver: NSObject, ObservableObject {
             displayLink = nil
             return
         }
-        frame = clock.pause(at: CACurrentMediaTime())
-        isPlaying = false
+        state.frame = clock.pause(at: CACurrentMediaTime())
+        state.isPlaying = false
         displayLink?.invalidate()
         displayLink = nil
     }
 
     func seek(to frame: Int) {
         clock.seek(to: frame, at: CACurrentMediaTime())
-        self.frame = clock.frame(at: CACurrentMediaTime())
+        state.frame = clock.frame(at: CACurrentMediaTime())
     }
 
     func setLoopEnabled(_ enabled: Bool) {
@@ -65,8 +72,8 @@ final class CompositionPlaybackDriver: NSObject, ObservableObject {
 
     @objc private func tick(_ link: CADisplayLink) {
         let nextFrame = clock.frame(at: link.timestamp)
-        if nextFrame != frame {
-            frame = nextFrame
+        if nextFrame != state.frame {
+            state.frame = nextFrame
         }
         if !clock.loopEnabled, nextFrame >= clock.durationFrames - 1 {
             pause()
