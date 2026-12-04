@@ -621,9 +621,12 @@ struct EditorWorkspaceView: View {
     private var effectsSheet: some View {
         Group {
             if let selectedAssetID {
-                EffectsPanel(effects: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.effects ?? []) { effects in
-                    updateSelectedLayerEffects(effects)
-                }
+                EffectsPanel(
+                    effects: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.effects ?? [],
+                    packageEffects: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.packageEffects ?? [],
+                    onChange: updateSelectedLayerEffects,
+                    onPackageChange: updateSelectedLayerPackageEffects
+                )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
@@ -2127,6 +2130,17 @@ struct EditorWorkspaceView: View {
         case .effects:
             showingMore = true
         }
+    }
+
+    private func updateSelectedLayerPackageEffects(_ effects: [TimelinePackageEffect]) {
+        guard let id = selectedAssetID else { return }
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+        project.compositions[index].layers[layerIndex].packageEffects = effects
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview()
     }
 
     private func updateSelectedLayerEffects(_ effects: [TimelineEffect]) {

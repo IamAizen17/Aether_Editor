@@ -314,6 +314,47 @@ struct EffectsPanel: View {
                         if let selectedEffectID, removed.contains(selectedEffectID) { self.selectedEffectID = nil }
                         commit()
                     }
+                    Section {
+                        ForEach(packageStack) { effect in
+                            HStack(spacing: 10) {
+                                Button { updatePackage(effect.id) { $0.isEnabled.toggle() } } label: {
+                                    Image(systemName: effect.isEnabled ? "eye" : "eye.slash")
+                                        .foregroundStyle(effect.isEnabled ? AetherTheme.accent : AetherTheme.subtleText)
+                                        .frame(width: 28, height: 34)
+                                }
+                                .buttonStyle(.plain)
+                                Button {
+                                    selectedEffectID = nil
+                                    selectedPackageEffectID = effect.id
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "shippingbox.fill").font(.system(size: 14)).foregroundStyle(AetherTheme.accent)
+                                            .frame(width: 30, height: 30).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(installedPackages.first(where: { $0.manifest.id == effect.packageID })?.manifest.name ?? effect.packageID)
+                                                .font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                                            Text("PACKAGE · \(effect.packageVersion)").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.subtleText)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .listRowBackground(AetherTheme.surface)
+                            .listRowSeparatorTint(AetherTheme.separator)
+                        }
+                        .onMove { source, destination in packageStack.move(fromOffsets: source, toOffset: destination); commitPackages() }
+                        .onDelete { offsets in
+                            let removed = offsets.map { packageStack[$0].id }
+                            packageStack.remove(atOffsets: offsets)
+                            if let selectedPackageEffectID, removed.contains(selectedPackageEffectID) { self.selectedPackageEffectID = nil }
+                            commitPackages()
+                        }
+                    } header: {
+                        Text("INSTALLED PACKAGES").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1).foregroundStyle(AetherTheme.secondaryText)
+                    }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -371,6 +412,102 @@ struct EffectsPanel: View {
                     }
                 }
                 .padding(16)
+            }
+        }
+    }
+
+    private func packageEffectDetails(_ effect: TimelinePackageEffect) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "shippingbox.fill").font(.system(size: 15)).foregroundStyle(AetherTheme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(installedPackages.first(where: { $0.manifest.id == effect.packageID })?.manifest.name ?? effect.packageID)
+                        .font(.system(size: 15, weight: .bold)).foregroundStyle(AetherTheme.primaryText).lineLimit(1)
+                    Text("PACKAGE · \(effect.packageVersion)").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
+                }
+                Spacer()
+                Menu {
+                    Button { updatePackage(effect.id) { $0.parameters = [:] } } label: { Label("Reset Parameters", systemImage: "arrow.counterclockwise") }
+                    Button {
+                        var duplicate = effect
+                        duplicate.id = UUID()
+                        packageStack.append(duplicate)
+                        selectedPackageEffectID = duplicate.id
+                        commitPackages()
+                    } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+                    Button(role: .destructive) {
+                        packageStack.removeAll { $0.id == effect.id }
+                        selectedPackageEffectID = nil
+                        commitPackages()
+                    } label: { Label("Remove Package Effect", systemImage: "trash") }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.system(size: 18)).foregroundStyle(AetherTheme.secondaryText).frame(width: 34, height: 34)
+                }
+            }
+            .padding(.horizontal, 15).padding(.vertical, 14)
+            .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+
+            EffectComparisonPreview(effects: [], packageEffects: [effect].filter(\.isEnabled),
+                installedPackages: installedPackages, packageRevision: packageRevision)
+                .frame(height: 156)
+                .padding(14)
+
+            ScrollView {
+                VStack(spacing: 16) {
+                    if let package = installedPackages.first(where: {
+                        $0.manifest.id == effect.packageID && $0.manifest.version == effect.packageVersion
+                    }) {
+                        ForEach(package.manifest.parameters, id: \.key) { parameter in
+                            let definition = EffectParameterDefinition(
+                                key: parameter.key,
+                                title: parameter.title,
+                                range: parameter.minimum...parameter.maximum,
+                                step: parameter.step,
+                                suffix: parameter.unit ?? ""
+                            )
+                            EffectParameterControl(parameter: definition, value: effect.parameters[parameter.key] ?? parameter.defaultValue) { value in
+                                updatePackage(effect.id) { $0.parameters[parameter.key] = value }
+                            }
+                        }
+                        if package.manifest.parameters.isEmpty {
+                            Text("This package has no adjustable parameters.")
+                                .font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else {
+                        Text("This package version is not installed. Reinstall the required package to render this effect.")
+                            .font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(16)
+            }
+        }
+    }
+
+    private func updatePackage(_ id: UUID, _ mutation: (inout TimelinePackageEffect) -> Void) {
+        guard let index = packageStack.firstIndex(where: { $0.id == id }) else { return }
+        mutation(&packageStack[index])
+        commitPackages()
+    }
+
+    private func commitPackages() {
+        onPackageChange(packageStack)
+    }
+
+    private func loadInstalledPackages() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try EffectPackageService().installedPackages() }
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let packages):
+                    installedPackages = packages
+                    packageLoadError = nil
+                case .failure(let error):
+                    installedPackages = []
+                    packageLoadError = error.localizedDescription
+                }
+                packageRevision += 1
             }
         }
     }
@@ -633,14 +770,19 @@ private final class EffectPreviewModel: ObservableObject {
     private var revision = 0
     private var pendingRender: DispatchWorkItem?
 
-    func render(_ effects: [TimelineEffect]) {
+    func render(_ effects: [TimelineEffect], packageEffects: [TimelinePackageEffect] = [], packages: [CompiledEffectPackage] = []) {
         revision += 1
         let currentRevision = revision
         pendingRender?.cancel()
         let source = EffectPreviewModel.sample
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            let result = self.renderer.render(image: source, effects: effects)
+            let packageNodes = packageEffects.compactMap { reference -> PackageEffectNode? in
+                guard reference.isEnabled,
+                      let package = packages.first(where: { $0.manifest.id == reference.packageID && $0.manifest.version == reference.packageVersion }) else { return nil }
+                return PackageEffectNode(package: package, parameterOverrides: reference.parameters)
+            }
+            let result = self.renderer.render(image: source, effects: effects, packageEffects: packageNodes)
             DispatchQueue.main.async {
                 guard self.revision == currentRevision else { return }
                 self.processed = result
@@ -680,6 +822,9 @@ private final class EffectPreviewModel: ObservableObject {
 
 private struct EffectComparisonPreview: View {
     let effects: [TimelineEffect]
+    var packageEffects: [TimelinePackageEffect] = []
+    var installedPackages: [CompiledEffectPackage] = []
+    var packageRevision: Int = 0
     @StateObject private var model = EffectPreviewModel()
 
     var body: some View {
@@ -693,8 +838,10 @@ private struct EffectComparisonPreview: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
         }
-        .onAppear { model.render(effects) }
-        .onChange(of: effects) { model.render($0) }
+        .onAppear { model.render(effects, packageEffects: packageEffects, packages: installedPackages) }
+        .onChange(of: effects) { model.render($0, packageEffects: packageEffects, packages: installedPackages) }
+        .onChange(of: packageEffects) { model.render(effects, packageEffects: $0, packages: installedPackages) }
+        .onChange(of: packageRevision) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages) }
     }
 
     private func previewImage(_ image: UIImage) -> some View {
@@ -705,6 +852,63 @@ private struct EffectComparisonPreview: View {
         Text(title).font(.system(size: 7, weight: .heavy, design: .monospaced)).tracking(0.8)
             .foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 5)
             .background(.black.opacity(0.55), in: Capsule()).padding(7)
+    }
+}
+
+private struct InstalledEffectPackageLibraryPanel: View {
+    let packages: [CompiledEffectPackage]
+    let onAdd: (CompiledEffectPackage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            List {
+                if packages.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("No installed packages").font(.system(size: 14, weight: .semibold))
+                        Text("Install an .aethereffect package to add custom GPU effects here.")
+                            .font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
+                    }
+                    .padding(.vertical, 12)
+                    .listRowBackground(AetherTheme.surface)
+                }
+                ForEach(packages, id: \.manifest.id) { package in
+                    HStack(spacing: 12) {
+                        if let previewFile = package.manifest.previewFile,
+                           let image = UIImage(contentsOfFile: package.packageURL.appendingPathComponent(previewFile).path) {
+                            Image(uiImage: image).resizable().scaledToFill().frame(width: 58, height: 58).clipShape(RoundedRectangle(cornerRadius: 9))
+                        } else {
+                            Image(systemName: "shippingbox.fill").font(.system(size: 22)).foregroundStyle(AetherTheme.accent)
+                                .frame(width: 58, height: 58).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(package.manifest.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                            Text(package.manifest.category.uppercased()).font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
+                            Text("v\(package.manifest.version)").font(.system(size: 9, design: .monospaced)).foregroundStyle(AetherTheme.subtleText)
+                        }
+                        Spacer()
+                        Button("Add") { onAdd(package); dismiss() }
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(AetherTheme.background)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(AetherTheme.accent, in: Capsule())
+                    }
+                    .padding(.vertical, 5)
+                    .listRowBackground(AetherTheme.surface)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(AetherTheme.background)
+            .navigationTitle("Effect Packages")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }.foregroundStyle(AetherTheme.accent)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 
