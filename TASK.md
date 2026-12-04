@@ -321,6 +321,12 @@ User-requested acceptance criteria, in priority order:
 - [ ] Add undo/redo, missing-media relinking and project recovery after core edit actions.
 
 ### Shapes and typography
+- [x] Connect Move & Transform to persisted anchor, position, scale, rotation and opacity values used by preview and export.
+- [x] Connect Border & Shadow controls to persisted layer appearance and compositor rendering.
+- [x] Register persisted custom fonts during app startup so preview and export resolve them before the font panel opens.
+- [x] Preserve original filenames for Photos video and image imports by copying into per-item temporary directories.
+- [x] Add synchronized multi-track audio mixdown and muxing to exported MP4, with an export integration test.
+- [x] Composite timeline layers bottom-to-top so higher track indices appear above older layers.
 - [x] Replace the shape confirmation dialog with a dedicated grid picker for 22 shape primitives.
 - [x] Extend the shape model and renderer with editable fill, stroke, dimensions and rounded-rectangle geometry.
 - [x] Add app-owned TTF/OTF/TTC font import, Core Text registration and persisted font metadata.
