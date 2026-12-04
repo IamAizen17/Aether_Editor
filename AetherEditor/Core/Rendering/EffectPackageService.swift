@@ -321,19 +321,20 @@ final class EffectPackageService {
             let bundledDigest = SHA256.hash(data: shaderData).map { String(format: "%02x", $0) }.joined()
             let destination = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
 
-            if fileManager.fileExists(atPath: destination.path) {
-                let installedManifest = try validate(at: destination)
-                let installedShader = try Data(
-                    contentsOf: destination.appendingPathComponent(installedManifest.shaderFile),
-                    options: [.mappedIfSafe]
-                )
+            let destinationExists = fileManager.fileExists(atPath: destination.path)
+            if destinationExists,
+               let installedManifest = try? validate(at: destination),
+               let installedShader = try? Data(
+                   contentsOf: destination.appendingPathComponent(installedManifest.shaderFile),
+                   options: [.mappedIfSafe]
+               ) {
                 let installedDigest = SHA256.hash(data: installedShader).map { String(format: "%02x", $0) }.joined()
                 if installedManifest.version == manifest.version && installedDigest == bundledDigest {
                     continue
                 }
             }
 
-            _ = try install(at: packageURL, replacingExisting: fileManager.fileExists(atPath: destination.path))
+            _ = try install(at: packageURL, replacingExisting: destinationExists)
         }
     }
 
