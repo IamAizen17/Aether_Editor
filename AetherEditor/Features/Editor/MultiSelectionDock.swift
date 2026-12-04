@@ -29,17 +29,18 @@ struct MultiSelectionDock: View {
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(AetherTheme.separator, lineWidth: 1))
 
-            HStack(spacing: 8) {
-                actionButton("arrow.down.to.line", "Pull together", action: onPullTogether)
-                actionButton("arrow.down.to.line.fill", "Pull with spacing", action: onPullPreservingSpacing)
-                actionButton("square.stack.3d.up", "Precompose", action: onPrecompose)
-                Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 28)
-                Spacer(minLength: 0)
-                alignmentButton("align.horizontal.left", "Align left", action: onAlignLeft)
-                alignmentButton("align.horizontal.center", "Align center", action: onAlignCenter)
-                alignmentButton("align.horizontal.right", "Align right", action: onAlignRight)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    actionButton("arrow.down.to.line", "Pull together", action: onPullTogether)
+                    actionButton("arrow.down.to.line.fill", "Pull with spacing", action: onPullPreservingSpacing)
+                    actionButton("square.stack.3d.up", "Precompose", action: onPrecompose)
+                    Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 28)
+                    alignmentButton("align.horizontal.left", "Align left", action: onAlignLeft)
+                    alignmentButton("align.horizontal.center", "Align center", action: onAlignCenter)
+                    alignmentButton("align.horizontal.right", "Align right", action: onAlignRight)
+                }
+                .padding(.horizontal, 10)
             }
-            .padding(.horizontal, 10)
             .frame(height: 52)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(AetherTheme.separator, lineWidth: 1))
