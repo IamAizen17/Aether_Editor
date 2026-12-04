@@ -240,3 +240,41 @@ Sources:
 - Future manifest work: typed float/angle/toggle/colour/enum/point/vector controls, parameter grouping, keyframe capability metadata, effect preview/help metadata, stable parameter IDs, and a versioned ABI with explicit colour/alpha semantics.
 - Future renderer work: one interleaved effect-instance stack, effect copy/paste for both built-in and package effects, deterministic cache identity, explicit temporal/multipass capabilities, cancellation and concurrency declarations.
 - Security constraint: Metal packages are executable code. Manifest validation is not a sandbox. Before distributing third-party packages, add signing, publisher identity, trust prompts and a clear update/rollback policy.
+
+
+## Effect host behavior and animation research (2026-12-04)
+
+### After Effects SmartFX and render planning
+
+Adobe's SmartFX contract divides an effect into a pre-render phase and a render phase. During pre-render, the effect declares the input pixel region it needs and the output extent it can produce. This allows the host to avoid processing unrelated pixels and to allocate/copy buffers using known bounds. A blur's input requirement expands beyond the requested output region by its sampling radius. Adobe's effect catalogue separately reports GPU acceleration, multi-frame rendering support and supported bit depths for each effect; these are independent capabilities, not one generic "GPU effect" flag.
+
+Aether's ABI v1 intentionally uses fixed-size input/output textures and does not yet express region-of-interest expansion or output-bound changes. Do not silently run large-radius blur, displacement or glow effects against cropped input and claim correct edge results. ABI v2 should add declarative input expansion, output bounds, edge sampling policy and capability flags. The host must plan those bounds before dispatch, then provide only the declared input region.
+
+Sources:
+- https://ae-plugins.docsforadobe.dev/smartfx/smartfx/
+- https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/effects-and-animation-presets/effect-list.html
+- https://ae-plugins.docsforadobe.dev/effect-basics/parameters/
+- https://ae-plugins.docsforadobe.dev/effect-details/multi-frame-rendering-in-ae/
+
+### Alight Motion keyframes, effect stacks and performance
+
+Alight Motion's official App Store description states that it offers 160+ effect building blocks and keyframe animation for all settings. Its Help Center documents copying either one effect or an entire effect stack between layers. Its effect guide lists more than one hundred effects with individual guides, and its performance guide warns that concurrently applying expensive effects across many layers can reduce preview performance; larger blur/radius/strength values can increase the cost. Layer visibility can be used to reduce rendering work.
+
+These are user-facing capabilities, not evidence of Alight Motion's private shader or plug-in implementation. The public sources do not define its package format, shader language, renderer graph or plug-in ABI.
+
+Sources:
+- https://apps.apple.com/ng/app/alight-motion/id1459833443
+- https://support.alightmotion.com/hc/en-us/articles/10536991943569-Effects-Guide
+- https://support.alightmotion.com/hc/en-us/articles/13725250940689-How-do-I-copy-and-paste-effects
+- https://support.alightmotion.com/hc/en-us/articles/10536934703889-Animation-Easing-Curves
+- https://support.alightmotion.com/hc/en-us/articles/10537513451793-Performance-Guide
+- https://guide.alightmotion.com/effects/
+
+### Aether implementation decisions
+
+- Every manifest parameter is animatable by default unless explicitly marked otherwise. Parameter animation is evaluated by the host at the requested composition frame before ABI packing.
+- Each effect instance owns its own parameter keyframes and interpolation. Duplicating an effect duplicates its parameter state and keyframes without sharing mutable state.
+- Effects must live in one ordered per-layer stack. Users can insert, duplicate, reorder, copy and paste any package effect without separating built-ins from imported packages.
+- The render graph must declare the source region needed by each effect. Blur radius, glow spread and displacement bounds must influence upstream sampling and cache identity.
+- Future manifests should describe cost-sensitive controls and runtime capabilities (Metal support, supported pixel formats/precision, temporal dependencies, deterministic behavior and safe concurrent execution). A package must not claim a capability that the runtime has not verified.
+- Package UI should be generated from manifest metadata, expose per-parameter keyframe controls, and show a useful performance warning for high-cost settings rather than silently degrading quality.
