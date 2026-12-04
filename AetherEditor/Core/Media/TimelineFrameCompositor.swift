@@ -1,0 +1,265 @@
+import AVFoundation
+import Foundation
+import UIKit
+
+@MainActor
+final class TimelineFrameCompositor {
+    private var generators: [String: AVAssetImageGenerator] = [:]
+    private let context = CIContext(options: [.cacheIntermediates: true])
+
+    func preRender(
+        composition: TimelineComposition,
+        project: EditorProject,
+        repository: ProjectRepository,
+        cache: PreviewFrameCache,
+        startFrame: Int,
+        frameCount: Int = 60
+    ) async {
+        let start = min(max(startFrame, 0), max(composition.durationFrames - 1, 0))
+        let end = min(start + max(frameCount, 1), composition.durationFrames)
+        guard start < end else { return }
+
+        for frame in start..<end {
+            if Task.isCancelled { return }
+            if cache.precompositionFrame(
+                projectID: project.id,
+                compositionID: composition.id,
+                revision: composition.revision,
+                frame: frame
+            ) != nil { continue }
+
+            guard let image = await render(
+                composition: composition,
+                project: project,
+                repository: repository,
+                cache: cache,
+                frame: frame,
+                depth: 0
+            ) else { continue }
+
+            cache.cachePrecompositionFrame(
+                image,
+                projectID: project.id,
+                compositionID: composition.id,
+                revision: composition.revision,
+                frame: frame
+            )
+        }
+    }
+
+    func render(
+        composition: TimelineComposition,
+        project: EditorProject,
+        repository: ProjectRepository,
+        cache: PreviewFrameCache,
+        frame: Int,
+        depth: Int
+    ) async -> UIImage? {
+        guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
+        let rendererSize = CGSize(width: composition.width, height: composition.height)
+        var renderedLayers: [(TimelineLayer, UIImage)] = []
+
+        for layer in composition.layers.sorted(by: { $0.trackIndex > $1.trackIndex }) {
+            guard layer.isVisible,
+                  frame >= layer.startFrame,
+                  frame < layer.endFrame else { continue }
+            let localFrame = frame - layer.startFrame
+            guard let image = await image(
+                for: layer,
+                localFrame: localFrame,
+                composition: composition,
+                project: project,
+                repository: repository,
+                cache: cache,
+                depth: depth
+            ) else { continue }
+            renderedLayers.append((layer, image))
+        }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: rendererSize, format: format)
+        return renderer.image { output in
+            let cg = output.cgContext
+            cg.clear(CGRect(origin: .zero, size: rendererSize))
+            for (layer, image) in renderedLayers {
+                draw(image, for: layer, frame: frame, in: cg, canvas: rendererSize)
+            }
+        }
+    }
+
+    private func image(
+        for layer: TimelineLayer,
+        localFrame: Int,
+        composition: TimelineComposition,
+        project: EditorProject,
+        repository: ProjectRepository,
+        cache: PreviewFrameCache,
+        depth: Int
+    ) async -> UIImage? {
+        switch layer.source {
+        case .media:
+            guard let mediaID = layer.sourceMediaID,
+                  let asset = project.media.first(where: { $0.id == mediaID }),
+                  let url = try? repository.mediaURL(for: asset, projectID: project.id) else { return nil }
+            switch asset.kind {
+            case .image:
+                return UIImage(contentsOfFile: url.path)
+            case .video:
+                let clip = layer.clips.first { localFrame + layer.startFrame >= $0.startFrame && localFrame + layer.startFrame < $0.endFrame }
+                let sourceFrame: Int
+                if let clip {
+                    let offset = max(localFrame + layer.startFrame - clip.startFrame, 0)
+                    sourceFrame = clip.sourceStartFrame + Int((Double(offset) * clip.playbackRate).rounded())
+                } else {
+                    sourceFrame = localFrame
+                }
+                let key = url.path
+                let generator: AVAssetImageGenerator
+                if let existing = generators[key] {
+                    generator = existing
+                } else {
+                    let created = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+                    created.appliesPreferredTrackTransform = true
+                    created.maximumSize = CGSize(width: composition.width, height: composition.height)
+                    created.requestedTimeToleranceBefore = .zero
+                    created.requestedTimeToleranceAfter = .zero
+                    generators[key] = created
+                    generator = created
+                }
+                do {
+                    let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(TimelineTimebase.normalizedFrameRate(composition.frameRate)))
+                    let result = try await generator.image(at: time)
+                    return UIImage(cgImage: result.image)
+                } catch {
+                    return nil
+                }
+            case .audio, .unknown, .precomposition, .shape, .text:
+                return nil
+            }
+        case .shape:
+            guard let shape = layer.shape else { return nil }
+            return renderShape(shape)
+        case .text:
+            return renderText(layer.text ?? layer.name, size: CGSize(width: composition.width, height: composition.height))
+        case .precomposition:
+            guard let id = layer.precompositionID,
+                  let nested = project.compositions.first(where: { $0.id == id }) else { return nil }
+            let nestedFrame = min(localFrame, max(nested.durationFrames - 1, 0))
+            if let cached = cache.precompositionFrame(
+                projectID: project.id,
+                compositionID: nested.id,
+                revision: nested.revision,
+                frame: nestedFrame
+            ) { return cached }
+            return await render(
+                composition: nested,
+                project: project,
+                repository: repository,
+                cache: cache,
+                frame: nestedFrame,
+                depth: depth + 1
+            )
+        }
+    }
+
+    private func draw(_ image: UIImage, for layer: TimelineLayer, frame: Int, in context: CGContext, canvas: CGSize) {
+        var transform = layer.transform
+        let keyframes = layer.keyframes
+        let position = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "position", at: frame, fallback: [transform.positionX, transform.positionY])
+        let scale = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "scale", at: frame, fallback: [transform.scaleX, transform.scaleY])
+        let rotation = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "rotation", at: frame, fallback: [transform.rotation])
+        let opacity = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "opacity", at: frame, fallback: [transform.opacity])
+        if position.count > 1 { transform.positionX = position[0]; transform.positionY = position[1] }
+        if scale.count > 1 { transform.scaleX = scale[0]; transform.scaleY = scale[1] }
+        if let value = rotation.first { transform.rotation = value }
+        if let value = opacity.first { transform.opacity = value }
+
+        context.saveGState()
+        context.translateBy(x: canvas.width / 2 + transform.positionX, y: canvas.height / 2 + transform.positionY)
+        context.rotate(by: transform.rotation * .pi / 180)
+        context.scaleBy(x: transform.scaleX / 100, y: transform.scaleY / 100)
+        context.translateBy(x: -canvas.width / 2, y: -canvas.height / 2)
+        context.setAlpha(min(max(transform.opacity / 100, 0), 1))
+        image.draw(in: CGRect(origin: .zero, size: canvas))
+        context.restoreGState()
+    }
+
+    private func renderShape(_ shape: TimelineShape) -> UIImage {
+        let size = CGSize(width: shape.width, height: shape.height)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { output in
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: shape.strokeWidth / 2, dy: shape.strokeWidth / 2)
+            let path = shapePath(shape, rect: rect)
+            output.cgContext.setFillColor(color(shape.fillHex).cgColor)
+            output.cgContext.addPath(path.cgPath)
+            output.cgContext.drawPath(using: .fill)
+            if let stroke = shape.strokeHex, shape.strokeWidth > 0 {
+                output.cgContext.setStrokeColor(color(stroke).cgColor)
+                output.cgContext.setLineWidth(shape.strokeWidth)
+                output.cgContext.addPath(path.cgPath)
+                output.cgContext.strokePath()
+            }
+        }
+    }
+
+    private func shapePath(_ shape: TimelineShape, rect: CGRect) -> UIBezierPath {
+        switch shape.kind {
+        case .rectangle:
+            return UIBezierPath(rect: rect)
+        case .roundedRectangle:
+            return UIBezierPath(roundedRect: rect, cornerRadius: shape.cornerRadius)
+        case .ellipse:
+            return UIBezierPath(ovalIn: rect)
+        case .polygon, .star, .path:
+            let points: [[Double]]
+            if shape.points.count >= 3 {
+                points = shape.points
+            } else if shape.kind == .star {
+                points = (0..<10).map { index in
+                    let angle = Double(index) * .pi / 5 - .pi / 2
+                    let radius = index.isMultiple(of: 2) ? 0.5 : 0.22
+                    return [0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius]
+                }
+            } else {
+                points = (0..<6).map { index in
+                    let angle = Double(index) * .pi / 3 - .pi / 2
+                    return [0.5 + cos(angle) * 0.48, 0.5 + sin(angle) * 0.48]
+                }
+            }
+            let path = UIBezierPath()
+            guard let first = points.first else { return path }
+            path.move(to: CGPoint(x: rect.minX + CGFloat(first[0]) * rect.width, y: rect.minY + CGFloat(first[1]) * rect.height))
+            for point in points.dropFirst() {
+                path.addLine(to: CGPoint(x: rect.minX + CGFloat(point[0]) * rect.width, y: rect.minY + CGFloat(point[1]) * rect.height))
+            }
+            path.close()
+            return path
+        }
+    }
+
+    private func renderText(_ text: String, size: CGSize) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { _ in
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: max(size.height * 0.08, 24), weight: .bold),
+                .foregroundColor: UIColor.white,
+                .paragraphStyle: paragraph
+            ]
+            let bounds = CGRect(x: 24, y: size.height * 0.35, width: size.width - 48, height: size.height * 0.3)
+            (text as NSString).draw(in: bounds, withAttributes: attributes)
+        }
+    }
+
+    private func color(_ hex: String) -> UIColor {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        let value = UInt64(cleaned, radix: 16) ?? 0x57E99A
+        let red = CGFloat((value >> 16) & 0xFF) / 255
+        let green = CGFloat((value >> 8) & 0xFF) / 255
+        let blue = CGFloat(value & 0xFF) / 255
+        return UIColor(red: red, green: green, blue: blue, alpha: 1)
+    }
+}
