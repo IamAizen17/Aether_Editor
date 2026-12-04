@@ -69,7 +69,15 @@ final class TimelineFrameCompositor {
         depth: Int
     ) async -> UIImage? {
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
-        let renderScale = min(1, 720 / max(CGFloat(composition.width), CGFloat(composition.height)))
+        let previewDimension: CGFloat
+        switch project.previewSettings.quality {
+        case "Full": previewDimension = 1080
+        case "Half": previewDimension = 540
+        case "Quarter": previewDimension = 270
+        case "Eighth": previewDimension = 135
+        default: previewDimension = 540
+        }
+        let renderScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
         let rendererSize = CGSize(width: max(compositionSize.width * renderScale, 1), height: max(compositionSize.height * renderScale, 1))
         let format = UIGraphicsImageRendererFormat()
@@ -173,7 +181,7 @@ final class TimelineFrameCompositor {
                 } else {
                     let created = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                     created.appliesPreferredTrackTransform = true
-                    created.maximumSize = CGSize(width: 720, height: 720)
+                    created.maximumSize = CGSize(width: 540, height: 540)
                     created.requestedTimeToleranceBefore = .zero
                     created.requestedTimeToleranceAfter = .zero
                     generators[key] = created

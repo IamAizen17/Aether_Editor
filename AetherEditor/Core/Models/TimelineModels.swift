@@ -189,12 +189,14 @@ enum TimelineEffectKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var category: String {
+    var categoryGroup: TimelineEffectCategory {
         switch self {
-        case .radialBlur, .gaussianBlur: return "Blur & Sharpen"
-        case .brightnessContrast, .saturation, .vignette, .hueShift, .colorInvert: return "Color & Light"
+        case .radialBlur, .gaussianBlur: return .blurAndSharpen
+        case .brightnessContrast, .saturation, .vignette, .hueShift, .colorInvert: return .colorAndLight
         }
     }
+
+    var category: String { categoryGroup.rawValue }
 
     var symbol: String {
         switch self {

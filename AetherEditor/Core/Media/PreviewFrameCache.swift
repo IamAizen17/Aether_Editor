@@ -103,7 +103,7 @@ final class PreviewFrameCache: ObservableObject {
             let asset = AVURLAsset(url: url)
             let generator = AVAssetImageGenerator(asset: asset)
             generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 1280, height: 1280)
+            generator.maximumSize = CGSize(width: 540, height: 540)
             generator.requestedTimeToleranceBefore = .zero
             generator.requestedTimeToleranceAfter = .zero
 

@@ -169,6 +169,26 @@ final class ProjectModelTests: XCTestCase {
     }
 }
 
+final class TimelineEffectCatalogTests: XCTestCase {
+    func testEveryBuiltInEffectBelongsToAnAvailableCategory() {
+        let available = Set(TimelineEffectCatalog.availableCategories)
+        XCTAssertEqual(available.count, 2)
+        XCTAssertTrue(TimelineEffectKind.allCases.allSatisfy { available.contains($0.categoryGroup) })
+    }
+
+    func testEffectCatalogFiltersBuiltInsByCategory() {
+        XCTAssertEqual(
+            TimelineEffectCatalog.effects(in: .blurAndSharpen).map(\\.title),
+            ["Radial Blur", "Gaussian Blur"]
+        )
+        XCTAssertEqual(
+            TimelineEffectCatalog.effects(in: .colorAndLight).count,
+            5
+        )
+        XCTAssertTrue(TimelineEffectCatalog.effects(in: .temporal).isEmpty)
+    }
+}
+
 final class ProjectRepositoryTests: XCTestCase {
     func testSaveWritesVersionedProjectDocument() throws {
         let directory = try makeTemporaryDirectory()

@@ -87,10 +87,12 @@
 - [ ] Add draggable keyframe editing and Bezier graph editor.
 - [x] Add Metal-backed Core Image effect rendering and a multi-layer composition compositor foundation.
 - [ ] Complete live playback scheduling, blending modes, render scheduling and adaptive preview quality.
-- [x] Reduce composition preview render and decoded-frame generator maximum dimensions to 720 px pending quality-tier scaling.
+- [x] Make composition preview render resolution follow Auto/Full/Half/Quarter/Eighth quality tiers.
+- [x] Reduce decoded-frame prefetch resolution to 540 px to lower CPU, memory and decode pressure.
 - [x] Coalesce immediate composition preview renders during timeline scrubbing to avoid rendering every transient seek.
 - [x] Reduce decoded-frame memory budget and JPEG cache encoding cost for lower-memory devices.
 - [x] Add persisted effect stack, Radial/Zoom Blur control, shape and text layer models, vector point drawing and text styling controls.
+- [x] Add a central effect category catalogue and category-filtered effect library.
 - [ ] Complete advanced masks, SVG command coverage, layered PSD import, text typography and effect graph.
 - [x] Define the versioned .aethereffect directory-package manifest and strict metadata validation.
 - [x] Add bounded package loading, path/symlink checks, Metal kernel compilation validation and staged installation.

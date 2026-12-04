@@ -372,37 +372,84 @@ private struct SavedEffectStack: Codable, Identifiable {
 
 private struct EffectLibraryPanel: View {
     let onAdd: (TimelineEffectKind) -> Void
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\\.dismiss) private var dismiss
     @State private var search = ""
+    @State private var selectedCategory: TimelineEffectCategory?
 
     private var filtered: [TimelineEffectKind] {
-        TimelineEffectKind.allCases.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.category.localizedCaseInsensitiveContains(search) }
+        TimelineEffectKind.allCases.filter { kind in
+            let matchesCategory = selectedCategory == nil || kind.categoryGroup == selectedCategory
+            let matchesSearch = search.isEmpty
+                || kind.title.localizedCaseInsensitiveContains(search)
+                || kind.category.localizedCaseInsensitiveContains(search)
+            return matchesCategory && matchesSearch
+        }
     }
 
     var body: some View {
         NavigationView {
-            List {
-                ForEach(filtered) { kind in
-                    Button {
-                        onAdd(kind)
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: kind.symbol).font(.system(size: 17)).foregroundStyle(AetherTheme.accent)
-                                .frame(width: 38, height: 38).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(kind.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                                Text(kind.category).font(.system(size: 9)).foregroundStyle(AetherTheme.secondaryText)
+            VStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        categoryChip(title: "All", symbol: "square.grid.2x2", selected: selectedCategory == nil) {
+                            selectedCategory = nil
+                        }
+                        ForEach(TimelineEffectCatalog.availableCategories) { category in
+                            categoryChip(title: category.rawValue, symbol: category.symbol, selected: selectedCategory == category) {
+                                selectedCategory = category
                             }
-                            Spacer()
-                            Image(systemName: "plus.circle.fill").foregroundStyle(AetherTheme.accent)
                         }
                     }
-                    .listRowBackground(AetherTheme.surface)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+
+                if filtered.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                            .font(.system(size: 24))
+                            .foregroundStyle(AetherTheme.secondaryText)
+                        Text("No matching effects")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                        Text("Try another category or search term.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(AetherTheme.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List {
+                        ForEach(filtered) { kind in
+                            Button {
+                                onAdd(kind)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: kind.symbol)
+                                        .font(.system(size: 17))
+                                        .foregroundStyle(AetherTheme.accent)
+                                        .frame(width: 38, height: 38)
+                                        .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(kind.title)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(AetherTheme.primaryText)
+                                        Text(kind.category.uppercased())
+                                            .font(.system(size: 8, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(AetherTheme.secondaryText)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "plus.circle.fill")
+                                        .foregroundStyle(AetherTheme.accent)
+                                }
+                            }
+                            .listRowBackground(AetherTheme.surface)
+                        }
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
             .background(AetherTheme.background)
             .searchable(text: $search, prompt: "Search effects")
             .navigationTitle("Effect Library")
@@ -410,6 +457,21 @@ private struct EffectLibraryPanel: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private func categoryChip(title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                Text(title).font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(selected ? AetherTheme.background : AetherTheme.primaryText)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
+            .background(selected ? AetherTheme.accent : AetherTheme.surface, in: Capsule())
+            .overlay(Capsule().stroke(selected ? AetherTheme.accent : AetherTheme.separator, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 }
 
