@@ -696,9 +696,6 @@ struct EffectsPanel: View {
             savedPresets = loadPresets()
             loadInstalledPackages()
         }
-        .onChange(of: installedPackages) { _ in
-            migrateLegacyEffectsToPackages()
-        }
         .sheet(isPresented: $showingLibrary) {
             EffectLibraryPanel(packages: installedPackages) { package in
                 let reference = TimelinePackageEffect(
