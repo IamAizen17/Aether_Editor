@@ -10,6 +10,7 @@ struct MultiSelectionDock: View {
     let onAlignLeft: () -> Void
     let onAlignCenter: () -> Void
     let onAlignRight: () -> Void
+    let onPrecompose: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
@@ -31,6 +32,7 @@ struct MultiSelectionDock: View {
             HStack(spacing: 8) {
                 actionButton("arrow.down.to.line", "Pull together", action: onPullTogether)
                 actionButton("arrow.down.to.line.fill", "Pull with spacing", action: onPullPreservingSpacing)
+                actionButton("square.stack.3d.up", "Precompose", action: onPrecompose)
                 Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 28)
                 Spacer(minLength: 0)
                 alignmentButton("align.horizontal.left", "Align left", action: onAlignLeft)
