@@ -30,6 +30,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
 struct EditorToolDock: View {
     @Binding var selection: EditorTool
     let onImportMedia: () -> Void
+    let onImportPhotosAction: () -> Void
     let onImportPhotos: () -> Void
     let onImportAudio: () -> Void
     let onMore: () -> Void
@@ -40,7 +41,7 @@ struct EditorToolDock: View {
             ForEach(tools) { tool in
                 if tool == .media {
                     Menu {
-                        Button { selection = .media; onImportPhotos() } label: { Label("Import from Photos", systemImage: "photo.on.rectangle") }
+                        Button { selection = .media; onImportPhotosAction() } label: { Label("Import from Photos", systemImage: "photo.on.rectangle") }
                         Button { selection = .media; onImportMedia() } label: { Label("Import from Files", systemImage: "folder") }
                     } label: {
                         toolButton(tool)

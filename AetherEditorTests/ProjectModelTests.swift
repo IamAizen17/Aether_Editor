@@ -241,3 +241,69 @@ final class MediaImporterTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: copiedFile), Data("sample".utf8))
     }
 }
+
+
+final class TimelineEngineTests: XCTestCase {
+    func testFrameTimebaseUsesExactFrameBoundaries() {
+        XCTAssertEqual(TimelineTimebase.frame(for: 1.5, frameRate: 30), 45)
+        XCTAssertEqual(TimelineTimebase.seconds(for: 45, frameRate: 30), 1.5)
+        XCTAssertEqual(TimelineTimebase.timecode(for: 45, frameRate: 30), "00:00:01:15")
+    }
+
+    func testMarkerToggleAddsAndRemovesOnlyTheSameFrame() {
+        let first = TimelineEngine.toggleMarker([], at: 42)
+        XCTAssertEqual(first.map(\\.frame), [42])
+        let second = TimelineEngine.toggleMarker(first + [TimelineMarker(frame: 90)], at: 42)
+        XCTAssertEqual(second.map(\\.frame), [90])
+    }
+
+    func testMarkerTimeAndTimelinePositionAreDerivedFromFrame() {
+        let marker = TimelineMarker(frame: 90)
+        XCTAssertEqual(marker.positionInFrames, 90)
+        XCTAssertEqual(marker.timeSeconds(frameRate: 30), 3.0, accuracy: 0.0001)
+    }
+
+    func testClipSplitPreservesSourceContinuity() throws {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 20, durationFrames: 100, playbackRate: 2)
+        let (left, right) = try XCTUnwrap(TimelineEngine.split(clip, at: 50))
+        XCTAssertEqual(left.startFrame, 10)
+        XCTAssertEqual(left.durationFrames, 40)
+        XCTAssertEqual(right.startFrame, 50)
+        XCTAssertEqual(right.sourceStartFrame, 100)
+        XCTAssertEqual(right.durationFrames, 60)
+    }
+
+    func testClipTrimAndMoveKeepFrameBasedTiming() throws {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 20, sourceStartFrame: 10, durationFrames: 100)
+        let trimmed = try XCTUnwrap(TimelineEngine.trimStart(clip, to: 35))
+        XCTAssertEqual(trimmed.startFrame, 35)
+        XCTAssertEqual(trimmed.sourceStartFrame, 25)
+        XCTAssertEqual(trimmed.durationFrames, 85)
+        XCTAssertEqual(TimelineEngine.move(trimmed, to: 5).startFrame, 5)
+    }
+
+    func testEnsureClipsPreservesMultipleSegmentsForOneMediaLayer() {
+        let asset = MediaAsset(originalName: "clip.mov", relativePath: "Media/clip.mov", kind: .video)
+        let first = TimelineClip(mediaID: asset.id, trackIndex: 0, startFrame: 0, durationFrames: 30)
+        let second = TimelineClip(mediaID: asset.id, trackIndex: 0, startFrame: 60, durationFrames: 30)
+        let clips = TimelineEngine.ensureClips(media: [asset], existing: [first, second], frameRate: 30, defaultDurationFrames: 900)
+        XCTAssertEqual(clips.count, 2)
+        XCTAssertEqual(clips.map(\.startFrame), [0, 60])
+    }
+
+    func testLegacyProjectDefaultsToNoClipsAndMarkers() throws {
+        var project = EditorProject.make(name: "Legacy Timeline")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "clips")
+        object.removeValue(forKey: "markers")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        project = try decoder.decode(EditorProject.self, from: legacyData)
+        XCTAssertTrue(project.clips.isEmpty)
+        XCTAssertTrue(project.markers.isEmpty)
+    }
+}

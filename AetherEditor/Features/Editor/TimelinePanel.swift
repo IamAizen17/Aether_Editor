@@ -2,10 +2,11 @@ import SwiftUI
 
 struct TimelinePanel: View {
     let media: [MediaAsset]
+    let clips: [TimelineClip]
     @Binding var selectedAssetID: UUID?
     var isSelectedLayerLocked: Bool = false
     var showKeyframeTracks: Bool = false
-    var markers: [Double] = []
+    var markers: [TimelineMarker] = []
     @Binding var currentTime: Double
     var duration: Double
     var frameRate: Int
@@ -19,7 +20,7 @@ struct TimelinePanel: View {
     var body: some View {
         GeometryReader { geometry in
             let laneWidth = max(geometry.size.width - labelWidth, 1)
-            let safeDuration = max(duration.isFinite ? duration : 60, 60)
+            let safeDuration = max(duration.isFinite ? duration : 60, 1)
             let contentWidth = max(laneWidth * 2, CGFloat(safeDuration) * pointsPerSecond + laneWidth)
             let offset = laneWidth / 2 - CGFloat(max(currentTime, 0)) * pointsPerSecond
 
@@ -32,7 +33,10 @@ struct TimelinePanel: View {
                         VStack(spacing: 0) {
                             ForEach(media.indices, id: \.self) { index in
                                 let asset = media[index]
-                                trackRow(asset, index: index, laneWidth: laneWidth, contentWidth: contentWidth, offset: offset)
+                                let assetClips = clips.filter { $0.mediaID == asset.id }.sorted { $0.startFrame < $1.startFrame }
+                                if !assetClips.isEmpty {
+                                    trackRow(asset, clips: assetClips, index: index, laneWidth: laneWidth, offset: offset)
+                                }
                                 if showKeyframeTracks && selectedAssetID == asset.id {
                                     keyframeTrackRow
                                 }
@@ -79,14 +83,28 @@ struct TimelinePanel: View {
                     }
                     .offset(x: offset + 9)
 
-                    ForEach(markers.indices, id: \.self) { index in
-                        VStack(spacing: 0) {
-                            Image(systemName: "diamond.fill")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(.orange)
-                            Rectangle().fill(Color.orange.opacity(0.8)).frame(width: 1, height: 17)
+                    ForEach(markers) { marker in
+                        let markerColor: Color = marker.color == "Orange" ? .orange : AetherTheme.accent
+                        Button {
+                            onSeek(TimelineTimebase.seconds(for: marker.frame, frameRate: frameRate))
+                        } label: {
+                            VStack(spacing: 0) {
+                                Image(systemName: "diamond.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(markerColor)
+                                Rectangle().fill(markerColor.opacity(0.85)).frame(width: 1, height: 17)
+                            }
+                            .frame(width: 16, height: 28)
+                            .contentShape(Rectangle())
                         }
-                        .offset(x: offset + CGFloat(markers[index]) * pointsPerSecond + 9, y: 0)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Marker at frame \(marker.frame), \(TimelineTimebase.timecode(for: marker.frame, frameRate: frameRate))")
+                        .contextMenu {
+                            Text("Frame \(marker.frame)")
+                            Text("Time \(TimelineTimebase.timecode(for: marker.frame, frameRate: frameRate))")
+                            Text("Timeline position \(marker.positionInFrames) frames")
+                        }
+                        .offset(x: offset + CGFloat(TimelineTimebase.seconds(for: marker.frame, frameRate: frameRate)) * pointsPerSecond + 1)
                     }
                 }
                 .frame(width: proxy.size.width, height: 35, alignment: .topLeading)
@@ -110,9 +128,10 @@ struct TimelinePanel: View {
         .background(AetherTheme.surface)
     }
 
-    private func trackRow(_ asset: MediaAsset, index: Int, laneWidth: CGFloat, contentWidth: CGFloat, offset: CGFloat) -> some View {
+    private func trackRow(_ asset: MediaAsset, clips: [TimelineClip], index: Int, laneWidth: CGFloat, offset: CGFloat) -> some View {
         let selected = selectedAssetID == asset.id
         let tint = color(for: asset.labelColor)
+
         return HStack(spacing: 0) {
             Button {
                 selectedAssetID = selected ? nil : asset.id
@@ -148,23 +167,29 @@ struct TimelinePanel: View {
 
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(selected ? tint.opacity(0.25) : tint.opacity(0.13))
-                        .frame(width: clipWidth(for: asset), height: 30)
-                        .overlay {
-                            HStack(spacing: 6) {
-                                Capsule().fill(tint).frame(width: 3, height: 18)
-                                if asset.kind == .audio { Image(systemName: "waveform").font(.system(size: 9, weight: .bold)) }
-                                Text(asset.originalName).font(.system(size: 9, weight: .semibold)).lineLimit(1)
-                                Spacer(minLength: 4)
+                    ForEach(clips) { clip in
+                        let startSeconds = TimelineTimebase.seconds(for: clip.startFrame, frameRate: frameRate)
+                        let durationSeconds = Double(clip.durationFrames) / Double(TimelineTimebase.normalizedFrameRate(frameRate))
+                        let clipWidth = max(CGFloat(durationSeconds) * pointsPerSecond, 18)
+                        let clipOffset = offset + CGFloat(startSeconds) * pointsPerSecond + 9
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(selected ? tint.opacity(0.25) : tint.opacity(0.13))
+                            .frame(width: clipWidth, height: 30)
+                            .overlay {
+                                HStack(spacing: 6) {
+                                    Capsule().fill(tint).frame(width: 3, height: 18)
+                                    if asset.kind == .audio { Image(systemName: "waveform").font(.system(size: 9, weight: .bold)) }
+                                    Text(asset.originalName).font(.system(size: 9, weight: .semibold)).lineLimit(1)
+                                    Spacer(minLength: 4)
+                                }
+                                .foregroundStyle(selected ? tint : AetherTheme.primaryText)
+                                .padding(.horizontal, 8)
                             }
-                            .foregroundStyle(selected ? tint : AetherTheme.primaryText)
-                            .padding(.horizontal, 8)
-                        }
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.32), lineWidth: selected ? 1.4 : 0.8))
-                        .offset(x: offset + 9)
-                        .contentShape(Rectangle())
-                        .onTapGesture { selectedAssetID = selected ? nil : asset.id }
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.32), lineWidth: selected ? 1.4 : 0.8))
+                            .offset(x: clipOffset)
+                            .contentShape(Rectangle())
+                            .onTapGesture { selectedAssetID = selected ? nil : asset.id }
+                    }
                 }
                 .frame(width: proxy.size.width, height: 46, alignment: .leading)
                 .clipped()
@@ -205,17 +230,10 @@ struct TimelinePanel: View {
     }
 
     private func snappedTime(_ seconds: Double) -> Double {
-        let fps = Double(max(frameRate, 1))
-        let frameSnapped = (seconds * fps).rounded() / fps
-        if let marker = markers.min(by: { abs($0 - frameSnapped) < abs($1 - frameSnapped) }),
-           abs(marker - frameSnapped) <= 0.5 {
-            return marker
-        }
-        return frameSnapped
-    }
-
-    private func clipWidth(for asset: MediaAsset) -> CGFloat {
-        CGFloat(min(max(asset.originalName.count * 7, 112), 260))
+        let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
+        let candidates = markers.map(\.frame) + clips.flatMap { [$0.startFrame, $0.endFrame] }
+        let snapped = TimelineEngine.snappedFrame(frame, candidates: candidates, tolerance: max(Int(Double(frameRate) * 0.08), 1))
+        return TimelineTimebase.seconds(for: snapped, frameRate: frameRate)
     }
 
     private func color(for name: String) -> Color {

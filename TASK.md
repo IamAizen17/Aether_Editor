@@ -7,7 +7,7 @@
 - Keep active development on `test-flight` and update PR #2 only.
 - Vanta Studio is a technical reference for media workflows only. Do not port its compressor, compression UI, or source code.
 - Aether Editor is proprietary and closed source. Do not add an open-source license.
-- Keep engine implementation deferred until UI completion.
+- Engine implementation is active; prioritize the frame-based composition timeline and playback pipeline over UI-only placeholders.
 
 ## App shell and project setup
 - [x] Home, Projects, centered create action, AI Features and Settings dock.
@@ -43,7 +43,7 @@
 - [x] Separate Main Camera selection from the future 3D Camera option.
 - [x] Refresh timeline presentation with a layer rail, clip lanes and ruler. Clip editing and timeline zoom behavior remain engine work.
 - [x] Add Aether Default, White, OLED Dark, Eye Protection and Custom appearance themes.
-- [x] Replace the composition Media dock action with a Photos / Files import menu while retaining the direct Photos picker beside preview quality.
+- [x] Replace the composition Media dock action with a Photos / Files import menu and remove the separate Photos shortcut beside preview quality.
 - [x] Reorder transport controls to Previous, Play/Pause, Next, with a separate marker control and spacing for Undo/Redo and full-screen preview.
 - [x] Center the transport cluster independently of the left and right tool groups.
 - [x] Remove the decorative ACTIVE COMPOSITION overlay from the preview canvas.
@@ -61,19 +61,24 @@
 - [ ] Validate accessibility labels, Dynamic Type, VoiceOver and landscape layout.
 - [ ] Complete physical iPhone/iPad UI review.
 
-## Engine backlog (deferred until UI completion)
-- [ ] Composition, track, layer, clip, marker and media-reference models.
-- [ ] Deterministic frame/timebase and tested frame conversion.
-- [ ] Clip placement, trim, split, move, snapping, zoom and playhead scrubbing.
+## Engine implementation
+- [x] Add persisted frame-based timeline clip and marker models with backward-compatible project decoding.
+- [ ] Replace the selected-source preview with a composition-level multi-track playback engine.
+- [x] Deterministic frame/timebase and tested frame conversion.
+- [x] Add frame-based clip placement data, trim/split/move primitives, shared timeline scrolling and playhead scrubbing.
+- [x] Render multiple clip segments on each layer using one shared ruler/playhead transform.
+- [ ] Wire clip drag/trim gestures, edge snapping, magnetic ripple edits and timeline zoom to the engine.
 - [ ] Implement clip cut-left, split-at-playhead, cut-right and speed changes.
 - [ ] Implement layer volume/mute, audio extraction, and audio-track inspection.
 - [ ] Persist layer visibility, solo, lock, motion blur, parenting, 3D state and keyframe-track visibility.
 - [ ] Implement precomposition as a nested composition that replaces selected source layers with a single composition layer while preserving editable child layers.
-- [ ] Implement marker model, marker editing, navigation and project persistence.
+- [x] Persist frame-addressed markers; add/remove at the current playhead frame and navigate between markers.
+- [ ] Add marker labels, colours, contextual editing and marker inspector.
 - [ ] Implement true compositing for multiple visible layers and solo/hide semantics.
 - [ ] Project duration derived from the furthest clip end while preserving a user minimum.
 - [ ] Undo/redo command history, autosave and crash recovery.
-- [ ] Playback transport synchronized to composition time.
+- [x] Synchronize selected-source playback to its clip start, source in-frame and playback rate.
+- [ ] Build composition-level playback scheduling across simultaneous tracks.
 - [ ] Position, scale, rotation, anchor and opacity properties.
 - [ ] Border/shadow, blending/opacity, shape editing, effects and presets property panels.
 - [ ] Precision numeric/ruler controls and continuous position trackpad.
@@ -86,8 +91,10 @@
 
 ## Media pipeline backlog
 - [ ] Import progress, cancellation and duplicate detection.
-- [ ] Asynchronous media metadata inspection and thumbnail generation.
-- [ ] Waveform generation, preview caching and media relinking.
+- [x] Asynchronously inspect video/audio source durations and populate imported clip lengths in composition frames.
+- [ ] Add asynchronous thumbnail generation and image duration/hold controls.
+- [x] Add a bounded decoded CVPixelBuffer cache fed by AVPlayerItemVideoOutput for video preview frames.
+- [ ] Add frame-cache prefetch, memory-pressure handling, waveform generation and media relinking.
 - [ ] Asset cleanup and missing-media recovery.
 
 ## Release readiness
@@ -97,7 +104,7 @@
 - [ ] Verify signed archive and TestFlight upload only after credentials are configured.
 
 ## Current status
-- Menu and editor UI work remains the active priority. Engine implementation is intentionally deferred.
-- The selected-layer panel and overflow menus are present. The ruler now scrubs the selected source player, snaps to frame boundaries/nearby markers, and scrolls the placeholder layer lanes beneath a fixed playhead. Real clip start/end timing, clip editing, audio controls, true layer compositing, and precomposition remain engine work.
+- The project has transitioned into engine development. Frame-based timeline and decoded-video-cache foundations are active; the next milestone is multi-track composition playback.
+- The timeline now persists frame-addressed clips and markers, uses tested frame/timebase primitives, supports clip move/trim/split operations in the model layer, and renders multiple clip segments per layer under a shared playhead transform. Marker toggling and navigation are frame-based. Selected-source playback maps through clip source-in and playback-rate values; AVPlayerItemVideoOutput feeds a bounded decoded-frame cache used by the preview, and imported video/audio durations are inspected asynchronously. Multi-track playback, cache prefetch/memory-pressure policy, interactive clip gestures, image hold-duration controls, audio mixing, compositing and precomposition remain in progress.
 - Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
 - Active development branch: `test-flight`; active PR: #2.

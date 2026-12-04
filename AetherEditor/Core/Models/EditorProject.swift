@@ -66,6 +66,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
     var frameRate: Int
     var duration: Double
     var media: [MediaAsset]
+    var clips: [TimelineClip]
+    var markers: [TimelineMarker]
     var backgroundHex: String
     var previewSettings: EditorPreviewSettings
     var editingSettings: EditorEditingSettings
@@ -94,6 +96,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
             frameRate: frameRate,
             duration: 30,
             media: [],
+            clips: [],
+            markers: [],
             backgroundHex: backgroundHex,
             aspectPreset: aspectPreset
         )
@@ -109,6 +113,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
         frameRate: Int,
         duration: Double,
         media: [MediaAsset],
+        clips: [TimelineClip] = [],
+        markers: [TimelineMarker] = [],
         backgroundHex: String = "#080B0C",
         aspectPreset: String? = nil,
         previewSettings: EditorPreviewSettings = EditorPreviewSettings(),
@@ -124,6 +130,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
         self.frameRate = frameRate
         self.duration = duration
         self.media = media
+        self.clips = clips
+        self.markers = markers
         self.backgroundHex = backgroundHex
         self.previewSettings = previewSettings
         self.editingSettings = editingSettings
@@ -131,7 +139,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, createdAt, modifiedAt, width, height, aspectPreset, frameRate, duration, media, backgroundHex
-        case previewSettings, editingSettings
+        case previewSettings, editingSettings, clips, markers
     }
 
     init(from decoder: Decoder) throws {
@@ -146,6 +154,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
         frameRate = try values.decodeIfPresent(Int.self, forKey: .frameRate) ?? 30
         duration = try values.decodeIfPresent(Double.self, forKey: .duration) ?? 30
         media = try values.decodeIfPresent([MediaAsset].self, forKey: .media) ?? []
+        clips = try values.decodeIfPresent([TimelineClip].self, forKey: .clips) ?? []
+        markers = try values.decodeIfPresent([TimelineMarker].self, forKey: .markers) ?? []
         backgroundHex = try values.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#080B0C"
         previewSettings = try values.decodeIfPresent(EditorPreviewSettings.self, forKey: .previewSettings) ?? EditorPreviewSettings()
         editingSettings = try values.decodeIfPresent(EditorEditingSettings.self, forKey: .editingSettings) ?? EditorEditingSettings()
@@ -163,6 +173,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
         try values.encode(frameRate, forKey: .frameRate)
         try values.encode(duration, forKey: .duration)
         try values.encode(media, forKey: .media)
+        try values.encode(clips, forKey: .clips)
+        try values.encode(markers, forKey: .markers)
         try values.encode(backgroundHex, forKey: .backgroundHex)
         try values.encode(previewSettings, forKey: .previewSettings)
         try values.encode(editingSettings, forKey: .editingSettings)

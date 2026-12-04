@@ -127,6 +127,7 @@ final class ProjectStore: ObservableObject {
             project.createdAt = Date()
             project.modifiedAt = project.createdAt
             project.media = []
+            project.clips = []
             try repository.save(project)
             projects.insert(project, at: 0)
             lastError = "Project imported. Re-import its media because external media is not bundled yet."
@@ -180,6 +181,8 @@ final class ProjectStore: ObservableObject {
             do {
                 let asset = try importer.importFile(from: url, to: mediaDirectory)
                 updated.media.append(asset)
+                let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
+                updated.clips.append(TimelineClip(mediaID: asset.id, trackIndex: updated.media.count - 1, durationFrames: durationFrames))
                 importedAssets.append(asset)
             } catch {
                 failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
@@ -208,6 +211,7 @@ final class ProjectStore: ObservableObject {
     func removeMedia(_ asset: MediaAsset, from project: EditorProject) -> EditorProject {
         var updated = project
         updated.media.removeAll { $0.id == asset.id }
+        updated.clips.removeAll { $0.mediaID == asset.id }
         updated.modifiedAt = Date()
         do {
             try repository.save(updated)

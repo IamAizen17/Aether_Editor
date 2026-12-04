@@ -25,14 +25,15 @@ The full UI specification, interaction states, panel inventory, and acceptance c
 ## Recent UI refinements
 
 - The home dock uses a five-slot layout with a centered create action and equal navigation targets.
+- Media import is routed through a Photos / Files source menu. Replacing media asks for the same source choice; the separate Photos shortcut beside preview quality is removed.
 - Composition preview quality is selected from the top-right composition control. Preview settings explain Auto, Full, Half, Quarter and Eighth in terms of preview workload and relative resolution.
 - Composition zoom supports 25%, 50%, 75%, 100% and 200%, pinch adjustment, double-tap reset and a project-level lock in Preview settings.
 - The camera menu is reserved for Main Camera and a future 3D Camera. The 3D entry remains unavailable until camera/render support is implemented.
 - Custom width and height inputs are shown only for the Custom aspect preset.
 - Preview parameter controls use a custom ruler/tick interaction instead of the default system slider.
 - Appearance presets include Aether Default, White Theme, OLED-oriented Dark Theme, Eye Protection and Custom interface colours.
-- The timeline ruler is connected to source playback time. Scrubbing snaps to composition-frame boundaries and nearby manual markers; the playhead remains fixed while ruler ticks, markers and placeholder layer lanes scroll beneath it. Tapping the selected layer/clip again clears the selection.
-- Timeline rows still represent imported assets, not editable clips with independent start/end times. Clip placement, trim, split, move, reorder, snapping between clip edges and nonlinear editing remain deferred to the engine phase.
+- The timeline uses persisted frame-based clips and markers. Ruler ticks, marker guides and every clip lane share one frame-to-pixel transform, so all tracks move together under a fixed playhead. Marker controls toggle one marker per composition frame and show a lit state when the playhead is on a marker. Each marker stores its frame index; timecode and horizontal position are derived from frame rate and timeline scale.
+- Timeline clips have independent composition start frames, source in-frames, duration frames, track indices and playback rates. A layer can contain multiple segments. Frame-based move, trim, split and snapping primitives are in the engine. Imported video/audio clip durations are inspected asynchronously. Interactive clip gestures, image hold-duration controls, multi-track composition playback, decoded-frame cache prefetch and memory-pressure handling remain in progress.
 
 ## Selected-layer workflow
 
@@ -45,7 +46,7 @@ The full UI specification, interaction states, panel inventory, and acceptance c
 - Layer copy/paste duplicates the layer reference while sharing its project-owned media file. Deleting one duplicate must not remove a media file still referenced by another layer.
 - Per-layer label colours are stored in the project manifest and tint each layer's timeline clip. Keyframe-track display is currently a visual placeholder until the keyframe engine exists.
 - Precompose follows the After Effects model: selected layers become children of a new nested composition, and the parent composition receives one precomp layer in their place. Opening the precomp exposes the original child layers.
-- Clip trimming/splitting, speed/volume processing, true solo compositing, persistent layer switches, parenting, 3D conversion, keyframes, precomposition and audio extraction require engine support and are not claimed as implemented. Markers currently use the selected AVPlayer time and are session-only; marker persistence belongs to the engine.
+- Clip move/trim/split primitives exist in the engine model but are not yet exposed as timeline gestures. Speed/volume processing, true solo compositing, persistent layer switches, parenting, 3D conversion, keyframes, precomposition and audio extraction remain engine work. Markers are stored in the project manifest and toggle at the current composition frame. Their timecode and timeline position are derived rather than stored as pixel coordinates.
 
 ## Design status
 

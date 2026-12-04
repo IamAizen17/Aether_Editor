@@ -3,6 +3,8 @@ import AVKit
 import SwiftUI
 import PhotosUI
 import CoreTransferable
+import CoreVideo
+import QuartzCore
 import UniformTypeIdentifiers
 
 private enum ImportMode { case media, audio }
@@ -28,6 +30,7 @@ struct EditorWorkspaceView: View {
     @State private var project: EditorProject
     @State private var player: AVPlayer?
     @State private var loopObserver: Any?
+    @StateObject private var frameCache = DecodedFrameCache()
     @State private var selectedAssetID: UUID?
     @State private var selectedTool: EditorTool = .select
     @State private var showingImporter = false
@@ -44,6 +47,7 @@ struct EditorWorkspaceView: View {
     @State private var layerSolo = false
     @State private var showKeyframeTracks = false
     @State private var replaceTargetID: UUID?
+    @State private var showingImportSourceDialog = false
     @State private var showingSettings = false
     @State private var showingLayerSettings = false
     @State private var showingMore = false
@@ -56,7 +60,6 @@ struct EditorWorkspaceView: View {
     @State private var currentTime: Double = 0
     @State private var selectedAssetHasAudio = false
     @State private var loopEnabled = false
-    @State private var beatMarkers: [Double] = []
     @State private var showGrid = false
     @State private var compositionScale = 1.0
     @State private var cameraMode = "Main Camera"
@@ -71,6 +74,8 @@ struct EditorWorkspaceView: View {
     }
 
     private var selectedAsset: MediaAsset? { project.media.first { $0.id == selectedAssetID } }
+    private var currentFrame: Int { frameCache.latestFrameIndex ?? TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate) }
+    private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
     private var timelineDuration: Double {
         guard let duration = player?.currentItem?.duration.seconds, duration.isFinite, duration > 0 else { return 60 }
         return max(duration, 1)
@@ -94,7 +99,7 @@ struct EditorWorkspaceView: View {
                         Rectangle().fill(AetherTheme.separator).frame(width: 1)
                         VStack(spacing: 0) {
                             timelineHeader
-                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks, markers: beatMarkers, currentTime: $currentTime, duration: timelineDuration, frameRate: project.frameRate, onSeek: seekTimeline)
+                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks, clips: project.clips, markers: project.markers, currentTime: $currentTime, duration: timelineDuration, frameRate: project.frameRate, onSeek: seekTimeline)
                         }
                         .frame(width: min(geometry.size.width * 0.4, 460))
                     }
@@ -103,14 +108,16 @@ struct EditorWorkspaceView: View {
                     preview.frame(maxWidth: .infinity, maxHeight: .infinity)
                     transport
                     timelineHeader
-                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks, markers: beatMarkers, currentTime: $currentTime, duration: timelineDuration, frameRate: project.frameRate, onSeek: seekTimeline)
+                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks, clips: project.clips, markers: project.markers, currentTime: $currentTime, duration: timelineDuration, frameRate: project.frameRate, onSeek: seekTimeline)
                         .frame(height: timelineExpanded ? geometry.size.height * 0.52 : 190)
                     bottomDock
                 }
             }
             .background(AetherTheme.background)
             .onAppear {
+                ensureTimelineClips()
                 configurePlayer()
+                inspectMediaDurations(project.media)
             }
             .onChange(of: selectedAssetID) { _ in
                 configurePlayer()
@@ -125,6 +132,8 @@ struct EditorWorkspaceView: View {
                 if let selectedAssetID = selectedAssetID, !media.contains(where: { $0.id == selectedAssetID }) {
                     self.selectedAssetID = nil
                 }
+                ensureTimelineClips()
+                inspectMediaDurations(media)
             }
             .onChange(of: selectedPhotoItems) { items in
                 guard !items.isEmpty else { return }
@@ -158,11 +167,16 @@ struct EditorWorkspaceView: View {
             }
         }
         .background(AetherTheme.background.ignoresSafeArea())
+        .confirmationDialog("Import Media From", isPresented: $showingImportSourceDialog, titleVisibility: .visible) {
+            Button("Photos") { showingPhotosPicker = true }
+            Button("Files") { startImport(.media) }
+            Button("Cancel", role: .cancel) { replaceTargetID = nil }
+        }
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(isPresented: $showingFullscreenComposition) {
             ZStack(alignment: .topTrailing) {
                 AetherTheme.background.ignoresSafeArea()
-                EditorPreviewCanvas(project: project, selectedAsset: layerHidden ? nil : selectedAsset, mediaURL: selectedURL, player: player, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+                EditorPreviewCanvas(project: project, selectedAsset: layerHidden ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                     .padding(24)
                 Button { showingFullscreenComposition = false } label: {
                     Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
@@ -358,7 +372,7 @@ struct EditorWorkspaceView: View {
                 EditorToolDock(
                     selection: $selectedTool,
                     onImportMedia: { startImport(.media) },
-                    onImportPhotos: { showingPhotosPicker = true },
+                    onImportPhotosAction: { showingPhotosPicker = true },
                     onImportAudio: { startImport(.audio) },
                     onMore: { showingMore = true },
                     onSelectTool: chooseTool
@@ -374,17 +388,6 @@ struct EditorWorkspaceView: View {
                     .font(.system(size: 9, weight: .bold)).tracking(1.1)
                     .foregroundStyle(AetherTheme.secondaryText)
                 Spacer()
-                PhotosPicker(
-                    selection: $selectedPhotoItems,
-                    maxSelectionCount: 20,
-                    matching: .any(of: [.images, .videos]),
-                    photoLibrary: .shared()
-                ) {
-                    Label("Photos", systemImage: "photo.on.rectangle.angled")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(AetherTheme.accent)
-                }
-                .accessibilityLabel("Import photos and videos from Photos")
                 Menu {
                     ForEach(["Auto", "Full", "Half", "Quarter", "Eighth"], id: \.self) { quality in
                         Button {
@@ -410,7 +413,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -452,23 +455,18 @@ struct EditorWorkspaceView: View {
             HStack(spacing: 7) {
                 Button { addMarker() } label: {
                     VStack(spacing: 2) {
-                        Image(systemName: "bookmark.fill").font(.system(size: 12, weight: .bold))
+                        Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark")
+                            .font(.system(size: 12, weight: .bold))
                         Text("MARK").font(.system(size: 7, weight: .heavy, design: .monospaced))
                     }
-                    .foregroundStyle(AetherTheme.accent)
+                    .foregroundStyle(hasMarkerAtPlayhead ? AetherTheme.accent : AetherTheme.secondaryText)
                     .frame(width: 40, height: 38)
-                    .background(AetherTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(AetherTheme.accent.opacity(0.28), lineWidth: 1))
-                    .overlay(alignment: .topTrailing) {
-                        if !beatMarkers.isEmpty {
-                            Text("\(beatMarkers.count)")
-                                .font(.system(size: 7, weight: .bold, design: .monospaced))
-                                .foregroundStyle(AetherTheme.background)
-                                .padding(3).background(AetherTheme.accent, in: Circle()).offset(x: 3, y: -3)
-                        }
-                    }
+                    .background((hasMarkerAtPlayhead ? AetherTheme.accent : AetherTheme.secondaryText).opacity(hasMarkerAtPlayhead ? 0.16 : 0.08), in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke((hasMarkerAtPlayhead ? AetherTheme.accent : AetherTheme.secondaryText).opacity(0.32), lineWidth: 1))
+                    .shadow(color: hasMarkerAtPlayhead ? AetherTheme.accent.opacity(0.55) : .clear, radius: 7)
+                    
                 }
-                .accessibilityLabel("Add timeline marker")
+                .accessibilityLabel(hasMarkerAtPlayhead ? "Remove marker at frame \(currentFrame)" : "Add marker at frame \(currentFrame)")
                 Menu {
                     Button { selectedAssetID = project.media.first?.id } label: { Label("Select First Layer", systemImage: "square.stack") }
                     Button { duplicateSelectedLayer() } label: { Label("Duplicate Layer", systemImage: "plus.square.on.square") }.disabled(selectedAsset == nil)
@@ -559,11 +557,40 @@ struct EditorWorkspaceView: View {
     }
 
     private func timecode(_ seconds: Double) -> String {
-        let fps = max(project.frameRate, 1)
-        let safe = seconds.isFinite ? max(seconds, 0) : 0
-        let frames = Int((safe * Double(fps)).rounded(.down))
-        let totalSeconds = frames / fps
-        return String(format: "%02d:%02d:%02d:%02d", totalSeconds / 3600, (totalSeconds % 3600) / 60, totalSeconds % 60, frames % fps)
+        TimelineTimebase.timecode(for: frameCache.latestFrameIndex ?? TimelineTimebase.frame(for: seconds, frameRate: project.frameRate), frameRate: project.frameRate)
+    }
+
+    private func inspectMediaDurations(_ assets: [MediaAsset]) {
+        let inspectedProjectID = project.id
+        Task { @MainActor in
+            for asset in assets where asset.kind == .video || asset.kind == .audio {
+                guard let url = try? repository.mediaURL(for: asset, projectID: inspectedProjectID) else { continue }
+                do {
+                    let source = AVURLAsset(url: url)
+                    let assetDuration = try await source.load(.duration)
+                    let duration = assetDuration.seconds
+                    guard duration.isFinite, duration > 0,
+                          project.id == inspectedProjectID,
+                          project.media.contains(where: { $0.id == asset.id }) else { continue }
+                    let relatedClips = project.clips.filter { $0.mediaID == asset.id }
+                    guard relatedClips.count == 1, let clipIndex = project.clips.firstIndex(where: { $0.mediaID == asset.id }) else { continue }
+                    let measuredFrames = TimelineTimebase.frame(for: duration, frameRate: project.frameRate)
+                    guard project.clips[clipIndex].durationFrames != measuredFrames else { continue }
+                    project.clips[clipIndex].durationFrames = max(measuredFrames, 1)
+                    store.save(project)
+                } catch {
+                    continue
+                }
+            }
+        }
+    }
+
+    private func ensureTimelineClips() {
+        let durationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
+        let clips = TimelineEngine.ensureClips(media: project.media, existing: project.clips, frameRate: project.frameRate, defaultDurationFrames: durationFrames)
+        guard clips != project.clips else { return }
+        project.clips = clips
+        store.save(project)
     }
 
     private func importPhotos(_ items: [PhotosPickerItem]) {
@@ -604,8 +631,16 @@ struct EditorWorkspaceView: View {
             }
 
             if !temporaryURLs.isEmpty {
+                let previousAsset = replaceTargetID.flatMap { targetID in project.media.first(where: { $0.id == targetID }) }
+                let previousCount = project.media.count
                 project = store.importMedia(from: temporaryURLs, into: project)
-                selectedAssetID = project.media.last?.id
+                if let previousAsset, let replacement = project.media.last, project.media.count > previousCount {
+                    project = store.removeMedia(previousAsset, from: project)
+                    selectedAssetID = replacement.id
+                } else {
+                    selectedAssetID = project.media.last?.id
+                }
+                replaceTargetID = nil
             }
             for url in temporaryURLs {
                 try? FileManager.default.removeItem(at: url)
@@ -626,17 +661,26 @@ struct EditorWorkspaceView: View {
     }
 
     private func seekTimeline(to seconds: Double) {
-        let frameRate = Double(max(project.frameRate, 1))
-        let snapped = (max(seconds, 0) * frameRate).rounded() / frameRate
-        let bounded = min(snapped, timelineDuration)
+        let frame = TimelineTimebase.frame(for: seconds, frameRate: project.frameRate)
+        let boundedFrame = min(frame, TimelineTimebase.frame(for: timelineDuration, frameRate: project.frameRate))
+        let bounded = TimelineTimebase.seconds(for: boundedFrame, frameRate: project.frameRate)
         currentTime = bounded
+        frameCache.removeAll()
         player?.pause()
         isPlaying = false
-        player?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        if let clip = project.clips.first(where: { $0.mediaID == selectedAssetID }) {
+            let localFrames = max(boundedFrame - clip.startFrame, 0)
+            let sourceFrame = clip.sourceStartFrame + Int((Double(localFrames) * clip.playbackRate).rounded())
+            let sourceTime = TimelineTimebase.seconds(for: sourceFrame, frameRate: project.frameRate)
+            player?.seek(to: CMTime(seconds: sourceTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        } else {
+            player?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        }
     }
 
     private func configurePlayer() {
         removeLoopObserver()
+        frameCache.removeAll()
         guard let selectedAsset,
               selectedAsset.kind == .video || selectedAsset.kind == .audio,
               let url = try? repository.mediaURL(for: selectedAsset, projectID: project.id) else {
@@ -663,18 +707,48 @@ struct EditorWorkspaceView: View {
             }
         }
         player?.pause()
-        let newPlayer = AVPlayer(url: url)
+        let playerItem = AVPlayerItem(url: url)
+        let output = selectedAsset.kind == .video ? AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ]) : nil
+        if let output { playerItem.add(output) }
+        let newPlayer = AVPlayer(playerItem: playerItem)
         player = newPlayer
         let loopBinding = $loopEnabled
-        loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / Double(max(project.frameRate, 1)), preferredTimescale: 600), queue: .main) { time in
+        let selectedClip = project.clips.first(where: { $0.mediaID == selectedAsset.id })
+        let frameRate = project.frameRate
+        loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / Double(max(frameRate, 1)), preferredTimescale: 600), queue: .main) { time in
             let seconds = time.seconds
-            if seconds.isFinite { currentTime = max(seconds, 0) }
+            if seconds.isFinite {
+                let sourceFrame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
+                let localFrames = max(sourceFrame - (selectedClip?.sourceStartFrame ?? 0), 0)
+                let compositionFrame = (selectedClip?.startFrame ?? 0) + Int((Double(localFrames) / (selectedClip?.playbackRate ?? 1)).rounded())
+                currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate)
+            }
+            if let output {
+                let outputTime = output.itemTime(forHostTime: CACurrentMediaTime())
+                if output.hasNewPixelBuffer(forItemTime: outputTime) {
+                    var displayTime = CMTime.zero
+                    if let pixelBuffer = output.copyPixelBuffer(forItemTime: outputTime, itemTimeForDisplay: &displayTime) {
+                        let decodedSourceFrame = TimelineTimebase.frame(for: displayTime.seconds, frameRate: frameRate)
+                        let decodedLocalFrames = max(decodedSourceFrame - (selectedClip?.sourceStartFrame ?? 0), 0)
+                        let decodedCompositionFrame = (selectedClip?.startFrame ?? 0) + Int((Double(decodedLocalFrames) / (selectedClip?.playbackRate ?? 1)).rounded())
+                        frameCache.insert(pixelBuffer, for: decodedCompositionFrame)
+                    }
+                }
+            }
             guard loopBinding.wrappedValue, let duration = newPlayer.currentItem?.duration.seconds,
                   duration.isFinite, duration > 0, seconds >= duration else { return }
             newPlayer.seek(to: .zero)
             newPlayer.play()
         }
-        currentTime = 0
+        if let selectedClip {
+            currentTime = TimelineTimebase.seconds(for: selectedClip.startFrame, frameRate: frameRate)
+            let sourceStart = TimelineTimebase.seconds(for: selectedClip.sourceStartFrame, frameRate: frameRate)
+            newPlayer.seek(to: CMTime(seconds: sourceStart, preferredTimescale: 600))
+        } else {
+            currentTime = 0
+        }
         isPlaying = false
     }
 
@@ -684,15 +758,15 @@ struct EditorWorkspaceView: View {
     }
 
     private func addMarker() {
-        let time = player?.currentTime().seconds ?? 0
-        if time.isFinite { beatMarkers.append(max(0, time)); beatMarkers.sort() }
+        project.markers = TimelineEngine.toggleMarker(project.markers, at: currentFrame)
+        store.save(project)
     }
 
     private func jumpToMarker(_ direction: Int) {
-        let current = player?.currentTime().seconds ?? 0
-        let target = direction < 0 ? beatMarkers.filter { $0 < current - 0.02 }.last : beatMarkers.first { $0 > current + 0.02 }
-        if let target { player?.seek(to: CMTime(seconds: target, preferredTimescale: 600)) }
-        else if direction < 0 { player?.seek(to: .zero) }
+        let frames = project.markers.map(\.frame).sorted()
+        let target = direction < 0 ? frames.last(where: { $0 < currentFrame }) : frames.first(where: { $0 > currentFrame })
+        if let target { seekTimeline(to: TimelineTimebase.seconds(for: target, frameRate: project.frameRate)) }
+        else if direction < 0 { seekTimeline(to: 0) }
     }
 
     private func handleLayerAction(_ action: String) {
@@ -769,7 +843,7 @@ struct EditorWorkspaceView: View {
     private func replaceSelectedMedia() {
         guard selectedAsset != nil else { return }
         replaceTargetID = selectedAssetID
-        startImport(.media)
+        showingImportSourceDialog = true
     }
 
     private func showMediaInformation() {

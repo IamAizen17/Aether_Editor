@@ -1,4 +1,6 @@
 import AVKit
+import CoreImage
+import CoreVideo
 import SwiftUI
 import UIKit
 
@@ -7,6 +9,7 @@ struct EditorPreviewCanvas: View {
     let selectedAsset: MediaAsset?
     let mediaURL: URL?
     let player: AVPlayer?
+    var cachedFrame: CVPixelBuffer? = nil
     @Binding var scale: Double
     var isScaleLocked: Bool = false
     var showGrid: Bool = false
@@ -25,7 +28,7 @@ struct EditorPreviewCanvas: View {
                         .fill(Color(hex: project.backgroundHex))
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.13), lineWidth: 1))
                     if let asset = selectedAsset, let mediaURL {
-                        mediaContent(for: asset, at: mediaURL).clipShape(RoundedRectangle(cornerRadius: 6))
+                        mediaContent(for: asset, at: mediaURL, cachedFrame: cachedFrame).clipShape(RoundedRectangle(cornerRadius: 6))
                     } else {
                         emptyPreview
                     }
@@ -56,11 +59,20 @@ struct EditorPreviewCanvas: View {
     }
 
     @ViewBuilder
-    private func mediaContent(for asset: MediaAsset, at url: URL) -> some View {
+    private func mediaContent(for asset: MediaAsset, at url: URL, cachedFrame: CVPixelBuffer?) -> some View {
         switch asset.kind {
         case .video:
-            if let player { PlayerSurface(player: player).accessibilityLabel("Video preview: \(asset.originalName)") }
-            else { mediaUnavailable }
+            if let cachedFrame {
+                Image(uiImage: UIImage(ciImage: CIImage(cvPixelBuffer: cachedFrame)))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel("Cached video frame: \(asset.originalName)")
+            } else if let player {
+                PlayerSurface(player: player).accessibilityLabel("Video preview: \(asset.originalName)")
+            } else {
+                mediaUnavailable
+            }
         case .image:
             if let image = UIImage(contentsOfFile: url.path) {
                 Image(uiImage: image).resizable().scaledToFit()
