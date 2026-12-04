@@ -154,19 +154,27 @@ enum TimelineEngine {
 
     static func align(_ clips: [TimelineClip], edge: String) -> [TimelineClip] {
         guard !clips.isEmpty else { return clips }
-        let left = clips.map(\.startFrame).min() ?? 0
-        let right = clips.map(\.endFrame).max() ?? left
-        let center = (left + right) / 2
-        return clips.map { clip in
-            let target: Int
+        let overallLeft = clips.map(\.startFrame).min() ?? 0
+        let overallRight = clips.map(\.endFrame).max() ?? overallLeft
+        let overallCenter = (overallLeft + overallRight) / 2
+        let layerGroups = Dictionary(grouping: clips, by: \.mediaID)
+
+        return layerGroups.values.flatMap { layerClips in
+            let layerLeft = layerClips.map(\.startFrame).min() ?? 0
+            let layerRight = layerClips.map(\.endFrame).max() ?? layerLeft
+            let layerCenter = (layerLeft + layerRight) / 2
+            let rawOffset: Int
             switch edge {
-            case "left": target = left
-            case "center": target = center - clip.durationFrames / 2
-            case "right": target = right - clip.durationFrames
-            default: target = clip.startFrame
+            case "left": rawOffset = overallLeft - layerLeft
+            case "center": rawOffset = overallCenter - layerCenter
+            case "right": rawOffset = overallRight - layerRight
+            default: rawOffset = 0
             }
-            return move(clip, to: target)
-        }
+            let offset = max(rawOffset, -layerLeft)
+            return layerClips.map { clip in
+                move(clip, to: clip.startFrame + offset)
+            }
+        }.sorted { $0.trackIndex == $1.trackIndex ? $0.startFrame < $1.startFrame : $0.trackIndex < $1.trackIndex }
     }
 
     static func snappedFrame(_ frame: Int, candidates: [Int], tolerance: Int) -> Int {

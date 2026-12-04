@@ -321,7 +321,20 @@ final class TimelineEngineTests: XCTestCase {
         let second = TimelineClip(mediaID: UUID(), trackIndex: 1, startFrame: 50, durationFrames: 40)
         XCTAssertEqual(TimelineEngine.align([first, second], edge: "left").map(\.startFrame), [10, 10])
         XCTAssertEqual(TimelineEngine.align([first, second], edge: "center").map(\.startFrame), [40, 30])
-        XCTAssertEqual(TimelineEngine.align([first, second], edge: "right").map(\.endFrame), [60, 60])
+        XCTAssertEqual(TimelineEngine.align([first, second], edge: "right").map(\.endFrame), [90, 90])
+    }
+
+
+    func testAlignPreservesSegmentSpacingWithinEachLayer() {
+        let layerA = UUID()
+        let layerB = UUID()
+        let firstSegment = TimelineClip(mediaID: layerA, trackIndex: 0, startFrame: 10, durationFrames: 20)
+        let secondSegment = TimelineClip(mediaID: layerA, trackIndex: 0, startFrame: 40, durationFrames: 10)
+        let otherLayer = TimelineClip(mediaID: layerB, trackIndex: 1, startFrame: 70, durationFrames: 20)
+        let aligned = TimelineEngine.align([firstSegment, secondSegment, otherLayer], edge: "left")
+        let layerASegments = aligned.filter { $0.mediaID == layerA }.sorted { $0.startFrame < $1.startFrame }
+        XCTAssertEqual(layerASegments.map(\.startFrame), [10, 40])
+        XCTAssertEqual(aligned.first(where: { $0.mediaID == layerB })?.startFrame, 10)
     }
 
 }
