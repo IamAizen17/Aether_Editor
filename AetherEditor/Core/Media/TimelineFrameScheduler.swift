@@ -7,6 +7,11 @@ enum TimelineFrameScheduler {
         return min(nestedFrame, max(nestedDurationFrames - 1, 0))
     }
 
+    static func parentCompositionFrame(nestedFrame: Int, parentFrameRate: Int, nestedFrameRate: Int) -> Int {
+        let nestedTime = TimelineTimebase.seconds(for: max(nestedFrame, 0), frameRate: nestedFrameRate)
+        return TimelineTimebase.frame(for: nestedTime, frameRate: parentFrameRate)
+    }
+
     static func activeLayers(
         in composition: TimelineComposition,
         at frame: Int,
