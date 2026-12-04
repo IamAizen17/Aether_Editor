@@ -116,6 +116,7 @@ struct EditorWorkspaceView: View {
     @State private var showingTransformSettings = false
     @State private var showingShapeSettings = false
     @State private var showingAppearanceSettings = false
+    @State private var showingPresetSettings = false
     @State private var showingBlendSettings = false
     @State private var mediaInformationAsset: MediaAsset?
     @State private var showingExportSheet = false
@@ -275,6 +276,13 @@ struct EditorWorkspaceView: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingPresetSettings) {
+            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                LayerPresetPanel(layer: layer, onApply: applyLayerPreset)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
         }
         .sheet(isPresented: $showingAppearanceSettings) {
             if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
@@ -2288,7 +2296,7 @@ struct EditorWorkspaceView: View {
         case "Border and Shadow":
             showingAppearanceSettings = true
         case "Presets":
-            showNotice("Preset management is not implemented yet.")
+            showingPresetSettings = true
         default:
             showNotice("\(action) is not available yet.")
         }
@@ -2620,6 +2628,30 @@ struct EditorWorkspaceView: View {
         selectedAssetIDs = [id]
         isSelectionMode = false
         showingTextSettings = true
+    }
+
+    private func applyLayerPreset(_ preset: TimelineLayerPreset) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        var layer = project.compositions[compositionIndex].layers[layerIndex]
+        layer.transform = preset.transform
+        layer.border = preset.border
+        layer.shadow = preset.shadow
+        layer.blendMode = preset.blendMode
+        layer.effects = preset.effects
+        layer.packageEffects = preset.packageEffects
+        if layer.source == .shape, let shape = preset.shape {
+            layer.shape = shape
+        }
+        if layer.source == .text, let textStyle = preset.textStyle {
+            layer.textStyle = textStyle
+        }
+        project.compositions[compositionIndex].layers[layerIndex] = layer
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshAudioMix()
+        refreshCompositionPreview(idle: false)
     }
 
     private func updateSelectedLayerAppearance(_ border: TimelineLayerBorder?, _ shadow: TimelineLayerShadow?) {
