@@ -1614,7 +1614,8 @@ struct EditorWorkspaceView: View {
             audioMixPlayer?.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             audioMixPlayer?.play()
         }
-        if frame.isMultiple(of: 2) {
+        let prefetchStride = max(composition.frameRate / 6, 1)
+        if frame.isMultiple(of: prefetchStride) {
             schedulePrecompositionPrefetch(idle: false)
         }
     }
@@ -1914,19 +1915,34 @@ struct EditorWorkspaceView: View {
             for layer in active.layers {
                 guard let childID = layer.precompositionID,
                       let child = snapshot.compositions.first(where: { $0.id == childID }) else { continue }
-                targets[childID] = (child, max(activeFrame - layer.startFrame, 0))
+                let parentLocalFrame = max(activeFrame - layer.startFrame, 0)
+                let childFrame = TimelineFrameScheduler.nestedCompositionFrame(
+                    parentLocalFrame: parentLocalFrame,
+                    parentFrameRate: active.frameRate,
+                    nestedFrameRate: child.frameRate,
+                    nestedDurationFrames: child.durationFrames
+                )
+                targets[childID] = (child, childFrame)
             }
 
             var childID = activeID
+            var childComposition = active
             var frameInChild = activeFrame
             while childID != rootID {
                 guard let parent = snapshot.compositions.first(where: { composition in
                     composition.layers.contains(where: { $0.precompositionID == childID })
                 }), let parentLayer = parent.layers.first(where: { $0.precompositionID == childID }) else { break }
-                frameInChild += parentLayer.startFrame
+                let parentLocalFrame = TimelineFrameScheduler.parentCompositionFrame(
+                    nestedFrame: frameInChild,
+                    parentFrameRate: parent.frameRate,
+                    nestedFrameRate: childComposition.frameRate
+                )
+                let frameInParent = parentLayer.startFrame + parentLocalFrame
                 if parent.id != rootID {
-                    targets[parent.id] = (parent, frameInChild)
+                    targets[parent.id] = (parent, frameInParent)
                 }
+                frameInChild = frameInParent
+                childComposition = parent
                 childID = parent.id
             }
 
@@ -1942,7 +1958,9 @@ struct EditorWorkspaceView: View {
                     repository: repository,
                     cache: previewCache,
                     startFrame: startFrame,
-                    frameCount: composition.id == active.id ? 1 : (cacheEnabled ? (idle ? 8 : 2) : 1)
+                    frameCount: composition.id == active.id
+                        ? (playbackDriver.isPlaying ? 6 : 1)
+                        : (cacheEnabled ? (idle ? 8 : (playbackDriver.isPlaying ? 6 : 2)) : 1)
                 )
             }
             compositionPrefetchTask = nil
