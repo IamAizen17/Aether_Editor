@@ -49,6 +49,7 @@ struct EditorWorkspaceView: View {
     @State private var playerGeneration = UUID()
     @State private var audioMixPlayer: AVPlayer?
     @State private var audioMixTask: Task<Void, Never>?
+    @State private var audioExtractionTask: Task<Void, Never>?
     @State private var audioMixGeneration = UUID()
     @State private var audioMixSignature: String?
     @State private var audioMixPendingSignature: String?
@@ -447,6 +448,8 @@ struct EditorWorkspaceView: View {
         playbackDriver.stop()
         audioMixTask?.cancel()
         audioMixTask = nil
+        audioExtractionTask?.cancel()
+        audioExtractionTask = nil
         audioMixGeneration = UUID()
         audioMixSignature = nil
         audioMixPendingSignature = nil
@@ -938,7 +941,7 @@ struct EditorWorkspaceView: View {
                 Button { showNotice("Pre-compose creates a nested composition from selected layers, replacing them with one composition layer. This requires the composition and clip engine.") } label: { Label("Precompose", systemImage: "square.stack.3d.up") }
                 Button { replaceSelectedMedia() } label: { Label("Replace Media", systemImage: "arrow.triangle.2.circlepath") }
                 Button { showMediaInformation() } label: { Label("Media Information", systemImage: "info.circle") }
-                Button { showNotice("Extract Audio will create a separate audio layer from this video's source. The media-processing pipeline is not connected yet.") } label: { Label("Extract Audio", systemImage: "waveform.badge.plus") }.disabled(selectedAsset?.kind != .video)
+                Button { extractAudioFromSelectedVideo() } label: { Label("Extract Audio", systemImage: "waveform.badge.plus") }.disabled(selectedAsset?.kind != .video)
                 Button { showNotice("Pull to playhead requires clip start-time data, which is part of the deferred timeline engine.") } label: { Label("Pull Layer to Playhead", systemImage: "arrow.down.to.line") }
                 Divider()
             } label: {
@@ -2318,6 +2321,96 @@ struct EditorWorkspaceView: View {
         guard let selectedAsset, [.video, .image, .audio].contains(selectedAsset.kind) else { return }
         replaceTargetID = selectedAssetID
         showingImportSourceDialog = true
+    }
+
+    private func extractAudioFromSelectedVideo() {
+        guard let videoAsset = selectedAsset, videoAsset.kind == .video,
+              let mediaRecord = project.media.first(where: { $0.id == videoAsset.id }),
+              let sourceURL = try? repository.mediaURL(for: mediaRecord, projectID: project.id),
+              let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }),
+              let videoLayerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == videoAsset.id }) else {
+            showNotice("Select a video layer with an available source file.")
+            return
+        }
+
+        let compositionID = project.compositions[compositionIndex].id
+        let videoLayer = project.compositions[compositionIndex].layers[videoLayerIndex]
+        let mediaDirectory: URL
+        do {
+            mediaDirectory = try repository.mediaDirectory(for: project.id)
+        } catch {
+            showNotice("Audio extraction could not prepare project storage: \(error.localizedDescription)")
+            return
+        }
+        let fileName = UUID().uuidString + ".m4a"
+        let outputURL = mediaDirectory.appendingPathComponent(fileName)
+        audioExtractionTask?.cancel()
+        audioExtractionTask = Task { @MainActor in
+            do {
+                try await AudioExtractionService().extractAudio(from: sourceURL, to: outputURL)
+                guard !Task.isCancelled,
+                      let currentCompositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+                      let currentVideoLayerIndex = project.compositions[currentCompositionIndex].layers.firstIndex(where: { $0.id == videoLayer.id }) else {
+                    try? FileManager.default.removeItem(at: outputURL)
+                    return
+                }
+
+                let audioAsset = MediaAsset(
+                    originalName: URL(fileURLWithPath: videoAsset.originalName).deletingPathExtension().lastPathComponent + " Audio.m4a",
+                    relativePath: "Media/\(fileName)",
+                    kind: .audio,
+                    labelColor: videoAsset.labelColor
+                )
+                let sourceClips = videoLayer.clips.isEmpty
+                    ? [TimelineClip(mediaID: videoAsset.id, trackIndex: videoLayer.trackIndex,
+                        startFrame: videoLayer.startFrame, durationFrames: videoLayer.durationFrames)]
+                    : videoLayer.clips
+                let nextTrack = (project.compositions[currentCompositionIndex].layers.map(\.trackIndex).max() ?? -1) + 1
+                let audioClips = sourceClips.map { source -> TimelineClip in
+                    var clip = source
+                    clip.id = UUID()
+                    clip.mediaID = audioAsset.id
+                    clip.trackIndex = nextTrack
+                    return clip
+                }
+                let audioStart = audioClips.map(\.startFrame).min() ?? videoLayer.startFrame
+                let audioEnd = audioClips.map(\.endFrame).max() ?? videoLayer.endFrame
+                let originalAudioSettings = videoLayer.audioSettings ?? TimelineAudioSettings()
+                project.compositions[currentCompositionIndex].layers[currentVideoLayerIndex].audioSettings = TimelineAudioSettings(
+                    volume: originalAudioSettings.volume,
+                    isMuted: true,
+                    fadeInFrames: originalAudioSettings.fadeInFrames,
+                    fadeOutFrames: originalAudioSettings.fadeOutFrames
+                )
+                let audioLayer = TimelineLayer(
+                    name: audioAsset.originalName,
+                    trackIndex: nextTrack,
+                    source: .media,
+                    sourceMediaID: audioAsset.id,
+                    clips: audioClips,
+                    startFrame: audioStart,
+                    durationFrames: max(audioEnd - audioStart, 1),
+                    audioSettings: originalAudioSettings
+                )
+                project.media.append(audioAsset)
+                project.compositions[currentCompositionIndex].layers.append(audioLayer)
+                if compositionID == project.rootCompositionID {
+                    project.clips.append(contentsOf: audioClips)
+                }
+                TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+                selectedAssetID = audioAsset.id
+                selectedAssetIDs = [audioAsset.id]
+                isSelectionMode = false
+                store.save(project)
+                refreshAudioMix()
+                refreshCompositionPreview(idle: false)
+                showNotice("Audio extracted to a new track. The original video layer's audio has been muted to prevent duplicate playback.")
+            } catch {
+                try? FileManager.default.removeItem(at: outputURL)
+                showNotice(error.localizedDescription)
+            }
+            audioExtractionTask = nil
+        }
     }
 
     private func showMediaInformation() {
