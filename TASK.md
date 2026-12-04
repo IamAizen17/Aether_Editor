@@ -18,6 +18,12 @@
 - [x] Long-press project row opens contextual selection; context menu exposes project actions.
 - [x] Multi-project selection dock with close and confirmed destructive bulk delete.
 - [x] Import UI clearly distinguishes implemented .aetherpjf import from planned .aep support.
+- [x] Keep the app dock anchored to the screen bottom while the Projects search keyboard is visible.
+- [x] Add explicit keyboard dismissal and interactive scroll-to-dismiss for project search.
+- [x] Add shared system colour picker and validated six-digit HEX entry to default, new-composition and project background controls.
+- [x] Display named preset colours instead of raw HEX values in Settings.
+- [x] Center the New Composition heading and apply the uppercase display typography.
+- [x] Add Photos picker import for multiple images and videos, copied into project-owned media storage.
 - [x] Settings redesign, proprietary license information, repository/help links and device information.
 - [x] Add local CPU workload and Metal GPU compute diagnostics.
 - [x] Add Device Information fields for device/model, OS, RAM, storage, thermals, processor, GPU and app version/build, with copy-report action.
