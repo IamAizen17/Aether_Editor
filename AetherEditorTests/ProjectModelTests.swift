@@ -363,22 +363,71 @@ final class ProjectRepositoryTests: XCTestCase {
 }
 
 final class MediaImporterTests: XCTestCase {
-    func testImportCopiesSourceAndReturnsProjectRelativePath() throws {
+    func testImportCopiesSupportedImageAndReturnsProjectRelativePath() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherMediaTests-\(UUID().uuidString)", isDirectory: true)
         let sourceDirectory = root.appendingPathComponent("Source", isDirectory: true)
         let mediaDirectory = root.appendingPathComponent("Project/Media", isDirectory: true)
         try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let source = sourceDirectory.appendingPathComponent("sample.txt")
-        XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: Data("sample".utf8)))
-        let asset = try MediaImporter().importFile(from: source, to: mediaDirectory)
+        let source = sourceDirectory.appendingPathComponent("sample.png")
+        let sourceData = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: sourceData))
+        let asset = try await MediaImporter().importFile(from: source, to: mediaDirectory)
         let copiedFile = mediaDirectory.appendingPathComponent(URL(fileURLWithPath: asset.relativePath).lastPathComponent)
-        XCTAssertEqual(asset.originalName, "sample.txt")
-        XCTAssertEqual(asset.kind, .unknown)
+        XCTAssertEqual(asset.originalName, "sample.png")
+        XCTAssertEqual(asset.kind, .image)
         XCTAssertTrue(asset.relativePath.hasPrefix("Media/"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: copiedFile.path))
-        XCTAssertEqual(try Data(contentsOf: copiedFile), Data("sample".utf8))
+        XCTAssertEqual(try Data(contentsOf: copiedFile), sourceData)
+    }
+
+    func testImportRejectsZeroByteFile() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherMediaTests-\(UUID().uuidString)", isDirectory: true)
+        let mediaDirectory = root.appendingPathComponent("Media", isDirectory: true)
+        try FileManager.default.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("empty.png")
+        XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: Data()))
+        do {
+            _ = try await MediaImporter().importFile(from: source, to: mediaDirectory)
+            XCTFail("Expected an empty-file validation error.")
+        } catch {
+            XCTAssertEqual(error as? MediaImporterError, .emptyFile)
+        }
+    }
+
+    func testImportRejectsUnsupportedFileType() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherMediaTests-\(UUID().uuidString)", isDirectory: true)
+        let mediaDirectory = root.appendingPathComponent("Media", isDirectory: true)
+        try FileManager.default.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("notes.txt")
+        XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: Data("notes".utf8)))
+        do {
+            _ = try await MediaImporter().importFile(from: source, to: mediaDirectory)
+            XCTFail("Expected an unsupported-type validation error.")
+        } catch {
+            XCTAssertEqual(error as? MediaImporterError, .unsupportedType)
+        }
+    }
+
+    func testDuplicateDetectionUsesFileSizeAndPartialContentHash() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherMediaTests-\(UUID().uuidString)", isDirectory: true)
+        let sourceDirectory = root.appendingPathComponent("Source", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = ProjectRepository(rootDirectory: root.appendingPathComponent("Projects", isDirectory: true))
+        let projectID = UUID()
+        let mediaDirectory = try repository.mediaDirectory(for: projectID)
+        let source = sourceDirectory.appendingPathComponent("source.png")
+        let existing = mediaDirectory.appendingPathComponent("existing.png")
+        let data = Data(repeating: 0x5A, count: 128 * 1_024)
+        try data.write(to: source)
+        try data.write(to: existing)
+        let asset = MediaAsset(originalName: "existing.png", relativePath: "Media/existing.png", kind: .image)
+        let match = await MediaImporter().duplicateMatch(for: source, in: [asset], projectID: projectID, repository: repository)
+        XCTAssertEqual(match?.id, asset.id)
     }
 }
 
