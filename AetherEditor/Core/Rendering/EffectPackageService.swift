@@ -368,7 +368,7 @@ final class EffectPackageService {
         for packageURL in packageURLs {
             let manifest = try validate(at: packageURL)
             guard identifiers.insert(manifest.id).inserted else {
-                throw EffectPackageError.invalidPackage("Bundled packages contain duplicate ID: \\(manifest.id)")
+                throw EffectPackageError.invalidPackage("Bundled packages contain duplicate ID: \(manifest.id)")
             }
             let installedURL = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
             compiled.append(try compile(at: installedURL))
