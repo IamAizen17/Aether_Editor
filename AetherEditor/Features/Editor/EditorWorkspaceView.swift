@@ -26,7 +26,7 @@ private struct CompositionPlaybackObserver: ViewModifier {
 private enum ImportedPhotoTemporaryFile {
     static func copy(from source: URL, fallbackExtension: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AetherPhotoImport-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AetherPhotoImport-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let originalName = source.lastPathComponent
         let fileName = originalName.isEmpty
