@@ -179,14 +179,21 @@ struct ProjectLibraryView: View {
 
 private struct ProjectCard: View {
     let project: EditorProject
+    @State private var thumbnailData: Data?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack {
                 LinearGradient(colors: [AetherTheme.elevated, AetherTheme.background], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Image(systemName: "play.rectangle")
-                    .font(.system(size: 35, weight: .ultraLight))
-                    .foregroundStyle(AetherTheme.accent.opacity(0.75))
+                if let thumbnailData, let thumbnail = UIImage(data: thumbnailData) {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: "play.rectangle")
+                        .font(.system(size: 35, weight: .ultraLight))
+                        .foregroundStyle(AetherTheme.accent.opacity(0.75))
+                }
                 VStack {
                     HStack {
                         Text("\(project.width) × \(project.height)")
@@ -222,6 +229,9 @@ private struct ProjectCard: View {
         .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 16))
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(AetherTheme.separator, lineWidth: 1))
+        .task(id: project.modifiedAt) {
+            thumbnailData = await ProjectThumbnailService().thumbnailData(for: project)
+        }
     }
 }
 

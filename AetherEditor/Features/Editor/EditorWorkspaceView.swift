@@ -96,6 +96,7 @@ struct EditorWorkspaceView: View {
     @State private var failedImportURLs: [URL] = []
     @State private var pendingImportDuplicates: [MediaImportDuplicate] = []
     @State private var showingDuplicateImportDialog = false
+    @State private var temporaryImportDirectories: [URL] = []
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showingPhotosPicker = false
     @State private var showingFullscreenComposition = false
@@ -274,7 +275,10 @@ struct EditorWorkspaceView: View {
         .confirmationDialog("Duplicate media detected", isPresented: $showingDuplicateImportDialog, titleVisibility: .visible) {
             Button("Reuse existing asset") { resolveNextDuplicate(.reuse) }
             Button("Import as new copy") { resolveNextDuplicate(.importAsNew) }
-            Button("Cancel", role: .cancel) { pendingImportDuplicates.removeAll() }
+            Button("Cancel", role: .cancel) {
+                pendingImportDuplicates.removeAll()
+                cleanupTemporaryImports()
+            }
         } message: {
             if let duplicate = pendingImportDuplicates.first {
                 Text("\(duplicate.sourceURL.lastPathComponent) matches existing asset \(duplicate.existingAsset.originalName).")
@@ -669,10 +673,11 @@ struct EditorWorkspaceView: View {
         }
     }
 
-    private func importMediaURLs(_ urls: [URL], decisions: [URL: MediaImportDuplicateChoice] = [:], replacing oldAsset: MediaAsset? = nil) {
+    private func importMediaURLs(_ urls: [URL], decisions: [URL: MediaImportDuplicateChoice] = [:], replacing oldAsset: MediaAsset? = nil, temporaryDirectories: [URL] = []) {
         guard !urls.isEmpty else { return }
         isImportingMedia = true
         failedImportURLs.removeAll()
+        temporaryImportDirectories.append(contentsOf: temporaryDirectories)
         Task { @MainActor in
             let previousIDs = Set(project.media.map(\.id))
             let result = await store.importMedia(from: urls, into: project, duplicateDecisions: decisions) { progress in
@@ -698,6 +703,7 @@ struct EditorWorkspaceView: View {
             }
             isImportingMedia = false
             importProgress = nil
+            if pendingImportDuplicates.isEmpty && failedImportURLs.isEmpty { cleanupTemporaryImports() }
             refreshCompositionPreview()
         }
     }
@@ -711,6 +717,13 @@ struct EditorWorkspaceView: View {
                 showingDuplicateImportDialog = true
             }
         }
+    }
+
+    private func cleanupTemporaryImports() {
+        for directory in temporaryImportDirectories {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        temporaryImportDirectories.removeAll()
     }
 
     private var fullscreenCompositionPreview: some View {
@@ -1705,10 +1718,7 @@ struct EditorWorkspaceView: View {
 
             let previousAsset = replaceTargetID.flatMap { targetID in project.media.first(where: { $0.id == targetID }) }
             if !temporaryURLs.isEmpty {
-                importMediaURLs(temporaryURLs, replacing: previousAsset)
-            }
-            for url in temporaryURLs {
-                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                importMediaURLs(temporaryURLs, replacing: previousAsset, temporaryDirectories: temporaryURLs.map { $0.deletingLastPathComponent() })
             }
             selectedPhotoItems = []
             if !failures.isEmpty {
