@@ -180,13 +180,83 @@ struct TimelineTransform: Codable, Equatable {
     static let identity = TimelineTransform()
 }
 
-enum TimelineShapeKind: String, Codable, CaseIterable {
+enum TimelineShapeKind: String, Codable, CaseIterable, Identifiable {
     case rectangle
     case roundedRectangle
     case ellipse
-    case polygon
+    case triangle
+    case rightTriangle
+    case diamond
+    case pentagon
+    case hexagon
+    case octagon
     case star
+    case starburst
+    case heart
+    case arrow
+    case chevron
+    case cross
+    case plus
+    case ring
+    case speechBubble
+    case trapezoid
+    case parallelogram
+    case polygon
     case path
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .rectangle: return "Rectangle"
+        case .roundedRectangle: return "Rounded Rectangle"
+        case .ellipse: return "Ellipse"
+        case .triangle: return "Triangle"
+        case .rightTriangle: return "Right Triangle"
+        case .diamond: return "Diamond"
+        case .pentagon: return "Pentagon"
+        case .hexagon: return "Hexagon"
+        case .octagon: return "Octagon"
+        case .star: return "Star"
+        case .starburst: return "Starburst"
+        case .heart: return "Heart"
+        case .arrow: return "Arrow"
+        case .chevron: return "Chevron"
+        case .cross: return "Cross"
+        case .plus: return "Plus"
+        case .ring: return "Ring"
+        case .speechBubble: return "Speech Bubble"
+        case .trapezoid: return "Trapezoid"
+        case .parallelogram: return "Parallelogram"
+        case .polygon: return "Polygon"
+        case .path: return "Path"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .rectangle: return "square"
+        case .roundedRectangle: return "rectangle.roundedtop"
+        case .ellipse: return "circle"
+        case .triangle: return "triangle"
+        case .rightTriangle: return "triangle.lefthalf.filled"
+        case .diamond: return "diamond"
+        case .pentagon: return "pentagon"
+        case .hexagon: return "hexagon"
+        case .octagon: return "octagon"
+        case .star: return "star"
+        case .starburst: return "sun.max"
+        case .heart: return "heart"
+        case .arrow: return "arrow.up"
+        case .chevron: return "chevron.right"
+        case .cross, .plus: return "plus"
+        case .ring: return "circle"
+        case .speechBubble: return "bubble.left"
+        case .trapezoid: return "trapezoid.and.line.vertical"
+        case .parallelogram: return "parallelogram"
+        case .polygon, .path: return "point.topleft.down.to.point.bottomright.curvepath"
+        }
+    }
 }
 
 struct TimelineShape: Codable, Equatable {
