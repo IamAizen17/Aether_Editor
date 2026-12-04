@@ -69,14 +69,7 @@ final class TimelineFrameCompositor {
         depth: Int
     ) async -> UIImage? {
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
-        let previewDimension: CGFloat
-        switch project.previewSettings.quality {
-        case "Full": previewDimension = 1080
-        case "Half": previewDimension = 540
-        case "Quarter": previewDimension = 270
-        case "Eighth": previewDimension = 135
-        default: previewDimension = 540
-        }
+        let previewDimension = Self.previewDimension(for: project.previewSettings.quality)
         let renderScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
         let rendererSize = CGSize(width: max(compositionSize.width * renderScale, 1), height: max(compositionSize.height * renderScale, 1))
@@ -147,6 +140,16 @@ final class TimelineFrameCompositor {
         return composite
     }
 
+    private static func previewDimension(for quality: String) -> CGFloat {
+        switch quality {
+        case "Full": return 1080
+        case "Half": return 540
+        case "Quarter": return 270
+        case "Eighth": return 135
+        default: return 540
+        }
+    }
+
     private func image(
         for layer: TimelineLayer,
         localFrame: Int,
@@ -181,7 +184,8 @@ final class TimelineFrameCompositor {
                 } else {
                     let created = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                     created.appliesPreferredTrackTransform = true
-                    created.maximumSize = CGSize(width: 540, height: 540)
+                    let dimension = Self.previewDimension(for: project.previewSettings.quality)
+                    created.maximumSize = CGSize(width: dimension, height: dimension)
                     created.requestedTimeToleranceBefore = .zero
                     created.requestedTimeToleranceAfter = .zero
                     generators[key] = created

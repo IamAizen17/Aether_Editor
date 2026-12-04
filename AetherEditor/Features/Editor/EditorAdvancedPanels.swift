@@ -589,19 +589,29 @@ private struct EffectParameterControl: View {
 
 private final class EffectPreviewModel: ObservableObject {
     @Published var processed: UIImage?
+    private let renderer = MetalEffectRenderer()
     private var revision = 0
+    private var pendingRender: DispatchWorkItem?
 
     func render(_ effects: [TimelineEffect]) {
         revision += 1
         let currentRevision = revision
+        pendingRender?.cancel()
         let source = EffectPreviewModel.sample
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let result = MetalEffectRenderer().render(image: source, effects: effects)
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let result = self.renderer.render(image: source, effects: effects)
             DispatchQueue.main.async {
-                guard let self, self.revision == currentRevision else { return }
+                guard self.revision == currentRevision else { return }
                 self.processed = result
             }
         }
+        pendingRender = work
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.10, execute: work)
+    }
+
+    deinit {
+        pendingRender?.cancel()
     }
 
     static let sample: UIImage = {

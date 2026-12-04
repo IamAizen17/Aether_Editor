@@ -1,6 +1,6 @@
 import Foundation
 
-enum TimelineEffectCategory: String, CaseIterable, Identifiable {
+enum TimelineEffectCategory: String, CaseIterable, Identifiable, Hashable {
     case blurAndSharpen = "Blur & Sharpen"
     case colorAndLight = "Color & Light"
     case distortion = "Distortion"
