@@ -2,6 +2,7 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import Metal
+import UIKit
 import XCTest
 @testable import AetherEditor
 
@@ -672,6 +673,22 @@ final class RenderGraphTests: XCTestCase {
 
 
 final class MetalExecutionTests: XCTestCase {
+    func testBuiltInEffectsRenderThroughTheSharedGraph() throws {
+        let renderer = MetalEffectRenderer(device: nil)
+        let input = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 24)).image { context in
+            UIColor.systemBlue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
+        }
+        let effects = TimelineEffectKind.allCases.map { TimelineEffect(kind: $0) }
+
+        let output = try XCTUnwrap(renderer.render(image: input, effects: effects, backend: .cpu))
+
+        XCTAssertEqual(output.size.width, 32, accuracy: 0.001)
+        XCTAssertEqual(output.size.height, 24, accuracy: 0.001)
+        XCTAssertEqual(output.imageOrientation, .up)
+    }
+
+
     func testMetalShaderCompilationPipelineDispatchAndTextureReuse() throws {
         guard let device = MTLCreateSystemDefaultDevice(),
               let commandQueue = device.makeCommandQueue() else {
