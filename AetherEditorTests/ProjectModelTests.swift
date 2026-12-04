@@ -1378,15 +1378,75 @@ final class RenderingBackendParityTests: XCTestCase {
 
 final class TimelinePackageEffectModelTests: XCTestCase {
     func testLayerPersistsPackageEffectReferences() throws {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "intensity", values: [0.25]),
+            TimelineKeyframe(frame: 20, property: "intensity", values: [1.25], interpolation: .easeInOut)
+        ]
         let reference = TimelinePackageEffect(
             packageID: "com.toxxic.glow",
             packageVersion: "1.2.0",
-            parameters: ["intensity": 0.75]
+            parameters: ["intensity": 0.75],
+            keyframes: keyframes
         )
         let layer = TimelineLayer(name: "Footage", trackIndex: 0, source: .media, packageEffects: [reference])
         let data = try JSONEncoder().encode(layer)
         let decoded = try JSONDecoder().decode(TimelineLayer.self, from: data)
         XCTAssertEqual(decoded.packageEffects, [reference])
+        XCTAssertEqual(decoded.packageEffects?.first?.keyframes, keyframes)
+    }
+
+    func testPackageEffectParametersEvaluateKeyframesAtRequestedFrame() {
+        let definition = EffectPackageParameter(
+            key: "intensity", title: "Intensity", defaultValue: 0.5,
+            minimum: 0, maximum: 2, step: 0.01
+        )
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "intensity", values: [0.2]),
+            TimelineKeyframe(frame: 10, property: "intensity", values: [1.2])
+        ]
+        let values = EffectParameterEvaluator.evaluate(
+            definitions: [definition],
+            baseValues: ["intensity": 0.7],
+            keyframes: keyframes,
+            atFrame: 5
+        )
+        XCTAssertEqual(values["intensity"] ?? -1, 0.7, accuracy: 0.0001)
+    }
+
+    func testPackageEffectParameterKeyframesRespectInterpolationAndBounds() {
+        let definition = EffectPackageParameter(
+            key: "radius", title: "Radius", defaultValue: 4,
+            minimum: 0, maximum: 10, step: 0.1
+        )
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "radius", values: [2]),
+            TimelineKeyframe(frame: 10, property: "radius", values: [20])
+        ]
+        let values = EffectParameterEvaluator.evaluate(
+            definitions: [definition],
+            baseValues: [:],
+            keyframes: keyframes,
+            atFrame: 10
+        )
+        XCTAssertEqual(values["radius"] ?? -1, 10, accuracy: 0.0001)
+    }
+
+    func testNonAnimatablePackageParameterIgnoresKeyframes() {
+        let definition = EffectPackageParameter(
+            key: "seed", title: "Seed", defaultValue: 1,
+            minimum: 0, maximum: 10, step: 1, animatable: false
+        )
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "seed", values: [2]),
+            TimelineKeyframe(frame: 10, property: "seed", values: [9])
+        ]
+        let values = EffectParameterEvaluator.evaluate(
+            definitions: [definition],
+            baseValues: ["seed": 4],
+            keyframes: keyframes,
+            atFrame: 10
+        )
+        XCTAssertEqual(values["seed"], 4)
     }
 
     func testLayerBlendModePersists() throws {
