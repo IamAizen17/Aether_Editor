@@ -43,9 +43,20 @@ struct LayerPresetPanel: View {
                             .tracking(1)
                             .foregroundStyle(AetherTheme.secondaryText)
                         if presets.isEmpty {
-                            ContentUnavailableView("No Presets Yet", systemImage: "square.stack.3d.up", description: Text("Save a layer's transform, appearance and effect settings to reuse them later."))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 20)
+                            VStack(spacing: 8) {
+                                Image(systemName: "square.stack.3d.up")
+                                    .font(.system(size: 23))
+                                    .foregroundStyle(AetherTheme.secondaryText)
+                                Text("No Presets Yet")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(AetherTheme.primaryText)
+                                Text("Save a layer's transform, appearance and effect settings to reuse them later.")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(AetherTheme.secondaryText)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 20)
                         } else {
                             ForEach(presets) { preset in
                                 HStack(spacing: 10) {
