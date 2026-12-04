@@ -21,7 +21,7 @@ Views must not directly implement media decoding, frame scheduling, effect execu
 ## Rendering foundation
 Core/Rendering owns the shared Metal device manager, CPU/Metal Core Image contexts, render context, ordered CIImage render graph and render executor. Built-in layer effects are evaluated as ordered graph operations through this path. The Metal execution services provide shader compilation, compute-pipeline caching, reusable texture allocation and command dispatch for GPU passes.
 
-The current composition compositor still assembles layers through UIKit drawing and Core Image. The new graph is not yet the full composition graph, and installed .aethereffect kernels are still compile-validated rather than executed. Package execution is gated by shader ABI v1: matching-size `.rgba16Float` input/output textures, linear-sRGB premultiplied-alpha pixels, top-left integer pixel coordinates, texture slots 0/1, and a fixed 32-float manifest-ordered parameter buffer at buffer slot 0. The package validator rejects unsupported ABI versions and mismatched entry-point signatures. The shared render context carries the Metal resources required by the RGBA16Float texture bridge and package executor. Package kernels are represented as ordered render-graph nodes and execute with the fixed 32-float parameter buffer; this implementation still requires Simulator verification and composition-renderer integration.
+The current composition compositor still assembles layers through UIKit drawing and Core Image. The new graph is not yet the full composition graph, and installed .aethereffect kernels execute as package render-graph nodes. Package execution is gated by shader ABI v1: matching-size `.rgba16Float` input/output textures, linear-sRGB premultiplied-alpha pixels, top-left integer pixel coordinates, texture slots 0/1, and a fixed 32-float manifest-ordered parameter buffer at buffer slot 0. The package validator rejects unsupported ABI versions and mismatched entry-point signatures. The shared render context carries the Metal resources required by the RGBA16Float texture bridge and package executor. Package kernels are represented as ordered render-graph nodes and execute with the fixed 32-float parameter buffer; package execution is connected to per-layer and adjustment-layer composition rendering; current-batch Simulator verification remains pending.
 
 
 ## Render request lifecycle
@@ -33,7 +33,7 @@ Precomposition disk and memory cache identities include project, composition, co
 
 
 ## Composition frame scheduling
-The frame scheduler resolves visible layer order and source-frame mapping from composition frame, clip start, source-in and playback rate, and converts parent-composition time into the nested composition's own frame rate. Clip gaps return no source frame instead of silently falling back to a different source time. The playback clock maps monotonic host time to integer composition frames, with deterministic pause, seek, loop and end-boundary behavior. Live audio/video playback still requires a display/tick driver and AVFoundation integration.
+The frame scheduler resolves visible layer order and source-frame mapping from composition frame, clip start, source-in and playback rate, and converts parent-composition time into the nested composition's own frame rate. Clip gaps return no source frame instead of silently falling back to a different source time. The playback clock maps monotonic host time to integer composition frames, with deterministic pause, seek, loop and end-boundary behavior. A CADisplayLink driver and AVMutableComposition/AVAudioMix playback are connected; synchronized multi-track visual playback remains incomplete.
 
 
 ## Composition package effects
@@ -41,13 +41,13 @@ Timeline layers persist package ID, required version, enabled state and paramete
 
 
 ## Live preview clock
-The workspace uses a CADisplayLink driver to sample the monotonic composition clock at display refresh, publish integer frame changes, and schedule bounded frame-preview work. Seeking resets the clock anchor and invalidates stale render requests. The currently selected AVPlayer source remains the audio source; simultaneous multi-track audio/video playback and export are not yet implemented.
+The workspace uses a CADisplayLink driver to sample the monotonic composition clock at display refresh, publish integer frame changes, and schedule bounded frame-preview work. Seeking resets the clock anchor and invalidates stale render requests. A dedicated AVMutableComposition/AVAudioMix player supplies synchronized multi-track audio. The selected-source AVPlayer remains a video decode fallback; full multi-track visual playback and export remain open.
 
 
 ## Audio segment scheduling
-Timeline layers can persist bounded volume, mute, fade-in and fade-out settings. The audio scheduler expands media-layer clips into deterministic source/destination frame segments, clamps them to composition duration, accounts for playback rate, and orders simultaneous tracks consistently. AVFoundation track loading, audio-mix construction and live playback integration remain separate work.
+Timeline layers can persist bounded volume, mute, fade-in and fade-out settings. The audio scheduler expands media-layer clips into deterministic source/destination frame segments, clamps them to composition duration, accounts for playback rate, and orders simultaneous tracks consistently. AVFoundation track loading, audio-mix construction and live playback are connected through TimelineAudioMixer and the workspace audio player.
 
-Audio scheduling emits source/destination frame segments for visible audio-bearing media layers, including bounded gain, mute, fade and playback-rate metadata. This schedule is a pure model layer; AVFoundation composition building and audible multi-track playback are not yet connected.
+Audio scheduling emits source/destination frame segments for visible audio-bearing media layers, including bounded gain, mute, fade and playback-rate metadata. TimelineAudioMixer converts this schedule into an AVMutableComposition and AVAudioMix synchronized to the composition clock.
 
 
 ## AVFoundation audio mix construction
