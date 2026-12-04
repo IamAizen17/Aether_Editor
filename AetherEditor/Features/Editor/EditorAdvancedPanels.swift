@@ -1,4 +1,5 @@
 import SwiftUI
+import Photos
 import UniformTypeIdentifiers
 
 struct AudioLayerSettingsPanel: View {
@@ -97,6 +98,323 @@ struct AudioLayerSettingsPanel: View {
             fadeInFrames: Int(fadeInFrames.rounded()),
             fadeOutFrames: Int(fadeOutFrames.rounded())
         ))
+    }
+}
+
+struct CompositionExportPanel: View {
+    let project: EditorProject
+    let composition: TimelineComposition
+    let repository: ProjectRepository
+    @ObservedObject var service: CompositionExportService
+    @Environment(\\.dismiss) private var dismiss
+    @State private var selectedResolution = "Original"
+    @State private var selectedFrameRate: Int
+    @State private var selectedQuality = "High"
+    @State private var exportedURL: URL?
+    @State private var errorMessage: String?
+    @State private var saveMessage: String?
+    @State private var isSaving = false
+
+    private let resolutions = ["Original", "480p", "720p", "1080p", "1440p", "2160p"]
+    private let qualities = ["Low", "Medium", "High", "Ultra"]
+
+    init(
+        project: EditorProject,
+        composition: TimelineComposition,
+        repository: ProjectRepository,
+        service: CompositionExportService
+    ) {
+        self.project = project
+        self.composition = composition
+        self.repository = repository
+        self.service = service
+        _selectedFrameRate = State(initialValue: composition.frameRate)
+    }
+
+    private var frameRateOptions: [Int] {
+        Array(Set([24, 30, 60, 120, composition.frameRate])).sorted()
+    }
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if service.isExporting {
+                        exportingContent
+                    } else if let exportedURL {
+                        completedContent(url: exportedURL)
+                    } else {
+                        settingsContent
+                    }
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(AetherTheme.danger)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(16)
+            }
+            .background(AetherTheme.background)
+            .navigationTitle("Export Composition")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .foregroundStyle(AetherTheme.accent)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var settingsContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                sectionLabel("RESOLUTION")
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    ForEach(resolutions, id: \\.self) { resolution in
+                        selectionButton(resolution, selected: selectedResolution == resolution) {
+                            selectedResolution = resolution
+                        }
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                sectionLabel("FRAME RATE")
+                HStack(spacing: 7) {
+                    ForEach(frameRateOptions, id: \\.self) { rate in
+                        selectionButton("\\(rate)", selected: selectedFrameRate == rate) {
+                            selectedFrameRate = rate
+                        }
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                sectionLabel("ENCODING QUALITY")
+                HStack(spacing: 7) {
+                    ForEach(qualities, id: \\.self) { quality in
+                        selectionButton(quality, selected: selectedQuality == quality) {
+                            selectedQuality = quality
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(AetherTheme.accent)
+                Text("H.264 MP4 · Video only. Audio muxing is still in development.")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(AetherTheme.secondaryText)
+            }
+            .padding(12)
+            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+            Button(action: startExport) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.up.right.video")
+                    Text("Start Export")
+                    Spacer()
+                    Text("\\(dimensions.width) × \\(dimensions.height)")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .opacity(0.75)
+                }
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(AetherTheme.background)
+                .padding(15)
+                .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 13))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var exportingContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("RENDERING VIDEO")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .tracking(0.8)
+                    .foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Text("\\(Int(service.progress * 100))%")
+                    .font(.system(size: 15, weight: .bold, design: .monospaced))
+                    .foregroundStyle(AetherTheme.primaryText)
+            }
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(AetherTheme.elevated)
+                    Capsule().fill(AetherTheme.accent)
+                        .frame(width: geometry.size.width * service.progress)
+                }
+            }
+            .frame(height: 7)
+            Text("Rendering each composition frame and encoding H.264.")
+                .font(.system(size: 11))
+                .foregroundStyle(AetherTheme.secondaryText)
+            Button(role: .destructive) {
+                service.cancel()
+            } label: {
+                Label("Cancel Export", systemImage: "xmark.circle")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(13)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .padding(14)
+        .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 15))
+    }
+
+    private func completedContent(url: URL) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 24))
+                    .foregroundStyle(AetherTheme.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Export complete")
+                        .font(.system(size: 14, weight: .bold))
+                    Text(url.lastPathComponent)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                        .lineLimit(1)
+                }
+            }
+            ShareLink(item: url) {
+                Label("Share MP4", systemImage: "square.and.arrow.up")
+                    .font(.system(size: 12, weight: .bold))
+                    .frame(maxWidth: .infinity)
+                    .padding(13)
+                    .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(AetherTheme.background)
+            }
+            Button {
+                saveToPhotos(url)
+            } label: {
+                Label(isSaving ? "Saving…" : "Save to Photos", systemImage: "photo.badge.plus")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(13)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(AetherTheme.primaryText)
+            }
+            .disabled(isSaving)
+            if let saveMessage {
+                Text(saveMessage)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(AetherTheme.secondaryText)
+            }
+            Button("Export Another") {
+                exportedURL = nil
+                errorMessage = nil
+                saveMessage = nil
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(AetherTheme.accent)
+        }
+        .padding(14)
+        .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 15))
+    }
+
+    private var dimensions: (width: Int, height: Int) {
+        let targetLongEdge: CGFloat
+        switch selectedResolution {
+        case "480p": targetLongEdge = 854
+        case "720p": targetLongEdge = 1280
+        case "1080p": targetLongEdge = 1920
+        case "1440p": targetLongEdge = 2560
+        case "2160p": targetLongEdge = 3840
+        default: targetLongEdge = CGFloat(max(composition.width, composition.height))
+        }
+        let scale = targetLongEdge / CGFloat(max(composition.width, composition.height))
+        let width = max(Int((CGFloat(composition.width) * scale).rounded()) & ~1, 2)
+        let height = max(Int((CGFloat(composition.height) * scale).rounded()) & ~1, 2)
+        return (width, height)
+    }
+
+    private func startExport() {
+        errorMessage = nil
+        let outputComposition = TimelineComposition(
+            id: composition.id,
+            name: composition.name,
+            width: dimensions.width,
+            height: dimensions.height,
+            frameRate: composition.frameRate,
+            durationFrames: composition.durationFrames,
+            layers: composition.layers,
+            revision: composition.revision
+        )
+        let recommended = CompositionExportSettings.recommended(for: outputComposition)
+        let multiplier: Double
+        switch selectedQuality {
+        case "Low": multiplier = 0.5
+        case "Medium": multiplier = 0.75
+        case "Ultra": multiplier = 1.5
+        default: multiplier = 1
+        }
+        let settings = CompositionExportSettings(
+            width: dimensions.width,
+            height: dimensions.height,
+            frameRate: selectedFrameRate,
+            averageBitRate: Int(Double(recommended.averageBitRate) * multiplier)
+        )
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Aether-\\(UUID().uuidString).mp4")
+        Task {
+            do {
+                exportedURL = try await service.export(
+                    project: project,
+                    compositionID: composition.id,
+                    repository: repository,
+                    outputURL: url,
+                    settings: settings
+                )
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func saveToPhotos(_ url: URL) {
+        isSaving = true
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized else {
+                DispatchQueue.main.async {
+                    isSaving = false
+                    saveMessage = "Photo library access was not granted."
+                }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+            } completionHandler: { success, error in
+                DispatchQueue.main.async {
+                    isSaving = false
+                    saveMessage = success ? "Saved to Photos." : (error?.localizedDescription ?? "Could not save the video.")
+                }
+            }
+        }
+    }
+
+    private func sectionLabel(_ value: String) -> some View {
+        Text(value)
+            .font(.system(size: 9, weight: .bold, design: .monospaced))
+            .tracking(0.8)
+            .foregroundStyle(AetherTheme.secondaryText)
+    }
+
+    private func selectionButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .background(selected ? AetherTheme.accent : AetherTheme.surface,
+                            in: RoundedRectangle(cornerRadius: 9))
+                .foregroundStyle(selected ? AetherTheme.background : AetherTheme.primaryText)
+                .overlay(RoundedRectangle(cornerRadius: 9)
+                    .stroke(selected ? AetherTheme.accent : AetherTheme.separator, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 }
 
