@@ -49,7 +49,7 @@ final class MetalEffectRenderer {
         if useMetalPackages {
             let packages = try builtInEffectPackages()
             for effect in effects where effect.isEnabled {
-                let packageID = Self.builtInPackageID(for: effect.kind)
+                let packageID = effect.kind.builtInPackageID
                 guard let package = packages[packageID] else {
                     throw EffectPackageError.packageUnavailable(packageID)
                 }
@@ -109,14 +109,6 @@ final class MetalEffectRenderer {
         })
     }
 
-    private static func builtInPackageID(for kind: TimelineEffectKind) -> String {
-        let slug = kind.rawValue.replacingOccurrences(
-            of: "([a-z0-9])([A-Z])",
-            with: "$1-$2",
-            options: .regularExpression
-        ).lowercased()
-        return "com.aether.builtin.\(slug)"
-    }
 
     private func appendLegacyCoreImageEffects(_ effects: [TimelineEffect], to graph: inout RenderGraph) {
         for effect in effects where effect.isEnabled {
