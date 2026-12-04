@@ -75,3 +75,9 @@
 ## 2026-12-04: CPU/GPU parity coverage
 - Added pixel-level CPU versus Metal backend comparison for representative built-in brightness/contrast and blur effects with a six-level RGBA tolerance.
 - Metal-unavailable test environments skip explicitly. Simulator verification is pending.
+
+
+## 2026-12-04: Playback, cache and render hardening
+- Connected the monotonic composition clock to a CADisplayLink-driven workspace playhead and frame-preview prefetch; aligned selected-source seeking with active clip source-in and playback rate.
+- Added nested-composition frame-rate conversion, effect-aware render/cache identities, explicit memory-warning cleanup and CPU/Metal built-in effect parity coverage.
+- Added texture round-trip pixel coverage. Simulator validation for the current batch remains in progress.

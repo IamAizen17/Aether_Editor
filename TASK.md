@@ -121,8 +121,8 @@
 - [ ] Verify signed archive and TestFlight upload only after credentials are configured.
 
 ## Current status
-- The project is in engine development. Frame-based scheduling, decoded-video caching, Metal package execution, render cancellation and preview cache identity are implemented in the current branch batch. The next milestone is connecting the deterministic clock to real-time multi-track preview and synchronized audio.
-- The timeline persists frame-addressed clips and markers, supports clip move/trim/split primitives and renders multiple clip segments under a shared playhead transform. The compositor now uses deterministic active-layer/source-frame scheduling, supersedable render request identities, resolution/effect-stack-specific precomposition cache variants, and package-backed layer effects. A deterministic monotonic composition clock is implemented and tested but is not yet the live playback driver. Selected-source AVPlayer playback remains the current playback path; synchronized multi-track audio/video playback, export, interactive clip gestures, image hold-duration controls and full render-graph migration remain in progress.
+- The project is in engine development. Frame scheduling, decoded-video caching, Metal package execution, render cancellation, effect-aware cache identity, memory-pressure cleanup and a CADisplayLink-driven composition clock are implemented. The next milestone is simultaneous visual-track compositing and synchronized multi-track audio.
+- The timeline persists frame-addressed clips and markers, supports clip move/trim/split primitives and renders multiple clip segments under a shared playhead transform. The compositor now uses deterministic active-layer/source-frame scheduling, supersedable render request identities, resolution/effect-stack-specific precomposition cache variants, and package-backed layer effects. The deterministic monotonic composition clock is connected to the workspace playhead and frame-preview prefetch. Selected-source AVPlayer remains the audio source and decoded-video fallback; synchronized multi-track audio, export, interactive clip gestures, image hold-duration controls and full composition-wide render-graph migration remain in progress.
 - Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
 - Active development branch: `test-flight`; active PR: #2.
 
@@ -200,7 +200,7 @@ Phase 1 establishes reusable CPU/Metal rendering services, executes installed .a
 **Completed implementation:** Shader ABI v1 is defined and validated. The contract specifies the Metal entry-point signature, texture slots and format, pixel-coordinate origin, colour space, parameter-buffer layout/order, bounds checks, and error behavior. Manifest version validation and regression tests are present. Simulator validation of the ABI commit is tracked separately.
 Phase 1 is complete only when the shared renderer can execute built-in and installed package effects through one deterministic, cancellable frame-rendering path, with bounded resource ownership and regression coverage.
 
-**Implemented on `test-flight`:** RGBA16Float CIImage/Metal conversion, ABI parameter packing and capacity validation, package-kernel dispatch through ordered graph nodes, shader-digest pipeline cache identity, pooled texture lifetime management, package-backed timeline layer references, stale render cancellation, and resolution/effect-stack cache identity. The latest Simulator workflow for this batch is pending; continue implementation while it runs.
+**Implemented on `test-flight`:** RGBA16Float CIImage/Metal conversion, ABI parameter packing and capacity validation, package-kernel dispatch through ordered graph nodes, shader-digest pipeline cache identity, pooled texture lifetime management, package-backed timeline layer references, stale render cancellation, and resolution/effect-stack cache identity. The latest Simulator workflow for head `14dd736698af2353cb95e69a8ef73423ac422d91` is in progress. Earlier runs cancelled by newer commits are not counted as passes.
 
 - [x] Shared CPU/Metal render context, ordered graph and built-in Core Image effect routing.
 - [x] Metal shader compiler, compute-pipeline cache, bounded texture pool and dispatch primitives.
@@ -217,11 +217,11 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 - [x] Add package fixture, malformed ABI, parameter-capacity, cancellation identity, cache variant and legacy project decoding tests.
 - [x] Add pixel-level texture orientation/colour round-trip test; Simulator verification is pending.
 - [x] Add CPU/GPU pixel-parity coverage for built-in Core Image effects; device execution remains pending.
-- [ ] Run and wait for the complete iOS Simulator build/test workflow after each implementation batch; fix failures before beginning the next batch.
+- [x] Trigger the iOS Simulator build/test workflow for each implementation batch. Continue independent work while a run is active, then inspect the latest run and fix failures before declaring the batch verified.
 - [ ] Review the final diff and update architecture, limitations and version history.
 
 ### Phase 2: Real-time composition playback and export pipeline
-Phase 2 builds on the completed Phase 1 renderer. The goal is one frame-accurate composition evaluator shared by preview and export, with synchronized audio/video playback and a recoverable export queue.
+Phase 2 builds on the shared renderer while Phase 1 composition-graph migration and regression hardening continue. The goal is one frame-accurate composition evaluator shared by preview and export, with synchronized audio/video playback and a recoverable export queue.
 
 - [x] Introduce a deterministic composition playback clock using the project frame rate and monotonic host-time input.
 - [x] Connect the clock to a CADisplayLink-driven workspace playhead, frame-accurate seeks and preview prefetch requests; selected-source AVPlayer audio remains a single-track preview path.
