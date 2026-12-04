@@ -106,7 +106,7 @@ struct CompositionExportPanel: View {
     let composition: TimelineComposition
     let repository: ProjectRepository
     @ObservedObject var service: CompositionExportService
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var selectedResolution = "Original"
     @State private var selectedFrameRate: Int
     @State private var selectedQuality = "High"
@@ -340,8 +340,8 @@ struct CompositionExportPanel: View {
             height: dimensions.height,
             frameRate: composition.frameRate,
             durationFrames: composition.durationFrames,
-            layers: composition.layers,
-            revision: composition.revision
+            revision: composition.revision,
+            layers: composition.layers
         )
         let recommended = CompositionExportSettings.recommended(for: outputComposition)
         let multiplier: Double
