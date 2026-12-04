@@ -300,7 +300,7 @@ struct EffectsPanel: View {
                         commit()
                     } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
                     Button { copiedEffects = [effect] } label: { Label("Copy Effect", systemImage: "doc.on.doc") }
-                    Button("Save as Effect Preset", systemImage: "square.and.arrow.down") {
+                    Button {
                         presetName = effect.kind.title
                         presetEffectsToSave = [effect]
                         showingSavePrompt = true
