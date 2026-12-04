@@ -166,14 +166,21 @@ private struct TimelineShapePreview: View {
             let height = min(geometry.size.height * 0.72, CGFloat(shape.height))
             let rect = CGRect(x: 0, y: 0, width: width, height: height)
             let path = shapePath(in: rect)
-            path.fill(Color(hex: shape.fillHex))
-                .overlay {
+            ZStack {
+                if shape.kind == .line || shape.kind == .path || shape.kind == .ring {
+                    path.stroke(
+                        Color(hex: shape.strokeHex ?? shape.fillHex),
+                        style: StrokeStyle(lineWidth: max(CGFloat(shape.strokeWidth), 3), lineCap: .round, lineJoin: .round)
+                    )
+                } else {
+                    path.fill(Color(hex: shape.fillHex))
                     if let stroke = shape.strokeHex, shape.strokeWidth > 0 {
                         path.stroke(Color(hex: stroke), lineWidth: CGFloat(shape.strokeWidth))
                     }
                 }
-                .frame(width: width, height: height)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(width: width, height: height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -183,9 +190,14 @@ private struct TimelineShapePreview: View {
             return Rectangle().path(in: rect)
         case .roundedRectangle:
             return RoundedRectangle(cornerRadius: CGFloat(shape.cornerRadius)).path(in: rect)
-        case .ellipse:
+        case .ellipse, .ring:
             return Ellipse().path(in: rect)
-        case .polygon, .star, .path:
+        case .line:
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return path
+        default:
             return TimelineCustomShape(kind: shape.kind, points: shape.points).path(in: rect)
         }
     }
@@ -197,27 +209,14 @@ private struct TimelineCustomShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        let coordinates: [[Double]]
-        if points.count >= 3 {
-            coordinates = points
-        } else if kind == .star {
-            coordinates = (0..<10).map { index in
-                let angle = Double(index) * .pi / 5 - .pi / 2
-                let radius = index.isMultiple(of: 2) ? 0.5 : 0.22
-                return [0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius]
-            }
-        } else {
-            coordinates = (0..<6).map { index in
-                let angle = Double(index) * .pi / 3 - .pi / 2
-                return [0.5 + cos(angle) * 0.48, 0.5 + sin(angle) * 0.48]
-            }
-        }
+        let minimumPointCount = kind == .path ? 2 : 3
+        let coordinates = points.count >= minimumPointCount ? points : kind.defaultPoints
         guard let first = coordinates.first else { return path }
         path.move(to: CGPoint(x: rect.minX + CGFloat(first[0]) * rect.width, y: rect.minY + CGFloat(first[1]) * rect.height))
         for point in coordinates.dropFirst() {
             path.addLine(to: CGPoint(x: rect.minX + CGFloat(point[0]) * rect.width, y: rect.minY + CGFloat(point[1]) * rect.height))
         }
-        path.closeSubpath()
+        if kind != .path { path.closeSubpath() }
         return path
     }
 }
