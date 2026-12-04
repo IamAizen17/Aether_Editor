@@ -471,3 +471,131 @@ final class TimelineEffectTests: XCTestCase {
         XCTAssertEqual(effect.parameters["radius"], 18)
     }
 }
+
+
+extension ProjectModelTests {
+    func testEffectPackageManifestValidatesAndDecodes() throws {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            id: "com.toxxic.glow",
+            name: "Glow",
+            category: "Stylize",
+            version: "1.0.0",
+            description: "Soft highlight bloom.",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: "preview.png",
+            parameters: [
+                EffectPackageParameter(
+                    key: "intensity",
+                    title: "Intensity",
+                    defaultValue: 0.5,
+                    minimum: 0,
+                    maximum: 2,
+                    step: 0.01,
+                    unit: nil
+                )
+            ]
+        )
+        let data = try JSONEncoder().encode(manifest)
+        let decoded = try EffectPackageValidator.decodeAndValidate(
+            manifestData: data,
+            shaderSource: "kernel void aether_main() {}"
+        )
+        XCTAssertEqual(decoded, manifest)
+    }
+
+    func testEffectPackageRejectsDuplicateParameterKeys() {
+        let parameter = EffectPackageParameter(
+            key: "amount",
+            title: "Amount",
+            defaultValue: 0.5,
+            minimum: 0,
+            maximum: 1,
+            step: 0.01,
+            unit: nil
+        )
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: [parameter, parameter]
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: "kernel void aether_main() {}"
+        ))
+    }
+
+    func testEffectPackageRejectsInvalidParameterBounds() {
+        let parameter = EffectPackageParameter(
+            key: "amount",
+            title: "Amount",
+            defaultValue: 2,
+            minimum: 0,
+            maximum: 1,
+            step: 0.01,
+            unit: nil
+        )
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: [parameter]
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: "kernel void aether_main() {}"
+        ))
+    }
+
+    func testEffectPackageRejectsUnexpectedShaderEntryPoint() {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: []
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: "kernel void main() {}"
+        ))
+    }
+
+    func testEffectPackageRejectsUnsupportedSchemaVersion() {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 99,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: []
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: "kernel void aether_main() {}"
+        ))
+    }
+}

@@ -88,6 +88,10 @@
 - [ ] Complete live playback scheduling, blending modes, render scheduling and adaptive preview quality.
 - [x] Add persisted effect stack, Radial/Zoom Blur control, shape and text layer models, vector point drawing and text styling controls.
 - [ ] Complete advanced masks, SVG command coverage, layered PSD import, text typography and effect graph.
+- [x] Define the versioned .aethereffect directory-package manifest and strict metadata validation.
+- [x] Add bounded package loading, path/symlink checks, Metal kernel compilation validation and staged installation.
+- [ ] Integrate installed package effects into the effect library, parameter controls, composition renderer and export pipeline.
+- [ ] Add a single-file .aethereffect archive transport and package signing/trust policy.
 - [ ] Fixture-tested FFX parsing/conversion; keep shader implementation internal.
 - [ ] Audio tracks, waveform generation, audio controls and beat detection.
 - [ ] Export configuration, queue, progress, cancellation, recovery and export history.

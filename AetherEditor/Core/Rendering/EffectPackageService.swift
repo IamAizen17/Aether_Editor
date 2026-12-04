@@ -1,0 +1,260 @@
+import Foundation
+import Metal
+
+struct EffectPackageParameter: Codable, Equatable {
+    let key: String
+    let title: String
+    let defaultValue: Double
+    let minimum: Double
+    let maximum: Double
+    let step: Double
+    let unit: String?
+
+    var range: ClosedRange<Double> { minimum...maximum }
+}
+
+struct EffectPackageManifest: Codable, Equatable {
+    let schemaVersion: Int
+    let id: String
+    let name: String
+    let category: String
+    let version: String
+    let description: String
+    let entryPoint: String
+    let shaderFile: String
+    let previewFile: String?
+    let parameters: [EffectPackageParameter]
+}
+
+struct CompiledEffectPackage {
+    let manifest: EffectPackageManifest
+    let library: MTLLibrary
+    let kernel: MTLFunction
+    let packageURL: URL
+}
+
+enum EffectPackageError: LocalizedError {
+    case invalidPackage(String)
+    case unsupportedSchema(Int)
+    case missingMetalDevice
+    case compilationFailed(String)
+    case packageAlreadyInstalled(String)
+    case fileOperation(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidPackage(let reason): return "Invalid effect package: \(reason)"
+        case .unsupportedSchema(let version): return "Unsupported effect package schema version: \(version)"
+        case .missingMetalDevice: return "Metal is not available on this device."
+        case .compilationFailed(let reason): return "Metal shader compilation failed: \(reason)"
+        case .packageAlreadyInstalled(let id): return "An effect package with ID \(id) is already installed."
+        case .fileOperation(let reason): return "Effect package file operation failed: \(reason)"
+        }
+    }
+}
+
+enum EffectPackageValidator {
+    static let maximumManifestBytes = 64 * 1024
+    static let maximumShaderBytes = 1024 * 1024
+    static let maximumPreviewBytes = 4 * 1024 * 1024
+    static let maximumParameters = 32
+
+    static func decodeAndValidate(manifestData: Data, shaderSource: String) throws -> EffectPackageManifest {
+        guard manifestData.count <= maximumManifestBytes else {
+            throw EffectPackageError.invalidPackage("effects.json exceeds the 64 KB limit.")
+        }
+        let manifest: EffectPackageManifest
+        do {
+            manifest = try JSONDecoder().decode(EffectPackageManifest.self, from: manifestData)
+        } catch {
+            throw EffectPackageError.invalidPackage("effects.json is not valid metadata: \(error.localizedDescription)")
+        }
+        try validate(manifest: manifest, shaderSource: shaderSource)
+        return manifest
+    }
+
+    static func validate(manifest: EffectPackageManifest, shaderSource: String) throws {
+        guard manifest.schemaVersion == 1 else {
+            throw EffectPackageError.unsupportedSchema(manifest.schemaVersion)
+        }
+        guard manifest.id.range(of: "^[a-z0-9]+(?:[.-][a-z0-9]+)*$", options: .regularExpression) != nil else {
+            throw EffectPackageError.invalidPackage("The package ID must use lowercase letters, numbers, dots or hyphens.")
+        }
+        guard !manifest.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              manifest.name.count <= 80 else {
+            throw EffectPackageError.invalidPackage("The effect name must contain 1 to 80 characters.")
+        }
+        guard !manifest.category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              manifest.category.count <= 48 else {
+            throw EffectPackageError.invalidPackage("The category must contain 1 to 48 characters.")
+        }
+        guard !manifest.version.isEmpty, manifest.version.count <= 32,
+              manifest.description.count <= 500 else {
+            throw EffectPackageError.invalidPackage("Version or description exceeds its allowed length.")
+        }
+        guard manifest.entryPoint == "aether_main" else {
+            throw EffectPackageError.invalidPackage("The Metal entry point must be aether_main.")
+        }
+        guard manifest.shaderFile == "shader.metal" else {
+            throw EffectPackageError.invalidPackage("The shader file must be shader.metal.")
+        }
+        if let previewFile = manifest.previewFile, previewFile != "preview.png" {
+            throw EffectPackageError.invalidPackage("The preview file must be preview.png.")
+        }
+        guard shaderSource.utf8.count <= maximumShaderBytes else {
+            throw EffectPackageError.invalidPackage("shader.metal exceeds the 1 MB limit.")
+        }
+        guard shaderSource.contains("aether_main") else {
+            throw EffectPackageError.invalidPackage("The shader does not declare the aether_main entry point.")
+        }
+        guard manifest.parameters.count <= maximumParameters else {
+            throw EffectPackageError.invalidPackage("An effect can define at most 32 parameters.")
+        }
+        var keys = Set<String>()
+        for parameter in manifest.parameters {
+            guard parameter.key.range(of: "^[A-Za-z][A-Za-z0-9_]{0,31}$", options: .regularExpression) != nil,
+                  keys.insert(parameter.key).inserted else {
+                throw EffectPackageError.invalidPackage("Parameter keys must be unique identifiers.")
+            }
+            guard !parameter.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  parameter.title.count <= 48,
+                  parameter.minimum.isFinite,
+                  parameter.maximum.isFinite,
+                  parameter.defaultValue.isFinite,
+                  parameter.step.isFinite,
+                  parameter.minimum < parameter.maximum,
+                  parameter.defaultValue >= parameter.minimum,
+                  parameter.defaultValue <= parameter.maximum,
+                  parameter.step > 0,
+                  (parameter.unit?.count ?? 0) <= 12 else {
+                throw EffectPackageError.invalidPackage("Parameter \(parameter.key) has an invalid range or default.")
+            }
+        }
+    }
+}
+
+final class EffectPackageService {
+    private let fileManager: FileManager
+    private let device: MTLDevice?
+    private let rootDirectory: URL
+
+    init(
+        rootDirectory: URL? = nil,
+        fileManager: FileManager = .default,
+        device: MTLDevice? = MTLCreateSystemDefaultDevice()
+    ) throws {
+        self.fileManager = fileManager
+        self.device = device
+        if let rootDirectory {
+            self.rootDirectory = rootDirectory
+        } else {
+            let support = try fileManager.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+            self.rootDirectory = support.appendingPathComponent("Aether/Effects", isDirectory: true)
+        }
+        try fileManager.createDirectory(at: self.rootDirectory, withIntermediateDirectories: true)
+    }
+
+    func validate(at packageURL: URL) throws -> EffectPackageManifest {
+        let root = packageURL.standardizedFileURL
+        let values = try root.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true,
+              root.pathExtension == "aethereffect" else {
+            throw EffectPackageError.invalidPackage("Expected a real .aethereffect directory package.")
+        }
+
+        let allowedFiles: Set<String> = ["effects.json", "shader.metal", "preview.png"]
+        let children = try fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isSymbolicLinkKey, .fileSizeKey], options: [])
+        let names = Set(children.map(\.lastPathComponent))
+        guard names.isSubset(of: allowedFiles), names.contains("effects.json"), names.contains("shader.metal") else {
+            throw EffectPackageError.invalidPackage("The package must contain effects.json and shader.metal only, with optional preview.png.")
+        }
+
+        for child in children {
+            let childValues = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard childValues.isDirectory != true, childValues.isSymbolicLink != true else {
+                throw EffectPackageError.invalidPackage("Nested folders and symbolic links are not allowed.")
+            }
+            let expectedURL = root.appendingPathComponent(child.lastPathComponent).standardizedFileURL
+            guard expectedURL.deletingLastPathComponent() == root else {
+                throw EffectPackageError.invalidPackage("Package paths must remain at the package root.")
+            }
+            let size = childValues.fileSize ?? 0
+            if child.lastPathComponent == "effects.json", size > EffectPackageValidator.maximumManifestBytes {
+                throw EffectPackageError.invalidPackage("effects.json exceeds the 64 KB limit.")
+            }
+            if child.lastPathComponent == "shader.metal", size > EffectPackageValidator.maximumShaderBytes {
+                throw EffectPackageError.invalidPackage("shader.metal exceeds the 1 MB limit.")
+            }
+            if child.lastPathComponent == "preview.png", size > EffectPackageValidator.maximumPreviewBytes {
+                throw EffectPackageError.invalidPackage("preview.png exceeds the 4 MB limit.")
+            }
+        }
+
+        let manifestURL = root.appendingPathComponent("effects.json")
+        let shaderURL = root.appendingPathComponent("shader.metal")
+        let manifestData = try Data(contentsOf: manifestURL, options: [.mappedIfSafe])
+        let shaderData = try Data(contentsOf: shaderURL, options: [.mappedIfSafe])
+        guard let shaderSource = String(data: shaderData, encoding: .utf8) else {
+            throw EffectPackageError.invalidPackage("shader.metal must be UTF-8 text.")
+        }
+        return try EffectPackageValidator.decodeAndValidate(manifestData: manifestData, shaderSource: shaderSource)
+    }
+
+    func compile(at packageURL: URL) throws -> CompiledEffectPackage {
+        let manifest = try validate(at: packageURL)
+        guard let device else { throw EffectPackageError.missingMetalDevice }
+        let shaderURL = packageURL.appendingPathComponent(manifest.shaderFile)
+        let source = try String(contentsOf: shaderURL, encoding: .utf8)
+        let library: MTLLibrary
+        do {
+            library = try device.makeLibrary(source: source, options: nil)
+        } catch {
+            throw EffectPackageError.compilationFailed(error.localizedDescription)
+        }
+        guard let kernel = library.makeFunction(name: manifest.entryPoint), kernel.functionType == .kernel else {
+            throw EffectPackageError.compilationFailed("aether_main must be a Metal kernel function.")
+        }
+        return CompiledEffectPackage(manifest: manifest, library: library, kernel: kernel, packageURL: packageURL)
+    }
+
+    func install(at packageURL: URL, replacingExisting: Bool = false) throws -> CompiledEffectPackage {
+        let compiled = try compile(at: packageURL)
+        let destination = rootDirectory.appendingPathComponent(compiled.manifest.id + ".aethereffect", isDirectory: true)
+        let exists = fileManager.fileExists(atPath: destination.path)
+        guard !exists || replacingExisting else {
+            throw EffectPackageError.packageAlreadyInstalled(compiled.manifest.id)
+        }
+
+        let staging = rootDirectory.appendingPathComponent(".install-\(UUID().uuidString).aethereffect", isDirectory: true)
+        let backup = rootDirectory.appendingPathComponent(".backup-\(UUID().uuidString).aethereffect", isDirectory: true)
+        do {
+            try fileManager.copyItem(at: packageURL, to: staging)
+            if exists { try fileManager.moveItem(at: destination, to: backup) }
+            do {
+                try fileManager.moveItem(at: staging, to: destination)
+                if exists { try? fileManager.removeItem(at: backup) }
+            } catch {
+                if exists, fileManager.fileExists(atPath: backup.path) {
+                    try? fileManager.moveItem(at: backup, to: destination)
+                }
+                throw error
+            }
+        } catch {
+            try? fileManager.removeItem(at: staging)
+            throw EffectPackageError.fileOperation(error.localizedDescription)
+        }
+        return try compile(at: destination)
+    }
+
+    func installedPackages() throws -> [CompiledEffectPackage] {
+        let urls = try fileManager.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [])
+            .filter { $0.pathExtension == "aethereffect" && !$0.lastPathComponent.hasPrefix(".") }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        return try urls.map { try compile(at: $0) }
+    }
+}
