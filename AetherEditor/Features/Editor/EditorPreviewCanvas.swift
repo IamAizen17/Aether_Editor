@@ -10,6 +10,7 @@ struct EditorPreviewCanvas: View {
     let mediaURL: URL?
     let player: AVPlayer?
     var cachedFrame: CVPixelBuffer? = nil
+    var cachedImage: UIImage? = nil
     @Binding var scale: Double
     var isScaleLocked: Bool = false
     var showGrid: Bool = false
@@ -80,6 +81,26 @@ struct EditorPreviewCanvas: View {
                     .background(Color(hex: project.backgroundHex))
                     .accessibilityLabel("Image preview: \(asset.originalName)")
             } else { mediaUnavailable }
+        case .precomposition:
+            if let cachedImage {
+                Image(uiImage: cachedImage).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "square.stack.3d.up.fill").font(.system(size: 30, weight: .light)).foregroundStyle(AetherTheme.accent)
+                    Text("PRECOMPOSITION").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(AetherTheme.secondaryText)
+                    Text("Pre-rendering frames").font(.system(size: 10)).foregroundStyle(AetherTheme.subtleText)
+                }
+            }
+        case .shape:
+            if let shape = asset.shape { TimelineShapePreview(shape: shape) }
+            else { mediaUnavailable }
+        case .text:
+            Text(asset.textContent ?? asset.originalName)
+                .font(.system(size: 36, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .padding(24)
         case .audio:
             VStack(spacing: 14) {
                 Image(systemName: "waveform").font(.system(size: 44, weight: .ultraLight)).foregroundStyle(AetherTheme.accent)
@@ -109,6 +130,72 @@ struct EditorPreviewCanvas: View {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 25)).foregroundStyle(AetherTheme.secondaryText)
             Text("Preview unavailable").font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
         }
+    }
+}
+
+
+private struct TimelineShapePreview: View {
+    let shape: TimelineShape
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = min(geometry.size.width * 0.72, CGFloat(shape.width))
+            let height = min(geometry.size.height * 0.72, CGFloat(shape.height))
+            shapeView
+                .fill(Color(hex: shape.fillHex))
+                .overlay {
+                    if let stroke = shape.strokeHex, shape.strokeWidth > 0 {
+                        shapeView.stroke(Color(hex: stroke), lineWidth: shape.strokeWidth)
+                    }
+                }
+                .frame(width: width, height: height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private var shapeView: some Shape {
+        switch shape.kind {
+        case .rectangle:
+            Rectangle()
+        case .roundedRectangle:
+            RoundedRectangle(cornerRadius: shape.cornerRadius)
+        case .ellipse:
+            Ellipse()
+        case .polygon, .star, .path:
+            TimelineCustomShape(kind: shape.kind, points: shape.points)
+        }
+    }
+}
+
+private struct TimelineCustomShape: Shape {
+    let kind: TimelineShapeKind
+    let points: [[Double]]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let coordinates: [[Double]]
+        if points.count >= 3 {
+            coordinates = points
+        } else if kind == .star {
+            coordinates = (0..<10).map { index in
+                let angle = Double(index) * .pi / 5 - .pi / 2
+                let radius = index.isMultiple(of: 2) ? 0.5 : 0.22
+                return [0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius]
+            }
+        } else {
+            coordinates = (0..<6).map { index in
+                let angle = Double(index) * .pi / 3 - .pi / 2
+                return [0.5 + cos(angle) * 0.48, 0.5 + sin(angle) * 0.48]
+            }
+        }
+        guard let first = coordinates.first else { return path }
+        path.move(to: CGPoint(x: rect.minX + CGFloat(first[0]) * rect.width, y: rect.minY + CGFloat(first[1]) * rect.height))
+        for point in coordinates.dropFirst() {
+            path.addLine(to: CGPoint(x: rect.minX + CGFloat(point[0]) * rect.width, y: rect.minY + CGFloat(point[1]) * rect.height))
+        }
+        path.closeSubpath()
+        return path
     }
 }
 

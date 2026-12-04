@@ -19,20 +19,22 @@ struct MediaAsset: Codable, Identifiable, Equatable {
     var labelColor: String
     var compositionID: UUID?
     var shape: TimelineShape?
+    var textContent: String?
 
-    init(id: UUID = UUID(), originalName: String, relativePath: String, kind: MediaKind, labelColor: String = "Green", compositionID: UUID? = nil, shape: TimelineShape? = nil) {
+    init(id: UUID = UUID(), originalName: String, relativePath: String, kind: MediaKind, labelColor: String = "Green", compositionID: UUID? = nil, shape: TimelineShape? = nil, textContent: String? = nil, importedAt: Date = Date()) {
         self.id = id
         self.originalName = originalName
         self.relativePath = relativePath
         self.kind = kind
-        self.importedAt = Date()
+        self.importedAt = importedAt
         self.labelColor = labelColor
         self.compositionID = compositionID
         self.shape = shape
+        self.textContent = textContent
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, originalName, relativePath, kind, importedAt, labelColor, compositionID, shape
+        case id, originalName, relativePath, kind, importedAt, labelColor, compositionID, shape, textContent
     }
 
     init(from decoder: Decoder) throws {
@@ -45,6 +47,7 @@ struct MediaAsset: Codable, Identifiable, Equatable {
         labelColor = try values.decodeIfPresent(String.self, forKey: .labelColor) ?? "Green"
         compositionID = try values.decodeIfPresent(UUID.self, forKey: .compositionID)
         shape = try values.decodeIfPresent(TimelineShape.self, forKey: .shape)
+        textContent = try values.decodeIfPresent(String.self, forKey: .textContent)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -57,5 +60,6 @@ struct MediaAsset: Codable, Identifiable, Equatable {
         try values.encode(labelColor, forKey: .labelColor)
         try values.encodeIfPresent(compositionID, forKey: .compositionID)
         try values.encodeIfPresent(shape, forKey: .shape)
+        try values.encodeIfPresent(textContent, forKey: .textContent)
     }
 }
