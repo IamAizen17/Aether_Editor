@@ -151,3 +151,6 @@
 - Corrected timeline stacking to render bottom-to-top, ensuring newly created higher-track layers appear above older layers.
 - Added custom font registration at app startup and preserved original filenames for PhotosPicker imports.
 - Added synchronized audio mixdown and MP4 muxing, with integration coverage for audio-bearing compositions.
+
+- Added recursive nested-precomposition audio flattening with frame-rate conversion and inherited gain/mute/fade handling.
+- Added persistent layer presets and measured render-latency/thermal-aware Auto preview quality.
