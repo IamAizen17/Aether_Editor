@@ -11,6 +11,7 @@ final class TimelineFrameCompositor {
         subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
         category: "PreviewPerformance"
     )
+    private let generatorLock = NSLock()
     private var generators: [String: AVAssetImageGenerator] = [:]
     private var generatorAccessOrder: [String] = []
     private let maximumGeneratorCount = 6
@@ -347,15 +348,47 @@ final class TimelineFrameCompositor {
         }
     }
 
+    private func imageGenerator(
+        for key: String,
+        assetURL: URL,
+        maximumSize: CGSize,
+        tolerance: CMTime
+    ) -> AVAssetImageGenerator {
+        generatorLock.lock()
+        defer { generatorLock.unlock() }
+        if let existing = generators[key] {
+            generatorAccessOrder.removeAll { $0 == key }
+            generatorAccessOrder.append(key)
+            return existing
+        }
+        if generators.count >= maximumGeneratorCount, let oldest = generatorAccessOrder.first {
+            generators.removeValue(forKey: oldest)?.cancelAllCGImageGeneration()
+            generatorAccessOrder.removeFirst()
+        }
+        let created = AVAssetImageGenerator(asset: AVURLAsset(url: assetURL))
+        created.appliesPreferredTrackTransform = true
+        created.maximumSize = maximumSize
+        created.requestedTimeToleranceBefore = tolerance
+        created.requestedTimeToleranceAfter = tolerance
+        generators[key] = created
+        generatorAccessOrder.append(key)
+        return created
+    }
+
     func cancelActiveRender() {
         requestCoordinator.cancel()
-        generators.values.forEach { $0.cancelAllCGImageGeneration() }
+        generatorLock.lock()
+        let activeGenerators = Array(generators.values)
+        generatorLock.unlock()
+        activeGenerators.forEach { $0.cancelAllCGImageGeneration() }
     }
 
     func releaseResources() {
         cancelActiveRender()
+        generatorLock.lock()
         generators.removeAll()
         generatorAccessOrder.removeAll()
+        generatorLock.unlock()
         context.clearCaches()
         effectRenderer.releaseResources()
         previewQualityController.reduceForMemoryPressure()
@@ -469,28 +502,15 @@ final class TimelineFrameCompositor {
                     return requestCoordinator.isCurrent(requestID) ? cached : nil
                 }
                 let maximumSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
-                let key = url.path + "#\(Int(maximumSize.width))x\(Int(maximumSize.height))"
-                let generator: AVAssetImageGenerator
-                if let existing = generators[key] {
-                    generatorAccessOrder.removeAll { $0 == key }
-                    generatorAccessOrder.append(key)
-                    generator = existing
-                } else {
-                    if generators.count >= maximumGeneratorCount, let oldest = generatorAccessOrder.first {
-                        generators.removeValue(forKey: oldest)?.cancelAllCGImageGeneration()
-                        generatorAccessOrder.removeFirst()
-                    }
-                    let created = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-                    created.appliesPreferredTrackTransform = true
-                    created.maximumSize = maximumSize
-                    generators[key] = created
-                    generatorAccessOrder.append(key)
-                    generator = created
-                }
                 let sourceFrameRate = TimelineTimebase.normalizedFrameRate(composition.frameRate)
                 let tolerance = isRealTimePlayback ? CMTime(value: 1, timescale: Int32(sourceFrameRate)) : .zero
-                generator.requestedTimeToleranceBefore = tolerance
-                generator.requestedTimeToleranceAfter = tolerance
+                let key = url.path + "#\(Int(maximumSize.width))x\(Int(maximumSize.height))#fps-\(sourceFrameRate)#\(isRealTimePlayback ? "realtime" : "exact")"
+                let generator = imageGenerator(
+                    for: key,
+                    assetURL: url,
+                    maximumSize: maximumSize,
+                    tolerance: tolerance
+                )
                 do {
                     let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(sourceFrameRate))
                     let result = try await generator.image(at: time)
