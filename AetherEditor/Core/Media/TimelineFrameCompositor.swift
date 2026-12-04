@@ -182,7 +182,13 @@ final class TimelineFrameCompositor {
         context.scaleBy(x: transform.scaleX / 100, y: transform.scaleY / 100)
         context.translateBy(x: -canvas.width / 2, y: -canvas.height / 2)
         context.setAlpha(min(max(transform.opacity / 100, 0), 1))
-        image.draw(in: CGRect(origin: .zero, size: canvas))
+        let drawRect: CGRect
+        if layer.source == .shape, let shape = layer.shape {
+            drawRect = CGRect(x: (canvas.width - shape.width) / 2, y: (canvas.height - shape.height) / 2, width: shape.width, height: shape.height)
+        } else {
+            drawRect = CGRect(origin: .zero, size: canvas)
+        }
+        image.draw(in: drawRect)
         context.restoreGState()
     }
 

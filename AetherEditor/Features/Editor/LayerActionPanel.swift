@@ -18,6 +18,7 @@ struct LayerActionPanel: View {
 
     private var actions: [LayerPanelAction] {
         var values: [LayerPanelAction] = []
+        if asset.kind == .precomposition { values.append(LayerPanelAction(title: "Open", symbol: "arrow.up.forward.app", identifier: "Open Precomposition")) }
         if supportsSpeed { values.append(LayerPanelAction(title: "Speed", symbol: "speedometer", identifier: "Speed")) }
         values += [
             LayerPanelAction(title: "Trim", symbol: "scissors", identifier: "Cut From Left"),
