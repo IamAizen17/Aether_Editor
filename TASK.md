@@ -88,7 +88,7 @@
 - [x] Add persisted keyframe models, interpolation evaluation and keyframe capture/track display.
 - [ ] Add draggable keyframe editing and Bezier graph editor.
 - [x] Add Metal-backed Core Image effect rendering and a multi-layer composition compositor foundation.
-- [ ] Complete live playback scheduling, render-stall recovery and adaptive preview quality.
+- [ ] Complete live playback scheduling, active render-stall recovery and adaptive preview quality.
 - [x] Make composition preview render resolution follow Auto/Full/Half/Quarter/Eighth quality tiers.
 - [x] Reduce decoded-frame prefetch resolution to 540 px to lower CPU, memory and decode pressure.
 - [x] Coalesce immediate composition preview renders during timeline scrubbing to avoid rendering every transient seek.
@@ -99,9 +99,8 @@
 - [x] Define the versioned .aethereffect directory-package manifest and strict metadata validation.
 - [x] Add bounded package loading, path/symlink checks, Metal kernel compilation validation and staged installation.
 - [x] Add installed-package browsing, `.aethereffect` folder import, package previews and manifest-driven parameter controls.
-- [ ] Merge package and built-in effects into one interleaved ordered stack and connect package effects to export.
 - [x] Persist package effects per layer with enable/disable, reorder, duplicate and remove controls.
-- [ ] Merge package effects and built-in effects into one interleaved ordered layer stack.
+- [ ] Merge package effects and legacy effects into one interleaved ordered layer stack with copy/paste and per-instance controls.
 - [ ] Add a single-file .aethereffect archive transport and package signing/trust policy.
 - [ ] Fixture-tested FFX parsing/conversion; keep shader implementation internal.
 - [ ] Implement first conservative FFX transform parser for 2D/3D transform properties and apply recognized values/keyframes on import.
@@ -171,7 +170,7 @@
 - [x] Invalidate precomposition caches when the composition revision changes. Clear preview caches when the project closes, when the app enters the background, and at app launch.
 - [x] Real-time multi-track audio mixing synchronized to the composition clock.
 - [ ] Composition-level multi-track video preview synchronized to the same clock.
-- [ ] Full export pipeline using the composition renderer, including audio mixdown.
+- [ ] Complete export pipeline with synchronized audio mixdown, queue recovery and history.
 - [ ] Graph Editor with editable Bezier handles, keyframe selection/move/copy/paste and spatial motion paths.
 - [ ] Frame blending, motion blur, 3D camera projection, full vector path editing and expanded effect graph.
 
@@ -233,12 +232,15 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 - [x] Compile each bundled Metal shader into an isolated runtime MTLLibrary and cache its kernel/pipeline through the existing render runtime.
 - [x] Drive the Effect Library categories and package parameter controls from manifests rather than a hardcoded catalogue.
 - [x] Add a bundled Soft Glow package as the first end-to-end fixture.
-- [ ] Add a test that installs the bundled package and compiles its Metal kernel (Simulator workflow pending).
+- [x] Add tests that install and compile every bundled built-in package; current Simulator run is the validation gate.
 - [x] Route all existing TimelineEffectKind values through bundled Metal shader packages while preserving old project and saved-stack decoding.
 - [ ] Remove the legacy Core Image fallback and hardcoded effect parameter UI after a complete CPU fallback/migration strategy exists.
+- [ ] Add keyframe animation for manifest parameters, with per-instance keyframes and host-side interpolation before shader parameter packing.
+- [ ] Add declarative input-region expansion/output bounds for blur, glow and displacement effects in a versioned shader ABI v2.
+- [ ] Add effect runtime capability metadata for precision, temporal dependencies, deterministic rendering and concurrent execution.
 - [ ] Replace separate built-in/package effect arrays with one ordered effect-instance model so users can interleave all effects.
 - [ ] Add shader package signing, publisher identity, permission/trust policy and safe update/rollback UI.
-- [ ] Add package preview rendering and static thumbnail validation to the bundled-effect build check.
+- [ ] Add static thumbnail validation and generated before/after previews to the bundled-effect build check.
 
 ### Phase 2: Real-time composition playback and export pipeline
 Phase 2 builds on the shared renderer while Phase 1 composition-graph migration and regression hardening continue. The goal is one frame-accurate composition evaluator shared by preview and export, with synchronized audio/video playback and a recoverable export queue.
@@ -253,16 +255,17 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 - [x] Use asynchronous AVAssetImageGenerator decoding, bounded decoded-frame caches and cancellable prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
 - [ ] Add decode concurrency limits and measured prefetch windows for multi-track playback.
 - [x] Composite simultaneous tracks with stable track order, visibility, solo/hide preview filtering and transform opacity.
-- [ ] Add supported blend modes and their cache/render identity.
+- [x] Add eight persisted blend modes and include blend settings in composition render/cache identity.
 - [x] Synchronize audio track scheduling to the same composition clock, including gain, mute, trim, playback rate and fades.
 - [ ] Mix audio to a defined PCM format and sample-rate timeline for export; handle gaps, overlaps and end-of-composition boundaries.
 - [x] Add play, pause, seek, loop and AVAudioSession interruption/route-change handling.
-- [ ] Add step-frame controls and playback recovery after render stalls.
+- [ ] Add step-frame controls and active render recovery after render stalls.
 - [ ] Add adaptive preview quality based on measured render latency and memory pressure, with user-selected quality remaining authoritative when explicitly set.
-- [ ] Implement export settings for dimensions, frame rate, codec, bitrate, colour format and audio inclusion.
-- [ ] Render export frames through the same composition evaluator and render graph used by preview.
-- [ ] Encode video and mixed audio with AVFoundation writer APIs; avoid loading full exports into memory.
-- [ ] Add export queue, progress, cancellation, background/interruption handling, temporary-file cleanup and atomic finalization.
+- [x] Implement export settings for dimensions, frame rate, H.264 codec, bitrate and colour format; audio inclusion remains blocked on muxing.
+- [x] Render export frames through the composition evaluator and shared render graph used by preview.
+- [ ] Encode video and synchronized mixed audio with AVFoundation writer APIs; current first pass writes video-only H.264.
+- [x] Add export progress, cancellation and partial-file cleanup.
+- [ ] Add export queue, background/interruption handling and atomic finalization.
 - [ ] Persist export history and recover or clean incomplete jobs after relaunch.
 - [x] Add an AVFoundation audio-mix integration test using a generated CAF source asset.
 - [ ] Add deterministic export integration tests and physical-device audio timing validation.
@@ -284,3 +287,9 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 - [ ] Add synchronized multi-track audio muxing to the exported MP4.
 - [x] Add export resolution/frame-rate/quality controls, progress/cancel presentation, Photos save and share workflow.
 - [ ] Verify full-resolution export performance and memory limits on iPhone X-class and newer devices.
+
+### AE and Alight Motion parity research follow-up
+- [x] Research public After Effects effect SDK, SmartFX pre-render/input-region contract, GPU/MFR capabilities and Alight Motion effect/keyframe/stack workflows.
+- [ ] Add per-effect parameter keyframes and host-side frame evaluation.
+- [ ] Implement a unified ordered effect-instance stack with effect copy/paste.
+- [ ] Design shader ABI v2 region-of-interest and output-bounds declarations.
