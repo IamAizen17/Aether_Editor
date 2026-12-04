@@ -246,7 +246,8 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 - [x] Add deterministic active-layer and source-frame scheduling for visible tracks at a requested composition frame and integrate it with the compositor.
 - [x] Resolve source time from clip start, source-in and playback rate; add reverse and held-frame mapping with explicit clip/source-zero boundaries.
 - [ ] Add source-duration-aware trim-out clamping and frame-accurate reverse/hold audio semantics.
-- [ ] Add bounded asynchronous frame decoding and prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
+- [x] Use asynchronous AVAssetImageGenerator decoding, bounded decoded-frame caches and cancellable prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
+- [ ] Add decode concurrency limits and measured prefetch windows for multi-track playback.
 - [ ] Composite simultaneous tracks with stable z-order, visibility, solo, opacity and supported blend modes.
 - [x] Synchronize audio track scheduling to the same composition clock, including gain, mute, trim, playback rate and fades.
 - [ ] Mix audio to a defined PCM format and sample-rate timeline for export; handle gaps, overlaps and end-of-composition boundaries.
