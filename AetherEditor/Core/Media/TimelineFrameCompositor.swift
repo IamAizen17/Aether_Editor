@@ -266,7 +266,7 @@ final class TimelineFrameCompositor {
                 definitions: package.manifest.parameters,
                 baseValues: reference.parameters,
                 keyframes: reference.keyframes ?? [],
-                atFrame: max(frame - layer.startFrame, 0)
+                atFrame: frame
             )
             return PackageEffectNode(package: package, parameterOverrides: parameterOverrides)
         }
