@@ -29,8 +29,8 @@ struct MultiSelectionDock: View {
             .overlay(Capsule().stroke(AetherTheme.separator, lineWidth: 1))
 
             HStack(spacing: 8) {
-                actionButton("arrow.down.to.line.compact", "Pull together", action: onPullTogether)
-                actionButton("arrow.down.to.line", "Pull with spacing", action: onPullPreservingSpacing)
+                actionButton("arrow.down.to.line", "Pull together", action: onPullTogether)
+                actionButton("arrow.down.to.line.fill", "Pull with spacing", action: onPullPreservingSpacing)
                 Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 28)
                 Spacer(minLength: 0)
                 alignmentButton("align.horizontal.left", "Align left", action: onAlignLeft)

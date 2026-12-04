@@ -98,7 +98,7 @@ struct EditorWorkspaceView: View {
             let wide = geometry.size.width >= 760
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
-                    header
+                    header.transition(.move(edge: .top).combined(with: .opacity))
                     if wide {
                         HStack(spacing: 0) {
                             VStack(spacing: 0) {
@@ -482,7 +482,7 @@ struct EditorWorkspaceView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Rename layer")
             Button { isSelectionMode = true } label: {
-                Image(systemName: "checkmark.circle.badge.plus").frame(width: 31, height: 34)
+                Image(systemName: "plus.circle").frame(width: 31, height: 34)
             }
             .accessibilityLabel("Select multiple layers")
             Button { showNotice("3D conversion will be enabled with the 3D scene and camera engine.") } label: {
