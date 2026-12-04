@@ -1116,6 +1116,31 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 19))
     }
 
+    func testLegacyTimelineClipDecodesWithoutReverseAndHoldFlags() throws {
+        let json = """
+        {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "mediaID": "00000000-0000-0000-0000-000000000002",
+          "trackIndex": 0,
+          "startFrame": 10,
+          "sourceStartFrame": 4,
+          "durationFrames": 8,
+          "playbackRate": 1
+        }
+        """.data(using: .utf8)!
+        let clip = try JSONDecoder().decode(TimelineClip.self, from: json)
+        XCTAssertFalse(clip.reversesPlayback)
+        XCTAssertFalse(clip.holdsSourceFrame)
+    }
+
+    func testTimelineClipPersistsReverseAndHoldFlags() throws {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, durationFrames: 10,
+            isReversed: true, isHoldFrame: true)
+        let decoded = try JSONDecoder().decode(TimelineClip.self, from: JSONEncoder().encode(clip))
+        XCTAssertTrue(decoded.reversesPlayback)
+        XCTAssertTrue(decoded.holdsSourceFrame)
+    }
+
     func testReverseClipMapsBackwardFromItsSourceInFrame() {
         let mediaID = UUID()
         let clip = TimelineClip(
