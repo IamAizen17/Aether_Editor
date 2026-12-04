@@ -96,7 +96,9 @@ struct EffectsPanel: View {
     @State private var packageRevision = 0
     @State private var selectedPackageEffectID: UUID?
     @State private var showingPackageLibrary = false
+    @State private var showingPackageImporter = false
     @State private var packageLoadError: String?
+    @State private var packageImportError: String?
     @State private var selectedEffectID: UUID?
     @State private var showingLibrary = false
     @State private var showingSavedEffects = false
@@ -188,7 +190,10 @@ struct EffectsPanel: View {
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingPackageLibrary) {
-            InstalledEffectPackageLibraryPanel(packages: installedPackages) { package in
+            InstalledEffectPackageLibraryPanel(packages: installedPackages, onImport: {
+                showingPackageLibrary = false
+                showingPackageImporter = true
+            }) { package in
                 let reference = TimelinePackageEffect(packageID: package.manifest.id, packageVersion: package.manifest.version)
                 packageStack.append(reference)
                 selectedEffectID = nil
@@ -198,6 +203,42 @@ struct EffectsPanel: View {
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .fileImporter(isPresented: $showingPackageImporter, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let hasSecurityScope = url.startAccessingSecurityScopedResource()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    defer { if hasSecurityScope { url.stopAccessingSecurityScopedResource() } }
+                    let installation = Result { try EffectPackageService().install(at: url) }
+                    DispatchQueue.main.async {
+                        switch installation {
+                        case .success(let package):
+                            installedPackages.removeAll { $0.manifest.id == package.manifest.id }
+                            installedPackages.append(package)
+                            let reference = TimelinePackageEffect(packageID: package.manifest.id, packageVersion: package.manifest.version)
+                            packageStack.append(reference)
+                            selectedPackageEffectID = reference.id
+                            commitPackages()
+                            packageRevision += 1
+                            packageImportError = nil
+                        case .failure(let error):
+                            packageImportError = error.localizedDescription
+                        }
+                    }
+                }
+            case .failure(let error):
+                packageImportError = error.localizedDescription
+            }
+        }
+        .alert("Effect Package", isPresented: Binding(
+            get: { packageImportError != nil },
+            set: { if !$0 { packageImportError = nil } }
+        )) {
+            Button("OK", role: .cancel) { packageImportError = nil }
+        } message: {
+            Text(packageImportError ?? "The effect package could not be installed.")
         }
         .sheet(isPresented: $showingSavedEffects) {
             SavedEffectStacksPanel(presets: savedPresets) { preset in
@@ -857,6 +898,7 @@ private struct EffectComparisonPreview: View {
 
 private struct InstalledEffectPackageLibraryPanel: View {
     let packages: [CompiledEffectPackage]
+    let onImport: () -> Void
     let onAdd: (CompiledEffectPackage) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -903,6 +945,11 @@ private struct InstalledEffectPackageLibraryPanel: View {
             .navigationTitle("Effect Packages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { onImport(); dismiss() } label: {
+                        Label("Import", systemImage: "square.and.arrow.down")
+                    }.foregroundStyle(AetherTheme.accent)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }.foregroundStyle(AetherTheme.accent)
                 }
