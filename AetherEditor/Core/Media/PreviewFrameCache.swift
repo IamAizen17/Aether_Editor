@@ -85,6 +85,8 @@ final class PreviewFrameCache: ObservableObject {
             memory.removeObject(forKey: key as NSString)
             precompositionFrameKeys.removeValue(forKey: key)
         }
+        let indexKey = PrecompositionIndexKey(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant)
+        precompositionFrameIndex[indexKey]?.removeAll { !range.contains($0) }
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return }
         let keepRange = range
         await Task.detached(priority: .utility) {
@@ -326,7 +328,7 @@ final class PreviewFrameCache: ObservableObject {
         return frames[lower - 1]
     }
 
-    func invalidatePrecomposition(projectID: UUID, compositionID: UUID, keeping revision: Int) async {
+    func invalidatePrecomposition(projectID: UUID, compositionID: UUID, keeping revision: Int) {
         let staleKeys = precompositionFrameKeys.compactMap { key, metadata in
             metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision != revision ? key : nil
         }
@@ -341,12 +343,12 @@ final class PreviewFrameCache: ObservableObject {
             $0.key.projectID != projectID || $0.key.compositionID != compositionID || $0.key.revision == revision
         }
         guard let root = cacheRoot(projectID: projectID)?.appendingPathComponent("Precomps/\(compositionID.uuidString)", isDirectory: true) else { return }
-        await Task.detached(priority: .utility) {
+        Task.detached(priority: .utility) {
             guard let versions = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
             for version in versions where version.lastPathComponent != "v\(revision)" {
                 try? FileManager.default.removeItem(at: version)
             }
-        }.value
+        }
     }
 
     func close(projectID: UUID) {
