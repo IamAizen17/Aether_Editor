@@ -16,4 +16,9 @@ Aether uses a modular, feature-oriented architecture. The XcodeGen project targe
 Each project has a stable UUID and a versioned JSON manifest in Application Support. Schema version 1 wraps the project model; legacy unwrapped manifests migrate on load. Unreadable manifests are moved into a Recovery directory without blocking other projects. Imported assets are copied into the project's managed Media directory by Core/Media/MediaImporter. Original user files are not modified. Project manifest writes are atomic.
 
 ## Rendering boundary
-Views must not directly implement media decoding, frame scheduling, effect execution or export. The current preview uses AVPlayer for source-media playback; composition rendering and export remain behind future Core service contracts.
+Views must not directly implement media decoding, frame scheduling, effect execution or export. The current preview uses AVPlayer for source-media playback; composition rendering and export remain behind Core service contracts.
+
+## Rendering foundation
+Core/Rendering owns the shared Metal device manager, CPU/Metal Core Image contexts, render context, ordered CIImage render graph and render executor. Built-in layer effects are evaluated as ordered graph operations through this path. The Metal execution services provide shader compilation, compute-pipeline caching, reusable texture allocation and command dispatch for GPU passes.
+
+The current composition compositor still assembles layers through UIKit drawing and Core Image. The new graph is not yet the full composition graph, and installed .aethereffect kernels are still compile-validated rather than executed. Package execution requires a documented texture/buffer ABI and explicit render-target integration before it can be enabled safely.
