@@ -420,9 +420,9 @@ struct EditorWorkspaceView: View {
                     player: player,
                     cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
                     compositionFrame: activeCompositionFrame,
+                    textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
                     scale: $compositionScale,
                     isScaleLocked: project.previewSettings.lockCompositionScale,
-                    textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
                     showGrid: showGrid
                 )
                 .padding(.horizontal, 18)
