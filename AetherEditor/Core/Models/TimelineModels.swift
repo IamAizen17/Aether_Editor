@@ -497,6 +497,36 @@ enum TimelineBlendMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+struct TimelineLayerBorder: Codable, Equatable {
+    var colorHex: String
+    var width: Double
+    var cornerRadius: Double
+
+    init(colorHex: String = "#FFFFFF", width: Double = 2, cornerRadius: Double = 0) {
+        self.colorHex = colorHex
+        self.width = max(width.isFinite ? width : 0, 0)
+        self.cornerRadius = max(cornerRadius.isFinite ? cornerRadius : 0, 0)
+    }
+}
+
+struct TimelineLayerShadow: Codable, Equatable {
+    var colorHex: String
+    var opacity: Double
+    var blurRadius: Double
+    var offsetX: Double
+    var offsetY: Double
+    var isEnabled: Bool
+
+    init(colorHex: String = "#000000", opacity: Double = 0.65, blurRadius: Double = 18, offsetX: Double = 0, offsetY: Double = 8, isEnabled: Bool = true) {
+        self.colorHex = colorHex
+        self.opacity = min(max(opacity.isFinite ? opacity : 0.65, 0), 1)
+        self.blurRadius = max(blurRadius.isFinite ? blurRadius : 0, 0)
+        self.offsetX = offsetX.isFinite ? offsetX : 0
+        self.offsetY = offsetY.isFinite ? offsetY : 0
+        self.isEnabled = isEnabled
+    }
+}
+
 struct TimelineLayer: Codable, Identifiable, Equatable {
     var id: UUID
     var name: String
@@ -521,6 +551,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     var audioSettings: TimelineAudioSettings?
     var textStyle: TimelineTextStyle?
     var blendMode: TimelineBlendMode?
+    var border: TimelineLayerBorder?
+    var shadow: TimelineLayerShadow?
 
     init(
         id: UUID = UUID(),
@@ -545,7 +577,9 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         packageEffects: [TimelinePackageEffect]? = [],
         audioSettings: TimelineAudioSettings? = nil,
         textStyle: TimelineTextStyle? = nil,
-        blendMode: TimelineBlendMode? = nil
+        blendMode: TimelineBlendMode? = nil,
+        border: TimelineLayerBorder? = nil,
+        shadow: TimelineLayerShadow? = nil
     ) {
         self.id = id
         self.name = name
@@ -570,6 +604,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         self.audioSettings = audioSettings
         self.textStyle = textStyle
         self.blendMode = blendMode
+        self.border = border
+        self.shadow = shadow
     }
 
     var endFrame: Int { startFrame + durationFrames }
