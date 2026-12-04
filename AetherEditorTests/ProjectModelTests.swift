@@ -1309,6 +1309,25 @@ final class TimelineAudioSchedulerTests: XCTestCase {
         XCTAssertEqual(segments[0].fadeOutFrames, 10)
     }
 
+    func testAudioSchedulerOmitsReverseAndHeldClipsUntilTimeStretchSupportExists() {
+        let mediaID = UUID()
+        let reverse = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 0,
+            sourceStartFrame: 30, durationFrames: 20, playbackRate: 1, isReversed: true)
+        let hold = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 20,
+            sourceStartFrame: 12, durationFrames: 20, isHoldFrame: true)
+        let layer = TimelineLayer(name: "Video", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [reverse, hold], durationFrames: 40)
+        let asset = MediaAsset(id: mediaID, originalName: "Video.mov", relativePath: "Video.mov", kind: .video)
+        var project = EditorProject.make(name: "Audio Schedule")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 40
+        composition.layers = [layer]
+        project.compositions = [composition]
+
+        XCTAssertTrue(TimelineAudioScheduler.segments(in: composition, project: project).isEmpty)
+    }
+
     func testAudioSchedulerExcludesHiddenLayersAndNonAudioVisualAssets() {
         let audioID = UUID()
         let imageID = UUID()
