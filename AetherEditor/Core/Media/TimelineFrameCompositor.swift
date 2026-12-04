@@ -137,7 +137,7 @@ final class TimelineFrameCompositor {
     ) async -> UIImage? {
         let renderStartedAt = ProcessInfo.processInfo.systemUptime
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
-        let previewDimension = Self.previewDimension(for: project.previewSettings.quality)
+        let previewDimension = previewDimension(for: project.previewSettings.quality)
         let previewScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
         let renderScale = renderScaleOverride.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
