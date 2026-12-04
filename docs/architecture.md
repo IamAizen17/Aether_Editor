@@ -90,3 +90,6 @@ The preview resolves the exact cached composition frame first. If it is not read
 
 ## Composition export
 CompositionExportService renders every output frame through TimelineFrameCompositor and writes H.264 MP4 using AVAssetWriter and a pixel-buffer adaptor. Export settings validate even dimensions, frame rate and bitrate; recommended bitrates scale by output resolution. Export rendering propagates its output scale through nested compositions and AVAssetImageGenerator, and resolution is included in nested-frame cache variants. The service reports progress, supports cancellation and removes partial files on failure. This first pass is video-only; synchronized audio muxing and the export UI remain separate tasks.
+
+
+The editor's export sheet exposes Original, 480p, 720p, 1080p, 1440p and 2160p long-edge presets, 24/30/60/120 FPS plus the composition's current rate, and four bitrate quality levels. Completed MP4 files can be shared or saved through Photos add-only authorization. The sheet cancels an active export when dismissed.
