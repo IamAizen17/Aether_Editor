@@ -43,7 +43,7 @@ final class TimelineFrameCompositor {
             hiddenLayerID: hiddenLayerID
         )
         defer { requestCoordinator.finish(requestID) }
-        let cacheVariant = cacheVariant(for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
+        let cacheVariant = Self.cacheVariant(for: composition, project: project, renderScaleOverride: scale, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         await cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 6, 0)...min(end + 6, max(composition.durationFrames - 1, 0)), cacheVariant: cacheVariant)
         for layer in composition.layers where layer.source == .media {
             guard let mediaID = layer.sourceMediaID,
@@ -98,7 +98,7 @@ final class TimelineFrameCompositor {
                 cache: cache,
                 frame: frame,
                 depth: 0,
-                outputSize: CGSize(width: composition.width * scale, height: composition.height * scale),
+                outputSize: CGSize(width: CGFloat(composition.width) * scale, height: CGFloat(composition.height) * scale),
                 renderScaleOverride: scale,
                 requestID: requestID,
                 soloLayerID: soloLayerID,
@@ -151,13 +151,8 @@ final class TimelineFrameCompositor {
         let ownsRequest = requestID == nil
         defer { if ownsRequest { requestCoordinator.finish(activeRequestID) } }
         guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        let renderer = UIGraphicsImageRenderer(size: rendererSize, format: format)
-        var composite = renderer.image { output in
-            output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
-        }
+        let renderer = makeRenderer(size: rendererSize)
+        var composite = transparentCanvas(using: renderer, size: rendererSize)
         let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
         for layer in TimelineFrameScheduler.activeLayers(in: composition, at: frame, excluding: matteLayerIDs, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID) {
 
@@ -193,7 +188,7 @@ final class TimelineFrameCompositor {
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
             let packageEffects: [PackageEffectNode]
-            do { packageEffects = try packageEffectNodes(for: layer) } catch { return nil }
+            do { packageEffects = try packageEffectNodes(for: layer, atFrame: frame) } catch { return nil }
             if packageEffects.isEmpty {
                 rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
             } else {
@@ -315,7 +310,14 @@ final class TimelineFrameCompositor {
     }
 
     static func cacheVariant(for composition: TimelineComposition, project: EditorProject, renderScaleOverride: CGFloat? = nil, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> String {
-        let dimension = previewDimension(for: project.previewSettings.quality)
+        let dimension: CGFloat
+        switch project.previewSettings.quality {
+        case "Full": dimension = 1080
+        case "Half": dimension = 540
+        case "Quarter": dimension = 270
+        case "Eighth": dimension = 135
+        default: dimension = 540
+        }
         let previewScale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let scale = renderScaleOverride.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? previewScale
         let width = max(Int(CGFloat(composition.width) * scale), 1)
@@ -343,6 +345,19 @@ final class TimelineFrameCompositor {
             hash = hash &* 1_099_511_628_211
         }
         return String(hash, radix: 16)
+    }
+
+    private func makeRenderer(size: CGSize) -> UIGraphicsImageRenderer {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format)
+    }
+
+    private func transparentCanvas(using renderer: UIGraphicsImageRenderer, size: CGSize) -> UIImage {
+        renderer.image { output in
+            output.cgContext.clear(CGRect(origin: .zero, size: size))
+        }
     }
 
     private func previewDimension(for quality: String) -> CGFloat {
