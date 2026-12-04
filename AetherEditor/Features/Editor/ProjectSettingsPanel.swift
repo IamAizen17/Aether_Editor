@@ -348,7 +348,7 @@ private struct NumericEntry: View {
             .padding(.horizontal, 8).padding(.vertical, 7)
             .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
             .onAppear { syncText() }
-            .onChange(of: value.wrappedValue) { _ in if !isFocused { syncText() } }
+            .onChange(of: value) { _ in if !isFocused { syncText() } }
             .onChange(of: text) { newValue in if let parsed = Double(newValue), range.contains(parsed) { value = parsed } }
             .onChange(of: isFocused) { focused in if !focused { commit() } }
             .onSubmit { commit(); isFocused = false }

@@ -147,46 +147,43 @@ struct ProjectsView: View {
 
     private func projectRow(_ project: EditorProject) -> some View {
         let isSelected = selectedProjectIDs.contains(project.id)
-        return HStack(spacing: 12) {
-            ProjectThumbnail(project: project, height: 86).frame(width: 94)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(project.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                Text("\(project.aspectRatioLabel)  ·  \(project.width) × \(project.height)")
-                    .font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
-                HStack(spacing: 9) {
-                    Text("\(project.frameRate) FPS")
-                    Text("·")
-                    Text(project.modifiedAt, style: .date)
+        return HStack(spacing: 0) {
+            Button {
+                if selectedProjectIDs.isEmpty { onOpen(project) }
+                else { toggleSelection(project) }
+            } label: {
+                HStack(spacing: 12) {
+                    ProjectThumbnail(project: project, height: 86).frame(width: 94)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(project.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                        Text("\(project.aspectRatioLabel)  ·  \(project.width) × \(project.height)")
+                            .font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
+                        HStack(spacing: 9) {
+                            Text("\(project.frameRate) FPS")
+                            Text("·")
+                            Text(project.modifiedAt, style: .date)
+                        }
+                        .font(.system(size: 10)).foregroundStyle(AetherTheme.subtleText)
+                        Text(projectSize(project)).font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(AetherTheme.secondaryText)
+                    }
+                    Spacer(minLength: 0)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 22)).foregroundStyle(AetherTheme.accent)
+                    }
                 }
-                .font(.system(size: 10)).foregroundStyle(AetherTheme.subtleText)
-                Text(projectSize(project)).font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(AetherTheme.secondaryText)
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 0)
-            if isSelected {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 22)).foregroundStyle(AetherTheme.accent)
-            } else {
+            .buttonStyle(.plain)
+            .contextMenu { projectContextMenu(project, isSelected: isSelected) }
+
+            if !isSelected {
                 Menu {
-                    Button { toggleSelection(project) } label: { Label("Select", systemImage: "checkmark.circle") }
-                    Button {
-                        guard let data = store.exportProject(project) else { return }
-                        exportDocument = AetherProjectDocument(data: data)
-                        selectedProject = project
-                        showingExporter = true
-                    } label: { Label("Export as Project File", systemImage: "square.and.arrow.up") }
-                    Button {
-                        selectedProject = project
-                        renameText = project.name
-                        showingRename = true
-                    } label: { Label("Rename Project", systemImage: "pencil") }
-                    Button { store.duplicate(project) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
-                    Button(role: .destructive) {
-                        selectedProject = project
-                        showingDelete = true
-                    } label: { Label("Delete", systemImage: "trash") }
+                    projectActionMenu(project)
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(AetherTheme.secondaryText).frame(width: 32, height: 38).contentShape(Rectangle())
+                        .foregroundStyle(AetherTheme.secondaryText).frame(width: 40, height: 54)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Project actions for \(project.name)")
             }
@@ -194,30 +191,51 @@ struct ProjectsView: View {
         .padding(10)
         .background(isSelected ? AetherTheme.accent.opacity(0.09) : AetherTheme.surface, in: RoundedRectangle(cornerRadius: 15))
         .overlay(RoundedRectangle(cornerRadius: 15).stroke(isSelected ? AetherTheme.accent.opacity(0.65) : AetherTheme.separator, lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: 15))
-        .onTapGesture {
-            if selectedProjectIDs.isEmpty { onOpen(project) }
-            else { toggleSelection(project) }
+    }
+
+    @ViewBuilder
+    private func projectActionMenu(_ project: EditorProject) -> some View {
+        Button { toggleSelection(project) } label: { Label("Select", systemImage: "checkmark.circle") }
+        Button {
+            guard let data = store.exportProject(project) else { return }
+            exportDocument = AetherProjectDocument(data: data)
+            selectedProject = project
+            showingExporter = true
+        } label: { Label("Export as Project File", systemImage: "square.and.arrow.up") }
+        Button {
+            selectedProject = project
+            renameText = project.name
+            showingRename = true
+        } label: { Label("Rename Project", systemImage: "pencil") }
+        Button { store.duplicate(project) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+        Button(role: .destructive) {
+            selectedProject = project
+            showingDelete = true
+        } label: { Label("Delete", systemImage: "trash") }
+    }
+
+    @ViewBuilder
+    private func projectContextMenu(_ project: EditorProject, isSelected: Bool) -> some View {
+        Button { toggleSelection(project) } label: {
+            Label(isSelected ? "Deselect" : "Select", systemImage: isSelected ? "checkmark.circle.fill" : "checkmark.circle")
         }
-        .onLongPressGesture(minimumDuration: 0.45) {
-            if selectedProjectIDs.isEmpty { selectedProjectIDs.insert(project.id) }
-        }
-        .contextMenu {
-            Button { toggleSelection(project) } label: {
-                Label(isSelected ? "Deselect" : "Select", systemImage: isSelected ? "checkmark.circle.fill" : "checkmark.circle")
-            }
-            Button { onOpen(project) } label: { Label("Open Project", systemImage: "arrow.up.right.square") }
-            Button {
-                selectedProject = project
-                renameText = project.name
-                showingRename = true
-            } label: { Label("Rename", systemImage: "pencil") }
-            Button { store.duplicate(project) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
-            Button(role: .destructive) {
-                selectedProject = project
-                showingDelete = true
-            } label: { Label("Delete", systemImage: "trash") }
-        }
+        Button { onOpen(project) } label: { Label("Open Project", systemImage: "arrow.up.right.square") }
+        Button {
+            guard let data = store.exportProject(project) else { return }
+            exportDocument = AetherProjectDocument(data: data)
+            selectedProject = project
+            showingExporter = true
+        } label: { Label("Export as Project File", systemImage: "square.and.arrow.up") }
+        Button {
+            selectedProject = project
+            renameText = project.name
+            showingRename = true
+        } label: { Label("Rename Project", systemImage: "pencil") }
+        Button { store.duplicate(project) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+        Button(role: .destructive) {
+            selectedProject = project
+            showingDelete = true
+        } label: { Label("Delete", systemImage: "trash") }
     }
 
     private func toggleSelection(_ project: EditorProject) {
