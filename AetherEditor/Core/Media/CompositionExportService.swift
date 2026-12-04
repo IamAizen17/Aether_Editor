@@ -76,7 +76,6 @@ enum CompositionExportError: LocalizedError {
 @MainActor
 final class CompositionExportService {
     private let compositor = TimelineFrameCompositor()
-    private let cache = PreviewFrameCache()
     private var activeWriter: AVAssetWriter?
     private var cancellationRequested = false
     private(set) var isExporting = false
@@ -119,6 +118,7 @@ final class CompositionExportService {
 
         isExporting = true
         cancellationRequested = false
+        let exportCache = PreviewFrameCache()
         progress = 0
         defer {
             isExporting = false
@@ -204,7 +204,7 @@ final class CompositionExportService {
                     composition: composition,
                     project: project,
                     repository: repository,
-                    cache: cache,
+                    cache: exportCache,
                     frame: compositionFrame,
                     depth: 0,
                     outputSize: outputSize,
