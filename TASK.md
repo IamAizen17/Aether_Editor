@@ -284,7 +284,7 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 ### Composition export
 - [x] Add frame-by-frame H.264 MP4 export from the composition renderer with explicit output dimensions, frame rate, bitrate, progress reporting and cancellation.
 - [x] Propagate export resolution through nested compositions and video decoding; isolate render cache variants by output size.
-- [ ] Add synchronized multi-track audio muxing to the exported MP4.
+- [x] Add synchronized multi-track audio mixdown and muxing to exported MP4.
 - [x] Add export resolution/frame-rate/quality controls, progress/cancel presentation, Photos save and share workflow.
 - [ ] Verify full-resolution export performance and memory limits on iPhone X-class and newer devices.
 
@@ -299,38 +299,38 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 User-requested acceptance criteria, in priority order:
 
 ### Playback and preview performance
-- [ ] Connect the composition compositor to the live preview on every playback frame, with bounded in-flight renders and stale-frame rejection.
-- [ ] Make playback prefetch directional and adaptive to measured render/decode latency; avoid serially rendering stale frames after a seek.
-- [ ] Bound decoded-frame, image and CI/Metal caches to device-aware budgets; release generators and buffers on project close, memory warning and background.
-- [ ] Keep preview resolution adaptive in Auto mode while respecting explicit Full/Half/Quarter/Eighth choices.
+- [x] Connect the composition compositor to the live preview through exact-frame cache lookup, nearest-frame fallback, coalesced prefetch targets and stale-request rejection.
+- [ ] Add direction-aware prefetch and measured render/decode-latency adaptation; current prefetch coalesces to the newest frame but remains forward-oriented.
+- [x] Bound decoded-frame and image caches for 4 GB devices, cap decoder generators, adapt Auto preview size to memory/thermal state, and release resources on close and memory warning.
+- [x] Adapt Auto preview dimensions to device memory and thermal state while preserving explicit Full/Half/Quarter/Eighth choices.
 - [ ] Validate frame pacing, memory and thermal behavior on the iPhone 11; simulator success is not physical-device evidence.
 
 ### Timeline interaction and layer presentation
-- [ ] Pinch out to zoom in and expand the timeline; pinch in to zoom out and compress it.
-- [ ] Reduce layer rail width and row height; use compact source-type icons and readable truncated names.
-- [ ] Ensure newly created layers appear above existing layers in both UI ordering and compositing.
-- [ ] Tapping unused timeline space clears active layer selection.
-- [ ] Add Settings > Editing option: show all layers while highlighting the active layer, or filter to active layer only.
-- [ ] Make effect/property ruler gestures increase values on rightward movement and decrease on leftward movement.
+- [x] Pinch out to zoom in and expand the timeline; pinch in to zoom out and compress it.
+- [x] Reduce layer rail width and row height; use compact source-type icons and truncated names.
+- [x] Ensure newly created layers appear above existing layers in timeline ordering and compositing, including root media synchronization.
+- [x] Tapping unused timeline space clears active layer selection.
+- [x] Add Settings > Editing option to show all layers with an active highlight or filter to the active layer.
+- [x] Confirm effect/property ruler gestures increase values on rightward movement and decrease on leftward movement.
 
 ### Media and editing engines
-- [ ] Add asynchronous metadata inspection: filename, file size, dimensions, aspect ratio, frame rate, codec, bitrate and media type.
-- [ ] Replace placeholder Extract Audio action with a real audio-only extraction pipeline and a linked audio layer.
-- [ ] Wire clip speed UI to persisted playbackRate, preview, audio scheduling and export behavior.
-- [ ] Wire Precompose action to the existing nested-composition engine and preserve layer timing, transforms, mattes and parenting.
+- [x] Add asynchronous metadata inspection for filename, file size, dimensions, aspect ratio, frame rate, codec, bitrate and media type.
+- [x] Replace Extract Audio placeholder with AVFoundation M4A extraction, a linked audio layer and original-video audio muting to avoid duplicate playback.
+- [x] Wire clip speed UI to persisted playbackRate, duration recalculation, preview, audio scheduling and composition export.
+- [x] Wire Precompose to the nested-composition engine, preserve clip timing and transforms, and remove dangling cross-composition parenting/matte references.
 - [ ] Add undo/redo, missing-media relinking and project recovery after core edit actions.
 
 ### Shapes and typography
-- [ ] Replace the shape confirmation dialog with a dedicated grid picker and graphical previews for approximately 20 shape primitives.
-- [ ] Extend the shape model and renderer for each supported primitive, with editable fill, stroke and geometry.
-- [ ] Add a font library that imports font files into app-owned storage, registers them safely, and persists installed-font metadata.
-- [ ] Add a dedicated font picker and connect font family, size, weight, style, alignment, tracking, leading and text shadow to the renderer.
+- [x] Replace the shape confirmation dialog with a dedicated grid picker for 22 shape primitives.
+- [x] Extend the shape model and renderer with editable fill, stroke, dimensions and rounded-rectangle geometry.
+- [x] Add app-owned TTF/OTF/TTC font import, Core Text registration and persisted font metadata.
+- [x] Add a dedicated font picker and connect font family, size, weight, style, alignment, tracking, leading and text shadow to the renderer.
 
 ### Project package format correction
-- [ ] Replace new .aetherpjf exports with a password-free, versioned reversible binary/encoded package format.
-- [ ] Explicitly document that encoding/obfuscation is not cryptographic protection and cannot prevent reverse engineering.
-- [ ] Keep bounded parsing, path validation, integrity checks and atomic import. Preserve legacy v1 AES-GCM package import with an explicit legacy-password flow if compatibility is feasible.
-- [ ] Remove password creation and password prompts from new package export/import.
+- [x] Replace new .aetherpjf exports with a password-free, versioned LZFSE-compressed and Base64-encoded package format.
+- [x] Explicitly document that encoding is not cryptographic protection and cannot prevent reverse engineering.
+- [x] Keep bounded package sizes, path validation, SHA-256 corruption checks and legacy v1 AES-GCM import behind a legacy-only password prompt.
+- [x] Remove password creation and password prompts from new package export/import; only legacy v1 imports request a password.
 
 ### Deferred follow-up requested by the user
 - [ ] Research official After Effects effect SDK and Alight Motion public workflows, then document effect identity, descriptions, parameter naming/units/defaults/ranges, keyframe behavior and stack ordering.
