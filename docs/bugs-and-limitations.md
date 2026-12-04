@@ -73,9 +73,18 @@
 
 
 ## Export
-- The initial CompositionExportService writes video-only H.264 MP4. TimelineAudioMixer is not yet muxed into the output; exported files currently have no audio track.
+- Composition export now muxes the scheduled direct-layer audio mix into the H.264 MP4 through an intermediate mixed M4A. Audio inside nested precompositions is still not flattened into the parent audio schedule.
 - Export currently renders frames sequentially and has not been profiled on physical devices. Full-resolution 4K memory pressure, background export lifecycle and Photos save/share UI remain open.
 
-- Export controls and MP4 sharing/Photos save are connected. The first exporter remains video-only; audio muxing, export background execution and device-level performance validation are not complete.
+- Export controls, MP4 sharing/Photos save and direct-composition audio muxing are connected. Background export execution and device-level performance validation remain open.
 
 - Package parameter keyframes are now evaluated by the render path and exposed as timeline markers. Dragging effect keyframes directly in the timeline and keyframe interpolation editing remain follow-up work.
+
+
+- Auto preview quality uses conservative device-memory and thermal-state dimensions; this is a heuristic, not a measured guarantee of real-time playback on every iPhone.
+- The preview frame cache and prefetch path are connected, but prefetch remains forward-oriented and does not yet adapt its window using measured render latency. Physical iPhone 11 frame pacing, sustained thermal load and memory use still require device validation.
+- The new .aetherpjf v2 format is reversible encoding, not encryption. Anyone who can inspect the app can reverse the encoding and read the project. SHA-256 detects accidental corruption but is not an authenticity or anti-tampering signature.
+- Legacy v1 project files still require their original password during import. New project exports do not use passwords.
+- Imported custom fonts are registered for the current app process and metadata persists across launches. Font collections currently select the first font descriptor in the collection; per-face selection and font removal UI remain open.
+- Audio extraction and MP4 audio muxing are connected. Nested precomposition audio flattening, reverse-audio playback, pitch-preserving time stretch and sustained device playback validation remain open.
+- Shape picker exposes 22 primitives. Polygon/path editing handles, Bézier controls and per-vertex editing remain open.
