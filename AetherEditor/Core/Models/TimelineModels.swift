@@ -248,7 +248,7 @@ enum TimelineEffectKind: String, Codable, CaseIterable, Identifiable {
             with: "$1-$2",
             options: .regularExpression
         ).lowercased()
-        return "com.aether.builtin.\\(slug)"
+        return "com.aether.builtin.\(slug)"
     }
 
     var title: String {
