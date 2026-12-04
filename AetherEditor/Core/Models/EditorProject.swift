@@ -68,6 +68,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
     var media: [MediaAsset]
     var clips: [TimelineClip]
     var markers: [TimelineMarker]
+    var compositions: [TimelineComposition]
+    var rootCompositionID: UUID
     var backgroundHex: String
     var previewSettings: EditorPreviewSettings
     var editingSettings: EditorEditingSettings
@@ -118,7 +120,9 @@ struct EditorProject: Codable, Identifiable, Equatable {
         backgroundHex: String = "#080B0C",
         aspectPreset: String? = nil,
         previewSettings: EditorPreviewSettings = EditorPreviewSettings(),
-        editingSettings: EditorEditingSettings = EditorEditingSettings()
+        editingSettings: EditorEditingSettings = EditorEditingSettings(),
+        compositions: [TimelineComposition] = [],
+        rootCompositionID: UUID? = nil
     ) {
         self.id = id
         self.name = name
@@ -135,11 +139,18 @@ struct EditorProject: Codable, Identifiable, Equatable {
         self.backgroundHex = backgroundHex
         self.previewSettings = previewSettings
         self.editingSettings = editingSettings
+        let resolvedRootID = rootCompositionID ?? compositions.first?.id ?? UUID()
+        self.rootCompositionID = resolvedRootID
+        if compositions.isEmpty {
+            self.compositions = [TimelineComposition(id: resolvedRootID, name: name, width: width, height: height, frameRate: frameRate, durationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate))]
+        } else {
+            self.compositions = compositions
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, createdAt, modifiedAt, width, height, aspectPreset, frameRate, duration, media, backgroundHex
-        case previewSettings, editingSettings, clips, markers
+        case previewSettings, editingSettings, clips, markers, compositions, rootCompositionID
     }
 
     init(from decoder: Decoder) throws {
@@ -159,6 +170,14 @@ struct EditorProject: Codable, Identifiable, Equatable {
         backgroundHex = try values.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#080B0C"
         previewSettings = try values.decodeIfPresent(EditorPreviewSettings.self, forKey: .previewSettings) ?? EditorPreviewSettings()
         editingSettings = try values.decodeIfPresent(EditorEditingSettings.self, forKey: .editingSettings) ?? EditorEditingSettings()
+        let decodedCompositions = try values.decodeIfPresent([TimelineComposition].self, forKey: .compositions) ?? []
+        let resolvedRootID = try values.decodeIfPresent(UUID.self, forKey: .rootCompositionID) ?? decodedCompositions.first?.id ?? UUID()
+        rootCompositionID = resolvedRootID
+        if decodedCompositions.isEmpty {
+            compositions = [TimelineComposition(id: resolvedRootID, name: name, width: width, height: height, frameRate: frameRate, durationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate))]
+        } else {
+            compositions = decodedCompositions
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -175,6 +194,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
         try values.encode(media, forKey: .media)
         try values.encode(clips, forKey: .clips)
         try values.encode(markers, forKey: .markers)
+        try values.encode(compositions, forKey: .compositions)
+        try values.encode(rootCompositionID, forKey: .rootCompositionID)
         try values.encode(backgroundHex, forKey: .backgroundHex)
         try values.encode(previewSettings, forKey: .previewSettings)
         try values.encode(editingSettings, forKey: .editingSettings)
