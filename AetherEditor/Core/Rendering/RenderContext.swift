@@ -17,14 +17,23 @@ final class MetalDeviceManager {
     let commandQueue: MTLCommandQueue?
     let gpuImageContext: CIContext?
     let cpuImageContext: CIContext
+    let shaderCompiler: MetalShaderCompiler?
+    let pipelineCache: MetalPipelineCache?
+    let texturePool: MetalTexturePool?
+    let computeDispatcher: MetalComputeDispatcher?
 
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         self.device = device
-        commandQueue = device?.makeCommandQueue()
+        let queue = device?.makeCommandQueue()
+        commandQueue = queue
         gpuImageContext = device.map {
             CIContext(mtlDevice: $0, options: [.cacheIntermediates: true])
         }
         cpuImageContext = CIContext(options: [.cacheIntermediates: false])
+        shaderCompiler = device.map(MetalShaderCompiler.init(device:))
+        pipelineCache = device.map(MetalPipelineCache.init(device:))
+        texturePool = device.map(MetalTexturePool.init(device:))
+        computeDispatcher = queue.map(MetalComputeDispatcher.init(commandQueue:))
     }
 
     var isGPUAvailable: Bool {
