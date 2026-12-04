@@ -42,4 +42,4 @@
 
 - Audio layer settings and a deterministic audio segment scheduler are implemented, but no AVMutableComposition/AVAudioMix is connected yet. Current audible playback remains selected-source AVPlayer only.
 
-- The audio segment scheduler and persisted layer audio settings are implemented, but an AVMutableComposition/AVAudioMix builder is implemented, but its AVPlayerItem is not yet connected to the workspace clock and interruption lifecycle.
+- The audio segment scheduler and persisted layer audio settings are implemented, but an AVMutableComposition/AVAudioMix builder is connected to a dedicated workspace AVPlayer and composition clock. App background and AVAudioSession interruption/route-change handling are implemented; export audio muxing remains open.

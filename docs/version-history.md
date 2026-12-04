@@ -87,3 +87,9 @@
 - Added backward-compatible per-layer volume, mute and fade settings.
 - Added deterministic audio segment scheduling with clip source-in, playback-rate conversion, composition-boundary clamping and stable track ordering.
 - Added scheduling tests for source timing, hidden layers, media-kind filtering, gain and fade normalization. AVFoundation mixing remains open.
+
+
+## 2026-12-04: Multi-track audio playback
+- Connected scheduled timeline audio segments to AVMutableComposition and AVMutableAudioMix with source-range clamping, playback-rate scaling, gain, mute and fade automation.
+- Added a dedicated mixed-audio AVPlayer synchronized to the composition clock for play, pause, seek and loop transitions.
+- Added app-background, AVAudioSession interruption and audio-route removal handling. Simulator verification is pending.

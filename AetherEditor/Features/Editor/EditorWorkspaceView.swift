@@ -35,6 +35,7 @@ struct EditorWorkspaceView: View {
     @State private var audioMixPlayer: AVPlayer?
     @State private var audioMixTask: Task<Void, Never>?
     @State private var audioMixGeneration = UUID()
+    @State private var shouldResumeAfterAudioInterruption = false
     @State private var loopObserver: Any?
     @StateObject private var frameCache = DecodedFrameCache()
     @StateObject private var previewCache = PreviewFrameCache()
@@ -257,6 +258,8 @@ struct EditorWorkspaceView: View {
             frameCompositor.cancelActiveRender()
         }
         .onChange(of: scenePhase, perform: handleScenePhase)
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification), perform: handleAudioSessionInterruption)
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification), perform: handleAudioRouteChange)
         .onChange(of: cacheFramesWhenIdle, perform: handleCacheSettingChange)
         .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
         .confirmationDialog("Add Shape Layer", isPresented: $showingShapePicker, titleVisibility: .visible) {
@@ -361,6 +364,35 @@ struct EditorWorkspaceView: View {
         compositionPrefetchTask = nil
         frameCache.removeAll()
         previewCache.close(projectID: project.id)
+    }
+
+    private func handleAudioSessionInterruption(_ notification: Notification) {
+        guard let userInfo = notification.userInfo,
+              let rawType = userInfo[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+        switch type {
+        case .began:
+            shouldResumeAfterAudioInterruption = playbackDriver.isPlaying
+            playbackDriver.pause()
+        case .ended:
+            let rawOptions = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let options = AVAudioSession.InterruptionOptions(rawValue: rawOptions)
+            if shouldResumeAfterAudioInterruption && options.contains(.shouldResume) {
+                playbackDriver.play()
+            }
+            shouldResumeAfterAudioInterruption = false
+        @unknown default:
+            shouldResumeAfterAudioInterruption = false
+        }
+    }
+
+    private func handleAudioRouteChange(_ notification: Notification) {
+        guard let userInfo = notification.userInfo,
+              let rawReason = userInfo[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else { return }
+        if reason == .oldDeviceUnavailable && playbackDriver.isPlaying {
+            playbackDriver.pause()
+        }
     }
 
     private func handleScenePhase(_ phase: ScenePhase) {

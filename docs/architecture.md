@@ -51,4 +51,4 @@ Audio scheduling emits source/destination frame segments for visible audio-beari
 
 
 ## AVFoundation audio mix construction
-`TimelineAudioMixer` turns the deterministic audio schedule into an `AVMutableComposition` with one destination audio track per scheduled source segment, clamps source ranges to the asset track, scales each segment to its destination playback rate, and applies gain/mute/fade automation through `AVMutableAudioMix`. The resulting `AVPlayerItem` is not yet connected to the workspace playback driver.
+`TimelineAudioMixer` turns the deterministic audio schedule into an `AVMutableComposition` with one destination audio track per scheduled source segment, clamps source ranges to the asset track, scales each segment to its destination playback rate, and applies gain/mute/fade automation through `AVMutableAudioMix`. The resulting `AVPlayerItem` is connected to a dedicated AVPlayer synchronized with the composition clock for play, pause and seek. App backgrounding and AVAudioSession interruption/route-change notifications pause playback, with conditional resume after interruptions.
