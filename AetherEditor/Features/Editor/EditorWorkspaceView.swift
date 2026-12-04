@@ -88,7 +88,7 @@ struct EditorWorkspaceView: View {
                         Rectangle().fill(AetherTheme.separator).frame(width: 1)
                         VStack(spacing: 0) {
                             timelineHeader
-                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks)
+                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks, markers: beatMarkers)
                         }
                         .frame(width: min(geometry.size.width * 0.4, 460))
                     }
@@ -97,7 +97,7 @@ struct EditorWorkspaceView: View {
                     preview.frame(maxWidth: .infinity, maxHeight: .infinity)
                     transport
                     timelineHeader
-                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks)
+                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks, markers: beatMarkers)
                         .frame(height: timelineExpanded ? geometry.size.height * 0.52 : 190)
                     bottomDock
                 }

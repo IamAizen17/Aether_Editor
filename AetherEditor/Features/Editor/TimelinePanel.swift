@@ -5,6 +5,7 @@ struct TimelinePanel: View {
     @Binding var selectedAssetID: UUID?
     var isSelectedLayerLocked: Bool = false
     var showKeyframeTracks: Bool = false
+    var markers: [Double] = []
     @State private var scale: CGFloat = 1
 
     var body: some View {
@@ -51,6 +52,20 @@ struct TimelinePanel: View {
                     }
                 }
                 .padding(.leading, 9)
+            }
+            .overlay(alignment: .topLeading) {
+                ForEach(markers.indices, id: \.self) { index in
+                    VStack(spacing: 0) {
+                        Image(systemName: "diamond.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(Color.orange)
+                        Rectangle()
+                            .fill(Color.orange.opacity(0.8))
+                            .frame(width: 1, height: 17)
+                    }
+                    .offset(x: CGFloat(max(markers[index], 0) / 30 * 68) + 9, y: 0)
+                }
+                .allowsHitTesting(false)
             }
         }
         .frame(height: 35)
