@@ -6,6 +6,7 @@ import UIKit
 @MainActor
 final class TimelineFrameCompositor {
     private var generators: [String: AVAssetImageGenerator] = [:]
+    private let effectRenderer = MetalEffectRenderer()
     private let context = CIContext(options: [.cacheIntermediates: true])
 
     func preRender(
@@ -104,6 +105,7 @@ final class TimelineFrameCompositor {
                ) {
                 rendered = applyMatte(rendered, matte: matte, mode: layer.matteMode ?? .alpha)
             }
+            rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
             renderedLayers.append((layer, rendered))
         }
 
@@ -169,7 +171,7 @@ final class TimelineFrameCompositor {
                 } catch {
                     return nil
                 }
-            case .audio, .unknown, .precomposition, .shape, .text:
+            case .audio, .unknown, .precomposition, .shape, .text, .null, .adjustment, .group, .camera:
                 return nil
             }
         case .shape:

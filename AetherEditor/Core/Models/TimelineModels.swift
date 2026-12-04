@@ -166,6 +166,25 @@ enum TimelineLayerSource: String, Codable {
     case camera
 }
 
+enum TimelineEffectKind: String, Codable, CaseIterable, Identifiable {
+    case radialBlur
+    var id: String { rawValue }
+    var title: String { "Radial Blur" }
+}
+
+struct TimelineEffect: Codable, Identifiable, Equatable {
+    var id: UUID
+    var kind: TimelineEffectKind
+    var isEnabled: Bool
+    var parameters: [String: Double]
+    init(id: UUID = UUID(), kind: TimelineEffectKind, isEnabled: Bool = true, parameters: [String: Double] = ["radius": 18]) {
+        self.id = id
+        self.kind = kind
+        self.isEnabled = isEnabled
+        self.parameters = parameters
+    }
+}
+
 enum TimelineMatteMode: String, Codable {
     case alpha
     case alphaInverted
@@ -192,6 +211,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     var parentLayerID: UUID?
     var matteSourceLayerID: UUID?
     var matteMode: TimelineMatteMode?
+    var effects: [TimelineEffect]?
 
     init(
         id: UUID = UUID(),
@@ -211,7 +231,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         isLocked: Bool = false,
         parentLayerID: UUID? = nil,
         matteSourceLayerID: UUID? = nil,
-        matteMode: TimelineMatteMode? = nil
+        matteMode: TimelineMatteMode? = nil,
+        effects: [TimelineEffect]? = []
     ) {
         self.id = id
         self.name = name
@@ -231,6 +252,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         self.parentLayerID = parentLayerID
         self.matteSourceLayerID = matteSourceLayerID
         self.matteMode = matteMode
+        self.effects = effects
     }
 
     var endFrame: Int { startFrame + durationFrames }
@@ -611,6 +633,25 @@ enum TimelineGraphEngine {
         return layer.id
     }
 
+
+
+    static func addVectorPath(
+        to project: inout EditorProject,
+        points: [[Double]],
+        name: String = "Vector Path",
+        compositionID: UUID? = nil
+    ) -> UUID? {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == targetID }), points.count >= 2 else { return nil }
+        var composition = project.compositions[index]
+        let shape = TimelineShape(kind: .path, width: Double(composition.width), height: Double(composition.height), fillHex: "#57E99A", strokeHex: "#FFFFFF", strokeWidth: 5, points: points)
+        let layer = TimelineLayer(name: name, trackIndex: (composition.layers.map(\.trackIndex).max() ?? -1) + 1, source: .shape, shape: shape, durationFrames: composition.durationFrames)
+        composition.layers.append(layer)
+        composition.revision += 1
+        project.compositions[index] = composition
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return layer.id
+    }
 
     static func addTextLayer(to project: inout EditorProject, text: String, compositionID: UUID? = nil) -> UUID? {
         let targetID = compositionID ?? project.rootCompositionID
