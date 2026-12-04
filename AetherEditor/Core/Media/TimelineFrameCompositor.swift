@@ -5,6 +5,8 @@ import UIKit
 import os
 
 final class TimelineFrameCompositor {
+    private static let signatureLock = NSLock()
+    private static var signatureCache: [UUID: (revision: Int, signature: String)] = [:]
     private static let performanceLog = OSLog(
         subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
         category: "PreviewPerformance"
@@ -31,7 +33,8 @@ final class TimelineFrameCompositor {
         startFrame: Int,
         frameCount: Int = 60,
         soloLayerID: UUID? = nil,
-        hiddenLayerID: UUID? = nil
+        hiddenLayerID: UUID? = nil,
+        isRealTimePlayback: Bool = true
     ) async {
         let start = min(max(startFrame, 0), max(composition.durationFrames - 1, 0))
         let end = min(start + max(frameCount, 1), composition.durationFrames)
@@ -107,7 +110,8 @@ final class TimelineFrameCompositor {
                 renderScaleOverride: scale,
                 requestID: requestID,
                 soloLayerID: soloLayerID,
-                hiddenLayerID: hiddenLayerID
+                hiddenLayerID: hiddenLayerID,
+                isRealTimePlayback: isRealTimePlayback
             ) else { continue }
             previewQualityController.record(
                 renderDuration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
@@ -138,7 +142,8 @@ final class TimelineFrameCompositor {
         usePrecompositionCache: Bool = true,
         requestID: UUID? = nil,
         soloLayerID: UUID? = nil,
-        hiddenLayerID: UUID? = nil
+        hiddenLayerID: UUID? = nil,
+        isRealTimePlayback: Bool = true
     ) async -> UIImage? {
         let signpostID = OSSignpostID(log: Self.performanceLog)
         os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID, "frame=%d depth=%d", frame, depth)
@@ -206,7 +211,8 @@ final class TimelineFrameCompositor {
                 depth: depth,
                 requestID: activeRequestID,
                 renderScale: renderScale,
-                usePrecompositionCache: usePrecompositionCache
+                usePrecompositionCache: usePrecompositionCache,
+                isRealTimePlayback: isRealTimePlayback
             ) else { continue }
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
@@ -242,7 +248,8 @@ final class TimelineFrameCompositor {
                         depth: depth,
                         requestID: activeRequestID,
                         renderScale: renderScale,
-                        usePrecompositionCache: usePrecompositionCache
+                        usePrecompositionCache: usePrecompositionCache,
+                        isRealTimePlayback: isRealTimePlayback
                       ) else { continue }
                 guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
                 let matteCanvas = renderer.image { output in
@@ -351,6 +358,11 @@ final class TimelineFrameCompositor {
     }
 
     private static func effectStackSignature(for composition: TimelineComposition) -> String {
+        signatureLock.lock()
+        if let cached = signatureCache[composition.id], cached.revision == composition.revision {
+            signatureLock.unlock()
+            return cached.signature
+        }
         struct Descriptor: Codable {
             let layerID: UUID
             let effects: [TimelineEffect]?
@@ -367,7 +379,13 @@ final class TimelineFrameCompositor {
             hash ^= UInt64(byte)
             hash = hash &* 1_099_511_628_211
         }
-        return String(hash, radix: 16)
+        let signature = String(hash, radix: 16)
+        if signatureCache.count >= 128 && signatureCache[composition.id] == nil {
+            signatureCache.removeAll(keepingCapacity: true)
+        }
+        signatureCache[composition.id] = (composition.revision, signature)
+        signatureLock.unlock()
+        return signature
     }
 
     private func makeRenderer(size: CGSize) -> UIGraphicsImageRenderer {
@@ -403,7 +421,8 @@ final class TimelineFrameCompositor {
         depth: Int,
         requestID: UUID,
         renderScale: CGFloat,
-        usePrecompositionCache: Bool
+        usePrecompositionCache: Bool,
+        isRealTimePlayback: Bool
     ) async -> UIImage? {
         switch layer.source {
         case .media:
@@ -433,14 +452,16 @@ final class TimelineFrameCompositor {
                     let created = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                     created.appliesPreferredTrackTransform = true
                     created.maximumSize = maximumSize
-                    created.requestedTimeToleranceBefore = .zero
-                    created.requestedTimeToleranceAfter = .zero
                     generators[key] = created
                     generatorAccessOrder.append(key)
                     generator = created
                 }
+                let sourceFrameRate = TimelineTimebase.normalizedFrameRate(composition.frameRate)
+                let tolerance = isRealTimePlayback ? CMTime(value: 1, timescale: Int32(sourceFrameRate)) : .zero
+                generator.requestedTimeToleranceBefore = tolerance
+                generator.requestedTimeToleranceAfter = tolerance
                 do {
-                    let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(TimelineTimebase.normalizedFrameRate(composition.frameRate)))
+                    let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(sourceFrameRate))
                     let result = try await generator.image(at: time)
                     guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
                     let decoded = UIImage(cgImage: result.image)
@@ -481,7 +502,8 @@ final class TimelineFrameCompositor {
                 outputSize: nestedOutputSize,
                 renderScaleOverride: renderScale,
                 usePrecompositionCache: usePrecompositionCache,
-                requestID: requestID
+                requestID: requestID,
+                isRealTimePlayback: isRealTimePlayback
             )
             guard requestCoordinator.isCurrent(requestID) else { return nil }
             if usePrecompositionCache, let rendered {
