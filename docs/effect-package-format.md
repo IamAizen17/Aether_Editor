@@ -88,6 +88,6 @@ Packages are compiled before installation. Installation stages a copy and swaps 
 
 ## Build-time bundled effects
 
-Place each built-in package under `AetherEditor/AetherEffects/<package-name>.aethereffect/`. The folder must contain `effects.json` and `shader.metal`, with optional `preview.png`. `project.yml` copies the entire `AetherEffects` directory into both the app and test bundles. At runtime, `EffectPackageService` discovers these folders, validates them, installs new or changed versions into the app-managed Effects directory, and compiles the Metal source. A package update is detected by its version and shader digest. No Swift catalogue entry or renderer switch is required to add a new package.
+Place each built-in package under `AetherEffects/<package-name>.aethereffect/`. The folder must contain `effects.json` and `shader.metal`, with optional `preview.png`. `project.yml` copies the entire `AetherEffects` directory into both the app and test bundles. At runtime, `EffectPackageService` discovers these folders, validates them, installs new or changed versions into the app-managed Effects directory, and compiles the Metal source. A package update is detected by its version and shader digest. No Swift catalogue entry or renderer switch is required to add a new package.
 
 Metal source is compiled at runtime on first package load, not by Xcode's default `.metal` compilation phase. This keeps each package's `aether_main` entry point isolated in its own `MTLLibrary` and avoids symbol collisions between independent effects.
