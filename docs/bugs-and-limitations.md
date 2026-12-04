@@ -63,3 +63,6 @@
 
 - Blend modes are persisted and rendered for eight initial modes. Adjustment-layer blend modes and advanced colour blend models remain open.
 - Solo/hide preview state is transient and not persisted. Soloing an adjustment layer does not yet include the lower-track source stack it modifies.
+
+- Blend modes are persisted and rendered for eight initial modes. Adjustment-layer blend modes and advanced colour blend models remain open.
+- Solo/hide preview state is transient and not persisted. Soloing an adjustment layer does not yet include the lower-track source stack it modifies.
