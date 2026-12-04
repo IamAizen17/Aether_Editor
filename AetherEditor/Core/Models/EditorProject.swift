@@ -80,7 +80,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
         width: Int = 1080,
         height: Int = 1080,
         frameRate: Int = 30,
-        backgroundHex: String = "#080B0C"
+        backgroundHex: String = "#080B0C",
+        aspectPreset: String? = nil
     ) -> EditorProject {
         let now = Date()
         return EditorProject(
@@ -93,7 +94,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
             frameRate: frameRate,
             duration: 30,
             media: [],
-            backgroundHex: backgroundHex
+            backgroundHex: backgroundHex,
+            aspectPreset: aspectPreset
         )
     }
 

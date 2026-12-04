@@ -170,7 +170,6 @@ struct NewProjectPanel: View {
             }
             .navigationBarTitleDisplayMode(.inline)
         }
-        .preferredColorScheme(.dark)
         .onAppear {
             guard !didLoadDefaults else { return }
             aspect = defaultAspect
@@ -196,7 +195,8 @@ struct NewProjectPanel: View {
             width: dimensions.width,
             height: dimensions.height,
             frameRate: frameRate,
-            backgroundHex: background
+            backgroundHex: background,
+            aspectPreset: aspect
         )
         if let project { onCreated(project) }
     }

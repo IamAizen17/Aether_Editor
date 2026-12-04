@@ -28,7 +28,8 @@ final class ProjectStore: ObservableObject {
         width: Int = 1080,
         height: Int = 1080,
         frameRate: Int = 30,
-        backgroundHex: String = "#080B0C"
+        backgroundHex: String = "#080B0C",
+        aspectPreset: String? = nil
     ) -> EditorProject? {
         let baseName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "New Project" : name
         let uniqueName = availableName(for: baseName)
@@ -37,7 +38,8 @@ final class ProjectStore: ObservableObject {
             width: width,
             height: height,
             frameRate: frameRate,
-            backgroundHex: backgroundHex
+            backgroundHex: backgroundHex,
+            aspectPreset: aspectPreset
         )
         do {
             try repository.save(project)
