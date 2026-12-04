@@ -143,7 +143,10 @@ struct TextLayerSettingsPanel: View {
                 },
                 onImport: {
                     showingFontPicker = false
-                    showingFontImporter = true
+                    Task { @MainActor in
+                        await Task.yield()
+                        showingFontImporter = true
+                    }
                 }
             )
         }
