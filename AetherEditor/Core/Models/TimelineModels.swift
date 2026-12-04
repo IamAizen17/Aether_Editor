@@ -16,20 +16,6 @@ struct TimelineClip: Codable, Identifiable, Equatable {
     var holdsSourceFrame: Bool { isHoldFrame == true }
     var endFrame: Int { startFrame + durationFrames }
 
-    var displayKeyframes: [TimelineKeyframe] {
-        let effectKeyframes = (packageEffects ?? []).flatMap { effect in
-            (effect.keyframes ?? []).map { keyframe in
-                var displayKeyframe = keyframe
-                displayKeyframe.property = "effect:\(effect.packageID):\(keyframe.property)"
-                return displayKeyframe
-            }
-        }
-        return (keyframes + effectKeyframes).sorted {
-            if $0.frame == $1.frame { return $0.property < $1.property }
-            return $0.frame < $1.frame
-        }
-    }
-
     func sourceFrame(atDestinationOffset offset: Int) -> Int? {
         guard offset >= 0 else { return nil }
         if holdsSourceFrame {
@@ -506,6 +492,21 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     }
 
     var endFrame: Int { startFrame + durationFrames }
+
+    var displayKeyframes: [TimelineKeyframe] {
+        let effectKeyframes = (packageEffects ?? []).flatMap { effect in
+            (effect.keyframes ?? []).map { keyframe in
+                var displayKeyframe = keyframe
+                displayKeyframe.property = "effect:\(effect.packageID):\(keyframe.property)"
+                return displayKeyframe
+            }
+        }
+        return (keyframes + effectKeyframes).sorted {
+            if $0.frame == $1.frame { return $0.property < $1.property }
+            return $0.frame < $1.frame
+        }
+    }
+
 }
 
 struct TimelineComposition: Codable, Identifiable, Equatable {
