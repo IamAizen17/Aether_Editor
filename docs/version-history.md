@@ -170,11 +170,11 @@
 
 
 ## 2026-12-04: Preview pipeline profiling and optimization
-- Added os_signpost intervals for TimelineFrameCompositor.render and PreviewFrameCache exact/nearest precomposition lookups under the PreviewPerformance category.
+- Added os_signpost intervals for TimelineFrameCompositor.preRender/render and PreviewFrameCache exact/nearest precomposition lookups under the PreviewPerformance category, including a main-thread flag for Instruments executor confirmation.
 - Corrected external matte precomposition: the highest-track selected layer remains in the parent composition as the matte source while the lower-track fill layer is nested.
 - Moved preview media/precomposition image decode, JPEG encoding/writes and cache directory maintenance off the main actor; indexed precomposition frames for binary-search nearest-frame lookup.
 - Replaced the synchronous activeCompositionFrame disk lookup with coalesced asynchronous @State publication.
-- Batched each layer's ordered Metal package-effect stack into one command buffer and one completion wait; package output remains a CIImage-backed Metal texture until the final frame materialization.
+- Batched each layer's ordered Metal package-effect stack into one command buffer with asynchronous completion; package output remains a CIImage-backed Metal texture until the final frame materialization.
 - Migrated layer transform, opacity, shadow, matte and blend assembly to a CIImage composition graph with one final CGImage creation per frame. Shape/text source generation and optional border strokes still use UIKit rasterization.
 - Added real-time one-source-frame AVAssetImageGenerator tolerance and exact paused/export decoding.
 - Memoized effect-stack signatures by composition ID/revision.

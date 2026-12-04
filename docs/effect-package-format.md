@@ -63,7 +63,7 @@ kernel void aether_main(
 )
 ```
 
-- **Textures:** slot 0 is read-only input; slot 1 is write-only output. Both are matching-size `.rgba16Float` textures. In-place processing is not supported.
+- **Textures:** slot 0 is read-only input; slot 1 is write-only output. Both are matching-size `.RGBA16Float` textures. In-place processing is not supported.
 - **Pixels:** coordinates are integer pixel coordinates with the top-left pixel at (0, 0). The host dispatches the output dimensions. Every kernel must bounds-check the output coordinates before reading or writing.
 - **Colour and alpha:** texture values are linear-sRGB, premultiplied-alpha RGBA values. Shaders must preserve that representation unless the effect's documented output semantics explicitly state otherwise.
 - **Parameters:** buffer 0 is exactly 32 contiguous IEEE-754 float32 values. Entries follow the manifest's `parameters` order; unused entries are zero. Parameter indices are stable only within a package version. Values must be finite and within each declared range.
