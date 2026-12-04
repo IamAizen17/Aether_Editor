@@ -1,0 +1,54 @@
+name: Test Run
+
+on:
+  push:
+    branches: [main, test-flight]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aether-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate project specification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate required files and XcodeGen specification
+        run: |
+          set -euo pipefail
+          test -s project.yml
+          test -s AGENTS.md
+          test -s AetherEditor/App/AetherEditorApp.swift
+          test ! -e AetherEditor.xcodeproj
+          ruby -e 'require "yaml"; p=YAML.load_file("project.yml"); abort "missing app target" unless p.dig("targets","AetherEditor","type")=="application"; abort "missing test target" unless p.dig("targets","AetherEditorTests","type")=="bundle.unit-test"; abort "missing scheme" unless p.dig("schemes","AetherEditor"); puts "XcodeGen spec is valid"'
+      - name: Validate workflow shell syntax
+        run: |
+          ruby -e 'require "yaml"; Dir[".github/workflows/*.yml"].each { |f| YAML.load_file(f); puts "YAML valid: #{f}" }'
+
+  ios-simulator:
+    name: iOS Simulator build and tests
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec project.yml
+          test -d AetherEditor.xcodeproj
+      - name: Build and test
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')"
+          test -n "$DEVICE_ID"
+          xcodebuild test -project AetherEditor.xcodeproj -scheme AetherEditor -destination "platform=iOS Simulator,id=$DEVICE_ID" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO

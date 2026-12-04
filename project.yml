@@ -1,0 +1,56 @@
+name: AetherEditor
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: "YES"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SUPPORTS_MACCATALYST: "NO"
+targets:
+  AetherEditor:
+    type: application
+    platform: iOS
+    sources:
+      - path: AetherEditor
+    info:
+      properties:
+        CFBundleDisplayName: "Aether Editor"
+        UIUserInterfaceStyle: Dark
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSPhotoLibraryUsageDescription: "Aether uses your selected media to build editing projects."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.toxxic.aethereditor
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  AetherEditorTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AetherEditorTests
+    dependencies:
+      - target: AetherEditor
+schemes:
+  AetherEditor:
+    build:
+      targets:
+        AetherEditor: all
+        AetherEditorTests: [test]
+    test:
+      config: Debug
+      targets:
+        - AetherEditorTests
