@@ -1370,7 +1370,7 @@ struct EditorWorkspaceView: View {
 
                             let updatedClips = project.compositions[compositionIndex].layers[layerIndex].clips
                             if !updatedClips.isEmpty {
-                                let end = updatedClips.map(\\.endFrame).max() ?? layer.startFrame
+                                let end = updatedClips.map(\.endFrame).max() ?? layer.startFrame
                                 let layerDuration = max(end - layer.startFrame, 1)
                                 if project.compositions[compositionIndex].layers[layerIndex].durationFrames != layerDuration {
                                     project.compositions[compositionIndex].layers[layerIndex].durationFrames = layerDuration
