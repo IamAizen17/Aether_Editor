@@ -247,7 +247,9 @@ struct EditorWorkspaceView: View {
                 case .success(let urls):
                     if let targetID = replaceTargetID, let url = urls.first, let oldAsset = project.media.first(where: { $0.id == targetID }) {
                         let beforeCount = project.media.count
+                        let previousIDs = Set(project.media.map(\.id))
                         project = store.importMedia(from: [url], into: project)
+                        attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
                         if let replacement = project.media.last, project.media.count > beforeCount {
                             if copiedAsset?.relativePath == oldAsset.relativePath { copiedAsset = nil }
                             project = store.removeMedia(oldAsset, from: project)
@@ -255,7 +257,9 @@ struct EditorWorkspaceView: View {
                         }
                         replaceTargetID = nil
                     } else {
+                        let previousIDs = Set(project.media.map(\.id))
                         project = store.importMedia(from: urls, into: project)
+                        attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
                         if selectedAssetID == nil { selectedAssetID = project.media.last?.id }
                     }
                 case .failure(let error):
@@ -1036,12 +1040,46 @@ struct EditorWorkspaceView: View {
 
     private func ensureTimelineClips() {
         let durationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
-        let clips = TimelineEngine.ensureClips(media: project.media, existing: project.clips, frameRate: project.frameRate, defaultDurationFrames: durationFrames)
+        let nestedMediaIDs = Set(project.compositions.filter { $0.id != project.rootCompositionID }.flatMap { composition in
+            composition.layers.compactMap(\.sourceMediaID)
+        })
+        let rootMedia = project.media.filter { !nestedMediaIDs.contains($0.id) }
+        let clips = TimelineEngine.ensureClips(media: rootMedia, existing: project.clips, frameRate: project.frameRate, defaultDurationFrames: durationFrames)
         let previousClips = project.clips
         let previousCompositions = project.compositions
         project.clips = clips
         TimelineGraphEngine.synchronizeRoot(project: &project)
         guard previousClips != project.clips || previousCompositions != project.compositions else { return }
+        store.save(project)
+    }
+
+    private func attachNewMediaToActiveComposition(previousMediaIDs: Set<UUID>) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard compositionID != project.rootCompositionID,
+              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
+        let newAssets = project.media.filter { !previousMediaIDs.contains($0.id) }
+        guard !newAssets.isEmpty else { return }
+        for asset in newAssets {
+            let clip = project.clips.first(where: { $0.mediaID == asset.id }) ?? TimelineClip(
+                mediaID: asset.id,
+                trackIndex: project.compositions[compositionIndex].layers.count,
+                durationFrames: TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
+            )
+            project.clips.removeAll { $0.mediaID == asset.id }
+            let track = (project.compositions[compositionIndex].layers.map(\.trackIndex).max() ?? -1) + 1
+            let layer = TimelineLayer(
+                id: asset.id,
+                name: asset.originalName,
+                trackIndex: track,
+                source: .media,
+                sourceMediaID: asset.id,
+                clips: [clip],
+                startFrame: clip.startFrame,
+                durationFrames: clip.durationFrames
+            )
+            project.compositions[compositionIndex].layers.append(layer)
+        }
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
     }
 
@@ -1085,7 +1123,9 @@ struct EditorWorkspaceView: View {
             if !temporaryURLs.isEmpty {
                 let previousAsset = replaceTargetID.flatMap { targetID in project.media.first(where: { $0.id == targetID }) }
                 let previousCount = project.media.count
+                let previousIDs = Set(project.media.map(\.id))
                 project = store.importMedia(from: temporaryURLs, into: project)
+                attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
                 if let previousAsset, let replacement = project.media.last, project.media.count > previousCount {
                     project = store.removeMedia(previousAsset, from: project)
                     selectedAssetID = replacement.id
