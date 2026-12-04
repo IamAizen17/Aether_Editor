@@ -82,3 +82,7 @@ The composition scheduler filters hidden layers and can restrict a preview reque
 
 ## Source-duration bounds
 Media inspection persists the measured source duration on every clip referencing that asset. Existing clips retain shorter user trims; default or overlong clips are clamped to the source's available destination duration, accounting for playback rate, reverse direction and held frames. Source-frame lookup returns nil outside the measured source range. Trim-in, trim-out and split use the same source-frame mapper, and audio segments are clamped to available source frames. Slow-motion duration calculation accounts for repeated source frames rather than assuming one destination frame per source frame.
+
+
+## Render-stall preview fallback
+The preview resolves the exact cached composition frame first. If it is not ready, it displays the nearest earlier cached frame within a six-frame window, preserving the last valid composition image instead of switching to the selected source or a blank preview. The cache checks memory first and can recover the frame from the variant-specific disk cache. This reduces visible flicker but does not guarantee real-time playback; frame-step controls, explicit render-stall recovery and device profiling remain open.
