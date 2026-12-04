@@ -828,6 +828,7 @@ enum TimelineGraphEngine {
 
         let start = nestedLayers.map(\.startFrame).min() ?? 0
         let end = nestedLayers.map(\.endFrame).max() ?? start + 1
+        let nestedLayerIDs = Set(nestedLayers.map(\.id))
         let rebasedLayers = nestedLayers.map { source -> TimelineLayer in
             var layer = source
             layer.startFrame = max(layer.startFrame - start, 0)
@@ -840,6 +841,13 @@ enum TimelineGraphEngine {
                 var adjusted = clip
                 adjusted.startFrame = max(clip.startFrame - start, 0)
                 return adjusted
+            }
+            if let parentID = layer.parentLayerID, !nestedLayerIDs.contains(parentID) {
+                layer.parentLayerID = nil
+            }
+            if let matteID = layer.matteSourceLayerID, !nestedLayerIDs.contains(matteID) {
+                layer.matteSourceLayerID = nil
+                layer.matteMode = nil
             }
             return layer
         }
