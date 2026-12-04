@@ -119,12 +119,28 @@ struct EditorPreviewCanvas: View {
                 Text(asset.kind.rawValue.uppercased()).font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(AetherTheme.secondaryText)
                 Text("Control layer").font(.system(size: 10)).foregroundStyle(AetherTheme.subtleText)
             }
+        case .null:
+            elementPlaceholder("NULL OBJECT", symbol: "scope")
+        case .adjustment:
+            elementPlaceholder("ADJUSTMENT LAYER", symbol: "slider.horizontal.3")
+        case .group:
+            elementPlaceholder("LAYER GROUP", symbol: "square.stack.3d.up")
+        case .camera:
+            elementPlaceholder("CAMERA", symbol: "camera")
         case .unknown:
             VStack(spacing: 10) {
                 Image(systemName: "doc").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(AetherTheme.secondaryText)
                 Text(asset.originalName).font(.system(size: 11)).foregroundStyle(AetherTheme.primaryText).lineLimit(2).multilineTextAlignment(.center)
             }
             .padding(24)
+        }
+    }
+
+
+    private func elementPlaceholder(_ title: String, symbol: String) -> some View {
+        VStack(spacing: 9) {
+            Image(systemName: symbol).font(.system(size: 30, weight: .light)).foregroundStyle(AetherTheme.accent)
+            Text(title).font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(AetherTheme.secondaryText)
         }
     }
 

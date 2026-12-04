@@ -287,7 +287,7 @@ struct TimelinePanel: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .offset(x: offset + TimelineTimebase.seconds(for: keyframe.frame, frameRate: frameRate) * pointsPerSecond)
+                        .offset(x: offset + CGFloat(TimelineTimebase.seconds(for: keyframe.frame, frameRate: frameRate)) * pointsPerSecond)
                         .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
                     }
                 }
@@ -336,6 +336,10 @@ struct TimelinePanel: View {
         case .precomposition: return "square.stack.3d.up.fill"
         case .shape: return "shapes"
         case .text: return "textformat"
+        case .null: return "scope"
+        case .adjustment: return "slider.horizontal.3"
+        case .group: return "square.stack.3d.up"
+        case .camera: return "camera"
         case .null: return "point.3.connected.trianglepath.dotted"
         case .adjustment: return "slider.horizontal.3"
         case .group: return "folder"

@@ -120,6 +120,14 @@ struct EditorWorkspaceView: View {
                 return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .group, importedAt: project.createdAt)
             case .camera:
                 return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .camera, importedAt: project.createdAt)
+            case .null:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .null, importedAt: project.createdAt)
+            case .adjustment:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .adjustment, importedAt: project.createdAt)
+            case .group:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .group, importedAt: project.createdAt)
+            case .camera:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .camera, importedAt: project.createdAt)
             }
         }
     }
@@ -951,7 +959,7 @@ struct EditorWorkspaceView: View {
     private func deleteSelectedLayers() {
         let ids = selectedAssetIDs
         for asset in selectedAssets {
-            if [.precomposition, .shape, .text].contains(asset.kind) {
+            if ![.video, .image, .audio, .unknown].contains(asset.kind) {
                 removeGraphLayer(asset.id)
             } else {
                 removeGraphLayer(asset.id)

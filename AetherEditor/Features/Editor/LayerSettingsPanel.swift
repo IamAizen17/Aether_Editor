@@ -159,6 +159,10 @@ struct LayerSettingsPanel: View {
         case .precomposition: return "square.stack.3d.up"
         case .shape: return "shapes"
         case .text: return "textformat"
+        case .null: return "scope"
+        case .adjustment: return "slider.horizontal.3"
+        case .group: return "square.stack.3d.up"
+        case .camera: return "camera"
         }
     }
 }

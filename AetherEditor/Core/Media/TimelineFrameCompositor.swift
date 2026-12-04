@@ -201,6 +201,8 @@ final class TimelineFrameCompositor {
                 cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame)
             }
             return rendered
+        case .null, .adjustment, .group, .camera:
+            return nil
         }
     }
 
