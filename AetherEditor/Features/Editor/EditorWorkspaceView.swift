@@ -679,7 +679,7 @@ struct EditorWorkspaceView: View {
                 EffectsPanel(
                     effects: layer.effects ?? [],
                     packageEffects: layer.packageEffects ?? [],
-                    currentFrame: max(currentFrame - layer.startFrame, 0),
+                    currentFrame: currentFrame,
                     onChange: updateSelectedLayerEffects,
                     onPackageChange: updateSelectedLayerPackageEffects
                 )
@@ -969,7 +969,7 @@ struct EditorWorkspaceView: View {
             isSelectedLayerLocked: layerLocked,
             showKeyframeTracks: showKeyframeTracks,
             markers: project.markers,
-            keyframes: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.keyframes ?? [],
+            keyframes: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.displayKeyframes ?? [],
             currentTime: $currentTime,
             duration: timelineDuration,
             frameRate: project.frameRate,
