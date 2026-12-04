@@ -176,7 +176,7 @@ struct NewProjectPanel: View {
     private var isConfigurationValid: Bool {
         let dimensions = resolvedDimensions()
         return dimensions.width > 0 && dimensions.height > 0 &&
-            dimensions.width <= 7680 && dimensions.height <= 7680 &&
+            dimensions.width <= 3840 && dimensions.height <= 3840 &&
             (aspect != "Custom" || (dimensions.width >= 16 && dimensions.height >= 16))
     }
 
@@ -198,18 +198,18 @@ struct NewProjectPanel: View {
             return (Int(customWidth) ?? 0, Int(customHeight) ?? 0)
         }
         let preset = aspects.first { $0.title == aspect } ?? aspects[3]
-        let longSide: Int
+        let shortSide: Int
         switch resolution {
-        case "480p": longSide = 854
-        case "720p": longSide = 1280
-        case "1440p": longSide = 2560
-        case "4K": longSide = 3840
-        default: longSide = 1920
+        case "480p": shortSide = 480
+        case "720p": shortSide = 720
+        case "1440p": shortSide = 1440
+        case "4K": shortSide = 2160
+        default: shortSide = 1080
         }
         if preset.width >= preset.height {
-            return (longSide, max(1, Int((Double(longSide) * Double(preset.height) / Double(preset.width)).rounded())))
+            return (max(1, Int((Double(shortSide) * Double(preset.width) / Double(preset.height)).rounded())), shortSide)
         }
-        return (max(1, Int((Double(longSide) * Double(preset.width) / Double(preset.height)).rounded())), longSide)
+        return (shortSide, max(1, Int((Double(shortSide) * Double(preset.height) / Double(preset.width)).rounded())))
     }
 
     private func fieldLabel(_ title: String) -> some View {

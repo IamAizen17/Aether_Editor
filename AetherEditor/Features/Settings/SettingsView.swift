@@ -129,13 +129,13 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 5)
                     divider
-                    Link(destination: URL(string: "mailto:support@toxxic.tech?subject=Aether%20Editor%20Support")!) {
-                        Label("Contact Support", systemImage: "questionmark.circle")
+                    Link(destination: URL(string: "https://github.com/IamAizen17/Aether_Editor/issues")!) {
+                        Label("Help & Support", systemImage: "questionmark.circle")
                             .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
                     }
                     .padding(.vertical, 5)
                     divider
-                    Link(destination: URL(string: "https://github.com/IamAizen17/Aether_Editor/issues")!) {
+                    Link(destination: URL(string: "https://github.com/IamAizen17/Aether_Editor")!) {
                         Label("Project Repository", systemImage: "chevron.left.forwardslash.chevron.right")
                             .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
                     }
