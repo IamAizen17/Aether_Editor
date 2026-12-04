@@ -114,6 +114,7 @@ struct EditorWorkspaceView: View {
     @State private var timelineExpanded = false
     @State private var previewQuality = "Auto"
     @State private var compositionPrefetchTask: Task<Void, Never>?
+    @State private var pendingCompositionPrefetchFrame: Int?
 
     private let repository = ProjectRepository()
 
@@ -2052,17 +2053,23 @@ struct EditorWorkspaceView: View {
         frameCompositor.cancelActiveRender()
         compositionPrefetchTask?.cancel()
         compositionPrefetchTask = nil
+        pendingCompositionPrefetchFrame = nil
         schedulePrecompositionPrefetch(idle: idle)
     }
 
     private func schedulePrecompositionPrefetch(idle: Bool = true) {
-        guard compositionPrefetchTask == nil, let active = activeComposition else { return }
+        guard let active = activeComposition else { return }
+        guard compositionPrefetchTask == nil else {
+            pendingCompositionPrefetchFrame = currentFrame
+            return
+        }
         let cacheEnabled = cacheFramesWhenIdle
         let snapshot = project
         let projectID = project.id
         let rootID = project.rootCompositionID
         let activeID = active.id
-        let activeFrame = currentFrame
+        let activeFrame = pendingCompositionPrefetchFrame ?? currentFrame
+        pendingCompositionPrefetchFrame = nil
         let soloLayerID = self.soloLayerID
         let hiddenLayerID = self.hiddenLayerID
 
@@ -2137,6 +2144,9 @@ struct EditorWorkspaceView: View {
                 )
             }
             compositionPrefetchTask = nil
+            if pendingCompositionPrefetchFrame != nil {
+                schedulePrecompositionPrefetch(idle: false)
+            }
         }
     }
 
