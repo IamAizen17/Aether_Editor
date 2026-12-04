@@ -70,3 +70,8 @@
 - Measured source duration is persisted on timeline clips and used to clamp source lookup, trim/split operations and forward audio segments. Reverse/hold audio remains omitted until a defined reverse-audio and time-stretch implementation exists.
 
 - The composition preview can hold the nearest earlier cached frame for up to six frames when rendering falls behind. This is a visual fallback, not real-time delivery; sustained playback smoothness still requires physical-device profiling.
+
+
+## Export
+- The initial CompositionExportService writes video-only H.264 MP4. TimelineAudioMixer is not yet muxed into the output; exported files currently have no audio track.
+- Export currently renders frames sequentially and has not been profiled on physical devices. Full-resolution 4K memory pressure, background export lifecycle and Photos save/share UI remain open.
