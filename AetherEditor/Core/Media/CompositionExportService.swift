@@ -318,7 +318,7 @@ final class CompositionExportService: ObservableObject {
             of: sourceVideoTrack,
             at: .zero
         )
-        let audioDuration = CMTimeMinimum(videoDuration, audioDuration)
+        let mixedAudioDuration = CMTimeMinimum(videoDuration, audioDuration)
         for sourceAudioTrack in audioTracks {
             guard let destinationAudioTrack = mergedAsset.addMutableTrack(
                 withMediaType: .audio,
@@ -327,7 +327,7 @@ final class CompositionExportService: ObservableObject {
                 throw CompositionExportError.writerSetupFailed("The muxer could not allocate an audio track.")
             }
             try destinationAudioTrack.insertTimeRange(
-                CMTimeRange(start: .zero, duration: audioDuration),
+                CMTimeRange(start: .zero, duration: mixedAudioDuration),
                 of: sourceAudioTrack,
                 at: .zero
             )
