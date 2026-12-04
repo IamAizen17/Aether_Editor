@@ -1708,7 +1708,8 @@ final class TimelineAudioSchedulerTests: XCTestCase {
             source: .precomposition,
             precompositionID: nested.id,
             startFrame: 30,
-            durationFrames: 60
+            durationFrames: 60,
+            audioSettings: TimelineAudioSettings(volume: 0.8, fadeInFrames: 15, fadeOutFrames: 15)
         )
         var project = EditorProject.make(name: "Nested Audio")
         var parent = project.compositions[0]
@@ -1723,7 +1724,9 @@ final class TimelineAudioSchedulerTests: XCTestCase {
         XCTAssertEqual(segment?.durationFrames, 30)
         XCTAssertEqual(segment?.sourceStartFrame, 15)
         XCTAssertEqual(segment?.sourceDurationFrames, 30)
-        XCTAssertEqual(segment?.volume, 0.5)
+        XCTAssertEqual(segment?.volume, 0.4, accuracy: 0.001)
+        XCTAssertEqual(segment?.fadeInFrames, 0)
+        XCTAssertEqual(segment?.fadeOutFrames, 15)
     }
 
     func testAudioSchedulerClampsSegmentsToMeasuredSourceDuration() {
