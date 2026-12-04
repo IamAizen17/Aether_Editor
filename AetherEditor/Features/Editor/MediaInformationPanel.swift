@@ -45,7 +45,7 @@ struct MediaInformationPanel: View {
                             row("Aspect Ratio", information.aspectRatio ?? "Not available")
                             row("Frame Rate", information.frameRate.map { String(format: "%.3g fps", $0) } ?? "Not applicable")
                             row("Codec", information.codec ?? "Not available")
-                            row("Bitrate", information.bitrate.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .memory) + "/s" } ?? "Not available")
+                            row("Bitrate", information.bitrate.map { String(format: "%.2f Mbps", Double($0) / 1_000_000) } ?? "Not available")
                             row("Type", information.mediaType, last: true)
                         }
                         .padding(.horizontal, 14)
@@ -76,7 +76,7 @@ struct MediaInformationPanel: View {
             }
             isLoading = true
             do {
-                information = try await MediaInformation.inspect(url: url, kind: asset.kind)
+                information = try await MediaInformation.inspect(url: url, kind: asset.kind, displayName: asset.originalName)
             } catch {
                 errorMessage = error.localizedDescription
             }
