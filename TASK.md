@@ -69,7 +69,7 @@
 - [x] Render multiple clip segments on each layer using one shared ruler/playhead transform.
 - [ ] Wire clip drag/trim gestures, edge snapping, magnetic ripple edits and timeline zoom to the engine.
 - [ ] Implement clip cut-left, split-at-playhead, cut-right and speed changes.
-- [ ] Implement layer volume/mute, audio extraction, and audio-track inspection.
+- [ ] Add layer volume/mute UI, audio extraction and audio-track inspection. Layer volume/mute/fade settings are persisted and used by the audio mixer.
 - [ ] Persist layer visibility, solo, lock, motion blur, parenting, 3D state and keyframe-track visibility.
 - [ ] Implement precomposition as a nested composition that replaces selected source layers with a single composition layer while preserving editable child layers.
 - [x] Persist frame-addressed markers; add/remove at the current playhead frame and navigate between markers.
@@ -153,7 +153,8 @@
 - [ ] Implement full SVG path command/style/group import and true layered PSD decoding.
 - [ ] Integrate the Whisper transcription model, caption timing and editable caption tracks.
 - [ ] Add null parenting, group child management, camera transforms and full adjustment-layer property semantics.
-- [ ] Connect the compositor to a real-time multi-track audio/video playback clock and export pipeline.
+- [x] Connect multi-track audio to the composition playback clock.
+- [ ] Connect the full composition video compositor and export pipeline to the same clock.
 
 
 ## Timeline, composition preview and cache
@@ -164,7 +165,8 @@
 - [x] Render active compositions from multiple visual layers, including media, shapes, text, nested precompositions, mattes, parenting and adjustment effects.
 - [x] Add the Cache Frames When Idle setting. Pre-render the active composition and nested groups ahead of the playhead, reuse decoded source frames, and prune stale frame ranges.
 - [x] Invalidate precomposition caches when the composition revision changes. Clear preview caches when the project closes, when the app enters the background, and at app launch.
-- [ ] Real-time multi-track audio mixing and synchronized video playback.
+- [x] Real-time multi-track audio mixing synchronized to the composition clock.
+- [ ] Composition-level multi-track video preview synchronized to the same clock.
 - [ ] Full export pipeline using the composition renderer, including audio mixdown.
 - [ ] Graph Editor with editable Bezier handles, keyframe selection/move/copy/paste and spatial motion paths.
 - [ ] Frame blending, motion blur, 3D camera projection, full vector path editing and expanded effect graph.
@@ -200,7 +202,7 @@ Phase 1 establishes reusable CPU/Metal rendering services, executes installed .a
 **Completed implementation:** Shader ABI v1 is defined and validated. The contract specifies the Metal entry-point signature, texture slots and format, pixel-coordinate origin, colour space, parameter-buffer layout/order, bounds checks, and error behavior. Manifest version validation and regression tests are present. Simulator validation of the ABI commit is tracked separately.
 Phase 1 is complete only when the shared renderer can execute built-in and installed package effects through one deterministic, cancellable frame-rendering path, with bounded resource ownership and regression coverage.
 
-**Implemented on `test-flight`:** RGBA16Float CIImage/Metal conversion, ABI parameter packing and capacity validation, package-kernel dispatch through ordered graph nodes, shader-digest pipeline cache identity, pooled texture lifetime management, package-backed timeline layer references, stale render cancellation, and resolution/effect-stack cache identity. The latest Simulator workflow for head `14dd736698af2353cb95e69a8ef73423ac422d91` is in progress. Earlier runs cancelled by newer commits are not counted as passes.
+**Implemented on `test-flight`:** RGBA16Float CIImage/Metal conversion, ABI parameter packing and capacity validation, package-kernel dispatch through ordered graph nodes, shader-digest pipeline cache identity, pooled texture lifetime management, package-backed timeline layer references, stale render cancellation, and resolution/effect-stack cache identity. The latest Simulator workflow for head `1eb0d814237152dbe1cb4e88ba7a83ccb7c4ac43` is queued. The prior run on `769b3817f33fdcf4d022358f867583bf4de10605` failed on a missing `await` for AVPlayer seeking; that compile error and its actor-isolation warnings were corrected in the latest commit. Earlier runs cancelled by newer commits are not counted as passes.
 
 - [x] Shared CPU/Metal render context, ordered graph and built-in Core Image effect routing.
 - [x] Metal shader compiler, compute-pipeline cache, bounded texture pool and dispatch primitives.
@@ -224,14 +226,15 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 Phase 2 builds on the shared renderer while Phase 1 composition-graph migration and regression hardening continue. The goal is one frame-accurate composition evaluator shared by preview and export, with synchronized audio/video playback and a recoverable export queue.
 
 - [x] Introduce a deterministic composition playback clock using the project frame rate and monotonic host-time input.
-- [x] Connect the clock to a CADisplayLink-driven workspace playhead, frame-accurate seeks and preview prefetch requests; selected-source AVPlayer audio remains a single-track preview path.
+- [x] Connect the clock to a CADisplayLink-driven workspace playhead, frame-accurate seeks and preview prefetch requests; selected-source AVPlayer supplies video decode while AVMutableComposition/AVAudioMix supplies synchronized multi-track audio.
 - [x] Add deterministic active-layer and source-frame scheduling for visible tracks at a requested composition frame and integrate it with the compositor.
 - [ ] Resolve source time from clip start, source-in, playback rate, trim range and reverse/hold behavior with explicit boundary handling.
 - [ ] Add bounded asynchronous frame decoding and prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
 - [ ] Composite simultaneous tracks with stable z-order, visibility, solo, opacity and supported blend modes.
 - [x] Synchronize audio track scheduling to the same composition clock, including gain, mute, trim, playback rate and fades.
 - [ ] Mix audio to a defined PCM format and sample-rate timeline for export; handle gaps, overlaps and end-of-composition boundaries.
-- [ ] Add playback state transitions for play, pause, seek, step-frame, loop and interruption recovery.
+- [x] Add play, pause, seek, loop and AVAudioSession interruption/route-change handling.
+- [ ] Add step-frame controls and playback recovery after render stalls.
 - [ ] Add adaptive preview quality based on measured render latency and memory pressure, with user-selected quality remaining authoritative when explicitly set.
 - [ ] Implement export settings for dimensions, frame rate, codec, bitrate, colour format and audio inclusion.
 - [ ] Render export frames through the same composition evaluator and render graph used by preview.

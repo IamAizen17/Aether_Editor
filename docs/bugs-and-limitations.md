@@ -7,8 +7,8 @@
 - Package import copies bundled media into project-owned storage and rejects unsafe relative paths.
 
 ## Composition and rendering
-- The compositor supports initial image/video frame decoding, transforms, keyframe evaluation, nested precompositions, mattes, per-layer effects, text, shapes and adjustment effects. It is not yet a synchronized real-time multi-track video/audio player.
-- Audio mixing, waveform generation, audio extraction, beat detection and export are not implemented.
+- The compositor supports initial image/video frame decoding, transforms, keyframe evaluation, nested precompositions, mattes, per-layer effects, text, shapes and adjustment effects. Multi-track audio is synchronized through AVMutableComposition/AVAudioMix; composition-level multi-track video preview is still not connected to the live playback clock.
+- Waveform generation, audio extraction UI, beat detection and export audio muxing are not implemented. Multi-track preview audio mixing is implemented.
 - Null layers do not yet drive parent transforms. Empty groups do not yet expose full child-management operations. Camera layers are structural placeholders, not 3D cameras.
 - Adjustment layers currently apply the implemented effect stack to lower composited tracks; advanced blend modes and masks remain incomplete.
 - The first radial effect is implemented with Core Image CIZoomBlur on a Metal-backed context. It is a zoom-style radial blur approximation, not a custom shader implementation.
@@ -31,17 +31,17 @@
 
 ## Rendering foundation
 - The Phase 1 render graph currently handles the existing built-in Core Image effect stack. The full composition compositor still uses its existing UIKit/Core Image layer assembly path; playback and export do not yet share a unified render graph.
-- Metal shader compilation, compute-pipeline creation, dispatch and bounded texture reuse are available as low-level services. Shader ABI v1 is defined and validated, including its texture, colour, coordinate and parameter-buffer contract. The package runtime now includes an explicit RGBA16Float texture bridge and ordered render-graph package nodes. The composition compositor has not yet migrated to those nodes, and Simulator verification of this implementation batch is pending.
+- Metal shader compilation, compute-pipeline creation, dispatch and bounded texture reuse are available as low-level services. Shader ABI v1 is defined and validated, including its texture, colour, coordinate and parameter-buffer contract. The package runtime now includes an explicit RGBA16Float texture bridge and ordered render-graph package nodes. Per-layer package effects execute through graph nodes, but full layer assembly has not migrated to the shared graph. Simulator verification of this implementation batch is pending.
 - Render scheduling, cancellation, frame-cache integration and full composition-renderer migration remain incomplete. The rendering foundation passed Simulator build and tests in workflow run `47364548084`; the later task-ledger-only commit is awaiting its own Simulator workflow.
 
 - Render request tokens suppress stale compositor results and cancel outstanding AVAssetImageGenerator requests when a newer frame request starts. Precomposition cache keys now include output-size variant, colour-space contract, composition revision and a stable digest of built-in/package effect parameters. Media-source decode cache keys remain source-frame based because decoded source frames are resolution-independent only within their configured generator size.
 
-- The composition clock is connected to a CADisplayLink-driven workspace playhead and preview prefetch. Video composition rendering remains asynchronous and cache-backed; AVPlayer still supplies only the selected source's audio, so simultaneous multi-track live playback and audio mixing remain open.
+- The composition clock is connected to a CADisplayLink-driven workspace playhead and preview prefetch. Video composition rendering remains asynchronous and cache-backed; selected-source AVPlayer is used for video decoding while a dedicated AVMutableComposition/AVAudioMix player handles synchronized multi-track audio. Full multi-track video preview remains open.
 
 - Package effects are now part of the persistent timeline layer model and execute in the composition compositor. The effects panel does not yet expose installed-package browsing, preview thumbnails or package-specific parameter controls.
 
 - Audio layer settings and a deterministic audio segment scheduler are implemented, but no AVMutableComposition/AVAudioMix is connected yet. Multi-track audible playback is connected through AVMutableComposition/AVAudioMix; selected-source AVPlayer remains the video decode fallback.
 
-- The audio segment scheduler and persisted layer audio settings are implemented, but an AVMutableComposition/AVAudioMix builder is connected to a dedicated workspace AVPlayer and composition clock. App background and AVAudioSession interruption/route-change handling are implemented; export audio muxing remains open.
+- The audio segment scheduler, persisted layer audio settings and AVMutableComposition/AVAudioMix builder are connected to a dedicated workspace AVPlayer and composition clock. App background and AVAudioSession interruption/route-change handling are implemented; export audio muxing remains open.
 
 - Audio mix rebuilding is intentionally skipped for visual-only edits by comparing a deterministic audio schedule signature; media replacement or audio schedule changes rebuild the mix.

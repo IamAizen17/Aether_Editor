@@ -98,3 +98,9 @@
 ## 2026-12-04: Audio playback pause lifecycle fix
 - Ensured user pause and composition clock stops pause both the mixed-audio player and selected-source video player.
 - Updated Phase 2 task status to reflect that synchronized multi-track audio scheduling and playback are connected; export mixdown remains open.
+
+
+## 2026-12-04: Audio mix cache and observer hardening
+- Added a deterministic audio schedule signature so visual-only layer edits do not rebuild or restart the AVMutableComposition audio mix.
+- Added cancellation and generation guards for audio mix rebuilds and AVPlayer periodic observers.
+- Fixed async AVPlayer seek usage and isolated periodic frame handling to the main actor. The corrected Simulator run is queued.
