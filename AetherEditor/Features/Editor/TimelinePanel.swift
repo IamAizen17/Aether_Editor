@@ -336,6 +336,10 @@ struct TimelinePanel: View {
         case .precomposition: return "square.stack.3d.up.fill"
         case .shape: return "shapes"
         case .text: return "textformat"
+        case .null: return "point.3.connected.trianglepath.dotted"
+        case .adjustment: return "slider.horizontal.3"
+        case .group: return "folder"
+        case .camera: return "camera"
         }
     }
 }

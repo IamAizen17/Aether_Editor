@@ -60,6 +60,9 @@ struct EditorWorkspaceView: View {
     @State private var showingRename = false
     @State private var showingNotice = false
     @State private var showingShapePicker = false
+    @State private var showingElementsPanel = false
+    @State private var showingVectorDrawing = false
+    @State private var showingEffectsPanel = false
     @State private var notice = ""
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
@@ -109,6 +112,14 @@ struct EditorWorkspaceView: View {
                 return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .shape, shape: layer.shape, importedAt: project.createdAt)
             case .text:
                 return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .text, textContent: layer.text, importedAt: project.createdAt)
+            case .null:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .null, importedAt: project.createdAt)
+            case .adjustment:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .adjustment, importedAt: project.createdAt)
+            case .group:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .group, importedAt: project.createdAt)
+            case .camera:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .camera, importedAt: project.createdAt)
             }
         }
     }
@@ -400,10 +411,48 @@ struct EditorWorkspaceView: View {
                     .presentationDragIndicator(.visible)
             }
         }
+        .sheet(isPresented: $showingElementsPanel) {
+            ElementsPanel(currentProjectID: project.id, onAdd: { source, name in
+                guard let id = TimelineGraphEngine.addElement(to: &project, source: source, name: name, compositionID: activeCompositionID) else { return }
+                store.save(project)
+                selectedAssetID = id
+                selectedAssetIDs = [id]
+                isSelectionMode = false
+            }, onImportProject: { source, includeMedia in
+                project = store.mergeProject(source, into: project, includeMedia: includeMedia, compositionID: activeCompositionID)
+                selectedAssetID = nil
+                selectedAssetIDs.removeAll()
+                schedulePrecompositionPrefetch()
+            })
+            .environmentObject(store)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingVectorDrawing) {
+            VectorDrawingPanel { points in
+                guard let id = TimelineGraphEngine.addVectorPath(to: &project, points: points, compositionID: activeCompositionID) else { return }
+                store.save(project)
+                selectedAssetID = id
+                selectedAssetIDs = [id]
+                isSelectionMode = false
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingEffectsPanel) {
+            if let selectedAssetID {
+                EffectsPanel(effects: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.effects ?? []) { effects in
+                    updateSelectedLayerEffects(effects)
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+        }
         .sheet(isPresented: $showingMore) {
             MoreEditorToolsPanel { title in
                 showingMore = false
-                showNotice("\(title) will be enabled as its editor engine is implemented.")
+                if title == "Vector Drawing" { showingVectorDrawing = true }
+                else { showNotice("\(title) will be enabled as its editor engine is implemented.") }
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -1596,7 +1645,9 @@ struct EditorWorkspaceView: View {
             schedulePrecompositionPrefetch()
         case "Add Keyframe":
             addCurrentKeyframe()
-        case "Border and Shadow", "Blending and Opacity", "Edit Shape", "Move and Transform", "Presets", "Effects":
+        case "Effects":
+            showingEffectsPanel = true
+        case "Border and Shadow", "Blending and Opacity", "Edit Shape", "Move and Transform", "Presets":
             showNotice("\(action) controls will open here when the layer property and rendering systems are connected.")
         default:
             showNotice("\(action) is not available yet.")
@@ -1692,9 +1743,21 @@ struct EditorWorkspaceView: View {
             addTextLayer()
         case .media, .audio, .select:
             break
-        case .elements, .effects:
-            showNotice("\(tool.title) tools are being connected to the composition engine.")
+        case .elements:
+            showingElementsPanel = true
+        case .effects:
+            showingMore = true
         }
+    }
+
+    private func updateSelectedLayerEffects(_ effects: [TimelineEffect]) {
+        guard let id = selectedAssetID,
+              let index = project.compositions.firstIndex(where: { $0.id == activeCompositionID }),
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+        project.compositions[index].layers[layerIndex].effects = effects
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: activeCompositionID)
+        store.save(project)
+        schedulePrecompositionPrefetch()
     }
 
     private func addShapeLayer(_ kind: TimelineShapeKind) {

@@ -112,6 +112,13 @@ struct EditorPreviewCanvas: View {
                 Text("AUDIO PREVIEW").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1.8).foregroundStyle(AetherTheme.secondaryText)
             }
             .padding(24)
+        case .null, .adjustment, .group, .camera:
+            VStack(spacing: 8) {
+                Image(systemName: asset.kind == .camera ? "camera" : "point.3.connected.trianglepath.dotted")
+                    .font(.system(size: 30, weight: .light)).foregroundStyle(AetherTheme.accent)
+                Text(asset.kind.rawValue.uppercased()).font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(AetherTheme.secondaryText)
+                Text("Control layer").font(.system(size: 10)).foregroundStyle(AetherTheme.subtleText)
+            }
         case .unknown:
             VStack(spacing: 10) {
                 Image(systemName: "doc").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(AetherTheme.secondaryText)
