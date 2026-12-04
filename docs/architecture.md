@@ -62,3 +62,7 @@ The Effects panel loads installed packages, imports `.aethereffect` folders thro
 
 ## Layer audio controls
 The layer action panel exposes volume (0–4×), mute, fade-in and fade-out controls. Values persist in `TimelineAudioSettings`; changing them updates the audio schedule signature and rebuilds only the AVFoundation mix, without invalidating visual frame caches.
+
+
+## Modular effect catalogue
+Built-in effects are directory packages stored under `AetherEditor/AetherEffects`. XcodeGen copies this directory into the application bundle and test bundle. `EffectPackageService` discovers package folders, validates manifests and shader ABI, compares installed versions and shader digests, and installs changed packages atomically into Application Support. Metal source is compiled into an isolated `MTLLibrary` per effect when the package is loaded. The Effects panel uses the same manifest-backed catalogue for bundled and user-installed packages, including category filtering and parameter controls. Existing `TimelineEffectKind` values remain as a legacy project compatibility path while existing projects and saved effect stacks are migrated; new effects are added as `TimelinePackageEffect` references.
