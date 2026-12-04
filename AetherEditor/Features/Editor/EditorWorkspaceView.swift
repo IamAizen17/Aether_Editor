@@ -2284,7 +2284,8 @@ struct EditorWorkspaceView: View {
                         ? (playbackDriver.isPlaying ? 3 : 1)
                         : (cacheEnabled ? (idle ? 8 : (playbackDriver.isPlaying ? 3 : 2)) : 1),
                     soloLayerID: target.2,
-                    hiddenLayerID: target.3
+                    hiddenLayerID: target.3,
+                    isRealTimePlayback: playbackDriver.isPlaying
                 )
             }
             compositionPrefetchTask = nil
