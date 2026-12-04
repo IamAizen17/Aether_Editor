@@ -1347,6 +1347,11 @@ struct EditorWorkspaceView: View {
         showingImporter = true
     }
 
+    private func configurePlaybackClock() {
+        guard let composition = activeComposition else { playbackDriver.stop(); return }
+        playbackDriver.configure(frameRate: composition.frameRate, durationFrames: max(composition.durationFrames, 1), initialFrame: currentFrame, loopEnabled: loopEnabled)
+    }
+
     private func togglePlayback() {
         if playbackDriver.isPlaying {
             playbackDriver.pause()
@@ -1378,7 +1383,7 @@ struct EditorWorkspaceView: View {
         isPlaying = false
         let frameRate = activeComposition?.frameRate ?? project.frameRate
         let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
-        let maxFrame = TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate)
+        let maxFrame = max(TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate) - 1, 0)
         let boundedFrame = min(max(frame, 0), maxFrame)
         currentTime = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
         playbackDriver.seek(to: boundedFrame)
@@ -1389,7 +1394,7 @@ struct EditorWorkspaceView: View {
         playbackDriver.pause()
         let frameRate = activeComposition?.frameRate ?? project.frameRate
         let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
-        let boundedFrame = min(frame, TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate))
+        let boundedFrame = min(frame, max(TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate) - 1, 0))
         let bounded = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
         currentTime = bounded
         playbackDriver.seek(to: boundedFrame)
@@ -1427,6 +1432,7 @@ struct EditorWorkspaceView: View {
             player?.pause()
             player = nil
             isPlaying = false
+            configurePlaybackClock()
             schedulePrecompositionPrefetch()
             return
         }
@@ -1492,9 +1498,7 @@ struct EditorWorkspaceView: View {
             currentTime = 0
         }
         isPlaying = false
-        if let composition = activeComposition {
-            playbackDriver.configure(frameRate: composition.frameRate, durationFrames: composition.durationFrames, initialFrame: currentFrame, loopEnabled: loopEnabled)
-        }
+        configurePlaybackClock()
         schedulePrecompositionPrefetch()
     }
 
