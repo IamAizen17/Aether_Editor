@@ -91,6 +91,11 @@ struct EditorWorkspaceView: View {
     @State private var isSelectionMode = false
     @State private var selectedTool: EditorTool = .select
     @State private var showingImporter = false
+    @State private var isImportingMedia = false
+    @State private var importProgress: MediaImportProgress?
+    @State private var failedImportURLs: [URL] = []
+    @State private var pendingImportDuplicates: [MediaImportDuplicate] = []
+    @State private var showingDuplicateImportDialog = false
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showingPhotosPicker = false
     @State private var showingFullscreenComposition = false
@@ -241,6 +246,40 @@ struct EditorWorkspaceView: View {
             workspaceLayout(geometry: geometry)
         }
         .background(AetherTheme.background.ignoresSafeArea())
+        .overlay(alignment: .top) {
+            if isImportingMedia {
+                HStack(spacing: 10) {
+                    ProgressView().tint(AetherTheme.accent)
+                    Text(importProgress?.message ?? "Importing media…")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(AetherTheme.primaryText)
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+            } else if !failedImportURLs.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(failedImportURLs, id: \.absoluteString) { url in
+                        Button("Retry \(url.lastPathComponent)") { importMediaURLs([url]) }
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                }
+                .padding(10)
+                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.top, 8)
+            }
+        }
+        .confirmationDialog("Duplicate media detected", isPresented: $showingDuplicateImportDialog, titleVisibility: .visible) {
+            Button("Reuse existing asset") { resolveNextDuplicate(.reuse) }
+            Button("Import as new copy") { resolveNextDuplicate(.importAsNew) }
+            Button("Cancel", role: .cancel) { pendingImportDuplicates.removeAll() }
+        } message: {
+            if let duplicate = pendingImportDuplicates.first {
+                Text("\(duplicate.sourceURL.lastPathComponent) matches existing asset \(duplicate.existingAsset.originalName).")
+            }
+        }
         .toolbar(.hidden, for: .navigationBar)
         .fullScreenCover(isPresented: $showingFullscreenComposition) {
             fullscreenCompositionPreview
@@ -514,6 +553,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func closeWorkspace() {
+        Task { await store.flushPendingSaves(project) }
         playbackDriver.stop()
         audioMixTask?.cancel()
         audioMixTask = nil
@@ -585,6 +625,7 @@ struct EditorWorkspaceView: View {
 
     private func handleScenePhase(_ phase: ScenePhase) {
         if phase == .background {
+            Task { await store.flushPendingSaves(project) }
             playbackDriver.pause()
             audioMixPlayer?.pause()
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -618,26 +659,57 @@ struct EditorWorkspaceView: View {
             if let targetID = replaceTargetID,
                let url = urls.first,
                let oldAsset = project.media.first(where: { $0.id == targetID }) {
-                let beforeCount = project.media.count
-                let previousIDs = Set(project.media.map(\.id))
-                project = store.importMedia(from: [url], into: project)
-                attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
-                if let replacement = project.media.last, project.media.count > beforeCount {
-                    if copiedAsset?.relativePath == oldAsset.relativePath { copiedAsset = nil }
-                    project = store.removeMedia(oldAsset, from: project)
-                    selectedAssetID = replacement.id
-                }
-                replaceTargetID = nil
+                importMediaURLs([url], replacing: oldAsset)
             } else {
-                let previousIDs = Set(project.media.map(\.id))
-                project = store.importMedia(from: urls, into: project)
-                attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
-                if selectedAssetID == nil { selectedAssetID = project.media.last?.id }
+                importMediaURLs(urls)
             }
-            refreshCompositionPreview()
         case .failure(let error):
             replaceTargetID = nil
             store.lastError = "Import failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func importMediaURLs(_ urls: [URL], decisions: [URL: MediaImportDuplicateChoice] = [:], replacing oldAsset: MediaAsset? = nil) {
+        guard !urls.isEmpty else { return }
+        isImportingMedia = true
+        failedImportURLs.removeAll()
+        Task { @MainActor in
+            let previousIDs = Set(project.media.map(\.id))
+            let result = await store.importMedia(from: urls, into: project, duplicateDecisions: decisions) { progress in
+                importProgress = progress
+            }
+            project = result.project
+            attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
+            if let oldAsset, let replacement = result.importedAssets.first {
+                if copiedAsset?.relativePath == oldAsset.relativePath { copiedAsset = nil }
+                project = store.removeMedia(oldAsset, from: project)
+                selectedAssetID = replacement.id
+                replaceTargetID = nil
+            } else if selectedAssetID == nil {
+                selectedAssetID = result.importedAssets.first?.id ?? result.reusedAssets.first?.id
+            }
+            failedImportURLs = Array(result.failures.keys)
+            if !result.failures.isEmpty {
+                store.lastError = result.failures.map { "\($0.key.lastPathComponent): \($0.value)" }.sorted().joined(separator: "\n")
+            }
+            if !result.duplicates.isEmpty {
+                pendingImportDuplicates.append(contentsOf: result.duplicates)
+                showingDuplicateImportDialog = true
+            }
+            isImportingMedia = false
+            importProgress = nil
+            refreshCompositionPreview()
+        }
+    }
+
+    private func resolveNextDuplicate(_ choice: MediaImportDuplicateChoice) {
+        guard !pendingImportDuplicates.isEmpty else { return }
+        let duplicate = pendingImportDuplicates.removeFirst()
+        importMediaURLs([duplicate.sourceURL], decisions: [duplicate.sourceURL: choice])
+        if !pendingImportDuplicates.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                showingDuplicateImportDialog = true
+            }
         }
     }
 
@@ -1602,7 +1674,7 @@ struct EditorWorkspaceView: View {
     private func importPhotos(_ items: [PhotosPickerItem]) {
         Task { @MainActor in
             var temporaryURLs: [URL] = []
-            var failures = 0
+            var failures: [String] = []
 
             for item in items {
                 let contentType = item.supportedContentTypes.first
@@ -1611,47 +1683,36 @@ struct EditorWorkspaceView: View {
                         if let movie = try await item.loadTransferable(type: ImportedPhotoVideo.self) {
                             temporaryURLs.append(movie.url)
                         } else {
-                            failures += 1
+                            failures.append("A selected video could not be loaded from Photos.")
                         }
                     } catch {
-                        failures += 1
+                        failures.append(error.localizedDescription)
                     }
                 } else if contentType?.conforms(to: .image) == true {
                     do {
                         if let image = try await item.loadTransferable(type: ImportedPhotoImage.self) {
                             temporaryURLs.append(image.url)
                         } else {
-                            failures += 1
+                            failures.append("A selected image could not be loaded from Photos.")
                         }
                     } catch {
-                        failures += 1
+                        failures.append(error.localizedDescription)
                     }
                 } else {
-                    failures += 1
+                    failures.append("A selected Photos item is not an image or video.")
                 }
             }
 
+            let previousAsset = replaceTargetID.flatMap { targetID in project.media.first(where: { $0.id == targetID }) }
             if !temporaryURLs.isEmpty {
-                let previousAsset = replaceTargetID.flatMap { targetID in project.media.first(where: { $0.id == targetID }) }
-                let previousCount = project.media.count
-                let previousIDs = Set(project.media.map(\.id))
-                project = store.importMedia(from: temporaryURLs, into: project)
-                attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
-                if let previousAsset, let replacement = project.media.last, project.media.count > previousCount {
-                    project = store.removeMedia(previousAsset, from: project)
-                    selectedAssetID = replacement.id
-                } else {
-                    selectedAssetID = project.media.last?.id
-                }
-                replaceTargetID = nil
+                importMediaURLs(temporaryURLs, replacing: previousAsset)
             }
             for url in temporaryURLs {
                 try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
             }
             selectedPhotoItems = []
-
-            if failures > 0 {
-                store.lastError = "\(failures) selected item(s) could not be imported from Photos."
+            if !failures.isEmpty {
+                store.lastError = failures.joined(separator: "\n")
             } else if temporaryURLs.isEmpty {
                 store.lastError = "No supported photos or videos were imported."
             }

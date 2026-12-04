@@ -8,6 +8,8 @@ final class ProjectStore: ObservableObject {
 
     private let repository = ProjectRepository()
     private let importer = MediaImporter()
+    private var pendingSaves: [UUID: EditorProject] = [:]
+    private var saveTasks: [UUID: Task<Void, Never>] = [:]
 
     init() {
         try? repository.clearCache()
@@ -239,59 +241,117 @@ final class ProjectStore: ObservableObject {
     func save(_ project: EditorProject) {
         var updated = project
         updated.modifiedAt = Date()
-        do {
-            try repository.save(updated)
-            if let index = projects.firstIndex(where: { $0.id == updated.id }) {
-                projects[index] = updated
-            } else {
-                projects.insert(updated, at: 0)
+        pendingSaves[updated.id] = updated
+        saveTasks[updated.id]?.cancel()
+        saveTasks[updated.id] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.persistPendingSave(updated.id)
+        }
+    }
+
+    func flushPendingSaves(_ latestProject: EditorProject? = nil) async {
+        if let latestProject { pendingSaves[latestProject.id] = latestProject }
+        let snapshots = Array(pendingSaves.values)
+        for task in saveTasks.values { task.cancel() }
+        saveTasks.removeAll()
+        pendingSaves.removeAll()
+        for snapshot in snapshots {
+            do {
+                try await repository.saveOffMain(snapshot)
+                updateSavedProject(snapshot)
+            } catch {
+                lastError = "Unable to save project: \(error.localizedDescription)"
             }
-            projects.sort { $0.modifiedAt > $1.modifiedAt }
+        }
+    }
+
+    private func persistPendingSave(_ projectID: UUID) async {
+        guard let snapshot = pendingSaves.removeValue(forKey: projectID) else { return }
+        saveTasks.removeValue(forKey: projectID)
+        do {
+            try await repository.saveOffMain(snapshot)
+            updateSavedProject(snapshot)
             lastError = nil
         } catch {
             lastError = "Unable to save project: \(error.localizedDescription)"
         }
     }
 
-    func importMedia(from urls: [URL], into project: EditorProject) -> EditorProject {
+    private func updateSavedProject(_ project: EditorProject) {
+        if let index = projects.firstIndex(where: { $0.id == project.id }) {
+            projects[index] = project
+        } else {
+            projects.insert(project, at: 0)
+        }
+        projects.sort { $0.modifiedAt > $1.modifiedAt }
+    }
+
+    func importMedia(
+        from urls: [URL],
+        into project: EditorProject,
+        duplicateDecisions: [URL: MediaImportDuplicateChoice] = [:],
+        progress: @escaping @MainActor @Sendable (MediaImportProgress) -> Void = { _ in }
+    ) async -> MediaImportBatchResult {
         var updated = project
         var importedAssets: [MediaAsset] = []
-        var failures: [String] = []
+        var reusedAssets: [MediaAsset] = []
+        var failures: [URL: String] = [:]
+        var duplicates: [MediaImportDuplicate] = []
         let mediaDirectory: URL
         do {
             mediaDirectory = try repository.mediaDirectory(for: project.id)
         } catch {
-            lastError = "Unable to prepare project media storage: \(error.localizedDescription)"
-            return project
+            for url in urls { failures[url] = "Unable to prepare project media storage: \(error.localizedDescription)" }
+            return MediaImportBatchResult(project: project, importedAssets: [], reusedAssets: [], failures: failures, duplicates: [])
         }
+
         for url in urls {
             do {
-                let asset = try importer.importFile(from: url, to: mediaDirectory)
+                if let existing = await importer.duplicateMatch(for: url, in: updated.media, projectID: project.id, repository: repository) {
+                    switch duplicateDecisions[url] {
+                    case .reuse:
+                        reusedAssets.append(existing)
+                        let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
+                        let track = updated.media.firstIndex(where: { $0.id == existing.id }) ?? 0
+                        updated.clips.append(TimelineClip(mediaID: existing.id, trackIndex: track, durationFrames: durationFrames))
+                        continue
+                    case .importAsNew:
+                        break
+                    case nil:
+                        duplicates.append(MediaImportDuplicate(sourceURL: url, existingAsset: existing))
+                        continue
+                    }
+                }
+                let asset = try await importer.importFile(from: url, to: mediaDirectory, progress: progress)
                 updated.media.append(asset)
                 let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
                 updated.clips.append(TimelineClip(mediaID: asset.id, trackIndex: updated.media.count - 1, durationFrames: durationFrames))
                 importedAssets.append(asset)
             } catch {
-                failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                failures[url] = error.localizedDescription
             }
         }
+
+        guard !importedAssets.isEmpty || !reusedAssets.isEmpty else {
+            return MediaImportBatchResult(project: project, importedAssets: [], reusedAssets: [], failures: failures, duplicates: duplicates)
+        }
         updated.modifiedAt = Date()
+        TimelineGraphEngine.synchronizeRoot(project: &updated)
         do {
-            try repository.save(updated)
-            if let index = projects.firstIndex(where: { $0.id == updated.id }) {
-                projects[index] = updated
-            } else {
-                projects.insert(updated, at: 0)
-            }
-            projects.sort { $0.modifiedAt > $1.modifiedAt }
-            lastError = failures.isEmpty ? nil : "Some files could not be imported: \(failures.joined(separator: "; "))"
-            return updated
-        } catch {
+            try await repository.saveOffMain(updated)
+            updateSavedProject(updated)
+            lastError = failures.isEmpty ? nil : failures.map { "\($0.key.lastPathComponent): \($0.value)" }.sorted().joined(separator: "\n")
             for asset in importedAssets {
-                try? repository.deleteMedia(asset, from: project.id)
+                await progress(MediaImportProgress(filename: asset.originalName, stage: .generatingThumbnail))
+                _ = await ProjectThumbnailService().thumbnailData(for: updated)
             }
+            return MediaImportBatchResult(project: updated, importedAssets: importedAssets, reusedAssets: reusedAssets, failures: failures, duplicates: duplicates)
+        } catch {
+            for asset in importedAssets { try? repository.deleteMedia(asset, from: project.id) }
+            for url in urls where failures[url] == nil { failures[url] = "Project manifest save failed: \(error.localizedDescription)" }
             lastError = "Unable to save imported media: \(error.localizedDescription)"
-            return project
+            return MediaImportBatchResult(project: project, importedAssets: [], reusedAssets: [], failures: failures, duplicates: duplicates)
         }
     }
 

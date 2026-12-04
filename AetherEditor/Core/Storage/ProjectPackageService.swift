@@ -28,7 +28,43 @@ enum ProjectPackageError: LocalizedError, Equatable {
 
 struct ProjectPackageMedia: Codable {
     let relativePath: String
-    let data: Data
+    private let inlineData: Data?
+    private let sourceURL: URL?
+
+    init(relativePath: String, data: Data) {
+        self.relativePath = relativePath
+        inlineData = data
+        sourceURL = nil
+    }
+
+    init(relativePath: String, sourceURL: URL) {
+        self.relativePath = relativePath
+        inlineData = nil
+        self.sourceURL = sourceURL
+    }
+
+    func loadData() throws -> Data {
+        if let inlineData { return inlineData }
+        guard let sourceURL else { throw ProjectPackageError.invalidFile }
+        return try Data(contentsOf: sourceURL, options: .mappedIfSafe)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case relativePath, data
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        relativePath = try values.decode(String.self, forKey: .relativePath)
+        inlineData = try values.decode(Data.self, forKey: .data)
+        sourceURL = nil
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(relativePath, forKey: .relativePath)
+        try values.encode(loadData(), forKey: .data)
+    }
 }
 
 struct DecodedProjectPackage {
