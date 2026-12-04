@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 enum ProjectRepositoryError: LocalizedError {
     case invalidMediaPath
@@ -71,6 +72,52 @@ struct ProjectRepository {
             throw ProjectRepositoryError.invalidProjectFile
         }
         return document.project
+    }
+
+    func exportMediaFiles(for project: EditorProject) throws -> [ProjectPackageMedia] {
+        try project.media.map { asset in
+            ProjectPackageMedia(relativePath: asset.relativePath, data: try Data(contentsOf: mediaURL(for: asset, projectID: project.id)))
+        }
+    }
+
+    func importPackagedProject(_ project: EditorProject, mediaFiles: [ProjectPackageMedia]) throws {
+        let root = try projectsDirectory()
+        let destination = root.appendingPathComponent(project.id.uuidString, isDirectory: true)
+        let staging = root.appendingPathComponent(".import-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
+            let paths = Set(mediaFiles.map(\.relativePath))
+            guard project.media.allSatisfy({ paths.contains($0.relativePath) }) else {
+                throw ProjectPackageError.missingMedia
+            }
+            for item in mediaFiles {
+                guard item.relativePath.hasPrefix("Media/"),
+                      !item.relativePath.contains(".."),
+                      !item.relativePath.contains("\\"),
+                      !item.relativePath.contains("\0") else {
+                    throw ProjectPackageError.invalidMediaPath
+                }
+                let target = staging.appendingPathComponent(item.relativePath).standardizedFileURL
+                guard target.path.hasPrefix(staging.standardizedFileURL.path + "/") else {
+                    throw ProjectPackageError.invalidMediaPath
+                }
+                try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try item.data.write(to: target, options: .atomic)
+            }
+            if fileManager.fileExists(atPath: destination.path) {
+                throw ProjectRepositoryError.invalidProjectFile
+            }
+            try fileManager.moveItem(at: staging, to: destination)
+            do {
+                try save(project)
+            } catch {
+                try? fileManager.removeItem(at: destination)
+                throw error
+            }
+        } catch {
+            try? fileManager.removeItem(at: staging)
+            throw error
+        }
     }
 
     func loadProjects() throws -> ProjectLoadResult {

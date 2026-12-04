@@ -21,6 +21,9 @@ struct ProjectsView: View {
     @State private var showingDelete = false
     @State private var exportDocument: AetherProjectDocument?
     @State private var showingExporter = false
+    @State private var showingPackageExport = false
+    @State private var showingPackageImport = false
+    @State private var pendingImportData: Data?
 
     private var visibleProjects: [EditorProject] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -131,7 +134,8 @@ struct ProjectsView: View {
                 guard let url = try result.get().first else { return }
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
-                store.importProject(data: try Data(contentsOf: url), fileName: url.lastPathComponent)
+                pendingImportData = try Data(contentsOf: url)
+                showingPackageImport = true
             } catch { store.lastError = "Project import failed: \(error.localizedDescription)" }
         }
         .alert("Rename Project", isPresented: $showingRename) {
@@ -154,6 +158,22 @@ struct ProjectsView: View {
         .fileExporter(isPresented: $showingExporter, document: exportDocument, contentType: .data,
                       defaultFilename: selectedProject?.name.replacingOccurrences(of: " ", with: "-") ?? "Aether-Project") { result in
             if case .failure(let error) = result { store.lastError = "Project export failed: \(error.localizedDescription)" }
+        }
+        .sheet(isPresented: $showingPackageExport) {
+            if let project = selectedProject {
+                ProjectPackageExportSheet(projectName: project.name) { includeMedia, password in
+                    guard let data = store.exportProject(project, includeMedia: includeMedia, password: password) else { return }
+                    exportDocument = AetherProjectDocument(data: data)
+                    showingExporter = true
+                }
+            }
+        }
+        .sheet(isPresented: $showingPackageImport) {
+            ProjectPackageImportSheet { password in
+                guard let data = pendingImportData else { return }
+                store.importProject(data: data, fileName: "import.aetherpjf", password: password)
+                pendingImportData = nil
+            }
         }
     }
 
@@ -209,10 +229,8 @@ struct ProjectsView: View {
     private func projectActionMenu(_ project: EditorProject) -> some View {
         Button { toggleSelection(project) } label: { Label("Select", systemImage: "checkmark.circle") }
         Button {
-            guard let data = store.exportProject(project) else { return }
-            exportDocument = AetherProjectDocument(data: data)
             selectedProject = project
-            showingExporter = true
+            showingPackageExport = true
         } label: { Label("Export as Project File", systemImage: "square.and.arrow.up") }
         Button {
             selectedProject = project

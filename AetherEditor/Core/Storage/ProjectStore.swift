@@ -99,16 +99,17 @@ final class ProjectStore: ObservableObject {
         lastError = failures.isEmpty ? nil : "Some projects could not be deleted: \(failures.joined(separator: "; "))"
     }
 
-    func exportProject(_ project: EditorProject) -> Data? {
+    func exportProject(_ project: EditorProject, includeMedia: Bool, password: String) -> Data? {
         do {
-            return try repository.exportData(for: project)
+            let media = includeMedia ? try repository.exportMediaFiles(for: project) : []
+            return try ProjectPackageService.encode(project: project, includeMedia: includeMedia, mediaFiles: media, password: password)
         } catch {
             lastError = "Unable to export project: \(error.localizedDescription)"
             return nil
         }
     }
 
-    func importProject(data: Data, fileName: String) {
+    func importProject(data: Data, fileName: String, password: String) {
         guard fileName.lowercased().hasSuffix(".aetherpjf") else {
             let extensionName = (fileName as NSString).pathExtension.lowercased()
             switch extensionName {
@@ -122,16 +123,15 @@ final class ProjectStore: ObservableObject {
             return
         }
         do {
-            var project = try repository.decodeProject(from: data)
+            let package = try ProjectPackageService.decode(data, password: password)
+            var project = package.project
             project.id = UUID()
             project.name = availableName(for: project.name)
             project.createdAt = Date()
             project.modifiedAt = project.createdAt
-            project.media = []
-            project.clips = []
-            try repository.save(project)
+            try repository.importPackagedProject(project, mediaFiles: package.mediaFiles)
             projects.insert(project, at: 0)
-            lastError = "Project imported. Re-import its media because external media is not bundled yet."
+            lastError = package.mediaFiles.isEmpty ? "Project imported without media." : "Project and \(package.mediaFiles.count) media file(s) imported."
         } catch {
             lastError = "Could not import project file: \(error.localizedDescription)"
         }
