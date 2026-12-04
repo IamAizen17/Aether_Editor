@@ -3,7 +3,6 @@ import SwiftUI
 struct TimelinePanel: View {
     let media: [MediaAsset]
     @Binding var selectedAssetID: UUID?
-    var selectedLabelColor: String = "Green"
     var isSelectedLayerLocked: Bool = false
     var showKeyframeTracks: Bool = false
     @State private var scale: CGFloat = 1
@@ -61,7 +60,7 @@ struct TimelinePanel: View {
 
     private func trackRow(_ asset: MediaAsset, index: Int) -> some View {
         let selected = selectedAssetID == asset.id
-        let tint = color(for: selected ? selectedLabelColor : "Green")
+        let tint = color(for: asset.labelColor)
         return HStack(spacing: 0) {
             Button { selectedAssetID = selected ? nil : asset.id } label: {
                 HStack(spacing: 7) {
@@ -97,11 +96,11 @@ struct TimelinePanel: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(selected ? tint.opacity(0.25) : AetherTheme.accent.opacity(0.13))
+                        .fill(selected ? tint.opacity(0.25) : tint.opacity(0.13))
                         .frame(width: clipWidth(for: asset), height: 30)
                         .overlay {
                             HStack(spacing: 6) {
-                                Capsule().fill(selected ? tint : AetherTheme.accent).frame(width: 3, height: 18)
+                                Capsule().fill(tint).frame(width: 3, height: 18)
                                 if asset.kind == .audio { Image(systemName: "waveform").font(.system(size: 9, weight: .bold)) }
                                 Text(asset.originalName).font(.system(size: 9, weight: .semibold)).lineLimit(1)
                                 Spacer(minLength: 4)
@@ -109,7 +108,7 @@ struct TimelinePanel: View {
                             .foregroundStyle(selected ? tint : AetherTheme.primaryText)
                             .padding(.horizontal, 8)
                         }
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : AetherTheme.accent.opacity(0.32), lineWidth: selected ? 1.4 : 0.8))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.32), lineWidth: selected ? 1.4 : 0.8))
                         .onTapGesture {
                             if !(selected && isSelectedLayerLocked) {
                                 selectedAssetID = asset.id

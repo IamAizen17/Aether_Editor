@@ -42,9 +42,9 @@ The full UI specification, interaction states, panel inventory, and acceptance c
 - The selected-layer header contains Back to Composition, a renameable layer title, Convert to 3D, Parenting, Delete, and an overflow menu.
 - The overflow menu includes Motion Blur, Lock, Hide, Solo, keyframe-track visibility, Duplicate, Copy/Paste Layer, Copy/Paste Style, Bring Forward/Downward, colour Label, Precompose, Replace Media, Media Information, Extract Audio, Pull Layer to Playhead, and Layer Settings.
 - Layer copy/paste duplicates the layer reference while sharing its project-owned media file. Deleting one duplicate must not remove a media file still referenced by another layer.
-- Label colours identify the selected layer in the timeline. Keyframe-track display is currently a visual placeholder until the keyframe engine exists.
+- Per-layer label colours are stored in the project manifest and tint each layer's timeline clip. Keyframe-track display is currently a visual placeholder until the keyframe engine exists.
 - Precompose follows the After Effects model: selected layers become children of a new nested composition, and the parent composition receives one precomp layer in their place. Opening the precomp exposes the original child layers.
-- Clip trimming/splitting, speed/volume processing, true solo compositing, persistent layer switches, parenting, 3D conversion, keyframes, precomposition and audio extraction require engine support and are not claimed as implemented.
+- Clip trimming/splitting, speed/volume processing, true solo compositing, persistent layer switches, parenting, 3D conversion, keyframes, precomposition and audio extraction require engine support and are not claimed as implemented. Markers currently use the selected AVPlayer time and are session-only; marker persistence belongs to the engine.
 
 ## Design status
 

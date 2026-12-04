@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LayerActionPanel: View {
     let asset: MediaAsset
+    var isLocked: Bool = false
     let onAction: (String) -> Void
 
     private var supportsSpeed: Bool { asset.kind == .video || asset.kind == .audio }
@@ -52,6 +53,7 @@ struct LayerActionPanel: View {
             .contentShape(RoundedRectangle(cornerRadius: 9))
         }
         .buttonStyle(.plain)
+        .disabled(isLocked)
         .accessibilityLabel(title)
     }
 }

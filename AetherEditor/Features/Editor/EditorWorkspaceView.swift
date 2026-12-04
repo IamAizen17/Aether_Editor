@@ -73,9 +73,6 @@ struct EditorWorkspaceView: View {
         guard let selectedAsset else { return nil }
         return try? repository.mediaURL(for: selectedAsset, projectID: project.id)
     }
-    private var layerLabelColor: String {
-        selectedAsset?.labelColor ?? "Green"
-    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -91,7 +88,7 @@ struct EditorWorkspaceView: View {
                         Rectangle().fill(AetherTheme.separator).frame(width: 1)
                         VStack(spacing: 0) {
                             timelineHeader
-                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, selectedLabelColor: layerLabelColor, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks)
+                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks)
                         }
                         .frame(width: min(geometry.size.width * 0.4, 460))
                     }
@@ -100,7 +97,7 @@ struct EditorWorkspaceView: View {
                     preview.frame(maxWidth: .infinity, maxHeight: .infinity)
                     transport
                     timelineHeader
-                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, selectedLabelColor: layerLabelColor, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks)
+                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks)
                         .frame(height: timelineExpanded ? geometry.size.height * 0.52 : 190)
                     bottomDock
                 }
@@ -317,7 +314,7 @@ struct EditorWorkspaceView: View {
                                 store.save(project)
                             }
                         } label: {
-                            if layerLabelColor == color { Label(color, systemImage: "checkmark") } else { Text(color) }
+                            if selectedAsset?.labelColor == color { Label(color, systemImage: "checkmark") } else { Text(color) }
                         }
                     }
                 } label: { Label("Label", systemImage: "tag") }
@@ -347,7 +344,7 @@ struct EditorWorkspaceView: View {
     private var bottomDock: some View {
         Group {
             if let selectedAsset = selectedAsset {
-                LayerActionPanel(asset: selectedAsset) { action in
+                LayerActionPanel(asset: selectedAsset, isLocked: layerLocked) { action in
                     handleLayerAction(action)
                 }
             } else {

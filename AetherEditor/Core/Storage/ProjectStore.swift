@@ -208,10 +208,12 @@ final class ProjectStore: ObservableObject {
     func removeMedia(_ asset: MediaAsset, from project: EditorProject) -> EditorProject {
         var updated = project
         updated.media.removeAll { $0.id == asset.id }
+        updated.modifiedAt = Date()
         do {
             try repository.save(updated)
             if let index = projects.firstIndex(where: { $0.id == updated.id }) {
                 projects[index] = updated
+                projects.sort { $0.modifiedAt > $1.modifiedAt }
             }
             do {
                 if !updated.media.contains(where: { $0.relativePath == asset.relativePath }) {

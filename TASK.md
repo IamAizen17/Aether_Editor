@@ -62,9 +62,9 @@
 - [ ] Clip placement, trim, split, move, snapping, zoom and playhead scrubbing.
 - [ ] Implement clip cut-left, split-at-playhead, cut-right and speed changes.
 - [ ] Implement layer volume/mute, audio extraction, and audio-track inspection.
-- [ ] Persist layer visibility, solo, lock, motion blur, labels, parenting, 3D state and keyframe-track visibility.
+- [ ] Persist layer visibility, solo, lock, motion blur, parenting, 3D state and keyframe-track visibility.
 - [ ] Implement precomposition as a nested composition that replaces selected source layers with a single composition layer while preserving editable child layers.
-- [ ] Implement marker model, labels, editing, navigation and project persistence.
+- [ ] Implement marker model, marker editing, navigation and project persistence.
 - [ ] Implement true compositing for multiple visible layers and solo/hide semantics.
 - [ ] Project duration derived from the furthest clip end while preserving a user minimum.
 - [ ] Undo/redo command history, autosave and crash recovery.
