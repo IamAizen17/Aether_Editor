@@ -338,7 +338,8 @@ final class EffectPackageService {
     }
 
     func installedPackages() throws -> [CompiledEffectPackage] {
-        try installBundledPackages()\n        let urls = try fileManager.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [])
+        try installBundledPackages()
+        let urls = try fileManager.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [])
             .filter { $0.pathExtension == "aethereffect" && !$0.lastPathComponent.hasPrefix(".") }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         return try urls.map { try compile(at: $0) }
