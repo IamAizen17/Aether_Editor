@@ -178,9 +178,15 @@
 - [x] Route built-in layer effects through the render graph without changing their persisted effect models or parameter ranges.
 - [x] Add Metal shader compilation, compute-pipeline caching, bounded reusable texture allocation and compute dispatch primitives.
 - [x] Add unit coverage for render-node ordering, render output dimensions and CPU fallback when Metal is unavailable.
-- [ ] Validate the new rendering foundation with the iOS Simulator workflow and resolve all compiler/test failures.
+- [ ] Validate the new rendering foundation with the iOS Simulator workflow and resolve all compiler/test failures. The first run failed on a Swift initializer function-reference mismatch in MetalDeviceManager; fixed on 2026-12-04 and awaiting rerun.
 - [ ] Connect package-backed Metal kernels to the render graph with an explicit, versioned shader input/output contract.
 - [ ] Add GPU texture conversion and render-target integration for package effects.
 - [ ] Add render-graph scheduling, cancellation and resource lifetime instrumentation before moving composition playback onto it.
 
 Phase 1 establishes the reusable rendering services and routes the existing built-in Core Image effects through an ordered graph. It does not yet execute third-party .aethereffect kernels or replace the current UIKit-based composition compositor. Package-kernel execution and full composition renderer migration remain separate integration milestones.
+
+
+### Phase 1 repair status (2026-12-04)
+- The initial Phase 1 simulator run failed during Swift compilation: `MetalTexturePool.init(device:)` could not be inferred when passed as a function reference because the initializer also accepts a defaulted pool-capacity argument.
+- Replaced the initializer reference with an explicit closure in `RenderContext.swift`.
+- Next action: rerun PR #2 simulator build/tests, inspect any further compiler or test failures, and only mark validation complete after a successful run.
