@@ -335,7 +335,7 @@ struct EditorWorkspaceView: View {
             previewCache.cancelPrefetch()
             previewCache.clearMemory()
             frameCache.removeAll()
-            frameCompositor.cancelActiveRender()
+            frameCompositor.releaseResources()
         }
         .onChange(of: scenePhase, perform: handleScenePhase)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification), perform: handleAudioSessionInterruption)
@@ -444,7 +444,7 @@ struct EditorWorkspaceView: View {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         videoOutput = nil
         playerGeneration = UUID()
-        frameCompositor.cancelActiveRender()
+        frameCompositor.releaseResources()
         player?.pause()
         removeLoopObserver()
         compositionPrefetchTask?.cancel()
