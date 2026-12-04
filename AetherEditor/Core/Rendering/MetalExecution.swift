@@ -145,13 +145,12 @@ final class MetalTexturePool {
     }
 
     func recycle(_ texture: MTLTexture) {
-        let descriptor = texture.descriptor
         let key = Key(
             width: texture.width,
             height: texture.height,
             pixelFormat: texture.pixelFormat.rawValue,
-            usage: descriptor.usage.rawValue,
-            storageMode: descriptor.storageMode.rawValue
+            usage: texture.usage.rawValue,
+            storageMode: texture.storageMode.rawValue
         )
 
         lock.lock()
