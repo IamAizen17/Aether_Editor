@@ -449,6 +449,7 @@ private struct EffectParameterControl: View {
     let onChange: (Double) -> Void
     @State private var editingValue: Double = 0
     @State private var dragStartValue: Double = 0
+    @State private var isDragging = false
 
     private var rangeSpan: Double { max(parameter.range.upperBound - parameter.range.lowerBound, 0.0001) }
 
@@ -491,13 +492,19 @@ private struct EffectParameterControl: View {
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { gesture in
-                            if gesture.translation == .zero { dragStartValue = editingValue }
+                            if !isDragging {
+                                dragStartValue = editingValue
+                                isDragging = true
+                            }
                             let sensitivity = rangeSpan * 0.42 / width
                             let raw = dragStartValue + Double(gesture.translation.width) * sensitivity
                             let snapped = (raw / parameter.step).rounded() * parameter.step
                             editingValue = min(max(snapped, parameter.range.lowerBound), parameter.range.upperBound)
                         }
-                        .onEnded { _ in commitValue() }
+                        .onEnded { _ in
+                            isDragging = false
+                            commitValue()
+                        }
                 )
             }
             .frame(height: 26)
