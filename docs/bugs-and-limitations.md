@@ -53,3 +53,8 @@
 - Bundled `.aethereffect` directories are copied into the app and test bundles, discovered automatically and compiled from Metal source at runtime. The first bundled Soft Glow package validates this path. Metal compilation is not a build-time `metallib` step; each package compiles into an isolated library on first load.
 - The new Effect Library is manifest-driven for package effects. Existing `TimelineEffectKind` values and their Core Image rendering switch remain as a backward-compatibility path for projects and saved stacks created before the package migration. Full conversion to one unified interleaved stack and removal of legacy effect cases remain open.
 - Third-party packages are executable shader input. Package validation constrains paths, size, metadata, parameter values and ABI, but does not sandbox arbitrary Metal code; package signing/trust and user-facing publisher provenance remain open.
+
+
+## Timeline retiming
+- Video frame scheduling supports forward, reverse and held-frame clips. Source-duration-aware trim-out clamping is not yet persisted, so reverse mapping can only enforce the lower source-frame boundary until media duration is incorporated into the scheduler.
+- The audio scheduler intentionally omits reversed and held clips. Reverse audio, pitch-preserving time stretch and explicit hold-audio behavior are not implemented.
