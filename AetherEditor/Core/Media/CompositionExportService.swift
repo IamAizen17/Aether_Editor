@@ -1,0 +1,302 @@
+import AVFoundation
+import CoreGraphics
+import CoreVideo
+import Foundation
+import UIKit
+
+struct CompositionExportSettings: Equatable {
+    let width: Int
+    let height: Int
+    let frameRate: Int
+    let averageBitRate: Int
+
+    static func recommended(for composition: TimelineComposition) -> CompositionExportSettings {
+        let width = max(composition.width - composition.width % 2, 2)
+        let height = max(composition.height - composition.height % 2, 2)
+        let pixels = width * height
+        let bitrate: Int
+        if pixels >= 3840 * 2160 {
+            bitrate = 45_000_000
+        } else if pixels >= 2560 * 1440 {
+            bitrate = 25_000_000
+        } else if pixels >= 1920 * 1080 {
+            bitrate = 12_000_000
+        } else if pixels >= 1280 * 720 {
+            bitrate = 6_000_000
+        } else {
+            bitrate = 3_000_000
+        }
+        return CompositionExportSettings(
+            width: width,
+            height: height,
+            frameRate: TimelineTimebase.normalizedFrameRate(composition.frameRate),
+            averageBitRate: bitrate
+        )
+    }
+
+    var isValid: Bool {
+        width >= 2 &&
+        height >= 2 &&
+        width.isMultiple(of: 2) &&
+        height.isMultiple(of: 2) &&
+        (1...120).contains(frameRate) &&
+        averageBitRate >= 100_000
+    }
+}
+
+enum CompositionExportError: LocalizedError {
+    case invalidSettings
+    case invalidOutputURL
+    case writerSetupFailed(String)
+    case frameRenderFailed(Int)
+    case pixelBufferAllocationFailed
+    case writerAppendFailed(String)
+    case exportCancelled
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidSettings:
+            return "The export dimensions, frame rate or bitrate are invalid."
+        case .invalidOutputURL:
+            return "The export destination must be an MP4 file."
+        case .writerSetupFailed(let reason):
+            return "Could not initialize the video encoder: \(reason)"
+        case .frameRenderFailed(let frame):
+            return "The composition renderer could not produce frame \(frame)."
+        case .pixelBufferAllocationFailed:
+            return "Could not allocate a video frame buffer."
+        case .writerAppendFailed(let reason):
+            return "The video encoder rejected a frame: \(reason)"
+        case .exportCancelled:
+            return "The export was cancelled."
+        }
+    }
+}
+
+@MainActor
+final class CompositionExportService {
+    private let compositor = TimelineFrameCompositor()
+    private let cache = PreviewFrameCache()
+    private var activeWriter: AVAssetWriter?
+    private var cancellationRequested = false
+    private(set) var isExporting = false
+    private(set) var progress: Double = 0
+
+    func cancel() {
+        cancellationRequested = true
+        activeWriter?.cancelWriting()
+        compositor.cancelActiveRender()
+    }
+
+    func export(
+        project: EditorProject,
+        compositionID: UUID,
+        repository: ProjectRepository,
+        outputURL: URL,
+        settings: CompositionExportSettings? = nil,
+        onProgress: (@MainActor (Double) -> Void)? = nil
+    ) async throws -> URL {
+        guard !isExporting else {
+            throw CompositionExportError.writerSetupFailed("Another export is already running.")
+        }
+        guard outputURL.pathExtension.lowercased() == "mp4" else {
+            throw CompositionExportError.invalidOutputURL
+        }
+        guard let composition = project.compositions.first(where: { $0.id == compositionID }) else {
+            throw CompositionExportError.writerSetupFailed("The selected composition no longer exists.")
+        }
+        let exportSettings = settings ?? .recommended(for: composition)
+        guard exportSettings.isValid,
+              composition.durationFrames > 0,
+              composition.frameRate > 0 else {
+            throw CompositionExportError.invalidSettings
+        }
+        let sourceAspect = CGFloat(composition.width) / CGFloat(composition.height)
+        let outputAspect = CGFloat(exportSettings.width) / CGFloat(exportSettings.height)
+        guard abs(sourceAspect - outputAspect) < 0.01 else {
+            throw CompositionExportError.invalidSettings
+        }
+
+        isExporting = true
+        cancellationRequested = false
+        progress = 0
+        defer {
+            isExporting = false
+            activeWriter = nil
+            cancellationRequested = false
+        }
+
+        let frameDuration = Double(composition.durationFrames) / Double(composition.frameRate)
+        let frameCount = max(Int(ceil(frameDuration * Double(exportSettings.frameRate))), 1)
+        let outputSize = CGSize(width: exportSettings.width, height: exportSettings.height)
+        let renderScale = min(
+            outputSize.width / CGFloat(composition.width),
+            outputSize.height / CGFloat(composition.height)
+        )
+
+        try FileManager.default.createDirectory(
+            at: outputURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        if FileManager.default.fileExists(atPath: outputURL.path) {
+            try FileManager.default.removeItem(at: outputURL)
+        }
+
+        let writer: AVAssetWriter
+        do {
+            writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
+        } catch {
+            throw CompositionExportError.writerSetupFailed(error.localizedDescription)
+        }
+        activeWriter = writer
+
+        let compressionProperties: [String: Any] = [
+            AVVideoAverageBitRateKey: exportSettings.averageBitRate,
+            AVVideoExpectedSourceFrameRateKey: exportSettings.frameRate,
+            AVVideoMaxKeyFrameIntervalKey: exportSettings.frameRate * 2,
+            AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
+        ]
+        let videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: exportSettings.width,
+            AVVideoHeightKey: exportSettings.height,
+            AVVideoCompressionPropertiesKey: compressionProperties,
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2
+            ]
+        ]
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+        videoInput.expectsMediaDataInRealTime = false
+        let pixelBufferAttributes: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: exportSettings.width,
+            kCVPixelBufferHeightKey as String: exportSettings.height,
+            kCVPixelBufferCGImageCompatibilityKey as String: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+            kCVPixelBufferMetalCompatibilityKey as String: true
+        ]
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: videoInput,
+            sourcePixelBufferAttributes: pixelBufferAttributes
+        )
+        guard writer.canAdd(videoInput) else {
+            throw CompositionExportError.writerSetupFailed("The writer cannot add its video input.")
+        }
+        writer.add(videoInput)
+        guard writer.startWriting() else {
+            throw CompositionExportError.writerSetupFailed(writer.error?.localizedDescription ?? "Unknown writer error.")
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        do {
+            for outputFrame in 0..<frameCount {
+                try checkCancellation()
+                try await waitUntilReady(videoInput, writer: writer)
+
+                let outputTime = Double(outputFrame) / Double(exportSettings.frameRate)
+                let compositionFrame = min(
+                    TimelineTimebase.frame(for: outputTime, frameRate: composition.frameRate),
+                    composition.durationFrames - 1
+                )
+                guard let rendered = await compositor.render(
+                    composition: composition,
+                    project: project,
+                    repository: repository,
+                    cache: cache,
+                    frame: compositionFrame,
+                    depth: 0,
+                    outputSize: outputSize,
+                    renderScaleOverride: renderScale
+                ), let cgImage = rendered.cgImage else {
+                    try checkCancellation()
+                    throw CompositionExportError.frameRenderFailed(outputFrame)
+                }
+
+                let pixelBuffer = try makePixelBuffer(from: cgImage, adaptor: adaptor)
+                let presentationTime = CMTime(value: Int64(outputFrame), timescale: Int32(exportSettings.frameRate))
+                guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
+                    throw CompositionExportError.writerAppendFailed(writer.error?.localizedDescription ?? "Unknown append error.")
+                }
+
+                progress = Double(outputFrame + 1) / Double(frameCount)
+                onProgress?(progress)
+            }
+
+            videoInput.markAsFinished()
+            await withCheckedContinuation { continuation in
+                writer.finishWriting {
+                    continuation.resume()
+                }
+            }
+            guard writer.status == .completed else {
+                throw CompositionExportError.writerSetupFailed(writer.error?.localizedDescription ?? "The writer did not complete.")
+            }
+            return outputURL
+        } catch {
+            writer.cancelWriting()
+            compositor.cancelActiveRender()
+            try? FileManager.default.removeItem(at: outputURL)
+            if cancellationRequested || Task.isCancelled {
+                throw CompositionExportError.exportCancelled
+            }
+            throw error
+        }
+    }
+
+    private func checkCancellation() throws {
+        if cancellationRequested || Task.isCancelled {
+            throw CompositionExportError.exportCancelled
+        }
+    }
+
+    private func waitUntilReady(_ input: AVAssetWriterInput, writer: AVAssetWriter) async throws {
+        while !input.isReadyForMoreMediaData {
+            try checkCancellation()
+            if writer.status == .failed {
+                throw CompositionExportError.writerAppendFailed(writer.error?.localizedDescription ?? "The writer failed.")
+            }
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+    }
+
+    private func makePixelBuffer(
+        from image: CGImage,
+        adaptor: AVAssetWriterInputPixelBufferAdaptor
+    ) throws -> CVPixelBuffer {
+        guard let pool = adaptor.pixelBufferPool else {
+            throw CompositionExportError.pixelBufferAllocationFailed
+        }
+        var optionalBuffer: CVPixelBuffer?
+        let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &optionalBuffer)
+        guard status == kCVReturnSuccess, let pixelBuffer = optionalBuffer else {
+            throw CompositionExportError.pixelBufferAllocationFailed
+        }
+        guard CVPixelBufferLockBaseAddress(pixelBuffer, []) == kCVReturnSuccess,
+              let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+            throw CompositionExportError.pixelBufferAllocationFailed
+        }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
+
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                data: baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer),
+                space: colorSpace,
+                bitmapInfo: bitmapInfo
+              ) else {
+            throw CompositionExportError.pixelBufferAllocationFailed
+        }
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return pixelBuffer
+    }
+}
