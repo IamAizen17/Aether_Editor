@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Metal
 
@@ -32,6 +33,7 @@ struct CompiledEffectPackage {
     let library: MTLLibrary
     let kernel: MTLFunction
     let packageURL: URL
+    let shaderDigest: String
 }
 
 enum EffectPackageError: LocalizedError {
@@ -65,6 +67,9 @@ enum EffectShaderABI {
         for manifest: EffectPackageManifest,
         overrides: [String: Double] = [:]
     ) throws -> [Float] {
+        guard manifest.parameters.count <= parameterCapacity else {
+            throw EffectPackageError.invalidPackage("An effect can define at most 32 parameters.")
+        }
         let declaredKeys = Set(manifest.parameters.map(\.key))
         guard Set(overrides.keys).isSubset(of: declaredKeys) else {
             throw EffectPackageError.invalidPackage("Parameter values contain an undeclared key.")
@@ -262,7 +267,8 @@ final class EffectPackageService {
         guard let kernel = library.makeFunction(name: manifest.entryPoint), kernel.functionType == .kernel else {
             throw EffectPackageError.compilationFailed("aether_main must be a Metal kernel function.")
         }
-        return CompiledEffectPackage(manifest: manifest, library: library, kernel: kernel, packageURL: packageURL)
+        let digest = SHA256.hash(data: Data(source.utf8)).map { String(format: "%02x", $0) }.joined()
+        return CompiledEffectPackage(manifest: manifest, library: library, kernel: kernel, packageURL: packageURL, shaderDigest: digest)
     }
 
     func install(at packageURL: URL, replacingExisting: Bool = false) throws -> CompiledEffectPackage {

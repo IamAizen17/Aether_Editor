@@ -27,3 +27,10 @@
 - Defined a versioned Metal package-kernel signature, texture and colour contract, coordinate convention, and fixed manifest-ordered float32 parameter buffer.
 - Added ABI version/signature validation and deterministic parameter packing with bounds and finite-value checks.
 - Added regression tests for unsupported ABI versions, legacy signatures, parameter ordering, zero padding and invalid values.
+
+
+## 2026-12-04: Package effect runtime integration
+- Added a linear-sRGB, premultiplied-alpha RGBA16Float Core Image/Metal texture bridge with explicit vertical coordinate normalization.
+- Added ordered package-effect render-graph nodes, cached pipeline lookup keyed by package shader digest, bounded pooled input/output textures, synchronous command failure propagation and output materialization before texture reuse.
+- Added ABI parameter-capacity guard and bridge failure/format/extent regression tests, including a package-kernel graph dispatch fixture.
+- Simulator verification is pending.

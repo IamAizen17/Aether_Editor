@@ -855,3 +855,70 @@ final class MetalExecutionTests: XCTestCase {
         XCTAssertTrue(texture === reusedTexture)
     }
 }
+
+final class MetalTextureBridgeTests: XCTestCase {
+    func testTextureBridgeRejectsCPUOnlyContext() {
+        let bridge = MetalTextureBridge()
+        let context = RenderContext(backend: .cpu, imageContext: CIContext(options: [.cacheIntermediates: false]))
+        XCTAssertThrowsError(try bridge.makeInputTexture(from: CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8)), context: context)) {
+            XCTAssertTrue($0 is MetalTextureBridgeError)
+        }
+    }
+    func testTextureBridgeUsesRGBA16FloatAndPreservesDimensions() throws {
+        let manager = MetalDeviceManager()
+        guard manager.isGPUAvailable else { throw XCTSkip("Metal is unavailable on this test device.") }
+        let context = try manager.makeRenderContext(backend: .gpu)
+        let source = CIImage(color: CIColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 12, height: 7))
+        let bridge = MetalTextureBridge()
+        let texture = try bridge.makeInputTexture(from: source, context: context)
+        defer { manager.texturePool?.recycle(texture) }
+        XCTAssertEqual(texture.pixelFormat, .rgba16Float)
+        XCTAssertEqual(texture.width, 12)
+        XCTAssertEqual(texture.height, 7)
+        let roundTrip = try bridge.makeImage(from: texture)
+        XCTAssertEqual(roundTrip.extent.integral.width, 12)
+        XCTAssertEqual(roundTrip.extent.integral.height, 7)
+    }
+    func testPackageParameterPackingRejectsMoreThanABICapacity() {
+        let parameters = (0..<33).map { index in
+            EffectPackageParameter(key: "p\(index)", title: "Parameter \(index)", defaultValue: 0.5, minimum: 0, maximum: 1, step: 0.01, unit: nil)
+        }
+        let manifest = EffectPackageManifest(schemaVersion: 1, shaderContractVersion: 1, id: "com.toxxic.capacity", name: "Capacity", category: "Utility", version: "1.0.0", description: "", entryPoint: "aether_main", shaderFile: "shader.metal", previewFile: nil, parameters: parameters)
+        XCTAssertThrowsError(try EffectShaderABI.packedParameters(for: manifest))
+    }
+    func testPackageKernelExecutesAsOrderedRenderGraphNode() throws {
+        let manager = MetalDeviceManager()
+        guard manager.isGPUAvailable else { throw XCTSkip("Metal is unavailable on this test device.") }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("aethereffect")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = """
+        {"schemaVersion":1,"shaderContractVersion":1,"id":"com.toxxic.identity","name":"Identity","category":"Utility","version":"1.0.0","description":"","entryPoint":"aether_main","shaderFile":"shader.metal","previewFile":null,"parameters":[]}
+        """
+        let shader = """
+        #include <metal_stdlib>
+        using namespace metal;
+        kernel void aether_main(
+            texture2d<half, access::read> inputTexture [[texture(0)]],
+            texture2d<half, access::write> outputTexture [[texture(1)]],
+            constant float *parameters [[buffer(0)]],
+            uint2 position [[thread_position_in_grid]]
+        ) {
+            if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) { return; }
+            outputTexture.write(inputTexture.read(position), position);
+        }
+        """
+        try Data(manifest.utf8).write(to: root.appendingPathComponent("effects.json"))
+        try Data(shader.utf8).write(to: root.appendingPathComponent("shader.metal"))
+        let service = try EffectPackageService(rootDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), device: manager.device)
+        let compiled = try service.compile(at: root)
+        var graph = RenderGraph()
+        graph.append { image, _ in image }
+        graph.appendPackageEffect(compiled)
+        let context = try manager.makeRenderContext(backend: .gpu)
+        let input = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
+        let output = try XCTUnwrap(AetherRenderEngine().renderThrowing(input: input, graph: graph, context: context))
+        XCTAssertEqual(output.width, 8)
+        XCTAssertEqual(output.height, 8)
+    }
+}

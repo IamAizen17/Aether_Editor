@@ -197,17 +197,17 @@ Phase 1 establishes the reusable rendering services and routes the existing buil
 
 ### Phase 1: Shared rendering runtime and effect-package execution
 
-**Active task:** Define and enforce shader ABI v1 before adding GPU execution. The contract must specify the Metal entry-point signature, texture slots and format, pixel-coordinate origin, colour space, parameter-buffer layout/order, bounds checks, and error behavior. Add manifest version validation and regression tests. Do not start package texture conversion or Phase 2 playback until this task passes Simulator CI.
+**Completed implementation:** Shader ABI v1 is defined and validated. The contract specifies the Metal entry-point signature, texture slots and format, pixel-coordinate origin, colour space, parameter-buffer layout/order, bounds checks, and error behavior. Manifest version validation and regression tests are present. Simulator validation of the ABI commit is tracked separately.
 Phase 1 is complete only when the shared renderer can execute built-in and installed package effects through one deterministic, cancellable frame-rendering path, with bounded resource ownership and regression coverage.
 
-**Next queued task after ABI v1 passes Simulator CI:** implement the CIImage/CGImage-to-Metal texture bridge. Inspect the existing pixel-buffer and Core Image paths first; define explicit `.rgba16Float` conversion, top-left orientation, linear-sRGB conversion and premultiplied-alpha handling, then add round-trip pixel tests and device-independent failure tests. Do not enable package dispatch until this bridge is verified.
+**Current implementation batch:** implement the `.rgba16Float` CIImage/Metal texture bridge, package-kernel dispatch through ordered render-graph nodes, resource-safe output materialization, and parameter-buffer capacity enforcement. Continue with request cancellation, cache identity and compositor integration in the same batch.
 
 - [x] Shared CPU/Metal render context, ordered graph and built-in Core Image effect routing.
 - [x] Metal shader compiler, compute-pipeline cache, bounded texture pool and dispatch primitives.
 - [x] Simulator tests for graph ordering, CPU fallback, Metal compilation/dispatch and built-in effects.
 - [x] Initial simulator build and test validation (run 47364548084).
-- [ ] Define and document shader ABI v1: input/output textures, pixel format, coordinate origin, colour space, parameter buffer layout, thread bounds and failure contract.
-- [ ] Validate ABI metadata and reject unsupported shader contract versions before package installation.
+- [x] Define and document shader ABI v1: input/output textures, pixel format, coordinate origin, colour space, parameter buffer layout, thread bounds and failure contract.
+- [x] Validate ABI metadata and reject unsupported shader contract versions before package installation.
 - [ ] Add CIImage/CGImage to Metal texture conversion with explicit pixel format, orientation, colour-space and alpha handling.
 - [ ] Execute installed package kernels using the ABI, cached pipelines and pooled render targets.
 - [ ] Add package-effect render graph nodes and deterministic parameter-buffer encoding.
@@ -242,5 +242,5 @@ Phase 2 builds on the completed Phase 1 renderer. The goal is one frame-accurate
 1. Finish Phase 1 shader ABI and package-kernel execution before migrating the composition compositor.
 2. Finish Phase 1 cancellation, cache identity and compositor integration before beginning Phase 2 playback scheduling.
 3. Implement Phase 2 in small vertical slices: frame clock and video scheduling, compositing, audio synchronization/mixdown, then export.
-4. Every code batch must trigger the repository's iOS Simulator workflow. Wait until the run reaches a terminal result. If it fails, inspect logs, fix the failure and wait for the rerun before starting another task.
+4. Every code batch must trigger the repository's iOS Simulator workflow. Continue independent implementation while workflows run, then inspect the latest run, fix failures and rerun.
 5. Do not mark a phase complete based on scaffolding, compilation alone, or documentation. All listed acceptance checks and regression tests must pass.

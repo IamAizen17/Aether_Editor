@@ -63,7 +63,12 @@ final class MetalDeviceManager {
             backend: backend,
             imageContext: try imageContext(for: backend),
             frameIndex: frameIndex,
-            renderSize: renderSize
+            renderSize: renderSize,
+            metalDevice: device,
+            metalImageContext: gpuImageContext,
+            pipelineCache: pipelineCache,
+            texturePool: texturePool,
+            computeDispatcher: computeDispatcher
         )
     }
 }
@@ -73,16 +78,31 @@ struct RenderContext {
     let imageContext: CIContext
     let frameIndex: Int?
     let renderSize: CGSize?
+    let metalDevice: MTLDevice?
+    let metalImageContext: CIContext?
+    let pipelineCache: MetalPipelineCache?
+    let texturePool: MetalTexturePool?
+    let computeDispatcher: MetalComputeDispatcher?
 
     init(
         backend: RenderingBackend,
         imageContext: CIContext,
         frameIndex: Int? = nil,
-        renderSize: CGSize? = nil
+        renderSize: CGSize? = nil,
+        metalDevice: MTLDevice? = nil,
+        metalImageContext: CIContext? = nil,
+        pipelineCache: MetalPipelineCache? = nil,
+        texturePool: MetalTexturePool? = nil,
+        computeDispatcher: MetalComputeDispatcher? = nil
     ) {
         self.backend = backend
         self.imageContext = imageContext
         self.frameIndex = frameIndex
         self.renderSize = renderSize
+        self.metalDevice = metalDevice
+        self.metalImageContext = metalImageContext
+        self.pipelineCache = pipelineCache
+        self.texturePool = texturePool
+        self.computeDispatcher = computeDispatcher
     }
 }
