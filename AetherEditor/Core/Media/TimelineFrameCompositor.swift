@@ -276,9 +276,10 @@ final class TimelineFrameCompositor {
             effectStackRevision: Self.effectStackSignature(for: composition) + (soloLayerID.map { ":solo:\($0.uuidString)" } ?? "") + (hiddenLayerID.map { ":hidden:\($0.uuidString)" } ?? "")))
     }
 
-    static func cacheVariant(for composition: TimelineComposition, project: EditorProject, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> String {
+    static func cacheVariant(for composition: TimelineComposition, project: EditorProject, renderScaleOverride: CGFloat? = nil, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> String {
         let dimension = previewDimension(for: project.previewSettings.quality)
-        let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+        let previewScale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+        let scale = renderScaleOverride.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? previewScale
         let width = max(Int(CGFloat(composition.width) * scale), 1)
         let height = max(Int(CGFloat(composition.height) * scale), 1)
         let soloVariant = soloLayerID.map { "-solo-\($0.uuidString)" } ?? ""
@@ -340,15 +341,15 @@ final class TimelineFrameCompositor {
                 if let cached = await cache.image(projectID: project.id, mediaID: mediaID, sourceFrame: sourceFrame) {
                     return requestCoordinator.isCurrent(requestID) ? cached : nil
                 }
-                let key = url.path
+                let maximumSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
+                let key = url.path + "#\\(Int(maximumSize.width))x\\(Int(maximumSize.height))"
                 let generator: AVAssetImageGenerator
                 if let existing = generators[key] {
                     generator = existing
                 } else {
                     let created = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                     created.appliesPreferredTrackTransform = true
-                    let dimension = Self.previewDimension(for: project.previewSettings.quality)
-                    created.maximumSize = CGSize(width: dimension, height: dimension)
+                    created.maximumSize = maximumSize
                     created.requestedTimeToleranceBefore = .zero
                     created.requestedTimeToleranceAfter = .zero
                     generators[key] = created
@@ -376,12 +377,14 @@ final class TimelineFrameCompositor {
             guard let id = layer.precompositionID,
                   let nested = project.compositions.first(where: { $0.id == id }) else { return nil }
             let nestedFrame = TimelineFrameScheduler.nestedCompositionFrame(parentLocalFrame: localFrame, parentFrameRate: composition.frameRate, nestedFrameRate: nested.frameRate, nestedDurationFrames: nested.durationFrames)
+            let nestedOutputSize = CGSize(width: max(CGFloat(nested.width) * renderScale, 1), height: max(CGFloat(nested.height) * renderScale, 1))
+            let nestedCacheVariant = Self.cacheVariant(for: nested, project: project, renderScaleOverride: renderScale)
             if let cached = await cache.precompositionFrame(
                 projectID: project.id,
                 compositionID: nested.id,
                 revision: nested.revision,
                 frame: nestedFrame,
-                cacheVariant: Self.cacheVariant(for: nested, project: project)
+                cacheVariant: nestedCacheVariant
             ) { return requestCoordinator.isCurrent(requestID) ? cached : nil }
             let rendered = await render(
                 composition: nested,
@@ -390,11 +393,13 @@ final class TimelineFrameCompositor {
                 cache: cache,
                 frame: nestedFrame,
                 depth: depth + 1,
+                outputSize: nestedOutputSize,
+                renderScaleOverride: renderScale,
                 requestID: requestID
             )
             guard requestCoordinator.isCurrent(requestID) else { return nil }
             if let rendered {
-                await cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame, cacheVariant: Self.cacheVariant(for: nested, project: project))
+                await cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame, cacheVariant: nestedCacheVariant)
             }
             return rendered
         case .null, .adjustment, .group, .camera:
