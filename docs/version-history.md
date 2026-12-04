@@ -143,7 +143,7 @@
 - Connected the composition export sheet with resolution/frame-rate/quality selection, live progress, cancellation, MP4 sharing and Photos save.
 
 - Added password-free .aetherpjf v2 reversible encoding with LZFSE compression, Base64 container payload, SHA-256 corruption checks and legacy v1 import support.
-- Connected media metadata inspection, app-owned custom font installation, text typography controls, 22 vector shapes, layer transform, border and shadow panels.
+- Connected media metadata inspection, app-owned custom font installation, text typography controls, 23 vector shapes, layer transform, border and shadow panels.
 - Connected clip speed, nested precomposition, M4A audio extraction and synchronized multi-track audio muxing for composition MP4 export.
 - Reduced timeline rail and row dimensions, corrected pinch zoom direction, added empty-space deselection and show-all-layers editing preference.
 - Added device-aware preview cache budgets, bounded AVAssetImageGenerator instances and thermal/memory-aware Auto preview sizing.
