@@ -10,8 +10,10 @@ struct EffectPackageParameter: Codable, Equatable {
     let maximum: Double
     let step: Double
     let unit: String?
+    let animatable: Bool? = nil
 
     var range: ClosedRange<Double> { minimum...maximum }
+    var supportsAnimation: Bool { animatable ?? true }
 }
 
 struct EffectPackageManifest: Codable, Equatable {
@@ -26,6 +28,35 @@ struct EffectPackageManifest: Codable, Equatable {
     let shaderFile: String
     let previewFile: String?
     let parameters: [EffectPackageParameter]
+}
+
+enum EffectParameterEvaluator {
+    static func evaluate(
+        definitions: [EffectPackageParameter],
+        baseValues: [String: Double],
+        keyframes: [TimelineKeyframe],
+        atFrame frame: Int
+    ) -> [String: Double] {
+        var result = baseValues
+        for definition in definitions {
+            let supplied = baseValues[definition.key] ?? definition.defaultValue
+            let fallback = supplied.isFinite ? supplied : definition.defaultValue
+            let evaluated: Double
+            if definition.supportsAnimation {
+                let values = TimelineGraphEngine.evaluate(
+                    keyframes: keyframes,
+                    property: definition.key,
+                    at: max(frame, 0),
+                    fallback: [fallback]
+                )
+                evaluated = values.first.flatMap { $0.isFinite ? $0 : nil } ?? fallback
+            } else {
+                evaluated = fallback
+            }
+            result[definition.key] = min(max(evaluated, definition.minimum), definition.maximum)
+        }
+        return result
+    }
 }
 
 struct CompiledEffectPackage {
