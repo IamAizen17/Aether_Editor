@@ -1361,7 +1361,7 @@ struct EditorWorkspaceView: View {
                                layer.clips[0].durationFrames == defaultDurationFrames ||
                                 layer.clips[0].durationFrames > measuredFrames {
                                 let clipDuration = measuredFrames
-                                let layerDuration = max(layer.clips[0].endFrame - layer.startFrame, 1)
+                                let layerDuration = max(layer.clips[0].startFrame + measuredFrames - layer.startFrame, 1)
                                 if project.compositions[compositionIndex].layers[layerIndex].clips[0].durationFrames != clipDuration {
                                     project.compositions[compositionIndex].layers[layerIndex].clips[0].durationFrames = clipDuration
                                     compositionChanged = true
