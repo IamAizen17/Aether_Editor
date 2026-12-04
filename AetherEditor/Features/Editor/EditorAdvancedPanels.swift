@@ -595,6 +595,7 @@ struct ElementsPanel: View {
 struct EffectsPanel: View {
     let effects: [TimelineEffect]
     let packageEffects: [TimelinePackageEffect]
+    let currentFrame: Int
     let onChange: ([TimelineEffect]) -> Void
     let onPackageChange: ([TimelinePackageEffect]) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -807,7 +808,7 @@ struct EffectsPanel: View {
             .padding(.top, 18)
             .padding(.bottom, 12)
 
-            EffectComparisonPreview(effects: stack.filter(\.isEnabled), packageEffects: packageStack.filter(\.isEnabled), installedPackages: installedPackages, packageRevision: packageRevision)
+            EffectComparisonPreview(effects: stack.filter(\.isEnabled), packageEffects: packageStack.filter(\.isEnabled), installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame)
                 .frame(height: 156)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 14)
@@ -1000,7 +1001,7 @@ struct EffectsPanel: View {
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
 
             EffectComparisonPreview(effects: [], packageEffects: [effect].filter(\.isEnabled),
-                installedPackages: installedPackages, packageRevision: packageRevision)
+                installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame)
                 .frame(height: 156)
                 .padding(14)
 
@@ -1017,8 +1018,31 @@ struct EffectsPanel: View {
                                 step: parameter.step,
                                 suffix: parameter.unit ?? ""
                             )
-                            EffectParameterControl(parameter: definition, value: effect.parameters[parameter.key] ?? parameter.defaultValue) { value in
-                                updatePackage(effect.id) { $0.parameters[parameter.key] = value }
+                            let evaluated = EffectParameterEvaluator.evaluate(
+                                definitions: package.manifest.parameters,
+                                baseValues: effect.parameters,
+                                keyframes: effect.keyframes ?? [],
+                                atFrame: currentFrame
+                            )
+                            HStack(alignment: .center, spacing: 8) {
+                                EffectParameterControl(parameter: definition, value: evaluated[parameter.key] ?? parameter.defaultValue) { value in
+                                    setPackageParameter(effect.id, parameter: parameter, value: value, atFrame: currentFrame)
+                                }
+                                if parameter.supportsAnimation {
+                                    let isKeyframed = effect.keyframes?.contains {
+                                        $0.property == parameter.key && $0.frame == currentFrame
+                                    } ?? false
+                                    Button {
+                                        togglePackageKeyframe(effect.id, parameter: parameter, package: package, atFrame: currentFrame)
+                                    } label: {
+                                        Image(systemName: isKeyframed ? "diamond.fill" : "diamond")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(isKeyframed ? AetherTheme.accent : AetherTheme.secondaryText)
+                                            .frame(width: 30, height: 34)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(isKeyframed ? "Remove parameter keyframe" : "Add parameter keyframe")
+                                }
                             }
                         }
                         if package.manifest.parameters.isEmpty {
@@ -1034,6 +1058,55 @@ struct EffectsPanel: View {
                 }
                 .padding(16)
             }
+        }
+    }
+
+    private func setPackageParameter(
+        _ id: UUID,
+        parameter: EffectPackageParameter,
+        value: Double,
+        atFrame frame: Int
+    ) {
+        updatePackage(id) { effect in
+            let hasAnimation = effect.keyframes?.contains { $0.property == parameter.key } ?? false
+            if parameter.supportsAnimation && hasAnimation {
+                effect.keyframes = TimelineGraphEngine.addKeyframe(
+                    effect.keyframes ?? [],
+                    property: parameter.key,
+                    frame: frame,
+                    values: [value]
+                )
+            } else {
+                effect.parameters[parameter.key] = value
+            }
+        }
+    }
+
+    private func togglePackageKeyframe(
+        _ id: UUID,
+        parameter: EffectPackageParameter,
+        package: CompiledEffectPackage,
+        atFrame frame: Int
+    ) {
+        updatePackage(id) { effect in
+            var keyframes = effect.keyframes ?? []
+            if let index = keyframes.firstIndex(where: { $0.property == parameter.key && $0.frame == frame }) {
+                keyframes.remove(at: index)
+            } else {
+                let current = EffectParameterEvaluator.evaluate(
+                    definitions: package.manifest.parameters,
+                    baseValues: effect.parameters,
+                    keyframes: keyframes,
+                    atFrame: frame
+                )[parameter.key] ?? parameter.defaultValue
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: parameter.key,
+                    frame: frame,
+                    values: [current]
+                )
+            }
+            effect.keyframes = keyframes.isEmpty ? nil : keyframes
         }
     }
 
@@ -1340,7 +1413,7 @@ private final class EffectPreviewModel: ObservableObject {
     private var revision = 0
     private var pendingRender: DispatchWorkItem?
 
-    func render(_ effects: [TimelineEffect], packageEffects: [TimelinePackageEffect] = [], packages: [CompiledEffectPackage] = []) {
+    func render(_ effects: [TimelineEffect], packageEffects: [TimelinePackageEffect] = [], packages: [CompiledEffectPackage] = [], atFrame frame: Int = 0) {
         revision += 1
         let currentRevision = revision
         pendingRender?.cancel()
@@ -1350,7 +1423,13 @@ private final class EffectPreviewModel: ObservableObject {
             let packageNodes = packageEffects.compactMap { reference -> PackageEffectNode? in
                 guard reference.isEnabled,
                       let package = packages.first(where: { $0.manifest.id == reference.packageID && $0.manifest.version == reference.packageVersion }) else { return nil }
-                return PackageEffectNode(package: package, parameterOverrides: reference.parameters)
+                let overrides = EffectParameterEvaluator.evaluate(
+                    definitions: package.manifest.parameters,
+                    baseValues: reference.parameters,
+                    keyframes: reference.keyframes ?? [],
+                    atFrame: frame
+                )
+                return PackageEffectNode(package: package, parameterOverrides: overrides)
             }
             let result = self.renderer.render(image: source, effects: effects, packageEffects: packageNodes)
             DispatchQueue.main.async {
@@ -1395,6 +1474,7 @@ private struct EffectComparisonPreview: View {
     var packageEffects: [TimelinePackageEffect] = []
     var installedPackages: [CompiledEffectPackage] = []
     var packageRevision: Int = 0
+    var currentFrame: Int = 0
     @StateObject private var model = EffectPreviewModel()
 
     var body: some View {
@@ -1408,10 +1488,11 @@ private struct EffectComparisonPreview: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
         }
-        .onAppear { model.render(effects, packageEffects: packageEffects, packages: installedPackages) }
-        .onChange(of: effects) { model.render($0, packageEffects: packageEffects, packages: installedPackages) }
-        .onChange(of: packageEffects) { model.render(effects, packageEffects: $0, packages: installedPackages) }
-        .onChange(of: packageRevision) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages) }
+        .onAppear { model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame) }
+        .onChange(of: effects) { model.render($0, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame) }
+        .onChange(of: packageEffects) { model.render(effects, packageEffects: $0, packages: installedPackages, atFrame: currentFrame) }
+        .onChange(of: packageRevision) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame) }
+        .onChange(of: currentFrame) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame) }
     }
 
     private func previewImage(_ image: UIImage) -> some View {
