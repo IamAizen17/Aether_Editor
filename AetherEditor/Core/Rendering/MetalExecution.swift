@@ -100,12 +100,19 @@ final class MetalTexturePool {
     private let device: MTLDevice
     private let lock = NSLock()
     private let maximumPooledTextures: Int
+    private let maximumPooledBytes: Int
     private var available: [Key: [MTLTexture]] = [:]
     private var pooledCount = 0
+    private var pooledBytes = 0
 
-    init(device: MTLDevice, maximumPooledTextures: Int = 24) {
+    init(
+        device: MTLDevice,
+        maximumPooledTextures: Int = 24,
+        maximumPooledBytes: Int = 64 * 1_024 * 1_024
+    ) {
         self.device = device
         self.maximumPooledTextures = max(maximumPooledTextures, 0)
+        self.maximumPooledBytes = max(maximumPooledBytes, 0)
     }
 
     func acquire(
@@ -127,7 +134,7 @@ final class MetalTexturePool {
         lock.lock()
         if var textures = available[key], let texture = textures.popLast() {
             pooledCount -= 1
-            available[key] = textures.isEmpty ? nil : textures
+            pooledBytes -= estimatedByteCount(for: texture)
             lock.unlock()
             return texture
         }
@@ -153,18 +160,51 @@ final class MetalTexturePool {
             storageMode: texture.storageMode.rawValue
         )
 
+        let byteCount = estimatedByteCount(for: texture)
         lock.lock()
         defer { lock.unlock() }
-        guard pooledCount < maximumPooledTextures else { return }
+        guard byteCount > 0,
+              byteCount <= maximumPooledBytes,
+              pooledCount < maximumPooledTextures,
+              pooledBytes <= maximumPooledBytes - byteCount else { return }
         available[key, default: []].append(texture)
         pooledCount += 1
+        pooledBytes += byteCount
     }
 
     func removeAll() {
         lock.lock()
         available.removeAll(keepingCapacity: false)
         pooledCount = 0
+        pooledBytes = 0
         lock.unlock()
+    }
+
+    private func estimatedByteCount(for texture: MTLTexture) -> Int {
+        let bytesPerPixel: Int
+        switch texture.pixelFormat {
+        case .r8Unorm, .r8Snorm, .r8Uint, .r8Sint:
+            bytesPerPixel = 1
+        case .r16Unorm, .r16Snorm, .r16Uint, .r16Sint, .r16Float,
+             .rg8Unorm, .rg8Snorm, .rg8Uint, .rg8Sint:
+            bytesPerPixel = 2
+        case .r32Uint, .r32Sint, .r32Float,
+             .rg16Unorm, .rg16Snorm, .rg16Uint, .rg16Sint, .rg16Float,
+             .rgba8Unorm, .rgba8Unorm_srgb, .bgra8Unorm, .bgra8Unorm_srgb,
+             .rgba8Snorm, .rgba8Uint, .rgba8Sint:
+            bytesPerPixel = 4
+        case .rg32Uint, .rg32Sint, .rg32Float,
+             .rgba16Unorm, .rgba16Snorm, .rgba16Uint, .rgba16Sint, .rgba16Float:
+            bytesPerPixel = 8
+        case .rgba32Uint, .rgba32Sint, .rgba32Float:
+            bytesPerPixel = 16
+        default:
+            bytesPerPixel = 16
+        }
+        let (pixelCount, pixelOverflow) = texture.width.multipliedReportingOverflow(by: texture.height)
+        guard !pixelOverflow else { return Int.max }
+        let (byteCount, byteOverflow) = pixelCount.multipliedReportingOverflow(by: bytesPerPixel)
+        return byteOverflow ? Int.max : byteCount
     }
 }
 
