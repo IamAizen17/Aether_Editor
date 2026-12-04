@@ -1722,9 +1722,9 @@ struct EditorWorkspaceView: View {
         let frameRate = project.frameRate
         let generation = UUID()
         playerGeneration = generation
-        loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / Double(max(frameRate, 1)), preferredTimescale: 600), queue: .main) { [weak self] time in
+        loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / Double(max(frameRate, 1)), preferredTimescale: 600), queue: .main) { time in
             MainActor.assumeIsolated {
-                self?.handlePlayerTime(time, frameRate: frameRate, generation: generation)
+                handlePlayerTime(time, frameRate: frameRate, generation: generation)
             }
         }
         if let selectedClip = selectedTimelineClips.first {
