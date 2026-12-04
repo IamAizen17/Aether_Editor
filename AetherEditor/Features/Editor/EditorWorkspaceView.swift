@@ -87,6 +87,7 @@ struct EditorWorkspaceView: View {
     @State private var showingVectorDrawing = false
     @State private var showingEffectsPanel = false
     @State private var showingAudioSettings = false
+    @State private var showingBlendSettings = false
     @State private var notice = ""
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
@@ -225,6 +226,15 @@ struct EditorWorkspaceView: View {
                 settings: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.audioSettings ?? TimelineAudioSettings(),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
                 onChange: updateSelectedLayerAudioSettings
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingBlendSettings) {
+            LayerBlendSettingsPanel(
+                blendMode: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.blendMode ?? .normal,
+                opacity: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.transform.opacity ?? 100,
+                onChange: updateSelectedLayerBlendSettings
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -2095,7 +2105,9 @@ struct EditorWorkspaceView: View {
             addCurrentKeyframe()
         case "Effects":
             showingEffectsPanel = true
-        case "Border and Shadow", "Blending and Opacity", "Edit Shape", "Move and Transform", "Presets":
+        case "Blending and Opacity":
+            showingBlendSettings = true
+        case "Border and Shadow", "Edit Shape", "Move and Transform", "Presets":
             showNotice("\(action) controls will open here when the layer property and rendering systems are connected.")
         default:
             showNotice("\(action) is not available yet.")
@@ -2196,6 +2208,18 @@ struct EditorWorkspaceView: View {
         case .effects:
             showingMore = true
         }
+    }
+
+    private func updateSelectedLayerBlendSettings(_ mode: TimelineBlendMode, _ opacity: Double) {
+        guard let id = selectedAssetID else { return }
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+        project.compositions[index].layers[layerIndex].blendMode = mode
+        project.compositions[index].layers[layerIndex].transform.opacity = min(max(opacity.isFinite ? opacity : 100, 0), 100)
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
     }
 
     private func updateSelectedLayerAudioSettings(_ settings: TimelineAudioSettings) {
