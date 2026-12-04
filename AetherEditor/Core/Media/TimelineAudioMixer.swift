@@ -47,19 +47,16 @@ final class TimelineAudioMixer {
 
             for sourceTrack in tracks {
                 try Task.checkCancellation()
-                guard let destinationTrack = output.addMutableTrack(
-                    withMediaType: .audio,
-                    preferredTrackID: kCMPersistentTrackID_Invalid
-                ) else {
-                    throw TimelineAudioMixerError.compositionTrackUnavailable
-                }
-
+                guard CMTIME_IS_NUMERIC(sourceTrack.timeRange.start),
+                      CMTIME_IS_NUMERIC(sourceTrack.timeRange.duration) else { continue }
                 let sourceStart = CMTimeAdd(
                     sourceTrack.timeRange.start,
                     CMTime(value: Int64(segment.sourceStartFrame), timescale: frameRate)
                 )
                 let sourceEnd = CMTimeRangeGetEnd(sourceTrack.timeRange)
-                guard CMTimeCompare(sourceStart, sourceEnd) < 0 else { continue }
+                guard CMTIME_IS_NUMERIC(sourceStart),
+                      CMTIME_IS_NUMERIC(sourceEnd),
+                      CMTimeCompare(sourceStart, sourceEnd) < 0 else { continue }
 
                 let requestedSourceDuration = CMTime(value: Int64(segment.sourceDurationFrames), timescale: frameRate)
                 let availableSourceDuration = CMTimeSubtract(sourceEnd, sourceStart)
@@ -73,6 +70,15 @@ final class TimelineAudioMixer {
                     actualSourceDuration,
                     multiplier: 1 / segment.playbackRate
                 )
+                guard CMTIME_IS_NUMERIC(destinationDuration), CMTimeCompare(destinationDuration, .zero) > 0 else {
+                    continue
+                }
+                guard let destinationTrack = output.addMutableTrack(
+                    withMediaType: .audio,
+                    preferredTrackID: kCMPersistentTrackID_Invalid
+                ) else {
+                    throw TimelineAudioMixerError.compositionTrackUnavailable
+                }
                 let sourceRange = CMTimeRange(start: sourceStart, duration: actualSourceDuration)
                 try destinationTrack.insertTimeRange(sourceRange, of: sourceTrack, at: destinationStart)
                 destinationTrack.scaleTimeRange(
