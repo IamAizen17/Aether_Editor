@@ -371,13 +371,22 @@ struct TimelinePackageEffect: Codable, Identifiable, Equatable {
     var packageVersion: String
     var isEnabled: Bool
     var parameters: [String: Double]
+    var keyframes: [TimelineKeyframe]?
 
-    init(id: UUID = UUID(), packageID: String, packageVersion: String, isEnabled: Bool = true, parameters: [String: Double] = [:]) {
+    init(
+        id: UUID = UUID(),
+        packageID: String,
+        packageVersion: String,
+        isEnabled: Bool = true,
+        parameters: [String: Double] = [:],
+        keyframes: [TimelineKeyframe] = []
+    ) {
         self.id = id
         self.packageID = packageID
         self.packageVersion = packageVersion
         self.isEnabled = isEnabled
         self.parameters = parameters
+        self.keyframes = keyframes.isEmpty ? nil : keyframes
     }
 }
 
