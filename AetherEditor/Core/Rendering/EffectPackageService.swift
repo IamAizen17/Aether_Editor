@@ -319,6 +319,10 @@ final class EffectPackageService {
             let shaderURL = packageURL.appendingPathComponent(manifest.shaderFile)
             let shaderData = try Data(contentsOf: shaderURL, options: [.mappedIfSafe])
             let bundledDigest = SHA256.hash(data: shaderData).map { String(format: "%02x", $0) }.joined()
+            let bundledPreviewDigest = manifest.previewFile.flatMap { previewFile -> String? in
+                guard let data = try? Data(contentsOf: packageURL.appendingPathComponent(previewFile)) else { return nil }
+                return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            }
             let destination = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
 
             let destinationExists = fileManager.fileExists(atPath: destination.path)
@@ -329,7 +333,13 @@ final class EffectPackageService {
                    options: [.mappedIfSafe]
                ) {
                 let installedDigest = SHA256.hash(data: installedShader).map { String(format: "%02x", $0) }.joined()
-                if installedManifest.version == manifest.version && installedDigest == bundledDigest {
+                let installedPreviewDigest = installedManifest.previewFile.flatMap { previewFile -> String? in
+                    guard let data = try? Data(contentsOf: destination.appendingPathComponent(previewFile)) else { return nil }
+                    return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                }
+                if installedManifest == manifest &&
+                    installedDigest == bundledDigest &&
+                    installedPreviewDigest == bundledPreviewDigest {
                     continue
                 }
             }
