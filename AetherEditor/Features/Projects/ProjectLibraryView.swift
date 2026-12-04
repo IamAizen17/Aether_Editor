@@ -109,7 +109,7 @@ struct ProjectLibraryView: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 7) {
-                    Image(systemName: "aperture")
+                    Image(systemName: "circle.grid.3x3.fill")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(AetherTheme.accent)
                     Text("AETHER EDITOR")

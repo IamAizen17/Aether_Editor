@@ -22,7 +22,7 @@
 - [x] Preview imported images and provide AVPlayer-backed video/audio playback with frame timecode.
 - [x] Validate project-owned media paths and preserve partial import failures for user feedback.
 - [x] Ensure controls have accessibility labels and usable touch targets.
-- [ ] Validate the iOS 16 deployment target and run simulator build/tests in GitHub Actions.
+- [x] Validate the iOS 16 deployment target and run simulator build/tests in GitHub Actions.
 - [ ] Review screenshots/runtime behavior on a physical iPhone and iPad before marking Phase 0 fully accepted.
 
 **Acceptance criteria**
@@ -34,12 +34,14 @@
 - The app builds against iOS 16 APIs without relying on iOS 26-only components.
 
 ## Phase 1: Project and media foundation
-- [ ] Harden project persistence with schema versioning, migration strategy, atomic writes, and corruption recovery.
-- [ ] Fix import lifecycle, security-scoped access, cancellation, duplicate detection, and partial-failure reporting.
+- [x] Harden project persistence with schema versioning, legacy migration, atomic writes, and corrupt-manifest recovery.
+- [x] Isolate media import from project persistence and preserve security-scoped access and partial-failure reporting.
+- [ ] Add import progress, cancellation, and duplicate detection.
 - [ ] Extract video/audio/image metadata asynchronously.
 - [ ] Generate thumbnails and define bounded cache/invalidation behavior.
 - [ ] Add asset relinking, missing-media recovery, storage usage, and safe project deletion.
-- [ ] Add tests for persistence, malformed project data, imports, and relinking.
+- [x] Add tests for persistence, legacy migration, malformed project recovery, imports, and media path validation.
+- [ ] Add tests for asset relinking.
 
 ## Phase 2: Editing domain and timeline
 - [ ] Define composition, track, layer, clip, marker, and media-reference models.
@@ -77,7 +79,8 @@
 - [ ] Complete device matrix, memory-pressure, long-project, and export regression testing.
 
 ## Current status
-- Active phase: Phase 0, working application UI.
-- Implemented: project library/search/create sheet, responsive editor shell, timeline selection, image/video/audio preview, AVPlayer-backed transport, frame timecode, contextual dock, and import failure handling.
-- Next action: complete GitHub Actions simulator build/test, fix any compile failures, then validate on an iPhone and iPad.
+- Phase 0 implementation and simulator validation are complete. Physical iPhone/iPad review remains open.
+- Active phase: Phase 1, project and media foundation.
+- Implemented: versioned project manifests, legacy migration, corrupt-manifest quarantine, isolated media importing, path validation, import rollback, and storage/import tests.
+- Next action: implement asynchronous media metadata inspection and thumbnail generation.
 - Branch: `test-flight`; active PR: #2.
