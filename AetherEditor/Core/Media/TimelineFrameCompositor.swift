@@ -209,7 +209,8 @@ final class TimelineFrameCompositor {
                         cache: cache,
                         depth: depth,
                         requestID: activeRequestID,
-                        renderScale: renderScale
+                        renderScale: renderScale,
+                        usePrecompositionCache: usePrecompositionCache
                       ) else { continue }
                 guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
                 let matteCanvas = renderer.image { output in
