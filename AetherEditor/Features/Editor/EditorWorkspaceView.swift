@@ -971,7 +971,8 @@ struct EditorWorkspaceView: View {
                 onPullPreservingSpacing: { pullSelectedClipsToPlayhead(preserveSpacing: true) },
                 onAlignLeft: { alignSelectedClips(edge: .left) },
                 onAlignCenter: { alignSelectedClips(edge: .center) },
-                onAlignRight: { alignSelectedClips(edge: .right) }
+                onAlignRight: { alignSelectedClips(edge: .right) },
+                onPrecompose: precomposeSelectedLayers
             )
         } else if let selectedAsset = selectedAsset {
             LayerActionPanel(asset: selectedAsset, isLocked: layerLocked, hasAudio: selectedAssetHasAudio, isExpanded: $layerDockExpanded) { action in
