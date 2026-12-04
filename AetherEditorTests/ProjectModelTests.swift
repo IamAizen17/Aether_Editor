@@ -360,4 +360,76 @@ final class TimelineEngineTests: XCTestCase {
         XCTAssertEqual(aligned.first(where: { $0.mediaID == layerB })?.startFrame, 10)
     }
 
+
+    func testKeyframeEaseInInterpolationUsesTemporalCurve() {
+        let keys = [
+            TimelineKeyframe(frame: 0, property: "opacity", values: [0], interpolation: .easeIn),
+            TimelineKeyframe(frame: 10, property: "opacity", values: [100])
+        ]
+        let value = TimelineGraphEngine.evaluate(keyframes: keys, property: "opacity", at: 5, fallback: [100])
+        XCTAssertEqual(value.first ?? -1, 25, accuracy: 0.0001)
+    }
+
+    func testPrecomposeWithMatteCreatesNestedCompositionAndRebasesFrames() throws {
+        var project = EditorProject.make(name: "Precompose Test")
+        let matte = MediaAsset(originalName: "matte.png", relativePath: "Media/matte.png", kind: .image)
+        let fill = MediaAsset(originalName: "fill.png", relativePath: "Media/fill.png", kind: .image)
+        project.media = [matte, fill]
+        project.clips = [
+            TimelineClip(mediaID: matte.id, trackIndex: 0, startFrame: 10, durationFrames: 80),
+            TimelineClip(mediaID: fill.id, trackIndex: 1, startFrame: 30, durationFrames: 60)
+        ]
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+        let root = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+        let matteLayerID = try XCTUnwrap(root.layers.first?.id)
+        let selected = Set(root.layers.map(\.id))
+
+        let nestedID = try XCTUnwrap(TimelineGraphEngine.precomposeProject(
+            &project,
+            selectedLayerIDs: selected,
+            name: "Masked Group",
+            matteMode: .alpha
+        ))
+        let updatedRoot = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+        let nested = try XCTUnwrap(project.compositions.first(where: { $0.id == nestedID }))
+        let precompLayer = try XCTUnwrap(updatedRoot.layers.first(where: { $0.precompositionID == nestedID }))
+
+        XCTAssertEqual(updatedRoot.layers.count, 2)
+        XCTAssertEqual(precompLayer.matteSourceLayerID, matteLayerID)
+        XCTAssertEqual(precompLayer.matteMode, .alpha)
+        XCTAssertEqual(nested.layers.count, 1)
+        XCTAssertEqual(nested.layers[0].startFrame, 0)
+        XCTAssertEqual(nested.layers[0].clips.first?.startFrame, 0)
+        XCTAssertEqual(precompLayer.startFrame, 30)
+    }
+
+    func testParentingRejectsCyclesAndSupportsUnparenting() throws {
+        var project = EditorProject.make(name: "Parenting Test")
+        let parent = TimelineLayer(name: "Parent", trackIndex: 0, source: .null, durationFrames: 120)
+        let child = TimelineLayer(name: "Child", trackIndex: 1, source: .shape, durationFrames: 120)
+        project.compositions[0].layers = [parent, child]
+
+        XCTAssertTrue(TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: [child.id], to: parent.id))
+        XCTAssertFalse(TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: [parent.id], to: child.id))
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == child.id })?.parentLayerID, parent.id)
+
+        TimelineGraphEngine.unparentLayers(in: &project, layerIDs: [child.id])
+        XCTAssertNil(project.compositions[0].layers.first(where: { $0.id == child.id })?.parentLayerID)
+    }
+
+    func testGroupingCreatesParentRelationshipForSelectedLayers() throws {
+        var project = EditorProject.make(name: "Grouping Test")
+        let first = TimelineLayer(name: "First", trackIndex: 0, source: .shape, durationFrames: 100)
+        let second = TimelineLayer(name: "Second", trackIndex: 1, source: .text, durationFrames: 80)
+        project.compositions[0].layers = [first, second]
+
+        let groupID = try XCTUnwrap(TimelineGraphEngine.groupLayers(
+            in: &project,
+            selectedLayerIDs: [first.id, second.id]
+        ))
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == first.id })?.parentLayerID, groupID)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == second.id })?.parentLayerID, groupID)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == groupID })?.source, .group)
+    }
+
 }

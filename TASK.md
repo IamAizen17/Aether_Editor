@@ -121,9 +121,9 @@
 - [x] Layer action palette floats over the workspace instead of consuming a permanent layout row.
 - [x] Full-screen preview has a dedicated playback interface and dismisses with a downward swipe.
 - [x] Timeline expansion animates to a capped partial-height workspace rather than occupying the entire screen.
-- [ ] Nested composition graph and precompose operations.
-- [ ] Track-matte relationship and alpha/luma compositing.
-- [ ] Parenting and transform hierarchy.
+- [x] Nested composition graph, editable precompositions, and parent-composition navigation.
+- [x] Alpha/luma track-matte relationships and transformed matte compositing.
+- [x] Null parenting, group hierarchy, cycle prevention, and inherited transform evaluation.
 
 
 ## Engine progress: 2026-12-04
@@ -141,3 +141,17 @@
 - [ ] Integrate the Whisper transcription model, caption timing and editable caption tracks.
 - [ ] Add null parenting, group child management, camera transforms and full adjustment-layer property semantics.
 - [ ] Connect the compositor to a real-time multi-track audio/video playback clock and export pipeline.
+
+
+## Timeline, composition preview and cache
+- [x] Make the ruler and main timeline surface draggable with a consistent left-drag/left-content direction.
+- [x] Drag clips directly, snap to nearby clip boundaries and markers, and support playhead-based trim-in, trim-out and split.
+- [x] Display selected-layer keyframes at frame positions and capture transform keyframes with selectable easing.
+- [x] Add custom transform controls, shape sizing/fill controls and editable text styling.
+- [x] Render active compositions from multiple visual layers, including media, shapes, text, nested precompositions, mattes, parenting and adjustment effects.
+- [x] Add the Cache Frames When Idle setting. Pre-render the active composition and nested groups ahead of the playhead, reuse decoded source frames, and prune stale frame ranges.
+- [x] Invalidate precomposition caches when the composition revision changes. Clear preview caches when the project closes, when the app enters the background, and at app launch.
+- [ ] Real-time multi-track audio mixing and synchronized video playback.
+- [ ] Full export pipeline using the composition renderer, including audio mixdown.
+- [ ] Graph Editor with editable Bezier handles, keyframe selection/move/copy/paste and spatial motion paths.
+- [ ] Frame blending, motion blur, 3D camera projection, full vector path editing and expanded effect graph.

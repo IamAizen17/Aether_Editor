@@ -87,3 +87,44 @@ Effects are stored per layer. The first effect is Radial Blur, implemented using
 ## Project package format
 
 .aetherpjf version 1 is a custom encrypted container. It derives a 256-bit key from the export password with PBKDF2-HMAC-SHA256 (200,000 iterations), uses a random salt, and encrypts/authenticates the serialized project and optional media payload with AES-GCM. Import requires the password and authenticates the payload before project storage is changed. Media inclusion is optional; omitting media also removes media-backed layers and clips from the exported copy while leaving the source project untouched.
+
+
+## Timeline behavior research and implementation
+
+The timeline model follows the composition-centric approach used by After Effects: every composition owns its own timebase, layer stack and time graph. A timeline contains a time ruler/current-time indicator, layer duration bars, markers and property keyframes. Layer order is explicit and independent from clip timing. The app stores timing in integer composition frames rather than floating-point seconds; seconds and timecode are presentation conversions only.
+
+Alight Motion's mobile workflow reinforces the same interaction loop: select a layer, move the playhead, edit Move & Transform properties, add keyframes, and use easing between keyframes. Its motion-blur documentation also makes clear that motion blur depends on temporal changes in position, scale and rotation. The current engine implements transform interpolation and easing, but not the final motion-blur renderer.
+
+The implemented timeline interactions include:
+- Dragging the ruler or the main track surface pans the timeline with a consistent hand-following direction.
+- Dragging a clip changes its composition start frame and snaps against clip edges and markers.
+- Trim In, Trim Out and Split operate at the playhead and preserve source-frame continuity.
+- The selected-layer mode filters the timeline to the active layer. Multi-select mode temporarily restores the complete stack.
+- Keyframe diamonds are positioned from integer frame values. Transform keyframes store position, scale, rotation and opacity with hold, linear and ease interpolation.
+- Pull-to-playhead and edge/center alignment operate on selected layers while preserving split-segment spacing.
+
+## Composition graph and rendering
+
+EditorProject owns a root composition and a collection of nested TimelineComposition values. A precomposition replaces selected parent layers with a single nested-composition layer. Its child layer start frames and clip start frames are rebased to the nested composition's local frame zero. Opening a precomp switches the active timeline; returning to its parent restores the parent composition and corresponding playhead position.
+
+Alpha and luminance mattes are evaluated in composition space. The matte source is transformed into a full-canvas mask before it is applied to the precomposition layer. The top matte layer is retained as the matte source rather than being drawn a second time. Excluding the top layer leaves it as an ordinary parent-composition layer and does not create a matte relationship.
+
+Null and group layers can parent child layers. Parent transforms are evaluated at the same composition frame and inherited by children. Parenting rejects cycles. Adjustment layers process the composite already accumulated beneath them; regular layer effects are applied to the layer before it is composited. The initial effect renderer uses Core Image with a Metal-backed context when available and a software context as fallback.
+
+The current compositor is a frame-based preview renderer. It resolves source frames with AVAssetImageGenerator, renders layer canvases, applies mattes and effects, and composites layers in track order. It is not yet a real-time multi-track AVPlayer composition or a production export pipeline. Audio mixing, precise audio/video clock synchronization, motion blur, full camera projection, and advanced effects remain open.
+
+## Preview cache policy
+
+The Cache Frames When Idle setting controls ahead-of-playhead rendering. When enabled, the renderer waits for a short idle interval, then prepares a bounded frame window for the active composition and its nested compositions. During playback it keeps a smaller rolling window. Decoded source frames are reused across composition frames. Disk and memory caches are keyed by project, composition revision and frame so stale precomp renders cannot be mistaken for current output.
+
+Older frames outside the retained window are removed from the disk cache and memory cache. Changing a composition increments its revision and invalidates prior precomp renders. Cache files are disposable: they are cleared when a project editor closes, when the app backgrounds, and at next app launch. The memory cache is bounded independently from the disk frame window.
+
+## Research references
+
+- Adobe, [Composition basics and Timeline panel](https://helpx.adobe.com/after-effects/desktop/work-with-compositions/composition-settings/composition-basics.html): per-composition timelines, layer order, current-time indicator, ruler, layer bars, markers and keyframes.
+- Adobe, [Precomposing, nesting and pre-rendering](https://helpx.adobe.com/after-effects/desktop/work-with-compositions/precomposing-and-nesting/precomposing-nesting-pre-rendering.html): selected layers become one nested composition layer in the parent.
+- Adobe, [Editing, moving and copying keyframes](https://helpx.adobe.com/after-effects/desktop/animate-in-after-effects/animation-keyframes/editing-moving-copying-keyframes.html): keyframe values, interpolation and multi-layer keyframe operations.
+- Adobe, [Layer properties](https://helpx.adobe.com/after-effects/desktop/work-with-layers/layer-properties/layer-properties.html): temporal and spatial properties, transform groups and property animation.
+- Alight Motion, [Quick Start Guide](https://support.alightmotion.com/hc/en-us/articles/10536777320337-Alight-Motion-Quick-Start-Guide): add, adjust and animate workflow.
+- Alight Motion, [Motion Blur](https://support.alightmotion.com/hc/en-us/articles/10537118778129-Motion-Blur): motion blur tied to position, scale, rotation and easing.
+- Alight Motion, [Camera Objects Guide](https://support.alightmotion.com/hc/en-us/articles/10536993608977-Camera-Objects-Guide): camera layers, keyframed camera transforms and parenting behavior.
