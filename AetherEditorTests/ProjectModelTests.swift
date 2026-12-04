@@ -1192,6 +1192,12 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 2))
     }
 
+    func testSlowMotionUsesAllAvailableSourceFrames() {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, sourceStartFrame: 0,
+            durationFrames: 1, playbackRate: 0.5, sourceDurationFrames: 10)
+        XCTAssertEqual(clip.maximumSourceBoundedDurationFrames, 19)
+    }
+
     func testTrimEndClampsToMeasuredSourceDuration() {
         let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 4,
             sourceStartFrame: 8, durationFrames: 10, sourceDurationFrames: 10)
