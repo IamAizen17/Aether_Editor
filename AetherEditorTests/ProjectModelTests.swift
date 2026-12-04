@@ -35,6 +35,42 @@ final class ProjectModelTests: XCTestCase {
         let project = EditorProject.make(name: "Landscape", width: 1920, height: 1080)
         XCTAssertEqual(project.aspectRatioLabel, "16:9")
     }
+
+    func testLegacyProjectDecodesWithDefaultTimelineSettings() throws {
+        let project = EditorProject.make(name: "Legacy Timeline")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "previewSettings")
+        object.removeValue(forKey: "editingSettings")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: legacyData)
+        XCTAssertEqual(decoded.previewSettings.quality, "Auto")
+        XCTAssertEqual(decoded.previewSettings.shutterAngle, 180)
+        XCTAssertTrue(decoded.editingSettings.clipSnapping)
+        XCTAssertTrue(decoded.editingSettings.magneticTimeline)
+    }
+
+    func testTimelineSettingsPersistThroughProjectEncoding() throws {
+        var project = EditorProject.make(name: "Timeline Settings")
+        project.previewSettings.quality = "Half"
+        project.previewSettings.motionBlurEnabled = true
+        project.previewSettings.shutterAngle = 270
+        project.previewSettings.samplesPerFrame = 32
+        project.editingSettings.clipSnapping = false
+        project.editingSettings.removeEmptyGaps = true
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: data)
+        XCTAssertEqual(decoded.previewSettings, project.previewSettings)
+        XCTAssertEqual(decoded.editingSettings, project.editingSettings)
+    }
 }
 
 final class ProjectRepositoryTests: XCTestCase {
