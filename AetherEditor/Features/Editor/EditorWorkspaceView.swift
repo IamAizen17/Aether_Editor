@@ -1337,6 +1337,10 @@ struct EditorWorkspaceView: View {
     }
 
     private func scrubTimeline(to seconds: Double) {
+        if isPlaying {
+            player?.pause()
+            isPlaying = false
+        }
         let frameRate = activeComposition?.frameRate ?? project.frameRate
         let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
         let maxFrame = TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate)
