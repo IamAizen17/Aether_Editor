@@ -147,6 +147,7 @@ struct EditorWorkspaceView: View {
     @State private var compositionPrefetchTask: Task<Void, Never>?
     @State private var pendingCompositionPrefetchFrame: Int?
     @State private var activeCompositionPreviewImage: UIImage?
+    @State private var activeCompositionPreviewIdentity: String?
     @State private var activeCompositionPreviewLoadTask: Task<Void, Never>?
     @State private var pendingActiveCompositionPreviewFrame: Int?
 
@@ -1198,11 +1199,16 @@ struct EditorWorkspaceView: View {
 
     private var activeCompositionPreviewRequestKey: String {
         guard let composition = activeComposition else { return "none" }
-        return "\(project.id.uuidString):\(composition.id.uuidString):\(composition.revision):\(currentFrame):\(soloLayerID?.uuidString ?? "all"):\(hiddenLayerID?.uuidString ?? "none")"
+        return "\(activeCompositionPreviewIdentityKey):\(currentFrame):\(project.previewSettings.quality)"
+    }
+
+    private var activeCompositionPreviewIdentityKey: String {
+        guard let composition = activeComposition else { return "none" }
+        return "\(project.id.uuidString):\(composition.id.uuidString):\(composition.revision):\(soloLayerID?.uuidString ?? "all"):\(hiddenLayerID?.uuidString ?? "none")"
     }
 
     private var activeCompositionFrame: UIImage? {
-        activeCompositionPreviewImage
+        activeCompositionPreviewIdentity == activeCompositionPreviewIdentityKey ? activeCompositionPreviewImage : nil
     }
 
     private func scheduleActiveCompositionPreviewFrameLoad() {
@@ -1257,6 +1263,9 @@ struct EditorWorkspaceView: View {
                       activeComposition?.revision == revision else { break }
                 if let result, currentFrame >= result.frame, currentFrame - result.frame <= 6 {
                     activeCompositionPreviewImage = result.image
+                    activeCompositionPreviewIdentity = activeCompositionPreviewIdentityKey
+                } else if activeCompositionPreviewIdentity != activeCompositionPreviewIdentityKey {
+                    activeCompositionPreviewImage = nil
                 }
                 guard let pending = pendingActiveCompositionPreviewFrame else { break }
                 frameToLoad = pending
