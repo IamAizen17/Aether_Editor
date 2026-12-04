@@ -571,7 +571,7 @@ final class TimelineFrameCompositor {
         return renderer.image { output in
             let rect = CGRect(origin: .zero, size: size).insetBy(dx: CGFloat(shape.strokeWidth / 2), dy: CGFloat(shape.strokeWidth / 2))
             let path = shapePath(shape, rect: rect)
-            if shape.kind == .ring || shape.kind == .line {
+            if shape.kind == .ring || shape.kind == .line || shape.kind == .path {
                 output.cgContext.setStrokeColor(color(shape.strokeHex ?? shape.fillHex).cgColor)
                 output.cgContext.setLineWidth(max(CGFloat(shape.strokeWidth), min(size.width, size.height) * 0.10))
                 output.cgContext.setLineCap(.round)
@@ -603,6 +603,14 @@ final class TimelineFrameCompositor {
             let path = UIBezierPath()
             path.move(to: CGPoint(x: rect.minX, y: rect.midY))
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return path
+        case .path:
+            let path = UIBezierPath()
+            guard let first = shape.points.first else { return path }
+            path.move(to: CGPoint(x: rect.minX + CGFloat(first[0]) * rect.width, y: rect.minY + CGFloat(first[1]) * rect.height))
+            for point in shape.points.dropFirst() {
+                path.addLine(to: CGPoint(x: rect.minX + CGFloat(point[0]) * rect.width, y: rect.minY + CGFloat(point[1]) * rect.height))
+            }
             return path
         default:
             let points = shape.points.count >= 3 ? shape.points : defaultShapePoints(shape.kind)
