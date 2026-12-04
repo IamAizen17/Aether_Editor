@@ -23,17 +23,37 @@ private struct CompositionPlaybackObserver: ViewModifier {
     }
 }
 
+private enum ImportedPhotoTemporaryFile {
+    static func copy(from source: URL, fallbackExtension: String) throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherPhotoImport-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let originalName = source.lastPathComponent
+        let fileName = originalName.isEmpty
+            ? UUID().uuidString + "." + fallbackExtension
+            : originalName
+        let destination = directory.appendingPathComponent(fileName)
+        try FileManager.default.copyItem(at: source, to: destination)
+        return destination
+    }
+}
+
 private struct ImportedPhotoVideo: Transferable {
     let url: URL
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .movie) { received in
-            let fileExtension = received.file.pathExtension.isEmpty ? "mov" : received.file.pathExtension
-            let destination = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .appendingPathExtension(fileExtension)
-            try FileManager.default.copyItem(at: received.file, to: destination)
-            return ImportedPhotoVideo(url: destination)
+            ImportedPhotoVideo(url: try ImportedPhotoTemporaryFile.copy(from: received.file, fallbackExtension: "mov"))
+        }
+    }
+}
+
+private struct ImportedPhotoImage: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in
+            ImportedPhotoImage(url: try ImportedPhotoTemporaryFile.copy(from: received.file, fallbackExtension: "jpg"))
         }
     }
 }
@@ -1575,16 +1595,11 @@ struct EditorWorkspaceView: View {
                     }
                 } else if contentType?.conforms(to: .image) == true {
                     do {
-                        guard let data = try await item.loadTransferable(type: Data.self) else {
+                        if let image = try await item.loadTransferable(type: ImportedPhotoImage.self) {
+                            temporaryURLs.append(image.url)
+                        } else {
                             failures += 1
-                            continue
                         }
-                        let fileExtension = contentType?.preferredFilenameExtension ?? "jpg"
-                        let destination = FileManager.default.temporaryDirectory
-                            .appendingPathComponent(UUID().uuidString)
-                            .appendingPathExtension(fileExtension)
-                        try data.write(to: destination, options: .atomic)
-                        temporaryURLs.append(destination)
                     } catch {
                         failures += 1
                     }
@@ -1608,7 +1623,7 @@ struct EditorWorkspaceView: View {
                 replaceTargetID = nil
             }
             for url in temporaryURLs {
-                try? FileManager.default.removeItem(at: url)
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
             }
             selectedPhotoItems = []
 
