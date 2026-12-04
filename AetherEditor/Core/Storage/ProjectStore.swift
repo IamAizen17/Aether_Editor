@@ -7,6 +7,7 @@ final class ProjectStore: ObservableObject {
     @Published var lastError: String?
 
     private let repository = ProjectRepository()
+    private let importer = MediaImporter()
 
     init() {
         refresh()
@@ -59,9 +60,17 @@ final class ProjectStore: ObservableObject {
         var importedAssets: [MediaAsset] = []
         var failures: [String] = []
 
+        let mediaDirectory: URL
+        do {
+            mediaDirectory = try repository.mediaDirectory(for: project.id)
+        } catch {
+            lastError = "Unable to prepare project media storage: \(error.localizedDescription)"
+            return project
+        }
+
         for url in urls {
             do {
-                let asset = try repository.importFile(from: url, into: project.id)
+                let asset = try importer.importFile(from: url, to: mediaDirectory)
                 updated.media.append(asset)
                 importedAssets.append(asset)
             } catch {

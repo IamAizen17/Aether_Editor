@@ -1,5 +1,4 @@
 import Foundation
-import UniformTypeIdentifiers
 
 enum ProjectRepositoryError: LocalizedError {
     case invalidMediaPath
@@ -168,36 +167,6 @@ struct ProjectRepository {
         try fileManager.removeItem(at: url)
     }
 
-    func importFile(from source: URL, into projectID: UUID) throws -> MediaAsset {
-        let hasAccess = source.startAccessingSecurityScopedResource()
-        defer {
-            if hasAccess { source.stopAccessingSecurityScopedResource() }
-        }
-
-        let type = try source.resourceValues(forKeys: [.contentTypeKey]).contentType
-        let destinationDirectory = try mediaDirectory(for: projectID)
-        let fileExtension = source.pathExtension
-        let filename = UUID().uuidString + (fileExtension.isEmpty ? "" : ".\(fileExtension)")
-        let destination = destinationDirectory.appendingPathComponent(filename)
-        try fileManager.copyItem(at: source, to: destination)
-
-        let kind: MediaKind
-        if type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true {
-            kind = .video
-        } else if type?.conforms(to: .image) == true {
-            kind = .image
-        } else if type?.conforms(to: .audio) == true {
-            kind = .audio
-        } else {
-            kind = .unknown
-        }
-
-        return MediaAsset(
-            originalName: source.lastPathComponent,
-            relativePath: "Media/\(filename)",
-            kind: kind
-        )
-    }
 }
 
 private struct ProjectDocument: Codable {

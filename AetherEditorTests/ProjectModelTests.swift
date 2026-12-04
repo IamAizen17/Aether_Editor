@@ -59,6 +59,21 @@ final class ProjectRepositoryTests: XCTestCase {
         XCTAssertNotNil(migratedObject["project"])
     }
 
+    func testMediaPathCannotEscapeProjectDirectory() throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let repository = ProjectRepository(rootDirectory: directory)
+        let projectID = UUID()
+        let asset = MediaAsset(
+            originalName: "outside.mov",
+            relativePath: "../../outside.mov",
+            kind: .video
+        )
+
+        XCTAssertThrowsError(try repository.mediaURL(for: asset, projectID: projectID))
+    }
+
     func testCorruptManifestIsQuarantinedWithoutBlockingValidProjects() throws {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -92,5 +107,30 @@ final class ProjectRepositoryTests: XCTestCase {
             withIntermediateDirectories: true
         )
         return directory
+    }
+}
+
+
+final class MediaImporterTests: XCTestCase {
+    func testImportCopiesSourceAndReturnsProjectRelativePath() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherMediaTests-\(UUID().uuidString)", isDirectory: true)
+        let sourceDirectory = root.appendingPathComponent("Source", isDirectory: true)
+        let mediaDirectory = root.appendingPathComponent("Project/Media", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let source = sourceDirectory.appendingPathComponent("sample.txt")
+        XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: Data("sample".utf8)))
+
+        let asset = try MediaImporter().importFile(from: source, to: mediaDirectory)
+        let copiedFile = mediaDirectory.appendingPathComponent(URL(fileURLWithPath: asset.relativePath).lastPathComponent)
+
+        XCTAssertEqual(asset.originalName, "sample.txt")
+        XCTAssertEqual(asset.kind, .unknown)
+        XCTAssertTrue(asset.relativePath.hasPrefix("Media/"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copiedFile.path))
+        XCTAssertEqual(try Data(contentsOf: copiedFile), Data("sample".utf8))
     }
 }
