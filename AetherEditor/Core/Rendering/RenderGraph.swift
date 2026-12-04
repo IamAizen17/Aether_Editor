@@ -9,7 +9,12 @@ struct RenderGraph {
     mutating func appendPackageEffect(_ package: CompiledEffectPackage, overrides: [String: Double] = [:]) {
         nodes.append(.package(PackageEffectNode(package: package, parameterOverrides: overrides))); nodeCount += 1
     }
-    func execute(input: CIImage, context: RenderContext, packageExecutor: MetalPackageEffectExecutor? = nil) throws -> CIImage {
+    func execute(input: CIImage, context: RenderContext) -> CIImage {
+        (try? executeThrowing(input: input, context: context, packageExecutor: nil)) ?? input
+    }
+
+    func executeThrowing(input: CIImage, context: RenderContext,
+                         packageExecutor: MetalPackageEffectExecutor?) throws -> CIImage {
         var output = input
         for node in nodes {
             switch node {
@@ -28,7 +33,7 @@ final class AetherRenderEngine {
         try? renderThrowing(input: input, graph: graph, context: context)
     }
     func renderThrowing(input: CIImage, graph: RenderGraph, context: RenderContext) throws -> CGImage? {
-        let output = try graph.execute(input: input, context: context, packageExecutor: packageExecutor)
+        let output = try graph.executeThrowing(input: input, context: context, packageExecutor: packageExecutor)
         let extent = output.extent.integral
         guard !extent.isNull, !extent.isInfinite, extent.width > 0, extent.height > 0 else { return nil }
         return context.imageContext.createCGImage(output, from: extent)
