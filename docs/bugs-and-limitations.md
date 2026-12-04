@@ -77,3 +77,5 @@
 - Export currently renders frames sequentially and has not been profiled on physical devices. Full-resolution 4K memory pressure, background export lifecycle and Photos save/share UI remain open.
 
 - Export controls and MP4 sharing/Photos save are connected. The first exporter remains video-only; audio muxing, export background execution and device-level performance validation are not complete.
+
+- Package parameter keyframes are now evaluated by the render path and exposed as timeline markers. Dragging effect keyframes directly in the timeline and keyframe interpolation editing remain follow-up work.
