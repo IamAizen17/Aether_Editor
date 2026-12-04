@@ -187,6 +187,49 @@ final class PreviewFrameCache: ObservableObject {
         return image
     }
 
+    func nearestPrecompositionFrame(
+        projectID: UUID,
+        compositionID: UUID,
+        revision: Int,
+        atOrBefore frame: Int,
+        maxDistance: Int = 3,
+        cacheVariant: String = "default"
+    ) -> (frame: Int, image: UIImage)? {
+        let variant = normalizedCacheVariant(cacheVariant)
+        let candidates = precompositionFrameKeys.values
+            .filter {
+                $0.projectID == projectID &&
+                $0.compositionID == compositionID &&
+                $0.revision == revision &&
+                $0.cacheVariant == variant &&
+                $0.frame <= frame
+            }
+            .map(\\.frame)
+        var candidateFrames = candidates
+        if candidateFrames.isEmpty,
+           let directory = precompositionDirectory(
+               projectID: projectID,
+               compositionID: compositionID,
+               revision: revision,
+               cacheVariant: variant
+           ) {
+            candidateFrames = ((try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension.lowercased() == "jpg" }
+                .compactMap { Int($0.deletingPathExtension().lastPathComponent) }
+                .filter { $0 <= frame }
+        }
+        guard let candidate = candidateFrames.max(),
+              frame - candidate <= max(maxDistance, 0),
+              let image = precompositionFrame(
+                  projectID: projectID,
+                  compositionID: compositionID,
+                  revision: revision,
+                  frame: candidate,
+                  cacheVariant: variant
+              ) else { return nil }
+        return (candidate, image)
+    }
+
     func invalidatePrecomposition(projectID: UUID, compositionID: UUID, keeping revision: Int) {
         let staleKeys = precompositionFrameKeys.compactMap { key, metadata in
             metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision != revision ? key : nil
