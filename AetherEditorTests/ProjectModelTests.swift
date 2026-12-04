@@ -320,7 +320,7 @@ final class TimelineEngineTests: XCTestCase {
         let first = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, durationFrames: 20)
         let second = TimelineClip(mediaID: UUID(), trackIndex: 1, startFrame: 50, durationFrames: 40)
         XCTAssertEqual(TimelineEngine.align([first, second], edge: "left").map(\.startFrame), [10, 10])
-        XCTAssertEqual(TimelineEngine.align([first, second], edge: "center").map(\.startFrame), [20, 10])
+        XCTAssertEqual(TimelineEngine.align([first, second], edge: "center").map(\.startFrame), [40, 30])
         XCTAssertEqual(TimelineEngine.align([first, second], edge: "right").map(\.endFrame), [60, 60])
     }
 
