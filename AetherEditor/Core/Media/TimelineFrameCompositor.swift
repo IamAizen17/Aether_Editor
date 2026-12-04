@@ -209,6 +209,7 @@ final class TimelineFrameCompositor {
             let previous = composite
             composite = renderer.image { output in
                 previous.draw(in: CGRect(origin: .zero, size: rendererSize))
+                output.cgContext.setBlendMode(Self.cgBlendMode(for: layer.blendMode ?? .normal))
                 layerCanvas.draw(in: CGRect(origin: .zero, size: rendererSize))
             }
         }
@@ -479,6 +480,19 @@ final class TimelineFrameCompositor {
         }
         image.draw(in: drawRect)
         context.restoreGState()
+    }
+
+    private static func cgBlendMode(for mode: TimelineBlendMode) -> CGBlendMode {
+        switch mode {
+        case .normal: return .normal
+        case .multiply: return .multiply
+        case .screen: return .screen
+        case .overlay: return .overlay
+        case .darken: return .darken
+        case .lighten: return .lighten
+        case .difference: return .difference
+        case .add: return .plusLighter
+        }
     }
 
     private func renderShape(_ shape: TimelineShape) -> UIImage {
