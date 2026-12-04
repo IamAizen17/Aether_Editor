@@ -496,7 +496,111 @@ enum TimelineGraphEngine {
         return nested
     }
 
+    static func synchronizeRoot(project: inout EditorProject) {
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return }
+        var root = project.compositions[rootIndex]
+        let existing = Dictionary(uniqueKeysWithValues: root.layers.filter { $0.source == .media }.compactMap { layer in
+            layer.sourceMediaID.map { ($0, layer) }
+        })
+        let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
+        var mediaLayers: [TimelineLayer] = []
+
+        for (index, asset) in project.media.enumerated() {
+            let assetClips = (groupedClips[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
+            let start = assetClips.map(\.startFrame).min() ?? 0
+            let end = assetClips.map(\.endFrame).max() ?? max(root.durationFrames, 1)
+            var layer = existing[asset.id] ?? TimelineLayer(
+                id: asset.id,
+                name: asset.originalName,
+                trackIndex: index,
+                source: .media,
+                sourceMediaID: asset.id,
+                clips: assetClips,
+                startFrame: start,
+                durationFrames: max(end - start, 1)
+            )
+            layer.name = asset.originalName
+            layer.trackIndex = index
+            layer.clips = assetClips
+            layer.startFrame = start
+            layer.durationFrames = max(end - start, 1)
+            mediaLayers.append(layer)
+        }
+
+        let otherLayers = root.layers.filter { $0.source != .media }
+        let combined = (mediaLayers + otherLayers).sorted { $0.trackIndex < $1.trackIndex }
+        if combined != root.layers {
+            root.layers = combined
+            root.revision += 1
+        }
+        root.width = project.width
+        root.height = project.height
+        root.frameRate = TimelineTimebase.normalizedFrameRate(project.frameRate)
+        root.durationFrames = max(TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate), project.clips.map(\.endFrame).max() ?? 1)
+        project.compositions[rootIndex] = root
+    }
+
+    static func precomposeProject(
+        _ project: inout EditorProject,
+        selectedLayerIDs: Set<UUID>,
+        name: String,
+        matteMode: TimelineMatteMode? = nil,
+        excludeTopLayer: Bool = false
+    ) -> UUID? {
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return nil }
+        var parent = project.compositions[rootIndex]
+        guard let nested = precompose(
+            parent: &parent,
+            selectedLayerIDs: selectedLayerIDs,
+            name: name,
+            matteMode: matteMode,
+            excludeTopLayer: excludeTopLayer
+        ) else { return nil }
+        project.compositions[rootIndex] = parent
+        project.compositions.append(nested)
+        return nested.id
+    }
+
+    static func addShape(
+        to project: inout EditorProject,
+        kind: TimelineShapeKind,
+        name: String
+    ) -> UUID? {
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return nil }
+        var root = project.compositions[rootIndex]
+        let nextTrack = (root.layers.map(\.trackIndex).max() ?? -1) + 1
+        let layer = makeShapeLayer(
+            name: name,
+            kind: kind,
+            trackIndex: nextTrack,
+            durationFrames: root.durationFrames,
+            width: Double(root.width) * 0.35,
+            height: Double(root.height) * 0.35
+        )
+        root.layers.append(layer)
+        root.revision += 1
+        project.compositions[rootIndex] = root
+        return layer.id
+    }
+
     static func invalidate(_ composition: inout TimelineComposition) {
         composition.revision += 1
+    }
+
+    static func invalidateCompositionAndAncestors(project: inout EditorProject, compositionID: UUID) {
+        var invalidated = Set<UUID>([compositionID])
+        var changed = true
+        while changed {
+            changed = false
+            for composition in project.compositions where !invalidated.contains(composition.id) {
+                if composition.layers.contains(where: { $0.precompositionID.map(invalidated.contains) ?? false }) {
+                    invalidated.insert(composition.id)
+                    changed = true
+                }
+            }
+        }
+        for index in project.compositions.indices where invalidated.contains(project.compositions[index].id) {
+            project.compositions[index].revision += 1
+        }
     }
 }
