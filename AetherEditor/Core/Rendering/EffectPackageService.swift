@@ -302,8 +302,43 @@ final class EffectPackageService {
         return try compile(at: destination)
     }
 
+    func installBundledPackages(from bundledDirectory: URL? = nil) throws {
+        let directory = bundledDirectory ?? Bundle.main.resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
+        guard let directory, fileManager.fileExists(atPath: directory.path) else { return }
+
+        let packageURLs = try fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        )
+        .filter { $0.pathExtension == "aethereffect" }
+        .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+
+        for packageURL in packageURLs {
+            let manifest = try validate(at: packageURL)
+            let shaderURL = packageURL.appendingPathComponent(manifest.shaderFile)
+            let shaderData = try Data(contentsOf: shaderURL, options: [.mappedIfSafe])
+            let bundledDigest = SHA256.hash(data: shaderData).map { String(format: "%02x", $0) }.joined()
+            let destination = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
+
+            if fileManager.fileExists(atPath: destination.path) {
+                let installedManifest = try validate(at: destination)
+                let installedShader = try Data(
+                    contentsOf: destination.appendingPathComponent(installedManifest.shaderFile),
+                    options: [.mappedIfSafe]
+                )
+                let installedDigest = SHA256.hash(data: installedShader).map { String(format: "%02x", $0) }.joined()
+                if installedManifest.version == manifest.version && installedDigest == bundledDigest {
+                    continue
+                }
+            }
+
+            _ = try install(at: packageURL, replacingExisting: fileManager.fileExists(atPath: destination.path))
+        }
+    }
+
     func installedPackages() throws -> [CompiledEffectPackage] {
-        let urls = try fileManager.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [])
+        try installBundledPackages()\n        let urls = try fileManager.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [])
             .filter { $0.pathExtension == "aethereffect" && !$0.lastPathComponent.hasPrefix(".") }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         return try urls.map { try compile(at: $0) }
