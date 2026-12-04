@@ -920,6 +920,19 @@ final class MetalTextureBridgeTests: XCTestCase {
         let output = try XCTUnwrap(AetherRenderEngine().renderThrowing(input: input, graph: graph, context: context))
         XCTAssertEqual(output.width, 8)
         XCTAssertEqual(output.height, 8)
+
+        let sourceImage = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { drawing in
+            UIColor.systemRed.setFill()
+            drawing.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let effectOutput = try XCTUnwrap(MetalEffectRenderer().render(
+            image: sourceImage,
+            effects: [],
+            packageEffects: [PackageEffectNode(package: compiled)],
+            backend: .gpu
+        ))
+        XCTAssertEqual(effectOutput.size.width, 8)
+        XCTAssertEqual(effectOutput.size.height, 8)
     }
 }
 

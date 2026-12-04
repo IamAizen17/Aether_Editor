@@ -16,6 +16,7 @@ final class MetalEffectRenderer {
     func render(
         image: UIImage,
         effects: [TimelineEffect],
+        packageEffects: [PackageEffectNode] = [],
         backend: RenderingBackend = .automatic
     ) -> UIImage? {
         guard let cgImage = image.cgImage,
@@ -66,6 +67,9 @@ final class MetalEffectRenderer {
                     return filter.outputImage?.cropped(to: input.extent) ?? input
                 }
             }
+        }
+        for packageEffect in packageEffects {
+            graph.appendPackageEffect(packageEffect.package, overrides: packageEffect.parameterOverrides)
         }
 
         guard let rendered = renderEngine.render(
