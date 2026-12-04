@@ -1061,6 +1061,39 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         XCTAssertNotEqual(solo, hidden)
     }
 
+    func testNearestPrecompositionFrameKeepsTheLastRenderedFrameAvailable() {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 5, cacheVariant: "preview")
+        cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 7, cacheVariant: "preview")
+
+        let nearest = cache.nearestPrecompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            atOrBefore: 8,
+            maxDistance: 3,
+            cacheVariant: "preview"
+        )
+        XCTAssertEqual(nearest?.frame, 7)
+        XCTAssertNil(cache.nearestPrecompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            atOrBefore: 12,
+            maxDistance: 3,
+            cacheVariant: "preview"
+        ))
+        cache.close(projectID: projectID)
+    }
+
     func testPrecompositionFramesAreIsolatedByOutputVariant() {
         let cache = PreviewFrameCache()
         let projectID = UUID()
