@@ -1128,3 +1128,18 @@ final class TimelinePackageEffectModelTests: XCTestCase {
         XCTAssertNil(decoded.packageEffects)
     }
 }
+
+
+final class NestedCompositionFrameMappingTests: XCTestCase {
+    func testNestedCompositionUsesParentTimeAndNestedFrameRate() {
+        XCTAssertEqual(TimelineFrameScheduler.nestedCompositionFrame(
+            parentLocalFrame: 15, parentFrameRate: 30, nestedFrameRate: 60, nestedDurationFrames: 300
+        ), 30)
+    }
+
+    func testNestedCompositionFrameClampsToDuration() {
+        XCTAssertEqual(TimelineFrameScheduler.nestedCompositionFrame(
+            parentLocalFrame: 120, parentFrameRate: 30, nestedFrameRate: 60, nestedDurationFrames: 45
+        ), 44)
+    }
+}

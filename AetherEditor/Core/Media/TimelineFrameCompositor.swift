@@ -336,7 +336,7 @@ final class TimelineFrameCompositor {
         case .precomposition:
             guard let id = layer.precompositionID,
                   let nested = project.compositions.first(where: { $0.id == id }) else { return nil }
-            let nestedFrame = min(localFrame, max(nested.durationFrames - 1, 0))
+            let nestedFrame = TimelineFrameScheduler.nestedCompositionFrame(parentLocalFrame: localFrame, parentFrameRate: composition.frameRate, nestedFrameRate: nested.frameRate, nestedDurationFrames: nested.durationFrames)
             if let cached = await cache.precompositionFrame(
                 projectID: project.id,
                 compositionID: nested.id,

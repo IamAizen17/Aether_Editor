@@ -33,7 +33,7 @@ Precomposition disk and memory cache identities include project, composition, co
 
 
 ## Composition frame scheduling
-The frame scheduler resolves visible layer order and source-frame mapping from composition frame, clip start, source-in and playback rate. Clip gaps return no source frame instead of silently falling back to a different source time. The playback clock maps monotonic host time to integer composition frames, with deterministic pause, seek, loop and end-boundary behavior. Live audio/video playback still requires a display/tick driver and AVFoundation integration.
+The frame scheduler resolves visible layer order and source-frame mapping from composition frame, clip start, source-in and playback rate, and converts parent-composition time into the nested composition's own frame rate. Clip gaps return no source frame instead of silently falling back to a different source time. The playback clock maps monotonic host time to integer composition frames, with deterministic pause, seek, loop and end-boundary behavior. Live audio/video playback still requires a display/tick driver and AVFoundation integration.
 
 
 ## Composition package effects
