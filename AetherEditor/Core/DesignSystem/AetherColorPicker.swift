@@ -41,7 +41,7 @@ struct AetherColorPicker: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AetherTheme.primaryText)
                 Text(AetherColorPreset.name(for: hex))
                     .font(.system(size: 9))
                     .foregroundStyle(AetherTheme.secondaryText)
