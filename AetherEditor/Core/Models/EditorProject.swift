@@ -8,6 +8,7 @@ struct EditorPreviewSettings: Codable, Equatable {
     var centerExposure = 0.0
     var samplesPerFrame = 16
     var adaptiveLimits = 1.0
+    var lockCompositionScale = false
 }
 
 struct EditorEditingSettings: Codable, Equatable {
