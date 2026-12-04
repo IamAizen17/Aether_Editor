@@ -125,3 +125,7 @@
 - Added build-bundled `.aethereffect` discovery, version/digest-based installation and automatic Metal compilation on package load.
 - Added the manifest-driven Soft Glow package and changed the Effect Library to list bundled and installed packages with manifest-defined categories and parameters.
 - Added Simulator test coverage for bundled package installation and Metal kernel compilation.
+
+- Added persisted layer blend modes and selected-layer blend/opacity controls; composition rendering now applies the supported Core Graphics blend operations.
+- Added reverse and held-frame clip source mapping, reverse-aware trim/split behavior, and nested-composition prefetch conversion in both frame-rate directions.
+- Connected selected-layer hide/solo preview filtering to render-request and cache identities.
