@@ -186,3 +186,20 @@ Publish a compatibility statement only when backed by fixtures and tests. Use ex
 - Validated: output has been tested against a defined reference.
 
 Do not use a single vague label such as "FFX supported" or "AEP supported" when support differs by feature or version.
+
+
+## After Effects transforms and Twixtor research (2026-12-04)
+
+### After Effects 3D layer model
+
+Adobe's current 3D layer documentation describes a 3D layer as a 2D plane with additional Z components for Position, Anchor Point and Scale, plus Orientation, X Rotation, Y Rotation and Z Rotation. Geometry Options and Material Options are additional controls for supported shape/text layers. A 3D layer is viewed through the active camera; layers can be transformed in local, world or view axis space. Orientation is an angular destination and interpolates toward the shortest/direct orientation, while independent axis rotations preserve explicit rotation travel and can accumulate multiple turns. Preserve both representations rather than collapsing Orientation into Euler rotations. Converting back to 2D in AE discards the extra 3D values, so Aether should avoid destructive conversion and preserve dormant 3D data.
+
+Sources: https://helpx.adobe.com/after-effects/desktop/work-with-layers/3d-layers/3d-layers.html ; https://helpx.adobe.com/after-effects/desktop/work-with-layers/layer-properties/layer-properties.html
+
+### Twixtor Pro feature model
+
+RE:Vision's product pages describe retiming, frame-by-frame keyframable control, frame-rate conversion, motion-blur compensation, cut/segment marking, dark-image enhancement, interlaced processing, audio remapping, foreground/background separation, and imported motion vectors. Twixtor Pro adds layered tracking using matte separation, tracking guidance/points, and separate motion sensitivity for the main/background layer. Public release notes and manuals expose control families including Display, GPU Settings, Draw Geom, 360 Video, Alt Motion Source, Mark Segments, Input Fields/Frame Rate, Motion Vectors, Image Prep, Track RGB+A, Time Remap Mode, Frame Interp, Warping, Motion Blur Compensation, Main_BG Layer Settings, FG settings, Track Points, Motion Sensitivity, Smart Blend, Alt Color Source, Input FPS is Output FPS, memory/cache controls, and Mask for BG. Exact option availability varies by plugin version and host; keep the schema versioned and host-independent.
+
+Twixtor is a proprietary temporal motion-estimation and warping system. Aether can implement a native retiming effect with matching conceptual controls and its own optical-flow pipeline, but must not represent a basic Metal image filter as equivalent to Twixtor Pro. Motion vectors require adjacent source frames and temporal processing, so this feature belongs in the clip/time-remap pipeline rather than the ordinary single-frame spatial shader stack.
+
+Sources: https://revisionfx.com/products/twixtor/motion/ ; https://revisionfx.com/products/twixtor/pricing/ ; https://revisionfx.com/products/twixtor/after-effects/release-notes/ ; https://revisionfx.com/products/twixtor/premiere-pro/release-notes/ ; https://manualzilla.com/doc/5703977/twixtor-users--guide

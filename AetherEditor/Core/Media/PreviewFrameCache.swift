@@ -17,7 +17,7 @@ final class PreviewFrameCache: ObservableObject {
 
     init() {
         memory.countLimit = 36
-        memory.totalCostLimit = 96 * 1024 * 1024
+        memory.totalCostLimit = 72 * 1024 * 1024
         memoryWarningObserver = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.memory.removeAllObjects()
@@ -136,7 +136,7 @@ final class PreviewFrameCache: ObservableObject {
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision) else { return }
         try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent("\(max(frame, 0)).jpg")
-        guard let data = image.jpegData(compressionQuality: 0.92) else { return }
+        guard let data = image.jpegData(compressionQuality: 0.82) else { return }
         try? data.write(to: url, options: .atomic)
         let key = precompositionKey(projectID, compositionID, revision, frame)
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
@@ -210,7 +210,7 @@ final class PreviewFrameCache: ObservableObject {
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
         mediaFrameKeys[key] = (projectID, mediaID, frame)
         guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame),
-              let data = image.jpegData(compressionQuality: 0.88) else { return }
+              let data = image.jpegData(compressionQuality: 0.80) else { return }
         try? fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
         cachedFrameCount += 1

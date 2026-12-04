@@ -1612,7 +1612,8 @@ struct EditorWorkspaceView: View {
         let activeFrame = currentFrame
 
         compositionPrefetchTask = Task { @MainActor in
-            if idle && cacheEnabled { try? await Task.sleep(nanoseconds: 1_400_000_000) }
+            let coalescingDelay: UInt64 = idle && cacheEnabled ? 1_400_000_000 : 220_000_000
+            try? await Task.sleep(nanoseconds: coalescingDelay)
             guard !Task.isCancelled, project.id == projectID else {
                 compositionPrefetchTask = nil
                 return

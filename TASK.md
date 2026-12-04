@@ -80,19 +80,26 @@
 - [x] Synchronize selected-source playback to its clip start, source in-frame and playback rate.
 - [ ] Build composition-level playback scheduling across simultaneous tracks.
 - [ ] Position, scale, rotation, anchor and opacity properties.
+- [ ] Add AE-compatible 3D transform model: XYZ position/anchor/scale, orientation, independent X/Y/Z rotation, axis mode, camera-space projection and keyframe mapping.
 - [ ] Border/shadow, blending/opacity, shape editing, effects and presets property panels.
 - [ ] Precision numeric/ruler controls and continuous position trackpad.
 - [x] Add persisted keyframe models, interpolation evaluation and keyframe capture/track display.
 - [ ] Add draggable keyframe editing and Bezier graph editor.
 - [x] Add Metal-backed Core Image effect rendering and a multi-layer composition compositor foundation.
 - [ ] Complete live playback scheduling, blending modes, render scheduling and adaptive preview quality.
+- [x] Reduce composition preview render and decoded-frame generator maximum dimensions to 720 px pending quality-tier scaling.
+- [x] Coalesce immediate composition preview renders during timeline scrubbing to avoid rendering every transient seek.
+- [x] Reduce decoded-frame memory budget and JPEG cache encoding cost for lower-memory devices.
 - [x] Add persisted effect stack, Radial/Zoom Blur control, shape and text layer models, vector point drawing and text styling controls.
 - [ ] Complete advanced masks, SVG command coverage, layered PSD import, text typography and effect graph.
 - [x] Define the versioned .aethereffect directory-package manifest and strict metadata validation.
 - [x] Add bounded package loading, path/symlink checks, Metal kernel compilation validation and staged installation.
 - [ ] Integrate installed package effects into the effect library, parameter controls, composition renderer and export pipeline.
+- [ ] Add package-backed effects as persistent entries in the ordered layer effect stack, including enable/disable, reorder, duplicate and remove.
 - [ ] Add a single-file .aethereffect archive transport and package signing/trust policy.
 - [ ] Fixture-tested FFX parsing/conversion; keep shader implementation internal.
+- [ ] Implement first conservative FFX transform parser for 2D/3D transform properties and apply recognized values/keyframes on import.
+- [ ] Add Twixtor-style temporal retiming effect with documented controls; do not claim compatibility with RE:Vision's proprietary optical-flow implementation.
 - [ ] Audio tracks, waveform generation, audio controls and beat detection.
 - [ ] Export configuration, queue, progress, cancellation, recovery and export history.
 
