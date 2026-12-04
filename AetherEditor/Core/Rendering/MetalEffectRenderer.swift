@@ -79,16 +79,19 @@ final class MetalEffectRenderer {
         }
         var graph = RenderGraph()
         if useMetalPackages {
-            let packages = try builtInEffectPackages()
-            for effect in effects where effect.isEnabled {
-                let packageID = effect.kind.builtInPackageID
-                guard let package = packages[packageID] else {
-                    throw EffectPackageError.packageUnavailable(packageID)
+            let enabledEffects = effects.filter(\.isEnabled)
+            if !enabledEffects.isEmpty {
+                let packages = try builtInEffectPackages()
+                for effect in enabledEffects {
+                    let packageID = effect.kind.builtInPackageID
+                    guard let package = packages[packageID] else {
+                        throw EffectPackageError.packageUnavailable(packageID)
+                    }
+                    graph.appendPackageEffect(
+                        package,
+                        overrides: normalizedParameters(for: effect, manifest: package.manifest)
+                    )
                 }
-                graph.appendPackageEffect(
-                    package,
-                    overrides: normalizedParameters(for: effect, manifest: package.manifest)
-                )
             }
         } else {
             appendLegacyCoreImageEffects(effects, to: &graph)

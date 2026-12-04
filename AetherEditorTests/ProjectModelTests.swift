@@ -1197,6 +1197,46 @@ final class RenderRequestCoordinatorTests: XCTestCase {
 
 
 @MainActor
+final class TimelineFrameCompositorTests: XCTestCase {
+    func testShapeCompositionProducesAFrameThroughCIImageGraph() async throws {
+        var project = EditorProject.make(name: "CI Composition Test")
+        let shapeID = try XCTUnwrap(TimelineGraphEngine.addShape(
+            to: &project,
+            kind: .rectangle,
+            name: "Graph Rectangle"
+        ))
+        let composition = try XCTUnwrap(project.compositions.first)
+        XCTAssertTrue(composition.layers.contains(where: { $0.id == shapeID }))
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherCompositorTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let repository = ProjectRepository(rootDirectory: root)
+        let cache = PreviewFrameCache()
+        let compositor = TimelineFrameCompositor()
+        let scale = min(96 / CGFloat(composition.width), 96 / CGFloat(composition.height))
+        let rendered = await compositor.render(
+            composition: composition,
+            project: project,
+            repository: repository,
+            cache: cache,
+            frame: 0,
+            depth: 0,
+            outputSize: CGSize(width: 96, height: 96),
+            renderScaleOverride: scale,
+            usePrecompositionCache: false,
+            isRealTimePlayback: false,
+            textureQuality: .preview
+        )
+        XCTAssertEqual(rendered?.cgImage?.width, 96)
+        XCTAssertEqual(rendered?.cgImage?.height, 96)
+        cache.close(projectID: project.id)
+    }
+}
+
+@MainActor
 final class PreviewFrameCacheVariantTests: XCTestCase {
     func testSoloPreviewUsesAnIndependentCacheVariant() {
         let project = EditorProject.make(name: "Solo Cache")
