@@ -60,7 +60,7 @@ struct ProjectRepository {
         try Self.writeManifest(project, rootDirectory: rootDirectory)
     }
 
-    func saveOffMain(_ project: EditorProject) async throws {
+    func save(_ project: EditorProject) async throws {
         let directory = rootDirectory
         try await Task.detached(priority: .utility) {
             try Self.writeManifest(project, rootDirectory: directory)

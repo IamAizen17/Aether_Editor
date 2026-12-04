@@ -277,7 +277,7 @@ struct EditorWorkspaceView: View {
             Button("Import as new copy") { resolveNextDuplicate(.importAsNew) }
             Button("Cancel", role: .cancel) {
                 pendingImportDuplicates.removeAll()
-                cleanupTemporaryImports()
+                if failedImportURLs.isEmpty { cleanupTemporaryImports() }
             }
         } message: {
             if let duplicate = pendingImportDuplicates.first {

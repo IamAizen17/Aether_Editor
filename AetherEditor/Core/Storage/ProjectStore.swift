@@ -260,7 +260,7 @@ final class ProjectStore: ObservableObject {
         pendingSaves.removeAll()
         for snapshot in snapshots {
             do {
-                try await repository.saveOffMain(snapshot)
+                try await repository.save(snapshot)
                 updateSavedProject(snapshot)
             } catch {
                 lastError = "Unable to save project: \(error.localizedDescription)"
@@ -346,7 +346,9 @@ final class ProjectStore: ObservableObject {
             lastError = failures.isEmpty ? nil : failures.map { "\($0.key.lastPathComponent): \($0.value)" }.sorted().joined(separator: "\n")
             for asset in importedAssets {
                 await progress(MediaImportProgress(filename: asset.originalName, stage: .generatingThumbnail))
-                _ = await ProjectThumbnailService().thumbnailData(for: updated)
+                var thumbnailProject = updated
+                thumbnailProject.media = [asset]
+                _ = await ProjectThumbnailService().thumbnailData(for: thumbnailProject)
             }
             return MediaImportBatchResult(project: updated, importedAssets: importedAssets, reusedAssets: reusedAssets, failures: failures, duplicates: duplicates)
         } catch {

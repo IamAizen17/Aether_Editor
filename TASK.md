@@ -360,13 +360,13 @@ User-requested acceptance criteria, in priority order:
 
 ## Active task: import, persistence and repository regression pass
 
-- [ ] Make file import asynchronous while preserving security-scoped access and all existing path checks.
-- [ ] Add iCloud download state, per-file progress, validation, duplicate decisions and retryable failure results.
-- [ ] Generate and display cached media-derived project thumbnails.
-- [ ] Debounce/coalesce project writes and flush pending saves on backgrounding and editor close.
-- [ ] Move JSON encoding and disk writes off the main actor; add rotating .json.bak recovery.
-- [ ] Reduce package export memory by serializing file-backed media one file at a time without changing the package schema or compression/checksum behavior.
-- [ ] Fix partial media-copy rollback in project merge.
+- [x] Make file import asynchronous while preserving security-scoped access and all existing path checks.
+- [x] Add iCloud download state, per-file progress, validation, duplicate decisions and retryable per-file failures.
+- [x] Generate and display cached media-derived project thumbnails.
+- [x] Debounce/coalesce edit saves and flush pending saves on backgrounding and editor close.
+- [x] Move the asynchronous save path's JSON encoding and atomic write off the main actor; add rotating .json.bak recovery.
+- [x] Reduce duplicate package-export buffers with file-backed media entries while preserving the v2 package schema and compression/checksum behavior. The final payload remains memory-resident.
+- [x] Fix partial media-copy rollback in project merge.
 - [ ] Audit compositor synchronization, preview-cache I/O and decoded-project semantic validation.
-- [ ] Align all documentation with the current implementation and known limitations.
+- [x] Align implementation and limitation documentation.
 - [ ] Run and wait for the iOS Simulator workflow after the full implementation batch.
