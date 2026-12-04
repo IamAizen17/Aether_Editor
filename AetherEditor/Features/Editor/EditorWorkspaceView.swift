@@ -449,12 +449,14 @@ struct EditorWorkspaceView: View {
         if phase == .background {
             playbackDriver.pause()
             audioMixPlayer?.pause()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             frameCompositor.cancelActiveRender()
             compositionPrefetchTask?.cancel()
             compositionPrefetchTask = nil
             frameCache.removeAll()
             previewCache.clearAll()
         } else if phase == .active {
+            activateAudioSession()
             schedulePrecompositionPrefetch()
         }
     }
