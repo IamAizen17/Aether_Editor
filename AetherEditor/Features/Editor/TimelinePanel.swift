@@ -2,7 +2,7 @@ import SwiftUI
 
 struct TimelinePanel: View {
     let media: [MediaAsset]
-    @State private var selectedAssetID: UUID?
+    @Binding var selectedAssetID: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -50,6 +50,11 @@ struct TimelinePanel: View {
             }
         }
         .background(AetherTheme.surface)
+        .onAppear {
+            if selectedAssetID == nil {
+                selectedAssetID = media.first?.id
+            }
+        }
     }
 
     private var ruler: some View {

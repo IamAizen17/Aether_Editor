@@ -1,6 +1,20 @@
 import Foundation
 import UniformTypeIdentifiers
 
+enum ProjectRepositoryError: LocalizedError {
+    case invalidMediaPath
+    case mediaFileMissing
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidMediaPath:
+            return "The media path is outside this project's storage directory."
+        case .mediaFileMissing:
+            return "The imported media file could not be found."
+        }
+    }
+}
+
 struct ProjectRepository {
     private let fileManager = FileManager.default
     private let encoder: JSONEncoder
@@ -55,6 +69,24 @@ struct ProjectRepository {
             .filter { $0.pathExtension.lowercased() == "json" }
             .compactMap { try decoder.decode(EditorProject.self, from: Data(contentsOf: $0)) }
             .sorted { $0.modifiedAt > $1.modifiedAt }
+    }
+
+    func mediaURL(for asset: MediaAsset, projectID: UUID) throws -> URL {
+        let projectDirectory = try projectsDirectory()
+            .appendingPathComponent(projectID.uuidString, isDirectory: true)
+            .standardizedFileURL
+        let mediaURL = projectDirectory
+            .appendingPathComponent(asset.relativePath)
+            .standardizedFileURL
+
+        let allowedPrefix = projectDirectory.path + "/"
+        guard mediaURL.path.hasPrefix(allowedPrefix) else {
+            throw ProjectRepositoryError.invalidMediaPath
+        }
+        guard fileManager.fileExists(atPath: mediaURL.path) else {
+            throw ProjectRepositoryError.mediaFileMissing
+        }
+        return mediaURL
     }
 
     func importFile(from source: URL, into projectID: UUID) throws -> MediaAsset {

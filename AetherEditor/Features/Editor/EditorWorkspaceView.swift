@@ -9,6 +9,19 @@ struct EditorWorkspaceView: View {
     @State private var isPlaying = false
     @State private var selectedTool: EditorTool = .select
     @State private var timelineExpanded = false
+    @State private var selectedAssetID: UUID?
+    @State private var player: AVPlayer?
+
+    private let repository = ProjectRepository()
+
+    private var selectedAsset: MediaAsset? {
+        project.media.first { $0.id == selectedAssetID }
+    }
+
+    private var selectedMediaURL: URL? {
+        guard let selectedAsset else { return nil }
+        return try? repository.mediaURL(for: selectedAsset, projectID: project.id)
+    }
 
     init(project: EditorProject) {
         _project = State(initialValue: project)
@@ -41,6 +54,23 @@ struct EditorWorkspaceView: View {
             }
             .background(AetherTheme.background)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onAppear {
+                if selectedAssetID == nil, let firstAsset = project.media.first {
+                    selectedAssetID = firstAsset.id
+                }
+                configurePreview(for: selectedAssetID)
+            }
+            .onChange(of: selectedAssetID) { newValue in
+                configurePreview(for: newValue)
+            }
+            .onChange(of: project.media) { assets in
+                if selectedAssetID == nil, let firstAsset = assets.first {
+                    selectedAssetID = firstAsset.id
+                }
+            }
+            .onDisappear {
+                player?.pause()
+            }
             .fileImporter(
                 isPresented: $showingImporter,
                 allowedContentTypes: [.movie, .video, .image, .audio],
@@ -49,6 +79,9 @@ struct EditorWorkspaceView: View {
                 switch result {
                 case .success(let urls):
                     project = store.importMedia(from: urls, into: project)
+                    if selectedAssetID == nil, let firstAsset = project.media.first {
+                        selectedAssetID = firstAsset.id
+                    }
                 case .failure(let error):
                     store.lastError = "Import failed: \(error.localizedDescription)"
                 }
@@ -107,7 +140,12 @@ struct EditorWorkspaceView: View {
     private var previewArea: some View {
         VStack(spacing: 12) {
             Spacer(minLength: 4)
-            EditorPreviewCanvas(project: project)
+            EditorPreviewCanvas(
+                project: project,
+                selectedAsset: selectedAsset,
+                mediaURL: selectedMediaURL,
+                player: player
+            )
                 .frame(maxWidth: 430, maxHeight: .infinity)
                 .padding(.horizontal, 22)
             if selectedTool != .select {
@@ -128,22 +166,38 @@ struct EditorWorkspaceView: View {
 
     private var transportBar: some View {
         HStack(spacing: 24) {
-            Button { } label: { Image(systemName: "backward.end.fill") }
+            Button { player?.seek(to: .zero) } label: { Image(systemName: "backward.end.fill") }
+                .disabled(player == nil)
                 .accessibilityLabel("Go to beginning")
-            Button { isPlaying.toggle() } label: {
+            Button {
+                if isPlaying {
+                    player?.pause()
+                } else {
+                    player?.play()
+                }
+                isPlaying.toggle()
+            } label: {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(AetherTheme.background)
                     .frame(width: 42, height: 42)
                     .background(AetherTheme.accent, in: Circle())
             }
+            .disabled(player == nil)
             .accessibilityLabel(isPlaying ? "Pause preview" : "Play preview")
-            Button { } label: { Image(systemName: "forward.end.fill") }
-                .accessibilityLabel("Go to end")
+            Button {
+                guard let player else { return }
+                let current = player.currentTime().seconds
+                let target = current.isFinite ? current + 5 : 5
+                player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+            } label: { Image(systemName: "forward.end.fill") }
+                .disabled(player == nil)
+                .accessibilityLabel("Skip forward five seconds")
             Spacer()
-            Text("00:00:00:00")
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
+            Text(selectedAsset?.originalName ?? "NO MEDIA")
+                .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(AetherTheme.secondaryText)
+                .lineLimit(1)
             Button { timelineExpanded.toggle() } label: {
                 Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 13, weight: .semibold))
@@ -154,6 +208,24 @@ struct EditorWorkspaceView: View {
         .padding(.horizontal, 20)
         .frame(height: 54)
         .background(AetherTheme.surface)
+    }
+
+    private func configurePreview(for assetID: UUID?) {
+        guard
+            let assetID,
+            let asset = project.media.first(where: { $0.id == assetID }),
+            asset.kind == .video || asset.kind == .audio,
+            let url = try? repository.mediaURL(for: asset, projectID: project.id)
+        else {
+            player?.pause()
+            player = nil
+            isPlaying = false
+            return
+        }
+
+        player?.pause()
+        player = AVPlayer(url: url)
+        isPlaying = false
     }
 
     @ViewBuilder
@@ -172,7 +244,7 @@ struct EditorWorkspaceView: View {
                 .padding(.vertical, 12)
                 .background(AetherTheme.surface)
             }
-            TimelinePanel(media: project.media)
+            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID)
             if isWide {
                 EditorToolDock(selection: $selectedTool, onImport: { showingImporter = true })
             }
