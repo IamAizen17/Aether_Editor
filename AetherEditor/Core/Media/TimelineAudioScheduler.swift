@@ -166,8 +166,8 @@ enum TimelineAudioScheduler {
                 let localFadeOut = Double(min(max(settings.fadeOutFrames, 0), duration)) / frameRate
                 let clipFadeInEnd = destinationStartSeconds + localFadeIn
                 let clipFadeOutStart = destinationEndSeconds - localFadeOut
-                let effectiveFadeInEnd = max(inheritedFadeInEndTime ?? clipStartSeconds, clipFadeInEnd)
-                let effectiveFadeOutStart = min(inheritedFadeOutStartTime ?? clipEndSeconds, clipFadeOutStart)
+                let effectiveFadeInEnd = max(inheritedFadeInEndTime ?? destinationStartSeconds, clipFadeInEnd)
+                let effectiveFadeOutStart = min(inheritedFadeOutStartTime ?? destinationEndSeconds, clipFadeOutStart)
                 let fadeIn = min(
                     max(Int((max(effectiveFadeInEnd - clippedStart, 0) * Double(rootFrameRate)).rounded()), 0),
                     destinationDurationFrames
