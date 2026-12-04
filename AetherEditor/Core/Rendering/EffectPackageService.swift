@@ -15,6 +15,7 @@ struct EffectPackageParameter: Codable, Equatable {
 
 struct EffectPackageManifest: Codable, Equatable {
     let schemaVersion: Int
+    let shaderContractVersion: Int
     let id: String
     let name: String
     let category: String
@@ -36,6 +37,7 @@ struct CompiledEffectPackage {
 enum EffectPackageError: LocalizedError {
     case invalidPackage(String)
     case unsupportedSchema(Int)
+    case unsupportedShaderContract(Int)
     case missingMetalDevice
     case compilationFailed(String)
     case packageAlreadyInstalled(String)
@@ -45,11 +47,49 @@ enum EffectPackageError: LocalizedError {
         switch self {
         case .invalidPackage(let reason): return "Invalid effect package: \(reason)"
         case .unsupportedSchema(let version): return "Unsupported effect package schema version: \(version)"
+        case .unsupportedShaderContract(let version): return "Unsupported effect shader contract version: \(version)"
         case .missingMetalDevice: return "Metal is not available on this device."
         case .compilationFailed(let reason): return "Metal shader compilation failed: \(reason)"
         case .packageAlreadyInstalled(let id): return "An effect package with ID \(id) is already installed."
         case .fileOperation(let reason): return "Effect package file operation failed: \(reason)"
         }
+    }
+}
+
+
+enum EffectShaderABI {
+    static let version = 1
+    static let parameterCapacity = 32
+
+    static func packedParameters(
+        for manifest: EffectPackageManifest,
+        overrides: [String: Double] = [:]
+    ) throws -> [Float] {
+        let declaredKeys = Set(manifest.parameters.map(\.key))
+        guard Set(overrides.keys).isSubset(of: declaredKeys) else {
+            throw EffectPackageError.invalidPackage("Parameter values contain an undeclared key.")
+        }
+
+        var packed = [Float](repeating: 0, count: parameterCapacity)
+        for (index, parameter) in manifest.parameters.enumerated() {
+            let value = overrides[parameter.key] ?? parameter.defaultValue
+            guard value.isFinite,
+                  value >= parameter.minimum,
+                  value <= parameter.maximum else {
+                throw EffectPackageError.invalidPackage("Parameter \(parameter.key) is outside its declared range.")
+            }
+            let floatValue = Float(value)
+            guard floatValue.isFinite else {
+                throw EffectPackageError.invalidPackage("Parameter \(parameter.key) cannot be represented as float32.")
+            }
+            packed[index] = floatValue
+        }
+        return packed
+    }
+
+    static func hasValidKernelSignature(_ source: String) -> Bool {
+        let signature = #"(?s)kernel\s+void\s+aether_main\s*\(\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*read\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*0\s*\)\s*\]\]\s*,\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*write\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*1\s*\)\s*\]\]\s*,\s*constant\s+float\s*\*\s*\w+\s*\[\[\s*buffer\s*\(\s*0\s*\)\s*\]\]\s*,\s*uint2\s+\w+\s*\[\[\s*thread_position_in_grid\s*\]\]\s*\)"#
+        return source.range(of: signature, options: .regularExpression) != nil
     }
 }
 
@@ -76,6 +116,9 @@ enum EffectPackageValidator {
     static func validate(manifest: EffectPackageManifest, shaderSource: String) throws {
         guard manifest.schemaVersion == 1 else {
             throw EffectPackageError.unsupportedSchema(manifest.schemaVersion)
+        }
+        guard manifest.shaderContractVersion == EffectShaderABI.version else {
+            throw EffectPackageError.unsupportedShaderContract(manifest.shaderContractVersion)
         }
         guard manifest.id.range(of: "^[a-z0-9]+(?:[.-][a-z0-9]+)*$", options: .regularExpression) != nil else {
             throw EffectPackageError.invalidPackage("The package ID must use lowercase letters, numbers, dots or hyphens.")
@@ -104,8 +147,8 @@ enum EffectPackageValidator {
         guard shaderSource.utf8.count <= maximumShaderBytes else {
             throw EffectPackageError.invalidPackage("shader.metal exceeds the 1 MB limit.")
         }
-        guard shaderSource.contains("aether_main") else {
-            throw EffectPackageError.invalidPackage("The shader does not declare the aether_main entry point.")
+        guard EffectShaderABI.hasValidKernelSignature(shaderSource) else {
+            throw EffectPackageError.invalidPackage("aether_main does not match shader ABI v1.")
         }
         guard manifest.parameters.count <= maximumParameters else {
             throw EffectPackageError.invalidPackage("An effect can define at most 32 parameters.")

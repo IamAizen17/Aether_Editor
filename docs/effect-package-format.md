@@ -23,6 +23,7 @@ The current implementation treats `.aethereffect` as a directory package, not a 
 ```json
 {
   "schemaVersion": 1,
+  "shaderContractVersion": 1,
   "id": "com.toxxic.glow",
   "name": "Glow",
   "category": "Stylize",
@@ -47,9 +48,28 @@ The current implementation treats `.aethereffect` as a directory package, not a 
 
 All parameter values are finite scalar numbers. Keys are unique identifiers. The current schema supports up to 32 parameters. Parameter order in the manifest is the stable order used when constructing the shader parameter buffer.
 
-## Shader contract
+## Shader contract ABI v1
 
-The shader must compile as Metal source and expose a kernel function named `aether_main`. The renderer will supply a source texture, destination texture and a packed parameter buffer in a later integration step. A package is not considered renderable merely because its metadata validates or its source compiles.
+The manifest must include `shaderContractVersion: 1`. Unsupported contract versions are rejected before shader compilation or installation.
+
+The Metal entry point has this exact argument order and resource binding contract:
+
+```metal
+kernel void aether_main(
+    texture2d<half, access::read> inputTexture [[texture(0)]],
+    texture2d<half, access::write> outputTexture [[texture(1)]],
+    constant float *parameters [[buffer(0)]],
+    uint2 position [[thread_position_in_grid]]
+)
+```
+
+- **Textures:** slot 0 is read-only input; slot 1 is write-only output. Both are matching-size `.rgba16Float` textures. In-place processing is not supported.
+- **Pixels:** coordinates are integer pixel coordinates with the top-left pixel at (0, 0). The host dispatches the output dimensions. Every kernel must bounds-check the output coordinates before reading or writing.
+- **Colour and alpha:** texture values are linear-sRGB, premultiplied-alpha RGBA values. Shaders must preserve that representation unless the effect's documented output semantics explicitly state otherwise.
+- **Parameters:** buffer 0 is exactly 32 contiguous IEEE-754 float32 values. Entries follow the manifest's `parameters` order; unused entries are zero. Parameter indices are stable only within a package version. Values must be finite and within each declared range.
+- **Failure behavior:** invalid ABI metadata or a mismatched function signature rejects the package. Compilation, pipeline creation or command execution failures fail the render request; no partially written output is published.
+
+A package is not considered renderable merely because its metadata validates or its source compiles. Runtime execution and texture conversion are separate integration milestones.
 
 ## Validation and limits
 

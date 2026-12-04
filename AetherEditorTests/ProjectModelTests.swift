@@ -501,6 +501,7 @@ extension ProjectModelTests {
     func testEffectPackageManifestValidatesAndDecodes() throws {
         let manifest = EffectPackageManifest(
             schemaVersion: 1,
+            shaderContractVersion: 1,
             id: "com.toxxic.glow",
             name: "Glow",
             category: "Stylize",
@@ -524,7 +525,7 @@ extension ProjectModelTests {
         let data = try JSONEncoder().encode(manifest)
         let decoded = try EffectPackageValidator.decodeAndValidate(
             manifestData: data,
-            shaderSource: "kernel void aether_main() {}"
+            shaderSource: validEffectShader
         )
         XCTAssertEqual(decoded, manifest)
     }
@@ -541,6 +542,7 @@ extension ProjectModelTests {
         )
         let manifest = EffectPackageManifest(
             schemaVersion: 1,
+            shaderContractVersion: 1,
             id: "com.toxxic.test",
             name: "Test",
             category: "Utility",
@@ -553,7 +555,7 @@ extension ProjectModelTests {
         )
         XCTAssertThrowsError(try EffectPackageValidator.validate(
             manifest: manifest,
-            shaderSource: "kernel void aether_main() {}"
+            shaderSource: validEffectShader
         ))
     }
 
@@ -569,6 +571,7 @@ extension ProjectModelTests {
         )
         let manifest = EffectPackageManifest(
             schemaVersion: 1,
+            shaderContractVersion: 1,
             id: "com.toxxic.test",
             name: "Test",
             category: "Utility",
@@ -581,13 +584,14 @@ extension ProjectModelTests {
         )
         XCTAssertThrowsError(try EffectPackageValidator.validate(
             manifest: manifest,
-            shaderSource: "kernel void aether_main() {}"
+            shaderSource: validEffectShader
         ))
     }
 
     func testEffectPackageRejectsUnexpectedShaderEntryPoint() {
         let manifest = EffectPackageManifest(
             schemaVersion: 1,
+            shaderContractVersion: 1,
             id: "com.toxxic.test",
             name: "Test",
             category: "Utility",
@@ -607,6 +611,51 @@ extension ProjectModelTests {
     func testEffectPackageRejectsUnsupportedSchemaVersion() {
         let manifest = EffectPackageManifest(
             schemaVersion: 99,
+            shaderContractVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: []
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: validEffectShader
+        ))
+    }
+
+    func testEffectPackageRejectsUnsupportedShaderContractVersion() {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 99,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: []
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: validEffectShader
+        )) { error in
+            guard case EffectPackageError.unsupportedShaderContract(99) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
+    func testEffectPackageRejectsLegacyShaderSignature() {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
             id: "com.toxxic.test",
             name: "Test",
             category: "Utility",
@@ -622,6 +671,72 @@ extension ProjectModelTests {
             shaderSource: "kernel void aether_main() {}"
         ))
     }
+
+    func testEffectPackageParameterBufferUsesManifestOrderAndZeroPadding() throws {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: [
+                EffectPackageParameter(key: "first", title: "First", defaultValue: 0.25, minimum: 0, maximum: 1, step: 0.01, unit: nil),
+                EffectPackageParameter(key: "second", title: "Second", defaultValue: 0.5, minimum: 0, maximum: 2, step: 0.01, unit: nil)
+            ]
+        )
+        let values = try EffectShaderABI.packedParameters(for: manifest, overrides: ["second": 1.5])
+        XCTAssertEqual(values.count, EffectShaderABI.parameterCapacity)
+        XCTAssertEqual(values[0], 0.25, accuracy: 0.0001)
+        XCTAssertEqual(values[1], 1.5, accuracy: 0.0001)
+        XCTAssertTrue(values.dropFirst(2).allSatisfy { $0 == 0 })
+    }
+
+    func testEffectPackageParameterBufferRejectsUnknownAndOutOfRangeValues() {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: [
+                EffectPackageParameter(key: "amount", title: "Amount", defaultValue: 0.5, minimum: 0, maximum: 1, step: 0.01, unit: nil)
+            ]
+        )
+        XCTAssertThrowsError(try EffectShaderABI.packedParameters(for: manifest, overrides: ["unknown": 0.5]))
+        XCTAssertThrowsError(try EffectShaderABI.packedParameters(for: manifest, overrides: ["amount": 2]))
+        XCTAssertThrowsError(try EffectShaderABI.packedParameters(for: manifest, overrides: ["amount": .infinity]))
+    }
+
+    private var validEffectShader: String {
+        """
+        #include <metal_stdlib>
+        using namespace metal;
+
+        kernel void aether_main(
+            texture2d<half, access::read> inputTexture [[texture(0)]],
+            texture2d<half, access::write> outputTexture [[texture(1)]],
+            constant float *parameters [[buffer(0)]],
+            uint2 position [[thread_position_in_grid]]
+        ) {
+            if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) {
+                return;
+            }
+            half4 color = inputTexture.read(position);
+            outputTexture.write(color, position);
+        }
+        """
+    }
+
 }
 
 

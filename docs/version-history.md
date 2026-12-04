@@ -21,3 +21,9 @@
 - Added a shared CPU/Metal Core Image render context and ordered CIImage render graph; built-in effect rendering now uses the graph.
 - Added Metal shader compilation, compute-pipeline caching, compute dispatch and a texture pool bounded by both object count and estimated allocation bytes.
 - Added render graph and Metal execution tests. Simulator validation is pending; the initial CI compile error in texture-pool initialization was corrected before the latest run.
+
+
+## 2026-12-04: Shader package ABI v1
+- Defined a versioned Metal package-kernel signature, texture and colour contract, coordinate convention, and fixed manifest-ordered float32 parameter buffer.
+- Added ABI version/signature validation and deterministic parameter packing with bounds and finite-value checks.
+- Added regression tests for unsupported ABI versions, legacy signatures, parameter ordering, zero padding and invalid values.

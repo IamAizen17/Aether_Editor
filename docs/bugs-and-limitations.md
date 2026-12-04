@@ -31,5 +31,5 @@
 
 ## Rendering foundation
 - The Phase 1 render graph currently handles the existing built-in Core Image effect stack. The full composition compositor still uses its existing UIKit/Core Image layer assembly path; playback and export do not yet share a unified render graph.
-- Metal shader compilation, compute-pipeline creation, dispatch and bounded texture reuse are available as low-level services. Installed .aethereffect packages are not yet bound to a versioned GPU texture/buffer ABI or executed by the composition renderer.
-- Render scheduling, cancellation, frame-cache integration and full composition-renderer migration remain incomplete. Simulator validation of the Phase 1 additions is pending.
+- Metal shader compilation, compute-pipeline creation, dispatch and bounded texture reuse are available as low-level services. Shader ABI v1 is defined and validated, including its texture, colour, coordinate and parameter-buffer contract. Installed `.aethereffect` kernels are still not executed by the composition renderer; GPU texture conversion and render-target integration remain open.
+- Render scheduling, cancellation, frame-cache integration and full composition-renderer migration remain incomplete. The rendering foundation passed Simulator build and tests in workflow run `47364548084`; the later task-ledger-only commit is awaiting its own Simulator workflow.
