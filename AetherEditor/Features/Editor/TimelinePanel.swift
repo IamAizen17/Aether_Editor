@@ -227,8 +227,8 @@ struct TimelinePanel: View {
                             .overlay {
                                 ZStack {
                                     if asset.kind == .audio, let waveform = waveforms[asset.id] {
-                                        let startFraction = min(max(Double(clip.sourceStartFrame) / Double(frameRate) / max(waveform.durationSeconds, 0.001), 0), 1)
-                                        let sourceDuration = Double(clip.durationFrames) * clip.playbackRate / Double(frameRate)
+                                        let startFraction = min(max(Double(clip.sourceStartFrame) / Double(TimelineTimebase.normalizedFrameRate(frameRate)) / max(waveform.durationSeconds, 0.001), 0), 1)
+                                        let sourceDuration = Double(clip.durationFrames) * clip.playbackRate / Double(TimelineTimebase.normalizedFrameRate(frameRate))
                                         let endFraction = min(max(startFraction + sourceDuration / max(waveform.durationSeconds, 0.001), startFraction), 1)
                                         AudioWaveformShape(
                                             samples: waveform.samples,
