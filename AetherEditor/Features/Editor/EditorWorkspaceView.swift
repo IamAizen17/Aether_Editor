@@ -126,7 +126,8 @@ struct EditorWorkspaceView: View {
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
     private var timelineDuration: Double {
         let frames = activeComposition?.durationFrames ?? project.clips.map(\.endFrame).max() ?? 0
-        return max(TimelineTimebase.seconds(for: frames, frameRate: project.frameRate), project.duration, 1)
+        let seconds = TimelineTimebase.seconds(for: frames, frameRate: activeComposition?.frameRate ?? project.frameRate)
+        return max(activeComposition?.id == project.rootCompositionID ? max(seconds, project.duration) : seconds, 1)
     }
 
     private var selectedTimelineClips: [TimelineClip] {
@@ -895,59 +896,113 @@ struct EditorWorkspaceView: View {
     private func duplicateSelectedLayers() {
         let assets = selectedAssets
         var duplicatedIDs: [UUID] = []
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
+
         for asset in assets {
-            if let rootIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }),
-               let layerIndex = project.compositions[rootIndex].layers.firstIndex(where: { $0.id == asset.id }) {
-                var copy = project.compositions[rootIndex].layers[layerIndex]
-                copy.id = UUID()
-                copy.name += " Copy"
-                copy.trackIndex = (project.compositions[rootIndex].layers.map(\.trackIndex).max() ?? 0) + 1
-                copy.startFrame += max(project.frameRate, 1)
-                project.compositions[rootIndex].layers.append(copy)
-                project.compositions[rootIndex].revision += 1
-                duplicatedIDs.append(copy.id)
-            } else if let source = project.media.first(where: { $0.id == asset.id }) {
+            guard let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == asset.id }) else { continue }
+            var copy = project.compositions[compositionIndex].layers[layerIndex]
+            copy.id = UUID()
+            copy.name += " Copy"
+            copy.trackIndex = (project.compositions[compositionIndex].layers.map(\.trackIndex).max() ?? 0) + 1
+            copy.startFrame += max(project.frameRate, 1)
+
+            if copy.source == .media, let sourceID = copy.sourceMediaID,
+               let source = project.media.first(where: { $0.id == sourceID }) {
                 var duplicate = source
                 duplicate.id = UUID()
-                duplicate.originalName = "\(source.originalName) Copy"
+                duplicate.originalName += " Copy"
                 project.media.append(duplicate)
-                let sourceClips = project.clips.filter { $0.mediaID == source.id }
-                let copied = sourceClips.map { clip -> TimelineClip in
-                    var copy = clip
-                    copy.id = UUID()
-                    copy.mediaID = duplicate.id
-                    copy.trackIndex = project.media.count - 1
-                    copy.startFrame += max(project.frameRate, 1)
-                    return copy
+                copy.sourceMediaID = duplicate.id
+                copy.clips = copy.clips.map { clip in
+                    var segment = clip
+                    segment.id = UUID()
+                    segment.mediaID = duplicate.id
+                    segment.startFrame += max(project.frameRate, 1)
+                    return segment
                 }
-                project.clips.append(contentsOf: copied)
-                duplicatedIDs.append(duplicate.id)
+                if compositionID == project.rootCompositionID {
+                    project.clips.append(contentsOf: copy.clips)
+                }
+            } else {
+                copy.clips = copy.clips.map { clip in
+                    var segment = clip
+                    segment.id = UUID()
+                    segment.startFrame += max(project.frameRate, 1)
+                    return segment
+                }
             }
+
+            project.compositions[compositionIndex].layers.append(copy)
+            duplicatedIDs.append(copy.id)
         }
-        TimelineGraphEngine.synchronizeRoot(project: &project)
+
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        if compositionID == project.rootCompositionID {
+            TimelineGraphEngine.synchronizeRoot(project: &project)
+        }
         store.save(project)
         selectedAssetIDs = Set(duplicatedIDs)
         selectedAssetID = duplicatedIDs.first
         isSelectionMode = duplicatedIDs.count > 1
     }
 
-    private func pullSelectedClipsToPlayhead(preserveSpacing: Bool) {
-        let selectedClips = project.clips.filter { selectedAssetIDs.contains($0.mediaID) }
-        let playhead = TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate)
-        let moved = TimelineEngine.pullToPlayhead(selectedClips, frame: playhead, preserveSpacing: preserveSpacing)
-        let movedByID = Dictionary(uniqueKeysWithValues: moved.map { ($0.id, $0) })
-        project.clips = project.clips.map { movedByID[$0.id] ?? $0 }
+    private func applySelectedTimelineClips(_ operation: ([TimelineClip]) -> [TimelineClip]) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
+        let selectedLayers = project.compositions[compositionIndex].layers.filter { selectedAssetIDs.contains($0.id) }
+        let clips = selectedLayers.flatMap { layer -> [TimelineClip] in
+            if layer.clips.isEmpty {
+                return [TimelineClip(id: layer.id, mediaID: layer.id, trackIndex: layer.trackIndex, startFrame: layer.startFrame, durationFrames: layer.durationFrames)]
+            }
+            return layer.clips
+        }
+        let updated = operation(clips)
+        let updatedByID = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0) })
+
+        for layerIndex in project.compositions[compositionIndex].layers.indices where selectedAssetIDs.contains(project.compositions[compositionIndex].layers[layerIndex].id) {
+            let layerID = project.compositions[compositionIndex].layers[layerIndex].id
+            if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
+                if let synthetic = updatedByID[layerID] {
+                    project.compositions[compositionIndex].layers[layerIndex].startFrame = synthetic.startFrame
+                }
+            } else {
+                project.compositions[compositionIndex].layers[layerIndex].clips = project.compositions[compositionIndex].layers[layerIndex].clips.map { updatedByID[$0.id] ?? $0 }
+            }
+            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+            if !layerClips.isEmpty {
+                let first = layerClips.map(\.startFrame).min() ?? 0
+                let last = layerClips.map(\.endFrame).max() ?? first + 1
+                project.compositions[compositionIndex].layers[layerIndex].startFrame = first
+                project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
+            }
+        }
+
+        if compositionID == project.rootCompositionID {
+            project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
+        }
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
+        schedulePrecompositionPrefetch()
+    }
+
+    private func pullSelectedClipsToPlayhead(preserveSpacing: Bool) {
+        let playhead = TimelineTimebase.frame(for: currentTime, frameRate: activeComposition?.frameRate ?? project.frameRate)
+        applySelectedTimelineClips { clips in
+            TimelineEngine.pullToPlayhead(clips, frame: playhead, preserveSpacing: preserveSpacing)
+        }
     }
 
     private func alignSelectedClips(edge: ClipAlignment) {
-        let clips = project.clips.filter { selectedAssetIDs.contains($0.mediaID) }
         let alignment: String
-        switch edge { case .left: alignment = "left"; case .center: alignment = "center"; case .right: alignment = "right" }
-        let aligned = TimelineEngine.align(clips, edge: alignment)
-        let alignedByID = Dictionary(uniqueKeysWithValues: aligned.map { ($0.id, $0) })
-        project.clips = project.clips.map { alignedByID[$0.id] ?? $0 }
-        store.save(project)
+        switch edge {
+        case .left: alignment = "left"
+        case .center: alignment = "center"
+        case .right: alignment = "right"
+        }
+        applySelectedTimelineClips { clips in
+            TimelineEngine.align(clips, edge: alignment)
+        }
     }
 
     private func timecode(_ seconds: Double) -> String {
@@ -1341,25 +1396,9 @@ struct EditorWorkspaceView: View {
     }
 
     private func duplicateSelectedLayer() {
-        guard let asset = selectedAsset else { return }
-        if let rootIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }),
-           let layerIndex = project.compositions[rootIndex].layers.firstIndex(where: { $0.id == asset.id }) {
-            var copy = project.compositions[rootIndex].layers[layerIndex]
-            copy.id = UUID()
-            copy.name += " Copy"
-            copy.trackIndex = (project.compositions[rootIndex].layers.map(\.trackIndex).max() ?? 0) + 1
-            project.compositions[rootIndex].layers.append(copy)
-            project.compositions[rootIndex].revision += 1
-            store.save(project)
-            selectedAssetID = copy.id
-        } else {
-            guard var copy = project.media.first(where: { $0.id == asset.id }) else { return }
-            copy.id = UUID()
-            copy.originalName = "\(asset.originalName) Copy"
-            project.media.append(copy)
-            store.save(project)
-            selectedAssetID = copy.id
-        }
+        guard let selectedAssetID else { return }
+        selectedAssetIDs = [selectedAssetID]
+        duplicateSelectedLayers()
     }
 
     private func copySelectedLayer() {
@@ -1410,6 +1449,7 @@ struct EditorWorkspaceView: View {
             removeGraphLayer(asset.id)
         } else if let source = project.media.first(where: { $0.id == asset.id }) {
             if copiedAsset?.relativePath == source.relativePath { copiedAsset = nil }
+            removeGraphLayer(asset.id)
             project = store.removeMedia(source, from: project)
         }
         selectedAssetID = nil
