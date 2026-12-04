@@ -433,3 +433,41 @@ final class TimelineEngineTests: XCTestCase {
     }
 
 }
+
+
+final class TimelineEffectTests: XCTestCase {
+    func testEffectCatalogProvidesDefaultsForEveryKind() {
+        XCTAssertEqual(TimelineEffectKind.allCases.count, 7)
+        for kind in TimelineEffectKind.allCases {
+            let effect = TimelineEffect(kind: kind)
+            XCTAssertEqual(effect.kind, kind)
+            XCTAssertTrue(effect.isEnabled)
+            XCTAssertEqual(Set(effect.parameters.keys), Set(kind.defaultParameters.keys))
+        }
+    }
+
+    func testEffectParametersRoundTripThroughCodable() throws {
+        let effect = TimelineEffect(
+            kind: .brightnessContrast,
+            isEnabled: false,
+            parameters: ["brightness": 0.35, "contrast": 1.6]
+        )
+        let data = try JSONEncoder().encode(effect)
+        let decoded = try JSONDecoder().decode(TimelineEffect.self, from: data)
+        XCTAssertEqual(decoded, effect)
+    }
+
+    func testLegacyRadialBlurEffectDecodes() throws {
+        let json = """
+        {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "kind": "radialBlur",
+          "isEnabled": true,
+          "parameters": { "radius": 18 }
+        }
+        """.data(using: .utf8)!
+        let effect = try JSONDecoder().decode(TimelineEffect.self, from: json)
+        XCTAssertEqual(effect.kind, .radialBlur)
+        XCTAssertEqual(effect.parameters["radius"], 18)
+    }
+}

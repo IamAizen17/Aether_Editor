@@ -448,24 +448,73 @@ private struct EffectParameterControl: View {
     let value: Double
     let onChange: (Double) -> Void
     @State private var editingValue: Double = 0
+    @State private var dragStartValue: Double = 0
+
+    private var rangeSpan: Double { max(parameter.range.upperBound - parameter.range.lowerBound, 0.0001) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text(parameter.title.uppercased()).font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(0.7).foregroundStyle(AetherTheme.secondaryText)
+                Text(parameter.title.uppercased())
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(0.7)
+                    .foregroundStyle(AetherTheme.secondaryText)
                 Spacer()
-                Text("\(value, specifier: "%.2f")\(parameter.suffix)")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.accent)
+                TextField("0", value: $editingValue, format: .number.precision(.fractionLength(0...2)))
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(AetherTheme.accent)
+                    .frame(width: 82)
+                    .onSubmit { commitValue() }
             }
-            Slider(value: $editingValue, in: parameter.range, step: parameter.step) { editing in
-                if !editing { onChange(editingValue) }
+
+            GeometryReader { geometry in
+                let width = max(geometry.size.width, 1)
+                Canvas { context, size in
+                    let center = size.width / 2
+                    for index in -24...24 {
+                        let x = center + CGFloat(index) * 6
+                        let major = index.isMultiple(of: 5)
+                        let height: CGFloat = major ? 15 : 7
+                        var tick = Path()
+                        tick.move(to: CGPoint(x: x, y: size.height - height))
+                        tick.addLine(to: CGPoint(x: x, y: size.height))
+                        context.stroke(tick, with: .color(major ? AetherTheme.secondaryText : AetherTheme.separator), lineWidth: 1)
+                    }
+                }
+                .overlay {
+                    Rectangle().fill(AetherTheme.accent).frame(width: 2, height: 24)
+                        .shadow(color: AetherTheme.accent.opacity(0.35), radius: 4)
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { gesture in
+                            if gesture.translation == .zero { dragStartValue = editingValue }
+                            let sensitivity = rangeSpan * 0.42 / width
+                            let raw = dragStartValue + Double(gesture.translation.width) * sensitivity
+                            let snapped = (raw / parameter.step).rounded() * parameter.step
+                            editingValue = min(max(snapped, parameter.range.lowerBound), parameter.range.upperBound)
+                        }
+                        .onEnded { _ in commitValue() }
+                )
             }
-            .tint(AetherTheme.accent)
+            .frame(height: 26)
+            Text("\(parameter.range.lowerBound, specifier: "%.0f")\(parameter.suffix)  ·  Drag to adjust  ·  \(parameter.range.upperBound, specifier: "%.0f")\(parameter.suffix)")
+                .font(.system(size: 8, design: .monospaced))
+                .foregroundStyle(AetherTheme.subtleText)
         }
         .onAppear { editingValue = value }
         .onChange(of: value) { editingValue = $0 }
         .padding(12)
         .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func commitValue() {
+        let snapped = (editingValue / parameter.step).rounded() * parameter.step
+        editingValue = min(max(snapped, parameter.range.lowerBound), parameter.range.upperBound)
+        onChange(editingValue)
     }
 }
 
