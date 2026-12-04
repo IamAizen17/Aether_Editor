@@ -68,6 +68,7 @@ struct EditorWorkspaceView: View {
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
     @State private var isPlaying = false
+    @StateObject private var playbackDriver = CompositionPlaybackDriver()
     @State private var currentTime: Double = 0
     @State private var selectedAssetHasAudio = false
     @State private var loopEnabled = false
@@ -230,6 +231,9 @@ struct EditorWorkspaceView: View {
         .onAppear(perform: prepareWorkspace)
         .onChange(of: selectedAssetID, perform: handleSelectionChange)
         .onChange(of: project.previewSettings.quality) { previewQuality = $0 }
+        .onChange(of: playbackDriver.frame, perform: handlePlaybackFrameChange)
+        .onChange(of: playbackDriver.isPlaying, perform: handlePlaybackStateChange)
+        .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
         .onChange(of: project.media, perform: handleMediaChange)
         .onChange(of: selectedPhotoItems, perform: handleSelectedPhotoItems)
         .onDisappear(perform: closeWorkspace)
@@ -325,6 +329,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func closeWorkspace() {
+        playbackDriver.stop()
         frameCompositor.cancelActiveRender()
         player?.pause()
         removeLoopObserver()
@@ -336,6 +341,7 @@ struct EditorWorkspaceView: View {
 
     private func handleScenePhase(_ phase: ScenePhase) {
         if phase == .background {
+            playbackDriver.pause()
             frameCompositor.cancelActiveRender()
             compositionPrefetchTask?.cancel()
             compositionPrefetchTask = nil
@@ -440,8 +446,7 @@ struct EditorWorkspaceView: View {
                             Image(systemName: "gobackward.10").font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.82))
                         }
                         Button {
-                            if isPlaying { player?.pause() } else { player?.play() }
-                            isPlaying.toggle()
+                            togglePlayback()
                         } label: {
                             Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                                 .font(.system(size: 21, weight: .bold))
@@ -450,7 +455,7 @@ struct EditorWorkspaceView: View {
                                 .background(AetherTheme.accent, in: Circle())
                                 .shadow(color: AetherTheme.accent.opacity(0.28), radius: 18, y: 5)
                         }
-                        .disabled(player == nil)
+                        .disabled(activeComposition == nil)
                         Button { seekTimeline(to: min(currentTime + 1, timelineDuration)) } label: {
                             Image(systemName: "goforward.10").font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.82))
                         }
@@ -962,8 +967,7 @@ struct EditorWorkspaceView: View {
                 }
                 .accessibilityLabel("Previous marker")
                 Button {
-                    if isPlaying { player?.pause() } else { player?.play() }
-                    isPlaying.toggle()
+                    togglePlayback()
                 } label: {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 14, weight: .bold))
@@ -975,7 +979,11 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel(isPlaying ? "Pause" : "Play")
                 .onLongPressGesture(minimumDuration: 0.45) {
                     loopEnabled.toggle()
-                    if loopEnabled { player?.seek(to: .zero); player?.play(); isPlaying = true }
+                    playbackDriver.setLoopEnabled(loopEnabled)
+                    if loopEnabled {
+                        playbackDriver.seek(to: 0)
+                        playbackDriver.play()
+                    }
                 }
                 Button { jumpToMarker(1) } label: {
                     Image(systemName: "forward.end.fill").frame(width: 26, height: 36)
@@ -1339,23 +1347,52 @@ struct EditorWorkspaceView: View {
         showingImporter = true
     }
 
-    private func scrubTimeline(to seconds: Double) {
-        if isPlaying {
-            player?.pause()
-            isPlaying = false
+    private func togglePlayback() {
+        if playbackDriver.isPlaying {
+            playbackDriver.pause()
+        } else {
+            playbackDriver.play()
         }
+    }
+
+    private func handlePlaybackFrameChange(_ frame: Int) {
+        guard let composition = activeComposition else { return }
+        currentTime = TimelineTimebase.seconds(for: frame, frameRate: composition.frameRate)
+        if frame.isMultiple(of: 2) {
+            schedulePrecompositionPrefetch(idle: false)
+        }
+    }
+
+    private func handlePlaybackStateChange(_ playing: Bool) {
+        isPlaying = playing
+        if playing {
+            player?.play()
+        } else {
+            player?.pause()
+        }
+    }
+
+    private func scrubTimeline(to seconds: Double) {
+        playbackDriver.pause()
+        player?.pause()
+        isPlaying = false
         let frameRate = activeComposition?.frameRate ?? project.frameRate
         let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
         let maxFrame = TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate)
-        currentTime = TimelineTimebase.seconds(for: min(max(frame, 0), maxFrame), frameRate: frameRate)
+        let boundedFrame = min(max(frame, 0), maxFrame)
+        currentTime = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
+        playbackDriver.seek(to: boundedFrame)
     }
 
     private func seekTimeline(to seconds: Double) {
         frameCompositor.cancelActiveRender()
-        let frame = TimelineTimebase.frame(for: seconds, frameRate: project.frameRate)
-        let boundedFrame = min(frame, TimelineTimebase.frame(for: timelineDuration, frameRate: project.frameRate))
-        let bounded = TimelineTimebase.seconds(for: boundedFrame, frameRate: project.frameRate)
+        playbackDriver.pause()
+        let frameRate = activeComposition?.frameRate ?? project.frameRate
+        let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
+        let boundedFrame = min(frame, TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate))
+        let bounded = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
         currentTime = bounded
+        playbackDriver.seek(to: boundedFrame)
         frameCache.removeAll()
         previewCache.cancelPrefetch()
         compositionPrefetchTask?.cancel()
@@ -1375,6 +1412,8 @@ struct EditorWorkspaceView: View {
     }
 
     private func configurePlayer() {
+        playbackDriver.pause()
+        isPlaying = false
         frameCompositor.cancelActiveRender()
         removeLoopObserver()
         previewCache.cancelPrefetch()
@@ -1423,7 +1462,7 @@ struct EditorWorkspaceView: View {
             if seconds.isFinite {
                 let localFrames = max(sourceFrame - (selectedClip?.sourceStartFrame ?? 0), 0)
                 let compositionFrame = (selectedClip?.startFrame ?? 0) + Int((Double(localFrames) / (selectedClip?.playbackRate ?? 1)).rounded())
-                currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate)
+                if !playbackDriver.isPlaying { currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate) }
             }
             if cacheFramesWhenIdle, sourceFrame.isMultiple(of: 12) {
                 schedulePrecompositionPrefetch(idle: false)
@@ -1453,6 +1492,9 @@ struct EditorWorkspaceView: View {
             currentTime = 0
         }
         isPlaying = false
+        if let composition = activeComposition {
+            playbackDriver.configure(frameRate: composition.frameRate, durationFrames: composition.durationFrames, initialFrame: currentFrame, loopEnabled: loopEnabled)
+        }
         schedulePrecompositionPrefetch()
     }
 
@@ -1618,7 +1660,7 @@ struct EditorWorkspaceView: View {
         let activeFrame = currentFrame
 
         compositionPrefetchTask = Task { @MainActor in
-            let coalescingDelay: UInt64 = idle && cacheEnabled ? 1_400_000_000 : 220_000_000
+            let coalescingDelay: UInt64 = idle && cacheEnabled ? 1_400_000_000 : (playbackDriver.isPlaying ? 16_000_000 : 220_000_000)
             try? await Task.sleep(nanoseconds: coalescingDelay)
             guard !Task.isCancelled, project.id == projectID else {
                 compositionPrefetchTask = nil

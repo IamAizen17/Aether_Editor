@@ -64,3 +64,9 @@
 - Added deterministic effect-stack signatures to render request identities and precomposition cache variants, covering built-in effect parameters and package references/overrides.
 - Made package-render context setup errors propagate through the throwing renderer API instead of being silently converted to an empty result.
 - Added effect-stack request identity regression coverage. Simulator verification is pending.
+
+
+## 2026-12-04: Live composition clock driver
+- Added a CADisplayLink playback driver over the deterministic composition clock, including play, pause, loop, seek and end-of-composition transitions.
+- Connected workspace playhead updates to frame-based preview prefetch, with cancellation on seek, player reconfiguration, backgrounding and workspace close.
+- Kept selected-source AVPlayer as the current audio source; multi-track audio mixing remains open. Simulator verification is pending.

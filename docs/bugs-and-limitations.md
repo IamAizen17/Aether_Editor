@@ -36,6 +36,6 @@
 
 - Render request tokens suppress stale compositor results and cancel outstanding AVAssetImageGenerator requests when a newer frame request starts. Precomposition cache keys now include output-size variant, colour-space contract, composition revision and a stable digest of built-in/package effect parameters. Media-source decode cache keys remain source-frame based because decoded source frames are resolution-independent only within their configured generator size.
 
-- The composition clock and frame scheduler are implemented as deterministic services and are used by the offline compositor. The workspace still uses selected-source AVPlayer playback; synchronized multi-track live preview and audio mixing are not yet connected.
+- The composition clock is connected to a CADisplayLink-driven workspace playhead and preview prefetch. Video composition rendering remains asynchronous and cache-backed; AVPlayer still supplies only the selected source's audio, so simultaneous multi-track live playback and audio mixing remain open.
 
 - Package effects are now part of the persistent timeline layer model and execute in the composition compositor. The effects panel does not yet expose installed-package browsing, preview thumbnails or package-specific parameter controls.

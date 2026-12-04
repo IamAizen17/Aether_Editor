@@ -38,3 +38,7 @@ The frame scheduler resolves visible layer order and source-frame mapping from c
 
 ## Composition package effects
 Timeline layers persist package ID, required version, enabled state and parameter overrides independently from built-in effect types. The compositor resolves installed packages, caches compiled libraries, and appends package kernels to the same ordered effect graph. A missing package/version or GPU execution failure rejects the composition frame instead of silently publishing an unprocessed or partial result. Call `reloadInstalledEffectPackages()` after package installation or removal.
+
+
+## Live preview clock
+The workspace uses a CADisplayLink driver to sample the monotonic composition clock at display refresh, publish integer frame changes, and schedule bounded frame-preview work. Seeking resets the clock anchor and invalidates stale render requests. The currently selected AVPlayer source remains the audio source; simultaneous multi-track audio/video playback is not yet implemented.

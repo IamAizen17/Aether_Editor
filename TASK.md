@@ -222,7 +222,8 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 ### Phase 2: Real-time composition playback and export pipeline
 Phase 2 builds on the completed Phase 1 renderer. The goal is one frame-accurate composition evaluator shared by preview and export, with synchronized audio/video playback and a recoverable export queue.
 
-- [x] Introduce a deterministic composition playback clock using the project frame rate and monotonic host-time input; live display-link integration remains open.
+- [x] Introduce a deterministic composition playback clock using the project frame rate and monotonic host-time input.
+- [x] Connect the clock to a CADisplayLink-driven workspace playhead, frame-accurate seeks and preview prefetch requests; selected-source AVPlayer audio remains a single-track preview path.
 - [x] Add deterministic active-layer and source-frame scheduling for visible tracks at a requested composition frame and integrate it with the compositor.
 - [ ] Resolve source time from clip start, source-in, playback rate, trim range and reverse/hold behavior with explicit boundary handling.
 - [ ] Add bounded asynchronous frame decoding and prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
