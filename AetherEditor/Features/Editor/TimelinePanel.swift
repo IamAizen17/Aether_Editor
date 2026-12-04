@@ -58,7 +58,7 @@ struct TimelinePanel: View {
     private func trackRow(_ asset: MediaAsset, index: Int) -> some View {
         let selected = selectedAssetID == asset.id
         return HStack(spacing: 0) {
-            Button { selectedAssetID = asset.id } label: {
+            Button { selectedAssetID = selectedAssetID == asset.id ? nil : asset.id } label: {
                 HStack(spacing: 7) {
                     Image(systemName: icon(for: asset.kind))
                         .font(.system(size: 11, weight: .semibold))
@@ -82,7 +82,7 @@ struct TimelinePanel: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
-                Button { selectedAssetID = asset.id } label: { Label("Select Layer", systemImage: "cursorarrow") }
+                Button { selectedAssetID = selectedAssetID == asset.id ? nil : asset.id } label: { Label("Select Layer", systemImage: "cursorarrow") }
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
