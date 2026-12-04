@@ -638,6 +638,7 @@ struct EditorWorkspaceView: View {
             isSelectedLayerLocked: layerLocked,
             showKeyframeTracks: showKeyframeTracks,
             markers: project.markers,
+            keyframes: rootComposition?.layers.first(where: { $0.id == selectedAssetID })?.keyframes ?? [],
             currentTime: $currentTime,
             duration: timelineDuration,
             frameRate: project.frameRate,
@@ -1220,6 +1221,25 @@ struct EditorWorkspaceView: View {
         }
     }
 
+
+    private func addCurrentKeyframe() {
+        guard let layerID = selectedAssetID,
+              let compositionIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }) else { return }
+        let frame = TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate)
+        var layer = project.compositions[compositionIndex].layers[layerIndex]
+        let transform = layer.transform
+        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "position", frame: frame, values: [transform.positionX, transform.positionY])
+        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "scale", frame: frame, values: [transform.scaleX, transform.scaleY])
+        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "rotation", frame: frame, values: [transform.rotation])
+        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "opacity", frame: frame, values: [transform.opacity])
+        project.compositions[compositionIndex].layers[layerIndex] = layer
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: project.rootCompositionID)
+        store.save(project)
+        showKeyframeTracks = true
+        schedulePrecompositionPrefetch()
+    }
+
     private func addMarker() {
         project.markers = TimelineEngine.toggleMarker(project.markers, at: currentFrame)
         store.save(project)
@@ -1240,6 +1260,8 @@ struct EditorWorkspaceView: View {
             showNotice("Volume controls will be connected to the audio mixing engine.")
         case "Cut From Left", "Split From Center", "Cut From Right":
             showNotice("\(action) will edit the selected clip at the playhead. Clip in/out points and split operations are part of the deferred timeline engine.")
+        case "Add Keyframe":
+            addCurrentKeyframe()
         case "Border and Shadow", "Blending and Opacity", "Edit Shape", "Move and Transform", "Presets", "Effects":
             showNotice("\(action) controls will open here when the layer property and rendering systems are connected.")
         default:

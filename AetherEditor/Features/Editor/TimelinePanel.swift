@@ -9,6 +9,7 @@ struct TimelinePanel: View {
     var isSelectedLayerLocked: Bool = false
     var showKeyframeTracks: Bool = false
     var markers: [TimelineMarker] = []
+    var keyframes: [TimelineKeyframe] = []
     @Binding var currentTime: Double
     var duration: Double
     var frameRate: Int
@@ -44,7 +45,7 @@ struct TimelinePanel: View {
                                     trackRow(asset, clips: assetClips, index: index, laneWidth: laneWidth, offset: offset)
                                 }
                                 if showKeyframeTracks && selectedAssetID == asset.id {
-                                    keyframeTrackRow
+                                    keyframeTrackRow(laneWidth: laneWidth, offset: offset)
                                 }
                             }
                         }
@@ -264,7 +265,7 @@ struct TimelinePanel: View {
         }
     }
 
-    private var keyframeTrackRow: some View {
+    private func keyframeTrackRow(laneWidth: CGFloat, offset: CGFloat) -> some View {
         HStack(spacing: 0) {
             Text("KEYFRAMES")
                 .font(.system(size: 7, weight: .bold, design: .monospaced))
@@ -272,15 +273,29 @@ struct TimelinePanel: View {
                 .foregroundStyle(AetherTheme.secondaryText)
                 .frame(width: labelWidth, alignment: .leading)
                 .padding(.leading, 12)
-            Rectangle()
-                .fill(AetherTheme.accent.opacity(0.25))
-                .frame(height: 1)
-                .overlay(alignment: .leading) {
-                    Image(systemName: "diamond.fill").font(.system(size: 7)).foregroundStyle(AetherTheme.accent)
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(AetherTheme.accent.opacity(0.22)).frame(height: 1)
+                    ForEach(keyframes) { keyframe in
+                        Button {
+                            onSeek(TimelineTimebase.seconds(for: keyframe.frame, frameRate: frameRate))
+                        } label: {
+                            Image(systemName: "diamond.fill")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(AetherTheme.accent)
+                                .frame(width: 14, height: 20)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .offset(x: offset + TimelineTimebase.seconds(for: keyframe.frame, frameRate: frameRate) * pointsPerSecond)
+                        .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
+                    }
                 }
-            Spacer(minLength: 0)
+                .frame(width: proxy.size.width, height: 22)
+                .clipped()
+            }
+            .frame(width: laneWidth, height: 22)
         }
-        .frame(height: 22)
         .background(AetherTheme.surface.opacity(0.65))
     }
 

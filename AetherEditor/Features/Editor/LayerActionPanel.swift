@@ -23,6 +23,7 @@ struct LayerActionPanel: View {
             LayerPanelAction(title: "Trim", symbol: "scissors", identifier: "Cut From Left"),
             LayerPanelAction(title: "Split", symbol: "arrow.triangle.branch", identifier: "Split From Center"),
             LayerPanelAction(title: "Volume", symbol: "speaker.wave.2", identifier: "Volume"),
+            LayerPanelAction(title: "Keyframe", symbol: "diamond.fill", identifier: "Add Keyframe"),
             LayerPanelAction(title: "Transform", symbol: "move.3d", identifier: "Move and Transform"),
             LayerPanelAction(title: "Effects", symbol: "slider.horizontal.3", identifier: "Effects"),
             LayerPanelAction(title: "Blend", symbol: "circle.lefthalf.filled", identifier: "Blending and Opacity"),
