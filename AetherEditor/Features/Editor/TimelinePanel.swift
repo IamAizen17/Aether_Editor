@@ -10,6 +10,7 @@ struct TimelinePanel: View {
     var showKeyframeTracks: Bool = false
     var markers: [TimelineMarker] = []
     var keyframes: [TimelineKeyframe] = []
+    var waveforms: [UUID: AudioWaveformData] = [:]
     @Binding var currentTime: Double
     var duration: Double
     var frameRate: Int
@@ -224,14 +225,30 @@ struct TimelinePanel: View {
                             .fill(selected ? tint.opacity(0.25) : tint.opacity(0.13))
                             .frame(width: clipWidth, height: 24)
                             .overlay {
-                                HStack(spacing: 6) {
-                                    Capsule().fill(tint).frame(width: 3, height: 14)
-                                    if asset.kind == .audio { Image(systemName: "waveform").font(.system(size: 9, weight: .bold)) }
-                                    Text(asset.originalName).font(.system(size: 8, weight: .semibold)).lineLimit(1)
-                                    Spacer(minLength: 4)
+                                ZStack {
+                                    if asset.kind == .audio, let waveform = waveforms[asset.id] {
+                                        let startFraction = min(max(Double(clip.sourceStartFrame) / Double(frameRate) / max(waveform.durationSeconds, 0.001), 0), 1)
+                                        let sourceDuration = Double(clip.durationFrames) * clip.playbackRate / Double(frameRate)
+                                        let endFraction = min(max(startFraction + sourceDuration / max(waveform.durationSeconds, 0.001), startFraction), 1)
+                                        AudioWaveformShape(
+                                            samples: waveform.samples,
+                                            startFraction: startFraction,
+                                            endFraction: endFraction,
+                                            reversed: clip.reversesPlayback
+                                        )
+                                        .stroke(tint.opacity(selected ? 0.9 : 0.65), lineWidth: 0.8)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                    }
+                                    HStack(spacing: 6) {
+                                        Capsule().fill(tint).frame(width: 3, height: 14)
+                                        if asset.kind == .audio { Image(systemName: "waveform").font(.system(size: 9, weight: .bold)) }
+                                        Text(asset.originalName).font(.system(size: 8, weight: .semibold)).lineLimit(1)
+                                        Spacer(minLength: 4)
+                                    }
+                                    .foregroundStyle(selected ? tint : AetherTheme.primaryText)
+                                    .padding(.horizontal, 5)
                                 }
-                                .foregroundStyle(selected ? tint : AetherTheme.primaryText)
-                                .padding(.horizontal, 5)
                             }
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.32), lineWidth: selected ? 1.4 : 0.8))
                             .overlay(alignment: .leading) { Capsule().fill(tint).frame(width: 4, height: 19).padding(.leading, 1) }
@@ -388,5 +405,29 @@ struct TimelinePanel: View {
         case .group: return "square.stack.3d.up"
         case .camera: return "camera"
         }
+    }
+}
+
+private struct AudioWaveformShape: Shape {
+    let samples: [Float]
+    let startFraction: Double
+    let endFraction: Double
+    let reversed: Bool
+
+    func path(in rect: CGRect) -> Path {
+        guard !samples.isEmpty, endFraction > startFraction else { return Path() }
+        let start = min(max(Int((startFraction * Double(samples.count)).rounded(.down)), 0), samples.count - 1)
+        let end = min(max(Int((endFraction * Double(samples.count)).rounded(.up)), start + 1), samples.count)
+        var visible = Array(samples[start..<end])
+        if reversed { visible.reverse() }
+        let step = rect.width / CGFloat(max(visible.count, 1))
+        var path = Path()
+        for (index, value) in visible.enumerated() {
+            let amplitude = max(CGFloat(min(max(value, 0), 1)), 0.025) * rect.height * 0.46
+            let x = rect.minX + (CGFloat(index) + 0.5) * step
+            path.move(to: CGPoint(x: x, y: rect.midY - amplitude))
+            path.addLine(to: CGPoint(x: x, y: rect.midY + amplitude))
+        }
+        return path
     }
 }
