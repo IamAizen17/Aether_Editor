@@ -306,4 +306,22 @@ final class TimelineEngineTests: XCTestCase {
         XCTAssertTrue(project.clips.isEmpty)
         XCTAssertTrue(project.markers.isEmpty)
     }
+
+    func testPullToPlayheadCanStackOrPreserveClipSpacing() {
+        let first = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, durationFrames: 20)
+        let second = TimelineClip(mediaID: UUID(), trackIndex: 1, startFrame: 50, durationFrames: 30)
+        let stacked = TimelineEngine.pullToPlayhead([first, second], frame: 100, preserveSpacing: false)
+        XCTAssertEqual(stacked.map(\.startFrame), [100, 100])
+        let shifted = TimelineEngine.pullToPlayhead([first, second], frame: 100, preserveSpacing: true)
+        XCTAssertEqual(shifted.map(\.startFrame), [100, 140])
+    }
+
+    func testAlignClipsUsesSharedLeftCenterAndRightEdges() {
+        let first = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, durationFrames: 20)
+        let second = TimelineClip(mediaID: UUID(), trackIndex: 1, startFrame: 50, durationFrames: 40)
+        XCTAssertEqual(TimelineEngine.align([first, second], edge: "left").map(\.startFrame), [10, 10])
+        XCTAssertEqual(TimelineEngine.align([first, second], edge: "center").map(\.startFrame), [20, 10])
+        XCTAssertEqual(TimelineEngine.align([first, second], edge: "right").map(\.endFrame), [60, 60])
+    }
+
 }

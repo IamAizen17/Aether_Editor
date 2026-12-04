@@ -4,6 +4,8 @@ struct TimelinePanel: View {
     let media: [MediaAsset]
     let clips: [TimelineClip]
     @Binding var selectedAssetID: UUID?
+    @Binding var selectedAssetIDs: Set<UUID>
+    @Binding var isSelectionMode: Bool
     var isSelectedLayerLocked: Bool = false
     var showKeyframeTracks: Bool = false
     var markers: [TimelineMarker] = []
@@ -129,12 +131,12 @@ struct TimelinePanel: View {
     }
 
     private func trackRow(_ asset: MediaAsset, clips: [TimelineClip], index: Int, laneWidth: CGFloat, offset: CGFloat) -> some View {
-        let selected = selectedAssetID == asset.id
+        let selected = selectedAssetIDs.contains(asset.id) || selectedAssetID == asset.id
         let tint = color(for: asset.labelColor)
 
         return HStack(spacing: 0) {
             Button {
-                selectedAssetID = selected ? nil : asset.id
+                selectLayer(asset.id)
             } label: {
                 HStack(spacing: 7) {
                     Text(String(format: "%02d", index + 1))
@@ -162,7 +164,12 @@ struct TimelinePanel: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
-                Button { selectedAssetID = selected ? nil : asset.id } label: { Label(selected ? "Deselect Layer" : "Select Layer", systemImage: "cursorarrow") }
+                Button { selectLayer(asset.id) } label: { Label(selected ? "Deselect Layer" : "Select Layer", systemImage: "cursorarrow") }
+                Button {
+                    isSelectionMode = true
+                    selectedAssetIDs.insert(asset.id)
+                    selectedAssetID = asset.id
+                } label: { Label("Select Multiple", systemImage: "checkmark.circle.badge.plus") }
             }
 
             GeometryReader { proxy in
@@ -188,7 +195,7 @@ struct TimelinePanel: View {
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.32), lineWidth: selected ? 1.4 : 0.8))
                             .offset(x: clipOffset)
                             .contentShape(Rectangle())
-                            .onTapGesture { selectedAssetID = selected ? nil : asset.id }
+                            .onTapGesture { selectLayer(asset.id) }
                     }
                 }
                 .frame(width: proxy.size.width, height: 46, alignment: .leading)
@@ -198,6 +205,22 @@ struct TimelinePanel: View {
             .background(AetherTheme.background.opacity(0.8))
         }
         .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+    }
+
+
+    private func selectLayer(_ id: UUID) {
+        if isSelectionMode {
+            if selectedAssetIDs.contains(id) {
+                selectedAssetIDs.remove(id)
+            } else {
+                selectedAssetIDs.insert(id)
+            }
+            selectedAssetID = selectedAssetIDs.first
+        } else {
+            let isCurrent = selectedAssetID == id
+            selectedAssetID = isCurrent ? nil : id
+            selectedAssetIDs = isCurrent ? [] : [id]
+        }
     }
 
     private var keyframeTrackRow: some View {

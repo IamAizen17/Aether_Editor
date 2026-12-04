@@ -1,0 +1,74 @@
+import SwiftUI
+
+struct MultiSelectionDock: View {
+    let selectedCount: Int
+    let onSelectAll: () -> Void
+    let onClear: () -> Void
+    let onDone: () -> Void
+    let onPullTogether: () -> Void
+    let onPullPreservingSpacing: () -> Void
+    let onAlignLeft: () -> Void
+    let onAlignCenter: () -> Void
+    let onAlignRight: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                Text("Selected \(selectedCount)")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(AetherTheme.primaryText)
+                Spacer()
+                Button("Select All", action: onSelectAll)
+                Button("Clear", action: onClear)
+                Button("Done", action: onDone).foregroundStyle(AetherTheme.accent)
+            }
+            .font(.system(size: 9, weight: .semibold))
+            .padding(.horizontal, 13)
+            .frame(height: 34)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(AetherTheme.separator, lineWidth: 1))
+
+            HStack(spacing: 8) {
+                actionButton("arrow.down.to.line.compact", "Pull together", action: onPullTogether)
+                actionButton("arrow.down.to.line", "Pull with spacing", action: onPullPreservingSpacing)
+                Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 28)
+                Spacer(minLength: 0)
+                alignmentButton("align.horizontal.left", "Align left", action: onAlignLeft)
+                alignmentButton("align.horizontal.center", "Align center", action: onAlignCenter)
+                alignmentButton("align.horizontal.right", "Align right", action: onAlignRight)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 52)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(AetherTheme.separator, lineWidth: 1))
+        }
+        .shadow(color: .black.opacity(0.25), radius: 18, y: 8)
+    }
+
+    private func actionButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+                Text(title).font(.system(size: 8, weight: .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(AetherTheme.primaryText)
+            .padding(.horizontal, 9)
+            .frame(height: 34)
+            .background(AetherTheme.elevated.opacity(0.8), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    private func alignmentButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(AetherTheme.primaryText)
+                .frame(width: 31, height: 34)
+                .background(AetherTheme.elevated.opacity(0.8), in: RoundedRectangle(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+}

@@ -143,6 +143,32 @@ enum TimelineEngine {
         return (left, right)
     }
 
+
+    static func pullToPlayhead(_ clips: [TimelineClip], frame: Int, preserveSpacing: Bool) -> [TimelineClip] {
+        guard let earliest = clips.map(\.startFrame).min() else { return clips }
+        let delta = max(frame, 0) - earliest
+        return clips.map { clip in
+            move(clip, to: preserveSpacing ? clip.startFrame + delta : frame)
+        }
+    }
+
+    static func align(_ clips: [TimelineClip], edge: String) -> [TimelineClip] {
+        guard !clips.isEmpty else { return clips }
+        let left = clips.map(\.startFrame).min() ?? 0
+        let right = clips.map(\.endFrame).max() ?? left
+        let center = (left + right) / 2
+        return clips.map { clip in
+            let target: Int
+            switch edge {
+            case "left": target = left
+            case "center": target = center - clip.durationFrames / 2
+            case "right": target = right - clip.durationFrames
+            default: target = clip.startFrame
+            }
+            return move(clip, to: target)
+        }
+    }
+
     static func snappedFrame(_ frame: Int, candidates: [Int], tolerance: Int) -> Int {
         let threshold = max(tolerance, 0)
         guard let nearest = candidates.min(by: { abs($0 - frame) < abs($1 - frame) }),
