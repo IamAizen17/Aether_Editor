@@ -1,9 +1,25 @@
 import AVFoundation
 import AVKit
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 
 private enum ImportMode { case media, audio }
+
+private struct ImportedPhotoVideo: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in
+            let fileExtension = received.file.pathExtension.isEmpty ? "mov" : received.file.pathExtension
+            let destination = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension(fileExtension)
+            try FileManager.default.copyItem(at: received.file, to: destination)
+            return ImportedPhotoVideo(url: destination)
+        }
+    }
+}
 
 struct EditorWorkspaceView: View {
     @EnvironmentObject private var store: ProjectStore
@@ -14,6 +30,7 @@ struct EditorWorkspaceView: View {
     @State private var selectedAssetID: UUID?
     @State private var selectedTool: EditorTool = .select
     @State private var showingImporter = false
+    @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showingSettings = false
     @State private var showingLayerSettings = false
     @State private var showingMore = false
@@ -79,6 +96,10 @@ struct EditorWorkspaceView: View {
             .onChange(of: selectedAssetID) { _ in configurePlayer() }
             .onChange(of: project.media) { _ in
                 selectedAssetID = project.media.last?.id
+            }
+            .onChange(of: selectedPhotoItems) { items in
+                guard !items.isEmpty else { return }
+                importPhotos(items)
             }
             .onDisappear {
                 player?.pause()
@@ -177,6 +198,17 @@ struct EditorWorkspaceView: View {
                     .font(.system(size: 9, weight: .bold)).tracking(1.1)
                     .foregroundStyle(AetherTheme.secondaryText)
                 Spacer()
+                PhotosPicker(
+                    selection: $selectedPhotoItems,
+                    maxSelectionCount: 20,
+                    matching: .any(of: [.images, .videos]),
+                    photoLibrary: .shared()
+                ) {
+                    Label("Photos", systemImage: "photo.on.rectangle.angled")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AetherTheme.accent)
+                }
+                .accessibilityLabel("Import photos and videos from Photos")
                 Text(previewQuality.uppercased()).font(.system(size: 8, weight: .bold))
                     .foregroundStyle(AetherTheme.secondaryText)
             }
@@ -299,6 +331,60 @@ struct EditorWorkspaceView: View {
         let frames = Int((safe * Double(fps)).rounded(.down))
         let totalSeconds = frames / fps
         return String(format: "%02d:%02d:%02d:%02d", totalSeconds / 3600, (totalSeconds % 3600) / 60, totalSeconds % 60, frames % fps)
+    }
+
+    private func importPhotos(_ items: [PhotosPickerItem]) {
+        Task { @MainActor in
+            var temporaryURLs: [URL] = []
+            var failures = 0
+
+            for item in items {
+                let contentType = item.supportedContentTypes.first
+                if contentType?.conforms(to: .movie) == true || contentType?.conforms(to: .video) == true {
+                    do {
+                        if let movie = try await item.loadTransferable(type: ImportedPhotoVideo.self) {
+                            temporaryURLs.append(movie.url)
+                        } else {
+                            failures += 1
+                        }
+                    } catch {
+                        failures += 1
+                    }
+                } else if contentType?.conforms(to: .image) == true {
+                    do {
+                        guard let data = try await item.loadTransferable(type: Data.self) else {
+                            failures += 1
+                            continue
+                        }
+                        let fileExtension = contentType?.preferredFilenameExtension ?? "jpg"
+                        let destination = FileManager.default.temporaryDirectory
+                            .appendingPathComponent(UUID().uuidString)
+                            .appendingPathExtension(fileExtension)
+                        try data.write(to: destination, options: .atomic)
+                        temporaryURLs.append(destination)
+                    } catch {
+                        failures += 1
+                    }
+                } else {
+                    failures += 1
+                }
+            }
+
+            if !temporaryURLs.isEmpty {
+                project = store.importMedia(from: temporaryURLs, into: project)
+                selectedAssetID = project.media.last?.id
+            }
+            for url in temporaryURLs {
+                try? FileManager.default.removeItem(at: url)
+            }
+            selectedPhotoItems = []
+
+            if failures > 0 {
+                store.lastError = "\(failures) selected item(s) could not be imported from Photos."
+            } else if temporaryURLs.isEmpty {
+                store.lastError = "No supported photos or videos were imported."
+            }
+        }
     }
 
     private func startImport(_ mode: ImportMode) {

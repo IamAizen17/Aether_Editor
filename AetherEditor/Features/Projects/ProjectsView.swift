@@ -12,6 +12,7 @@ struct ProjectsView: View {
     let onOpen: (EditorProject) -> Void
     @Binding var selectedProjectIDs: Set<UUID>
     @State private var searchText = ""
+    @FocusState private var isSearchFocused: Bool
     @State private var sort: ProjectSort = .recent
     @State private var showingImporter = false
     @State private var selectedProject: EditorProject?
@@ -71,10 +72,20 @@ struct ProjectsView: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(AetherTheme.secondaryText)
                     TextField("Search projects", text: $searchText)
                         .font(.system(size: 13)).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .focused($isSearchFocused)
+                        .submitLabel(.done)
+                        .onSubmit { isSearchFocused = false }
                     if !searchText.isEmpty {
                         Button { searchText = "" } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(AetherTheme.secondaryText)
                         }
+                        .accessibilityLabel("Clear search")
+                    }
+                    if isSearchFocused {
+                        Button("Done") { isSearchFocused = false }
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AetherTheme.accent)
+                            .accessibilityLabel("Dismiss keyboard")
                     }
                 }
                 .padding(13).background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 13))
@@ -111,6 +122,7 @@ struct ProjectsView: View {
             .frame(maxWidth: 850).frame(maxWidth: .infinity)
         }
         .background(AetherTheme.background)
+        .scrollDismissesKeyboard(.interactively)
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [
             UTType(filenameExtension: "aetherpjf") ?? .data,
             UTType(filenameExtension: "aep") ?? .data

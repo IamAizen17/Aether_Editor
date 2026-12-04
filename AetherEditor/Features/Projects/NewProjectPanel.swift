@@ -41,11 +41,18 @@ struct NewProjectPanel: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 21) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text("New composition").font(.system(size: 23, weight: .bold, design: .rounded))
+                    VStack(alignment: .center, spacing: 7) {
+                        Text("NEW COMPOSITION")
+                            .font(.system(size: 19, weight: .black, design: .monospaced))
+                            .tracking(2.1)
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
                         Text("Set up your canvas before entering the editor.")
                             .font(.system(size: 12)).foregroundStyle(AetherTheme.secondaryText)
+                            .multilineTextAlignment(.center)
                     }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 4)
 
                     VStack(alignment: .leading, spacing: 9) {
                         fieldLabel("PROJECT NAME")
@@ -115,10 +122,11 @@ struct NewProjectPanel: View {
                                         }
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Background \(color)")
+                                .accessibilityLabel("Background \(AetherColorPreset.name(for: color))")
                             }
                             Spacer()
                         }
+                        AetherColorPicker(title: "Custom background", hex: $background)
                     }
 
                     if let error = store.lastError {

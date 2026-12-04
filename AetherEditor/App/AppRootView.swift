@@ -118,6 +118,7 @@ struct AppRootView: View {
                 .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
                 .ignoresSafeArea(edges: .bottom)
         }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     private func dockButton(_ title: String, symbol: String, section: AppSection) -> some View {

@@ -51,17 +51,27 @@ struct SettingsView: View {
                         }.labelsHidden().tint(AetherTheme.accent)
                     }
                     divider
-                    settingRow("Background", detail: "Default composition background") {
-                        Menu {
-                            ForEach(["#080B0C", "#FFFFFF", "#000000", "#202B36", "#163A2B", "#382020"], id: \.self) { value in
-                                Button { background = value } label: {
-                                    Label(value, systemImage: background == value ? "checkmark.circle.fill" : "circle.fill")
+                    VStack(alignment: .leading, spacing: 12) {
+                        settingRow("Background", detail: "Default composition background") {
+                            Menu {
+                                ForEach(AetherColorPreset.all) { preset in
+                                    Button { background = preset.hex } label: {
+                                        Label(preset.name, systemImage: background.uppercased() == preset.hex ? "checkmark.circle.fill" : "circle.fill")
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 7) {
+                                    Circle().fill(Color(hex: background)).frame(width: 23, height: 23)
+                                        .overlay(Circle().stroke(.white.opacity(0.35), lineWidth: 1))
+                                    Text(AetherColorPreset.name(for: background))
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(AetherTheme.secondaryText)
                                 }
                             }
-                        } label: {
-                            Circle().fill(Color(hex: background)).frame(width: 25, height: 25)
-                                .overlay(Circle().stroke(.white.opacity(0.35), lineWidth: 1))
                         }
+                        AetherColorPicker(title: "Custom background", hex: $background)
                     }
                 }
 

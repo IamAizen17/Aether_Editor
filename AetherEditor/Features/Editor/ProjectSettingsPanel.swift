@@ -151,11 +151,13 @@ struct ProjectSettingsPanel: View {
                 ForEach(backgrounds, id: \.self) { color in
                     Button { project.backgroundHex = color } label: {
                         Circle().fill(Color(hex: color)).frame(width: 30, height: 30)
-                            .overlay(Circle().stroke(project.backgroundHex == color ? AetherTheme.accent : Color.white.opacity(0.2), lineWidth: project.backgroundHex == color ? 3 : 1))
+                            .overlay(Circle().stroke(project.backgroundHex.uppercased() == color ? AetherTheme.accent : Color.white.opacity(0.2), lineWidth: project.backgroundHex.uppercased() == color ? 3 : 1))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(AetherColorPreset.name(for: color))
                 }
             }
+            AetherColorPicker(title: "Custom background", hex: $project.backgroundHex)
         }
     }
 
