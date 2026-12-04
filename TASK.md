@@ -28,7 +28,7 @@
 - [x] Add local CPU workload and Metal GPU compute diagnostics.
 - [x] Add Device Information fields for device/model, OS, RAM, storage, thermals, processor, GPU and app version/build, with copy-report action.
 - [ ] Validate diagnostics and device-information accuracy on physical iPhone and iPad hardware.
-- [ ] Implement media-bundled .aetherpjf archives and media relinking on import.
+- [x] Implement password-encrypted .aetherpjf packages with optional media bundling and authenticated import.
 - [ ] Implement After Effects .aep parsing and defined XML interchange formats.
 - [ ] Add real media-derived project thumbnails.
 - [ ] Add complete localized string catalogs and translated resources.
@@ -82,9 +82,12 @@
 - [ ] Position, scale, rotation, anchor and opacity properties.
 - [ ] Border/shadow, blending/opacity, shape editing, effects and presets property panels.
 - [ ] Precision numeric/ruler controls and continuous position trackpad.
-- [ ] Keyframe model, editing, interpolation and Bezier graph editor.
-- [ ] Metal composition renderer, blending, render scheduling and preview quality.
-- [ ] Effect browser, ordered effect stack, parameter inspectors, masks, shapes and text.
+- [x] Add persisted keyframe models, interpolation evaluation and keyframe capture/track display.
+- [ ] Add draggable keyframe editing and Bezier graph editor.
+- [x] Add Metal-backed Core Image effect rendering and a multi-layer composition compositor foundation.
+- [ ] Complete live playback scheduling, blending modes, render scheduling and adaptive preview quality.
+- [x] Add persisted effect stack, Radial/Zoom Blur control, shape and text layer models, vector point drawing and text styling controls.
+- [ ] Complete advanced masks, SVG command coverage, layered PSD import, text typography and effect graph.
 - [ ] Fixture-tested FFX parsing/conversion; keep shader implementation internal.
 - [ ] Audio tracks, waveform generation, audio controls and beat detection.
 - [ ] Export configuration, queue, progress, cancellation, recovery and export history.
@@ -94,7 +97,8 @@
 - [x] Asynchronously inspect video/audio source durations and populate imported clip lengths in composition frames.
 - [ ] Add asynchronous thumbnail generation and image duration/hold controls.
 - [x] Add a bounded decoded CVPixelBuffer cache fed by AVPlayerItemVideoOutput for video preview frames.
-- [ ] Add frame-cache prefetch, memory-pressure handling, waveform generation and media relinking.
+- [x] Add idle frame prefetch, bounded cache pruning, memory-pressure cleanup and precomposition disk caching.
+- [ ] Add waveform generation and missing-media relinking.
 - [ ] Asset cleanup and missing-media recovery.
 
 ## Release readiness
@@ -120,3 +124,20 @@
 - [ ] Nested composition graph and precompose operations.
 - [ ] Track-matte relationship and alpha/luma compositing.
 - [ ] Parenting and transform hierarchy.
+
+
+## Engine progress: 2026-12-04
+
+- [x] Add encrypted .aetherpjf export/import. The package uses a password-derived key (PBKDF2-HMAC-SHA256, 200,000 rounds) and AES-256-GCM authenticated encryption. Passwords are never stored in the package.
+- [x] Let users include or omit imported media during export. Import verifies the authentication tag before writing project files and rejects unsafe or missing media paths.
+- [x] Import another saved project into the active composition as a nested project group, with an Include Media toggle and copied media paths.
+- [x] Add Elements panel entries for Null, Adjustment Layer, Empty Group, Project, Auto Caption and Camera. Auto Caption remains disabled until the Whisper model/runtime is integrated.
+- [x] Add vector drawing surface and trackpad point capture, plus a basic SVG point/path import entry.
+- [x] Add persisted text styling controls for font size, colour, weight, italic, alignment, letter spacing and shadow.
+- [x] Add an ordered per-layer effect model and first Radial/Zoom Blur effect using Core Image backed by a Metal CIContext.
+- [x] Apply adjustment-layer effects to the already-composited lower tracks during composition rendering.
+- [x] Route CPU and GPU diagnostics through the effect renderer and add a bounded memory-allocation assessment with preview-quality recommendation.
+- [ ] Implement full SVG path command/style/group import and true layered PSD decoding.
+- [ ] Integrate the Whisper transcription model, caption timing and editable caption tracks.
+- [ ] Add null parenting, group child management, camera transforms and full adjustment-layer property semantics.
+- [ ] Connect the compositor to a real-time multi-track audio/video playback clock and export pipeline.

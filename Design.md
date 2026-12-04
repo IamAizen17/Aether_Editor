@@ -64,3 +64,26 @@ Full-screen preview is a dedicated dark presentation with composition metadata, 
 After Effects track mattes use the matte layer's alpha or luminance channel to control the transparency of the fill layer. A matte normally applies to the layer directly beneath it; to apply one matte to a group, precompose the target layers and apply the matte to the resulting precomp. Therefore:
 - **Precompose with Mask**: precompose the selected fill layers, keep the topmost selected layer outside the new composition, and link it as the precomp's matte.
 - **Precompose excluding top layer**: precompose the selected layers below the topmost one, leaving the topmost layer outside as an ordinary, unlinked layer.
+
+
+## Engine architecture update
+
+Apple GPU rendering uses Metal, not OpenGL ES. OpenGL ES was deprecated on iOS 12; the renderer uses a Metal-backed Core Image context for the first effect pipeline. The first effect is a zoom-style radial blur. CPU diagnostics use the same effect renderer with Core Image's software context, so CPU and GPU measurements exercise the same input and effect path.
+
+The composition compositor now resolves media, images, shapes, text, nested precompositions, layer transforms, keyframe evaluation, mattes and per-layer effects. Adjustment layers apply their effect stack to the composite accumulated beneath them. This is an initial composition renderer, not yet a real-time audio/video playback engine.
+
+## Elements and text
+
+The Elements panel exposes Null, Adjustment Layer, Empty Group, Project, Auto Caption and Camera. Project import creates a nested group in the active composition and offers media inclusion. Null, group and camera elements currently provide layer/control structures; full parenting, child-group editing and 3D camera behavior remain incomplete. Auto Caption is reserved for a future Whisper runtime.
+
+Text layers persist font size, colour, bold/italic, alignment, letter spacing, line spacing and shadow settings. The layer settings panel exposes these controls and the composition renderer uses the stored style. Font family selection, rich text runs, glyph animation and advanced text layout remain future work.
+
+## Vector and effect panels
+
+Vector Drawing has its own sheet with direct point drawing, a compact trackpad input and SVG/PSD import entry points. Point-based path creation and basic SVG coordinate import are available. Full SVG command/style/group parsing and layered PSD channel decoding are not yet implemented.
+
+Effects are stored per layer. The first effect is Radial Blur, implemented using Core Image's CIZoomBlur filter through Metal when a Metal device is available. This is a zoom-style radial blur approximation, not a custom multi-pass radial convolution shader. Adjustment layers apply their enabled effect stack to lower composited tracks.
+
+## Project package format
+
+.aetherpjf version 1 is a custom encrypted container. It derives a 256-bit key from the export password with PBKDF2-HMAC-SHA256 (200,000 iterations), uses a random salt, and encrypts/authenticates the serialized project and optional media payload with AES-GCM. Import requires the password and authenticates the payload before project storage is changed. Media inclusion is optional; omitting media also removes media-backed layers and clips from the exported copy while leaving the source project untouched.

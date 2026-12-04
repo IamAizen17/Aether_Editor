@@ -1,25 +1,29 @@
 # Bugs and limitations
 
-## Menu and project library
-- Project opening and project selection are separate actions. Multi-select deletion requires explicit confirmation.
-- Aether .aetherpjf import currently contains the project manifest only; imported media is not bundled.
-- After Effects .aep import is not implemented. The UI identifies it as planned rather than supported.
-- Project cards currently use generated composition thumbnails; media-derived thumbnails are pending.
-- Home recent-project labels update on a minute cadence and show "just now" for projects modified less than one minute ago.
+## Project files
+- .aetherpjf export/import is encrypted with a password-derived AES-GCM key. Users must retain the password; there is no password recovery.
+- Media bundling is optional. The current package serializes the payload in memory, so very large media packages may be constrained by device memory and the package size limit.
+- After Effects .aep parsing is not implemented.
+- Package import copies bundled media into project-owned storage and rejects unsafe relative paths.
 
-## Settings and diagnostics
-- Device information is displayed locally and is not automatically uploaded.
-- CPU and Metal GPU diagnostics are lightweight local workloads, not certified performance, thermal or stability benchmarks.
-- The Donate tab is present, but an official donation URL has not been configured.
-- The project is proprietary; no open-source license is granted by the repository link.
+## Composition and rendering
+- The compositor supports initial image/video frame decoding, transforms, keyframe evaluation, nested precompositions, mattes, per-layer effects, text, shapes and adjustment effects. It is not yet a synchronized real-time multi-track video/audio player.
+- Audio mixing, waveform generation, audio extraction, beat detection and export are not implemented.
+- Null layers do not yet drive parent transforms. Empty groups do not yet expose full child-management operations. Camera layers are structural placeholders, not 3D cameras.
+- Adjustment layers currently apply the implemented effect stack to lower composited tracks; advanced blend modes and masks remain incomplete.
+- The first radial effect is implemented with Core Image CIZoomBlur on a Metal-backed context. It is a zoom-style radial blur approximation, not a custom shader implementation.
 
-## Editor and engine
-- Timeline rows currently represent imported media as selectable layer rows, not independently timed clips.
-- Clip placement, trimming, splitting, moving, reordering, scrubbing, keyframes, snapping and ripple editing are not implemented.
-- Beat markers are manually created and session-only; audio beat detection and persistence are not implemented.
-- Preview quality and motion-blur values are stored but not connected to a renderer.
-- Undo/redo, layer duplication/copy/paste, preset saving, shape/text creation and final video export remain unavailable.
-- Composition duration is a project setting, not yet derived from clip end times.
-- Import progress, cancellation, duplicate detection, metadata extraction, thumbnails, waveform generation, preview caching and media relinking are pending.
-- Physical-device layout and playback validation on iPhone and iPad remains outstanding.
-- The manual IPA workflow packages an unsigned archive. It is not an installable or TestFlight-ready signed build.
+## Text, vector and effects
+- Text supports basic content and persisted size, colour, bold/italic, alignment, tracking and shadow controls. Font-family selection, text runs, advanced shaping and text animation are pending.
+- Vector drawing supports point capture from the preview canvas and trackpad. SVG import is limited to basic coordinate/path data; complete SVG path commands, styles and groups are pending.
+- Layered PSD parsing is not implemented yet. The PSD import entry currently reports that limitation rather than flattening or silently discarding layers.
+- Auto Caption is a disabled entry until a Whisper model/runtime and caption alignment pipeline are integrated.
+
+## Cache and diagnostics
+- Idle frame prefetch and precomposition disk caching are bounded and pruned around the active frame. Cache data is disposable and cleared when a project closes or the app backgrounds/closes.
+- CPU/GPU tests use the shared effect-rendering path. The memory test is a bounded allocation/headroom check, not a destructive stress test or certified benchmark.
+- Preview-quality recommendations are estimates based on device RAM and Metal working-set budget. They still require physical-device validation.
+
+## Release readiness
+- Physical iPhone/iPad layout, memory, playback and export validation remains outstanding.
+- The manual IPA workflow produces an unsigned archive. Apple signing and provisioning are required for TestFlight.
