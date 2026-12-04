@@ -938,6 +938,16 @@ final class MetalTextureBridgeTests: XCTestCase {
 
 
 final class RenderRequestCoordinatorTests: XCTestCase {
+    func testEffectStackRevisionParticipatesInRequestIdentity() {
+        let base = RenderRequestIdentity(projectID: UUID(), compositionID: UUID(),
+            compositionRevision: 1, frame: 2, width: 320, height: 180,
+            colourSpace: "linear-srgb-premultiplied-v1", effectStackRevision: "stack-a")
+        let changed = RenderRequestIdentity(projectID: base.projectID, compositionID: base.compositionID,
+            compositionRevision: base.compositionRevision, frame: base.frame, width: base.width,
+            height: base.height, colourSpace: base.colourSpace, effectStackRevision: "stack-b")
+        XCTAssertNotEqual(base, changed)
+    }
+
     func testNewRequestInvalidatesPreviousRequest() {
         let coordinator = RenderRequestCoordinator()
         let identity = RenderRequestIdentity(projectID: UUID(), compositionID: UUID(),

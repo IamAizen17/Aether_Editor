@@ -29,7 +29,7 @@ Composition frame rendering uses request identities scoped to project, compositi
 
 
 ## Preview cache identity
-Precomposition disk and memory cache identities include project, composition, composition revision, frame, output-size variant and the linear-sRGB render contract. A quality or output-dimension change therefore cannot reuse a frame generated at another resolution. Composition revision remains the effect-stack invalidation boundary.
+Precomposition disk and memory cache identities include project, composition, composition revision, frame, output-size variant, linear-sRGB render contract and a stable digest of built-in and package effect references/parameters. A quality, output-dimension or effect-stack change therefore cannot reuse a frame generated for another render variant. Composition revision remains the broader project-edit invalidation boundary.
 
 
 ## Composition frame scheduling

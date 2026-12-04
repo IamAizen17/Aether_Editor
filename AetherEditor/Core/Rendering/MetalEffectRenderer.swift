@@ -28,10 +28,8 @@ final class MetalEffectRenderer {
         packageEffects: [PackageEffectNode] = [],
         backend: RenderingBackend = .automatic
     ) throws -> UIImage? {
-        guard let cgImage = image.cgImage,
-              let context = try? deviceManager.makeRenderContext(backend: backend) else {
-            return nil
-        }
+        guard let cgImage = image.cgImage else { return nil }
+        let context = try deviceManager.makeRenderContext(backend: backend)
 
         var graph = RenderGraph()
         for effect in effects where effect.isEnabled {

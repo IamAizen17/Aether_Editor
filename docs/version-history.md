@@ -58,3 +58,9 @@
 - Added backward-compatible timeline layer references for installed effect package ID/version and parameter overrides.
 - Routed layer and adjustment-layer package effects through the shared render graph, cached compiled package libraries and made missing packages or execution failures fail the frame.
 - Added package-effect model migration tests. Simulator verification is pending.
+
+
+## 2026-12-04: Effect-stack cache invalidation
+- Added deterministic effect-stack signatures to render request identities and precomposition cache variants, covering built-in effect parameters and package references/overrides.
+- Made package-render context setup errors propagate through the throwing renderer API instead of being silently converted to an empty result.
+- Added effect-stack request identity regression coverage. Simulator verification is pending.

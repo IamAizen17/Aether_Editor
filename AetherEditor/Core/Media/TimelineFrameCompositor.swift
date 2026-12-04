@@ -236,7 +236,8 @@ final class TimelineFrameCompositor {
         cancelActiveRender()
         return requestCoordinator.begin(RenderRequestIdentity(projectID: projectID, compositionID: composition.id,
             compositionRevision: composition.revision, frame: max(frame, 0), width: max(width, 1), height: max(height, 1),
-            colourSpace: "linear-srgb-premultiplied-v1"))
+            colourSpace: "linear-srgb-premultiplied-v1",
+            effectStackRevision: Self.effectStackSignature(for: composition)))
     }
 
     static func cacheVariant(for composition: TimelineComposition, project: EditorProject) -> String {
@@ -244,7 +245,27 @@ final class TimelineFrameCompositor {
         let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let width = max(Int(CGFloat(composition.width) * scale), 1)
         let height = max(Int(CGFloat(composition.height) * scale), 1)
-        return "w\(width)-h\(height)-linear-srgb-v1"
+        return "w\(width)-h\(height)-linear-srgb-v1-e\(effectStackSignature(for: composition))"
+    }
+
+    private static func effectStackSignature(for composition: TimelineComposition) -> String {
+        struct Descriptor: Codable {
+            let layerID: UUID
+            let effects: [TimelineEffect]?
+            let packageEffects: [TimelinePackageEffect]?
+        }
+        let descriptors = composition.layers.map {
+            Descriptor(layerID: $0.id, effects: $0.effects, packageEffects: $0.packageEffects)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = (try? encoder.encode(descriptors)) ?? Data()
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in data {
+            hash ^= UInt64(byte)
+            hash = hash &* 1_099_511_628_211
+        }
+        return String(hash, radix: 16)
     }
 
     private static func previewDimension(for quality: String) -> CGFloat {

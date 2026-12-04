@@ -8,6 +8,7 @@ struct RenderRequestIdentity: Hashable {
     let width: Int
     let height: Int
     let colourSpace: String
+    let effectStackRevision: String
 }
 
 final class RenderRequestCoordinator {
