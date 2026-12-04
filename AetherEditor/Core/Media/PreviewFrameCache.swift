@@ -51,19 +51,19 @@ final class PreviewFrameCache: ObservableObject {
         activeProjectID = projectID
     }
 
-    func image(projectID: UUID, mediaID: UUID, sourceFrame: Int) -> UIImage? {
+    func image(projectID: UUID, mediaID: UUID, sourceFrame: Int) async -> UIImage? {
         let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: sourceFrame)
         if let image = memory.object(forKey: key as NSString) { return image }
-        guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: sourceFrame),
-              let image = UIImage(contentsOfFile: url.path) else { return nil }
+        guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: sourceFrame) else { return nil }
+        let image = await Self.decodeImage(at: url, priority: .userInitiated)
+        guard let image else { return nil }
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
         mediaFrameKeys[key] = (projectID, mediaID, sourceFrame)
         return image
     }
 
-
-    func cacheMediaFrame(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int) {
-        store(image, projectID: projectID, mediaID: mediaID, frame: frame)
+    func cacheMediaFrame(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int) async {
+        await store(image, projectID: projectID, mediaID: mediaID, frame: frame)
     }
 
     func retainMediaFrames(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) {
@@ -76,7 +76,7 @@ final class PreviewFrameCache: ObservableObject {
         revision: Int,
         keeping range: ClosedRange<Int>,
         cacheVariant: String = "default"
-    ) {
+    ) async {
         let variant = normalizedCacheVariant(cacheVariant)
         let staleKeys = precompositionFrameKeys.compactMap { key, metadata in
             metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision == revision && (metadata.cacheVariant != variant || !range.contains(metadata.frame)) ? key : nil
@@ -86,21 +86,24 @@ final class PreviewFrameCache: ObservableObject {
             precompositionFrameKeys.removeValue(forKey: key)
         }
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return }
-        let files = (try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.pathExtension.lowercased() == "jpg" {
-            guard let frame = Int(file.deletingPathExtension().lastPathComponent), !range.contains(frame) else { continue }
-            try? fileManager.removeItem(at: file)
-        }
-        let revisionDirectory = directory.deletingLastPathComponent()
-        let revisionFiles = (try? fileManager.contentsOfDirectory(at: revisionDirectory, includingPropertiesForKeys: nil)) ?? []
-        for child in revisionFiles {
-            if child.pathExtension.lowercased() == "jpg" {
-                try? fileManager.removeItem(at: child)
-            } else if child.lastPathComponent != variant,
-                      (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                try? fileManager.removeItem(at: child)
+        let keepRange = range
+        await Task.detached(priority: .utility) {
+            let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+            for file in files where file.pathExtension.lowercased() == "jpg" {
+                guard let frame = Int(file.deletingPathExtension().lastPathComponent), !keepRange.contains(frame) else { continue }
+                try? FileManager.default.removeItem(at: file)
             }
-        }
+            let revisionDirectory = directory.deletingLastPathComponent()
+            let revisionFiles = (try? FileManager.default.contentsOfDirectory(at: revisionDirectory, includingPropertiesForKeys: nil)) ?? []
+            for child in revisionFiles {
+                if child.pathExtension.lowercased() == "jpg" {
+                    try? FileManager.default.removeItem(at: child)
+                } else if child.lastPathComponent != variant,
+                          (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                    try? FileManager.default.removeItem(at: child)
+                }
+            }
+        }.value
     }
 
     func prefetchAhead(
@@ -139,12 +142,12 @@ final class PreviewFrameCache: ObservableObject {
             for offset in 0..<count {
                 if Task.isCancelled { break }
                 let frame = firstFrame + offset
-                if self.image(projectID: projectID, mediaID: mediaID, sourceFrame: frame) != nil { continue }
+                if await self.image(projectID: projectID, mediaID: mediaID, sourceFrame: frame) != nil { continue }
                 do {
                     let time = CMTime(value: Int64(frame), timescale: Int32(fps))
                     let result = try await generator.image(at: time)
                     let image = UIImage(cgImage: result.image)
-                    self.store(image, projectID: projectID, mediaID: mediaID, frame: frame)
+                    await self.store(image, projectID: projectID, mediaID: mediaID, frame: frame)
                 } catch {
                     continue
                 }
@@ -160,13 +163,23 @@ final class PreviewFrameCache: ObservableObject {
         revision: Int,
         frame: Int,
         cacheVariant: String = "default"
-    ) {
+    ) async {
         let variant = normalizedCacheVariant(cacheVariant)
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return }
-        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent("\(max(frame, 0)).jpg")
-        guard let data = image.jpegData(compressionQuality: 0.82) else { return }
-        try? data.write(to: url, options: .atomic)
+        let saved = await Task.detached(priority: .utility) {
+            autoreleasepool {
+                guard let data = image.jpegData(compressionQuality: 0.82) else { return false }
+                do {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try data.write(to: url, options: .atomic)
+                    return true
+                } catch {
+                    return false
+                }
+            }
+        }.value
+        guard saved else { return }
         let key = precompositionKey(projectID, compositionID, revision, frame, variant: variant)
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
         precompositionFrameKeys[key] = (projectID, compositionID, revision, max(frame, 0), variant)
@@ -313,7 +326,7 @@ final class PreviewFrameCache: ObservableObject {
         return frames[lower - 1]
     }
 
-    func invalidatePrecomposition(projectID: UUID, compositionID: UUID, keeping revision: Int) {
+    func invalidatePrecomposition(projectID: UUID, compositionID: UUID, keeping revision: Int) async {
         let staleKeys = precompositionFrameKeys.compactMap { key, metadata in
             metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision != revision ? key : nil
         }
@@ -324,11 +337,16 @@ final class PreviewFrameCache: ObservableObject {
         precompositionFrameIndex = precompositionFrameIndex.filter {
             $0.key.projectID != projectID || $0.key.compositionID != compositionID || $0.key.revision == revision
         }
-        guard let root = cacheRoot(projectID: projectID)?.appendingPathComponent("Precomps/\(compositionID.uuidString)", isDirectory: true),
-              let versions = try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
-        for version in versions where version.lastPathComponent != "v\(revision)" {
-            try? fileManager.removeItem(at: version)
+        precompositionFrameIndex = precompositionFrameIndex.filter {
+            $0.key.projectID != projectID || $0.key.compositionID != compositionID || $0.key.revision == revision
         }
+        guard let root = cacheRoot(projectID: projectID)?.appendingPathComponent("Precomps/\(compositionID.uuidString)", isDirectory: true) else { return }
+        await Task.detached(priority: .utility) {
+            guard let versions = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
+            for version in versions where version.lastPathComponent != "v\(revision)" {
+                try? FileManager.default.removeItem(at: version)
+            }
+        }.value
     }
 
     func close(projectID: UUID) {
@@ -340,7 +358,9 @@ final class PreviewFrameCache: ObservableObject {
         precompositionFrameIndex.removeAll()
         cachedFrameCount = 0
         if let root = cacheRoot(projectID: projectID) {
-            try? fileManager.removeItem(at: root)
+            Task.detached(priority: .utility) {
+                try? FileManager.default.removeItem(at: root)
+            }
         }
         activeProjectID = nil
     }
@@ -366,15 +386,37 @@ final class PreviewFrameCache: ObservableObject {
         }
     }
 
-    private func store(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int) {
+    private func store(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int) async {
         let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: frame)
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
         mediaFrameKeys[key] = (projectID, mediaID, frame)
-        guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame),
-              let data = image.jpegData(compressionQuality: 0.80) else { return }
-        try? fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: .atomic)
-        cachedFrameCount += 1
+        guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame) else { return }
+        let saved = await Task.detached(priority: .utility) {
+            autoreleasepool {
+                guard let data = image.jpegData(compressionQuality: 0.80) else { return false }
+                do {
+                    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try data.write(to: url, options: .atomic)
+                    return true
+                } catch {
+                    return false
+                }
+            }
+        }.value
+        if saved { cachedFrameCount += 1 }
+    }
+
+    private static func decodeImage(at url: URL, priority: TaskPriority) async -> UIImage? {
+        await Task.detached(priority: priority) {
+            autoreleasepool {
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, [
+                        kCGImageSourceShouldCache: true,
+                        kCGImageSourceShouldCacheImmediately: true
+                      ] as CFDictionary) else { return nil as UIImage? }
+                return UIImage(cgImage: cgImage)
+            }
+        }.value
     }
 
     private func prune(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) {
