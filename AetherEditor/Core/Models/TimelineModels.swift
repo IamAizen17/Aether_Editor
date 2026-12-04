@@ -489,9 +489,10 @@ enum TimelineGraphEngine {
             layers: rebasedLayers
         )
 
-        var replacement = TimelineLayer(
+        let replacementTrack = (matteMode != nil || excludeTopLayer) ? (selected.dropFirst().first?.trackIndex ?? 0) : (selected.first?.trackIndex ?? 0)
+        let replacement = TimelineLayer(
             name: name,
-            trackIndex: selected.map(\.trackIndex).min() ?? 0,
+            trackIndex: replacementTrack,
             source: .precomposition,
             precompositionID: nested.id,
             startFrame: start,
@@ -578,6 +579,7 @@ enum TimelineGraphEngine {
         ) else { return nil }
         project.compositions[rootIndex] = parent
         project.compositions.append(nested)
+        invalidateCompositionAndAncestors(project: &project, compositionID: nested.id)
         return nested.id
     }
 
@@ -621,6 +623,7 @@ enum TimelineGraphEngine {
         root.layers.append(layer)
         root.revision += 1
         project.compositions[rootIndex] = root
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
     }
 

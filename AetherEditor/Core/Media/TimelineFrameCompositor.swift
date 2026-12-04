@@ -59,12 +59,14 @@ final class TimelineFrameCompositor {
         let rendererSize = CGSize(width: composition.width, height: composition.height)
         var renderedLayers: [(TimelineLayer, UIImage)] = []
 
+        let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
         for layer in composition.layers.sorted(by: { $0.trackIndex > $1.trackIndex }) {
             guard layer.isVisible,
+                  !matteLayerIDs.contains(layer.id),
                   frame >= layer.startFrame,
                   frame < layer.endFrame else { continue }
             let localFrame = frame - layer.startFrame
-            guard let image = await image(
+            guard var rendered = await image(
                 for: layer,
                 localFrame: localFrame,
                 composition: composition,
@@ -73,7 +75,23 @@ final class TimelineFrameCompositor {
                 cache: cache,
                 depth: depth
             ) else { continue }
-            renderedLayers.append((layer, image))
+
+            if let matteID = layer.matteSourceLayerID,
+               let matteLayer = composition.layers.first(where: { $0.id == matteID }),
+               frame >= matteLayer.startFrame,
+               frame < matteLayer.endFrame,
+               let matte = await image(
+                    for: matteLayer,
+                    localFrame: frame - matteLayer.startFrame,
+                    composition: composition,
+                    project: project,
+                    repository: repository,
+                    cache: cache,
+                    depth: depth
+               ) {
+                rendered = applyMatte(rendered, matte: matte, mode: layer.matteMode ?? .alpha)
+            }
+            renderedLayers.append((layer, rendered))
         }
 
         let format = UIGraphicsImageRendererFormat()
@@ -162,6 +180,36 @@ final class TimelineFrameCompositor {
                 depth: depth + 1
             )
         }
+    }
+
+
+    private func applyMatte(_ image: UIImage, matte: UIImage, mode: TimelineMatteMode) -> UIImage {
+        guard let foreground = CIImage(image: image),
+              let sourceMask = CIImage(image: matte) else { return image }
+        var mask = sourceMask
+        if mode == .alpha || mode == .alphaInverted {
+            let alphaMatrix = CIFilter(name: "CIColorMatrix")
+            alphaMatrix?.setValue(sourceMask, forKey: kCIInputImageKey)
+            let alphaVector = CIVector(x: 0, y: 0, z: 0, w: 1)
+            alphaMatrix?.setValue(alphaVector, forKey: "inputRVector")
+            alphaMatrix?.setValue(alphaVector, forKey: "inputGVector")
+            alphaMatrix?.setValue(alphaVector, forKey: "inputBVector")
+            alphaMatrix?.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputAVector")
+            alphaMatrix?.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputBiasVector")
+            if let output = alphaMatrix?.outputImage { mask = output }
+        }
+        if mode == .alphaInverted || mode == .lumaInverted {
+            let invert = CIFilter(name: "CIColorInvert")
+            invert?.setValue(mask, forKey: kCIInputImageKey)
+            if let output = invert?.outputImage { mask = output }
+        }
+        let blend = CIFilter(name: "CIBlendWithMask")
+        blend?.setValue(foreground, forKey: kCIInputImageKey)
+        blend?.setValue(CIImage(color: .clear).cropped(to: foreground.extent), forKey: kCIInputBackgroundImageKey)
+        blend?.setValue(mask, forKey: kCIInputMaskImageKey)
+        guard let output = blend?.outputImage,
+              let cgImage = context.createCGImage(output, from: foreground.extent) else { return image }
+        return UIImage(cgImage: cgImage)
     }
 
     private func draw(_ image: UIImage, for layer: TimelineLayer, frame: Int, in context: CGContext, canvas: CGSize) {
