@@ -97,6 +97,7 @@ struct EditorWorkspaceView: View {
     @State private var pendingImportDuplicates: [MediaImportDuplicate] = []
     @State private var showingDuplicateImportDialog = false
     @State private var temporaryImportDirectories: [URL] = []
+    @State private var pendingReplacementAsset: MediaAsset?
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showingPhotosPicker = false
     @State private var showingFullscreenComposition = false
@@ -277,6 +278,8 @@ struct EditorWorkspaceView: View {
             Button("Import as new copy") { resolveNextDuplicate(.importAsNew) }
             Button("Cancel", role: .cancel) {
                 pendingImportDuplicates.removeAll()
+                pendingReplacementAsset = nil
+                replaceTargetID = nil
                 if failedImportURLs.isEmpty { cleanupTemporaryImports() }
             }
         } message: {
@@ -678,6 +681,7 @@ struct EditorWorkspaceView: View {
         isImportingMedia = true
         failedImportURLs.removeAll(where: { urls.contains($0) })
         temporaryImportDirectories.append(contentsOf: temporaryDirectories)
+        if let oldAsset { pendingReplacementAsset = oldAsset }
         Task { @MainActor in
             let previousIDs = Set(project.media.map(\.id))
             let result = await store.importMedia(from: urls, into: project, duplicateDecisions: decisions) { progress in
@@ -686,9 +690,12 @@ struct EditorWorkspaceView: View {
             project = result.project
             attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
             if let oldAsset, let replacement = result.importedAssets.first ?? result.reusedAssets.first {
-                if copiedAsset?.relativePath == oldAsset.relativePath { copiedAsset = nil }
-                project = store.removeMedia(oldAsset, from: project)
+                if replacement.id != oldAsset.id {
+                    if copiedAsset?.relativePath == oldAsset.relativePath { copiedAsset = nil }
+                    project = store.removeMedia(oldAsset, from: project)
+                }
                 selectedAssetID = replacement.id
+                pendingReplacementAsset = nil
                 replaceTargetID = nil
             } else if selectedAssetID == nil {
                 selectedAssetID = result.importedAssets.first?.id ?? result.reusedAssets.first?.id
@@ -711,7 +718,7 @@ struct EditorWorkspaceView: View {
     private func resolveNextDuplicate(_ choice: MediaImportDuplicateChoice) {
         guard !pendingImportDuplicates.isEmpty else { return }
         let duplicate = pendingImportDuplicates.removeFirst()
-        importMediaURLs([duplicate.sourceURL], decisions: [duplicate.sourceURL: choice])
+        importMediaURLs([duplicate.sourceURL], decisions: [duplicate.sourceURL: choice], replacing: pendingReplacementAsset)
         if !pendingImportDuplicates.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 showingDuplicateImportDialog = true
