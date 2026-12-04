@@ -110,3 +110,7 @@ Timeline layers persist optional border and shadow styles. The compositor applie
 
 ## Audio extraction and export muxing
 Extract Audio exports the selected video's audio to an app-owned M4A file, creates a linked audio timeline layer with the source clip timing and playback rate, and mutes the original video's audio settings to prevent duplicate playback. Composition export renders video frames, builds the scheduled multi-track audio composition, exports its volume/fade mix to an intermediate M4A, then muxes that track into the rendered MP4. If the composition contains no usable audio segments, the video-only output is retained.
+
+
+## Timeline stacking order
+Layer track indices increase toward the top of the visual stack. The timeline UI lists higher indices first so newly added layers appear above older ones. The compositor intentionally processes active layers in ascending track-index order (bottom-to-top), drawing higher indices last so they visually cover lower layers. Matte-only layers are excluded from the main pass and sampled separately. Adjustment layers execute at their position in this same ordered stack.
