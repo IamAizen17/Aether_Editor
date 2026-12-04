@@ -17,6 +17,11 @@ final class MetalEffectRenderer {
 
     var isGPUAvailable: Bool { deviceManager.isGPUAvailable }
 
+    func releaseResources() {
+        deviceManager.clearCaches()
+        reloadBundledEffectPackages()
+    }
+
     func reloadBundledEffectPackages() {
         packageCacheLock.lock()
         bundledEffectPackages = nil
