@@ -15,6 +15,22 @@ struct TimelineClip: Codable, Identifiable, Equatable {
     var holdsSourceFrame: Bool { isHoldFrame == true }
     var endFrame: Int { startFrame + durationFrames }
 
+    func sourceFrame(atDestinationOffset offset: Int) -> Int? {
+        guard offset >= 0 else { return nil }
+        if holdsSourceFrame { return sourceStartFrame }
+        let scaledOffset = (Double(offset) * playbackRate).rounded()
+        guard scaledOffset.isFinite, scaledOffset >= 0, scaledOffset < Double(Int.max) else { return nil }
+        let sourceDelta = Int(scaledOffset)
+        if reversesPlayback {
+            let (frame, overflow) = sourceStartFrame.subtractingReportingOverflow(sourceDelta)
+            guard !overflow, frame >= 0 else { return nil }
+            return frame
+        }
+        let (frame, overflow) = sourceStartFrame.addingReportingOverflow(sourceDelta)
+        guard !overflow else { return nil }
+        return max(frame, 0)
+    }
+
     init(
         id: UUID = UUID(),
         mediaID: UUID,
