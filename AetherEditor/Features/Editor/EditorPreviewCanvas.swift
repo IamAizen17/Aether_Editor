@@ -10,6 +10,8 @@ struct EditorPreviewCanvas: View {
     var showGrid: Bool = false
     var showCameraFrame: Bool = false
     var scaleMode: String = "Fit"
+    var scaleLocked: Bool = false
+    @State private var gestureScale: CGFloat = 1
 
     var body: some View {
         GeometryReader { proxy in
@@ -28,9 +30,16 @@ struct EditorPreviewCanvas: View {
                 }
             }
             .frame(
-                width: min(proxy.size.width, proxy.size.height * aspect) * (scaleMode == "200%" ? 2 : 1),
-                height: min(proxy.size.height, proxy.size.width / max(aspect, 0.01)) * (scaleMode == "200%" ? 2 : 1)
+                width: min(proxy.size.width, proxy.size.height * aspect) * scaleFactor,
+                height: min(proxy.size.height, proxy.size.width / max(aspect, 0.01)) * scaleFactor
             )
+            .gesture(MagnificationGesture().onEnded { value in
+                guard !scaleLocked else { return }
+                gestureScale = min(max(gestureScale * value, 0.25), 2.0)
+            })
+            .onTapGesture(count: 2) {
+                if !scaleLocked { gestureScale = 1 }
+            }
             .overlay {
                 if showGrid { CompositionGridOverlay() }
                 if showCameraFrame {
@@ -42,6 +51,19 @@ struct EditorPreviewCanvas: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var scaleFactor: CGFloat {
+        let preset: CGFloat
+        switch scaleMode {
+        case "25%": preset = 0.25
+        case "50%": preset = 0.5
+        case "75%": preset = 0.75
+        case "100%": preset = 1
+        case "200%": preset = 2
+        default: preset = 1
+        }
+        return min(max(preset * gestureScale, 0.25), 2.0)
     }
 
     @ViewBuilder
