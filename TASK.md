@@ -19,7 +19,9 @@
 - [x] Multi-project selection dock with close and confirmed destructive bulk delete.
 - [x] Import UI clearly distinguishes implemented .aetherpjf import from planned .aep support.
 - [x] Settings redesign, proprietary license information, repository/help links and device information.
-- [ ] CPU and Metal GPU diagnostic implementation and device coverage validation.
+- [x] Add local CPU workload and Metal GPU compute diagnostics.
+- [x] Add Device Information fields for device/model, OS, RAM, storage, thermals, processor, GPU and app version/build, with copy-report action.
+- [ ] Validate diagnostics and device-information accuracy on physical iPhone and iPad hardware.
 - [ ] Implement media-bundled .aetherpjf archives and media relinking on import.
 - [ ] Implement After Effects .aep parsing and defined XML interchange formats.
 - [ ] Add real media-derived project thumbnails.
