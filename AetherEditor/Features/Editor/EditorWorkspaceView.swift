@@ -2218,6 +2218,38 @@ struct EditorWorkspaceView: View {
         }
     }
 
+    private func precomposeSelectedLayers() {
+        guard selectedAssetIDs.count >= 2 else {
+            showNotice("Select at least two layers to create a precomposition.")
+            return
+        }
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        let selectedNames = activeComposition?.layers
+            .filter { selectedAssetIDs.contains($0.id) }
+            .sorted { $0.trackIndex < $1.trackIndex }
+            .map(\.name) ?? []
+        let name = selectedNames.first.map { "\($0) Precomp" } ?? "Precomposition"
+        guard let nestedID = TimelineGraphEngine.precomposeProject(
+            &project,
+            selectedLayerIDs: selectedAssetIDs,
+            name: name,
+            compositionID: compositionID
+        ) else {
+            showNotice("The selected layers could not be precomposed.")
+            return
+        }
+        guard let replacement = project.compositions.first(where: { $0.id == compositionID })?
+            .layers.first(where: { $0.precompositionID == nestedID }) else {
+            showNotice("The precomposition was created, but its parent layer could not be selected.")
+            return
+        }
+        selectedAssetID = replacement.id
+        selectedAssetIDs = [replacement.id]
+        isSelectionMode = false
+        store.save(project)
+        refreshCompositionPreview(idle: false)
+    }
+
     private func duplicateSelectedLayer() {
         guard let selectedAssetID else { return }
         selectedAssetIDs = [selectedAssetID]
