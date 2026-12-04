@@ -10,19 +10,99 @@ struct EditorProject: Codable, Identifiable, Equatable {
     var frameRate: Int
     var duration: Double
     var media: [MediaAsset]
+    var backgroundHex: String
 
-    static func make(name: String) -> EditorProject {
+    var aspectRatioLabel: String {
+        let divisor = Self.gcd(width, height)
+        return "\(width / divisor):\(height / divisor)"
+    }
+
+    static func make(
+        name: String,
+        width: Int = 1080,
+        height: Int = 1080,
+        frameRate: Int = 30,
+        backgroundHex: String = "#080B0C"
+    ) -> EditorProject {
         let now = Date()
         return EditorProject(
             id: UUID(),
-            name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled Project" : name,
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "New Project" : name,
             createdAt: now,
             modifiedAt: now,
-            width: 1080,
-            height: 1920,
-            frameRate: 30,
+            width: width,
+            height: height,
+            frameRate: frameRate,
             duration: 30,
-            media: []
+            media: [],
+            backgroundHex: backgroundHex
         )
+    }
+
+    init(
+        id: UUID,
+        name: String,
+        createdAt: Date,
+        modifiedAt: Date,
+        width: Int,
+        height: Int,
+        frameRate: Int,
+        duration: Double,
+        media: [MediaAsset],
+        backgroundHex: String = "#080B0C"
+    ) {
+        self.id = id
+        self.name = name
+        self.createdAt = createdAt
+        self.modifiedAt = modifiedAt
+        self.width = width
+        self.height = height
+        self.frameRate = frameRate
+        self.duration = duration
+        self.media = media
+        self.backgroundHex = backgroundHex
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, createdAt, modifiedAt, width, height, frameRate, duration, media, backgroundHex
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        createdAt = try values.decode(Date.self, forKey: .createdAt)
+        modifiedAt = try values.decode(Date.self, forKey: .modifiedAt)
+        width = try values.decodeIfPresent(Int.self, forKey: .width) ?? 1080
+        height = try values.decodeIfPresent(Int.self, forKey: .height) ?? 1920
+        frameRate = try values.decodeIfPresent(Int.self, forKey: .frameRate) ?? 30
+        duration = try values.decodeIfPresent(Double.self, forKey: .duration) ?? 30
+        media = try values.decodeIfPresent([MediaAsset].self, forKey: .media) ?? []
+        backgroundHex = try values.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#080B0C"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encode(name, forKey: .name)
+        try values.encode(createdAt, forKey: .createdAt)
+        try values.encode(modifiedAt, forKey: .modifiedAt)
+        try values.encode(width, forKey: .width)
+        try values.encode(height, forKey: .height)
+        try values.encode(frameRate, forKey: .frameRate)
+        try values.encode(duration, forKey: .duration)
+        try values.encode(media, forKey: .media)
+        try values.encode(backgroundHex, forKey: .backgroundHex)
+    }
+
+    private static func gcd(_ lhs: Int, _ rhs: Int) -> Int {
+        var a = abs(lhs)
+        var b = abs(rhs)
+        while b != 0 {
+            let remainder = a % b
+            a = b
+            b = remainder
+        }
+        return max(a, 1)
     }
 }

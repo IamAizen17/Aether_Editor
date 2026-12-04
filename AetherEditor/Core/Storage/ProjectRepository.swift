@@ -3,13 +3,13 @@ import Foundation
 enum ProjectRepositoryError: LocalizedError {
     case invalidMediaPath
     case mediaFileMissing
+    case invalidProjectFile
 
     var errorDescription: String? {
         switch self {
-        case .invalidMediaPath:
-            return "The media path is outside this project's storage directory."
-        case .mediaFileMissing:
-            return "The imported media file could not be found."
+        case .invalidMediaPath: return "The media path is outside this project's storage directory."
+        case .mediaFileMissing: return "The imported media file could not be found."
+        case .invalidProjectFile: return "The selected file is not a valid Aether project."
         }
     }
 }
@@ -21,7 +21,6 @@ struct ProjectLoadResult {
 
 struct ProjectRepository {
     private static let currentSchemaVersion = 1
-
     private let fileManager = FileManager.default
     private let rootDirectory: URL?
     private let encoder: JSONEncoder
@@ -29,12 +28,10 @@ struct ProjectRepository {
 
     init(rootDirectory: URL? = nil) {
         self.rootDirectory = rootDirectory
-
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         self.encoder = encoder
-
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         self.decoder = decoder
@@ -45,49 +42,42 @@ struct ProjectRepository {
         if let rootDirectory {
             directory = rootDirectory
         } else {
-            let root = try fileManager.url(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask,
-                appropriateFor: nil,
-                create: true
-            )
+            let root = try fileManager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             directory = root.appendingPathComponent("Aether/Projects", isDirectory: true)
         }
-
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }
 
     func mediaDirectory(for projectID: UUID) throws -> URL {
-        let directory = try projectsDirectory()
-            .appendingPathComponent(projectID.uuidString, isDirectory: true)
-            .appendingPathComponent("Media", isDirectory: true)
+        let directory = try projectsDirectory().appendingPathComponent(projectID.uuidString, isDirectory: true).appendingPathComponent("Media", isDirectory: true)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }
 
     func save(_ project: EditorProject) throws {
-        let directory = try projectsDirectory()
-        let destination = directory.appendingPathComponent("\(project.id.uuidString).json")
-        let document = ProjectDocument(
-            schemaVersion: Self.currentSchemaVersion,
-            project: project
-        )
-        let data = try encoder.encode(document)
-        try data.write(to: destination, options: .atomic)
+        let destination = try projectsDirectory().appendingPathComponent("\(project.id.uuidString).json")
+        let document = ProjectDocument(schemaVersion: Self.currentSchemaVersion, project: project)
+        try encoder.encode(document).write(to: destination, options: .atomic)
+    }
+
+    func exportData(for project: EditorProject) throws -> Data {
+        try encoder.encode(ProjectDocument(schemaVersion: Self.currentSchemaVersion, project: project))
+    }
+
+    func decodeProject(from data: Data) throws -> EditorProject {
+        guard let document = try? decoder.decode(ProjectDocument.self, from: data),
+              document.schemaVersion == Self.currentSchemaVersion else {
+            throw ProjectRepositoryError.invalidProjectFile
+        }
+        return document.project
     }
 
     func loadProjects() throws -> ProjectLoadResult {
         let directory = try projectsDirectory()
-        let urls = try fileManager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        )
-
+        let urls = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
         var projects: [EditorProject] = []
         var warnings: [String] = []
-
         for url in urls where url.pathExtension.lowercased() == "json" {
             let data: Data
             do {
@@ -96,77 +86,94 @@ struct ProjectRepository {
                 warnings.append("Could not read \(url.lastPathComponent): \(error.localizedDescription)")
                 continue
             }
-
             if let document = try? decoder.decode(ProjectDocument.self, from: data) {
                 guard document.schemaVersion == Self.currentSchemaVersion else {
-                    warnings.append(
-                        "Skipped \(url.lastPathComponent): schema version \(document.schemaVersion) is not supported."
-                    )
+                    warnings.append("Skipped \(url.lastPathComponent): schema version \(document.schemaVersion) is not supported.")
                     continue
                 }
                 projects.append(document.project)
                 continue
             }
-
             do {
                 let legacyProject = try decoder.decode(EditorProject.self, from: data)
                 projects.append(legacyProject)
                 do {
                     try save(legacyProject)
                 } catch {
-                    warnings.append(
-                        "Loaded \(url.lastPathComponent), but could not migrate it: \(error.localizedDescription)"
-                    )
+                    warnings.append("Loaded \(url.lastPathComponent), but could not migrate it: \(error.localizedDescription)")
                 }
             } catch {
                 do {
                     let recoveryDirectory = directory.appendingPathComponent("Recovery", isDirectory: true)
-                    try fileManager.createDirectory(
-                        at: recoveryDirectory,
-                        withIntermediateDirectories: true
-                    )
-                    let recoveryURL = recoveryDirectory.appendingPathComponent(
-                        "\(UUID().uuidString)-\(url.lastPathComponent)"
-                    )
+                    try fileManager.createDirectory(at: recoveryDirectory, withIntermediateDirectories: true)
+                    let recoveryURL = recoveryDirectory.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
                     try fileManager.moveItem(at: url, to: recoveryURL)
-                    warnings.append(
-                        "Moved unreadable project manifest \(url.lastPathComponent) into Recovery."
-                    )
+                    warnings.append("Moved unreadable project manifest \(url.lastPathComponent) into Recovery.")
                 } catch {
-                    warnings.append(
-                        "Could not recover \(url.lastPathComponent): \(error.localizedDescription)"
-                    )
+                    warnings.append("Could not recover \(url.lastPathComponent): \(error.localizedDescription)")
                 }
             }
         }
-
         projects.sort { $0.modifiedAt > $1.modifiedAt }
         return ProjectLoadResult(projects: projects, warnings: warnings)
     }
 
     func mediaURL(for asset: MediaAsset, projectID: UUID) throws -> URL {
-        let projectDirectory = try projectsDirectory()
-            .appendingPathComponent(projectID.uuidString, isDirectory: true)
-            .standardizedFileURL
-        let mediaURL = projectDirectory
-            .appendingPathComponent(asset.relativePath)
-            .standardizedFileURL
-
-        let allowedPrefix = projectDirectory.path + "/"
-        guard mediaURL.path.hasPrefix(allowedPrefix) else {
-            throw ProjectRepositoryError.invalidMediaPath
-        }
-        guard fileManager.fileExists(atPath: mediaURL.path) else {
-            throw ProjectRepositoryError.mediaFileMissing
-        }
+        let projectDirectory = try projectsDirectory().appendingPathComponent(projectID.uuidString, isDirectory: true).standardizedFileURL
+        let mediaURL = projectDirectory.appendingPathComponent(asset.relativePath).standardizedFileURL
+        guard mediaURL.path.hasPrefix(projectDirectory.path + "/") else { throw ProjectRepositoryError.invalidMediaPath }
+        guard fileManager.fileExists(atPath: mediaURL.path) else { throw ProjectRepositoryError.mediaFileMissing }
         return mediaURL
     }
 
     func deleteMedia(_ asset: MediaAsset, from projectID: UUID) throws {
-        let url = try mediaURL(for: asset, projectID: projectID)
-        try fileManager.removeItem(at: url)
+        try fileManager.removeItem(at: mediaURL(for: asset, projectID: projectID))
     }
 
+    func copyMedia(from sourceID: UUID, to destinationID: UUID) throws {
+        let root = try projectsDirectory()
+        let source = root.appendingPathComponent(sourceID.uuidString, isDirectory: true)
+        guard fileManager.fileExists(atPath: source.path) else { return }
+        let destination = root.appendingPathComponent(destinationID.uuidString, isDirectory: true)
+        try fileManager.copyItem(at: source, to: destination)
+    }
+
+    func removeProjectStorage(_ projectID: UUID) throws {
+        let root = try projectsDirectory()
+        let manifest = root.appendingPathComponent("\(projectID.uuidString).json")
+        let media = root.appendingPathComponent(projectID.uuidString, isDirectory: true)
+        if fileManager.fileExists(atPath: manifest.path) { try fileManager.removeItem(at: manifest) }
+        if fileManager.fileExists(atPath: media.path) { try fileManager.removeItem(at: media) }
+    }
+
+    func projectSize(for projectID: UUID) -> Int64 {
+        guard let root = try? projectsDirectory() else { return 0 }
+        let manifest = root.appendingPathComponent("\(projectID.uuidString).json")
+        var total = Int64((try? manifest.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        let mediaDirectory = root.appendingPathComponent(projectID.uuidString, isDirectory: true)
+        guard let enumerator = fileManager.enumerator(at: mediaDirectory, includingPropertiesForKeys: [.fileSizeKey]) else { return total }
+        for case let url as URL in enumerator {
+            total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return total
+    }
+
+    func storageSize() -> Int64 {
+        guard let root = try? projectsDirectory(),
+              let enumerator = fileManager.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in enumerator {
+            total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return total
+    }
+
+    func clearCache() throws {
+        let cache = try fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Aether", isDirectory: true)
+        if fileManager.fileExists(atPath: cache.path) { try fileManager.removeItem(at: cache) }
+        try fileManager.createDirectory(at: cache, withIntermediateDirectories: true)
+    }
 }
 
 private struct ProjectDocument: Codable {

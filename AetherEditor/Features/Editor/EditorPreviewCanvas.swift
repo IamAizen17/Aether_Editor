@@ -13,12 +13,10 @@ struct EditorPreviewCanvas: View {
             let aspect = CGFloat(project.width) / CGFloat(max(project.height, 1))
             ZStack {
                 RoundedRectangle(cornerRadius: 9)
-                    .fill(Color.black)
+                    .fill(Color(hex: project.backgroundHex))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 9)
-                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 9).stroke(Color.white.opacity(0.12), lineWidth: 1)
                     }
-
                 if let asset = selectedAsset, let mediaURL {
                     mediaContent(for: asset, at: mediaURL)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -40,48 +38,26 @@ struct EditorPreviewCanvas: View {
         switch asset.kind {
         case .video:
             if let player {
-                PlayerSurface(player: player)
-                    .accessibilityLabel("Video preview: \(asset.originalName)")
-            } else {
-                mediaUnavailable
-            }
+                PlayerSurface(player: player).accessibilityLabel("Video preview: \(asset.originalName)")
+            } else { mediaUnavailable }
         case .image:
             if let image = UIImage(contentsOfFile: url.path) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
+                Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.black)
+                    .background(Color(hex: project.backgroundHex))
                     .accessibilityLabel("Image preview: \(asset.originalName)")
-            } else {
-                mediaUnavailable
-            }
+            } else { mediaUnavailable }
         case .audio:
             VStack(spacing: 14) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 44, weight: .ultraLight))
-                    .foregroundStyle(AetherTheme.accent)
-                Text(asset.originalName)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                Text("AUDIO PREVIEW")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .tracking(1.8)
-                    .foregroundStyle(AetherTheme.secondaryText)
+                Image(systemName: "waveform").font(.system(size: 44, weight: .ultraLight)).foregroundStyle(AetherTheme.accent)
+                Text(asset.originalName).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.center)
+                Text("AUDIO PREVIEW").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1.8).foregroundStyle(AetherTheme.secondaryText)
             }
             .padding(24)
         case .unknown:
             VStack(spacing: 10) {
-                Image(systemName: "doc")
-                    .font(.system(size: 34, weight: .ultraLight))
-                    .foregroundStyle(AetherTheme.secondaryText)
-                Text(asset.originalName)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
+                Image(systemName: "doc").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(AetherTheme.secondaryText)
+                Text(asset.originalName).font(.system(size: 11)).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.center)
             }
             .padding(24)
         }
@@ -89,31 +65,19 @@ struct EditorPreviewCanvas: View {
 
     private var emptyPreview: some View {
         VStack(spacing: 10) {
-            Image(systemName: "play.rectangle")
-                .font(.system(size: 34, weight: .ultraLight))
-                .foregroundStyle(.white.opacity(0.22))
-            Text("PREVIEW")
-                .font(.system(size: 9, weight: .bold, design: .rounded))
-                .tracking(2)
-                .foregroundStyle(.white.opacity(0.35))
-            Text("Import media to see it here")
-                .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.25))
+            Image(systemName: "play.rectangle").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(.white.opacity(0.22))
+            Text("PREVIEW").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(2).foregroundStyle(.white.opacity(0.35))
+            Text("Import media to see it here").font(.system(size: 10)).foregroundStyle(.white.opacity(0.25))
         }
     }
 
     private var mediaUnavailable: some View {
         VStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 25))
-                .foregroundStyle(AetherTheme.secondaryText)
-            Text("Preview unavailable")
-                .font(.system(size: 11))
-                .foregroundStyle(AetherTheme.secondaryText)
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 25)).foregroundStyle(AetherTheme.secondaryText)
+            Text("Preview unavailable").font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
         }
     }
 }
-
 
 private struct PlayerSurface: UIViewControllerRepresentable {
     let player: AVPlayer
@@ -127,8 +91,6 @@ private struct PlayerSurface: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
-        if controller.player !== player {
-            controller.player = player
-        }
+        if controller.player !== player { controller.player = player }
     }
 }

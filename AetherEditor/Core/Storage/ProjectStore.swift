@@ -17,16 +17,28 @@ final class ProjectStore: ObservableObject {
         do {
             let result = try repository.loadProjects()
             projects = result.projects
-            lastError = result.warnings.isEmpty
-                ? nil
-                : result.warnings.joined(separator: "\n")
+            lastError = result.warnings.isEmpty ? nil : result.warnings.joined(separator: "\n")
         } catch {
             lastError = "Unable to load projects: \(error.localizedDescription)"
         }
     }
 
-    func createProject(name: String) -> EditorProject? {
-        let project = EditorProject.make(name: name)
+    func createProject(
+        name: String,
+        width: Int = 1080,
+        height: Int = 1080,
+        frameRate: Int = 30,
+        backgroundHex: String = "#080B0C"
+    ) -> EditorProject? {
+        let baseName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "New Project" : name
+        let uniqueName = availableName(for: baseName)
+        let project = EditorProject.make(
+            name: uniqueName,
+            width: width,
+            height: height,
+            frameRate: frameRate,
+            backgroundHex: backgroundHex
+        )
         do {
             try repository.save(project)
             projects.insert(project, at: 0)
@@ -35,6 +47,88 @@ final class ProjectStore: ObservableObject {
         } catch {
             lastError = "Unable to create project: \(error.localizedDescription)"
             return nil
+        }
+    }
+
+    func rename(_ project: EditorProject, to name: String) {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            lastError = "Project name cannot be empty."
+            return
+        }
+        var updated = project
+        updated.name = cleaned
+        save(updated)
+    }
+
+    func duplicate(_ project: EditorProject) {
+        var copy = project
+        copy.id = UUID()
+        copy.name = availableName(for: "\(project.name) Copy")
+        copy.createdAt = Date()
+        copy.modifiedAt = copy.createdAt
+        do {
+            try repository.copyMedia(from: project.id, to: copy.id)
+            try repository.save(copy)
+            projects.insert(copy, at: 0)
+            lastError = nil
+        } catch {
+            try? repository.removeProjectStorage(copy.id)
+            lastError = "Unable to duplicate project: \(error.localizedDescription)"
+        }
+    }
+
+    func delete(_ project: EditorProject) {
+        do {
+            try repository.removeProjectStorage(project.id)
+            projects.removeAll { $0.id == project.id }
+            lastError = nil
+        } catch {
+            lastError = "Unable to delete project: \(error.localizedDescription)"
+        }
+    }
+
+    func exportProject(_ project: EditorProject) -> Data? {
+        do {
+            return try repository.exportData(for: project)
+        } catch {
+            lastError = "Unable to export project: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    func importProject(data: Data, fileName: String) {
+        guard fileName.lowercased().hasSuffix(".aetherpjf") else {
+            lastError = fileName.lowercased().hasSuffix(".aep")
+                ? "After Effects .aep import is not supported yet."
+                : "Only Aether .aetherpjf project files can be imported currently."
+            return
+        }
+        do {
+            var project = try repository.decodeProject(from: data)
+            project.id = UUID()
+            project.name = availableName(for: project.name)
+            project.createdAt = Date()
+            project.modifiedAt = project.createdAt
+            project.media = []
+            try repository.save(project)
+            projects.insert(project, at: 0)
+            lastError = "Project imported. Re-import its media because external media is not bundled yet."
+        } catch {
+            lastError = "Could not import project file: \(error.localizedDescription)"
+        }
+    }
+
+    func storageSize() -> Int64 {
+        repository.storageSize()
+    }
+
+    func clearCache() {
+        do {
+            try repository.clearCache()
+            lastError = nil
+        } catch {
+            lastError = "Unable to clear cache: \(error.localizedDescription)"
         }
     }
 
@@ -59,7 +153,6 @@ final class ProjectStore: ObservableObject {
         var updated = project
         var importedAssets: [MediaAsset] = []
         var failures: [String] = []
-
         let mediaDirectory: URL
         do {
             mediaDirectory = try repository.mediaDirectory(for: project.id)
@@ -67,7 +160,6 @@ final class ProjectStore: ObservableObject {
             lastError = "Unable to prepare project media storage: \(error.localizedDescription)"
             return project
         }
-
         for url in urls {
             do {
                 let asset = try importer.importFile(from: url, to: mediaDirectory)
@@ -77,7 +169,6 @@ final class ProjectStore: ObservableObject {
                 failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
-
         updated.modifiedAt = Date()
         do {
             try repository.save(updated)
@@ -87,9 +178,7 @@ final class ProjectStore: ObservableObject {
                 projects.insert(updated, at: 0)
             }
             projects.sort { $0.modifiedAt > $1.modifiedAt }
-            lastError = failures.isEmpty
-                ? nil
-                : "Some files could not be imported: \(failures.joined(separator: "; "))"
+            lastError = failures.isEmpty ? nil : "Some files could not be imported: \(failures.joined(separator: "; "))"
             return updated
         } catch {
             for asset in importedAssets {
@@ -98,5 +187,15 @@ final class ProjectStore: ObservableObject {
             lastError = "Unable to save imported media: \(error.localizedDescription)"
             return project
         }
+    }
+
+    private func availableName(for base: String) -> String {
+        let existing = Set(projects.map { $0.name.localizedLowercase })
+        guard existing.contains(base.localizedLowercase) else { return base }
+        var index = 2
+        while existing.contains("\(base) \(index)".localizedLowercase) {
+            index += 1
+        }
+        return "\(base) \(index)"
     }
 }
