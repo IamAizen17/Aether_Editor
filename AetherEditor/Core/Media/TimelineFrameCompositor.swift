@@ -149,7 +149,7 @@ final class TimelineFrameCompositor {
 
             if layer.source == .adjustment {
                 let packageEffects: [PackageEffectNode]
-                do { packageEffects = try packageEffectNodes(for: layer) } catch { return nil }
+                do { packageEffects = try packageEffectNodes(for: layer, atFrame: frame) } catch { return nil }
                 if packageEffects.isEmpty {
                     composite = effectRenderer.render(image: composite, effects: layer.effects ?? []) ?? composite
                 } else {
@@ -239,7 +239,7 @@ final class TimelineFrameCompositor {
         effectRenderer.reloadBundledEffectPackages()
     }
 
-    private func packageEffectNodes(for layer: TimelineLayer) throws -> [PackageEffectNode] {
+    private func packageEffectNodes(for layer: TimelineLayer, atFrame frame: Int) throws -> [PackageEffectNode] {
         let references = (layer.packageEffects ?? []).filter(\.isEnabled)
         guard !references.isEmpty else { return [] }
         packageCacheLock.lock()
@@ -262,7 +262,13 @@ final class TimelineFrameCompositor {
                   package.manifest.version == reference.packageVersion else {
                 throw EffectPackageError.packageUnavailable(reference.packageID)
             }
-            return PackageEffectNode(package: package, parameterOverrides: reference.parameters)
+            let parameterOverrides = EffectParameterEvaluator.evaluate(
+                definitions: package.manifest.parameters,
+                baseValues: reference.parameters,
+                keyframes: reference.keyframes ?? [],
+                atFrame: max(frame - layer.startFrame, 0)
+            )
+            return PackageEffectNode(package: package, parameterOverrides: parameterOverrides)
         }
     }
 
