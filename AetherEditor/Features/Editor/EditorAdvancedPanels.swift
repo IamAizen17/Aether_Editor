@@ -615,6 +615,7 @@ struct EffectsPanel: View {
     @State private var presetName = ""
     @State private var savedPresets: [SavedEffectStack] = []
     @State private var copiedEffects: [TimelineEffect]?
+    @State private var copiedPackageEffects: [TimelinePackageEffect]?
     @State private var presetEffectsToSave: [TimelineEffect]?
     @State private var showingEffectDetails = false
 
@@ -645,6 +646,13 @@ struct EffectsPanel: View {
                 Spacer()
                 Menu {
                     Button { copiedEffects = stack } label: { Label("Copy Effects", systemImage: "doc.on.doc") }
+                    Button { copiedPackageEffects = packageStack } label: { Label("Copy Package Stack", systemImage: "square.on.square") }
+                    Button {
+                        guard let copiedPackageEffects else { return }
+                        packageStack = copiedPackageEffects.map { var item = $0; item.id = UUID(); return item }
+                        commitPackages()
+                    } label: { Label("Paste Package Stack", systemImage: "doc.on.clipboard") }
+                    .disabled(copiedPackageEffects == nil)
                     Button {
                         guard let copiedEffects else { return }
                         stack = copiedEffects.map { var item = $0; item.id = UUID(); return item }
@@ -687,6 +695,9 @@ struct EffectsPanel: View {
             packageStack = packageEffects
             savedPresets = loadPresets()
             loadInstalledPackages()
+        }
+        .onChange(of: installedPackages) { _ in
+            migrateLegacyEffectsToPackages()
         }
         .sheet(isPresented: $showingLibrary) {
             EffectLibraryPanel(packages: installedPackages) { package in
@@ -1128,6 +1139,7 @@ struct EffectsPanel: View {
                 case .success(let packages):
                     installedPackages = packages
                     packageLoadError = nil
+                    migrateLegacyEffectsToPackages()
                 case .failure(let error):
                     installedPackages = []
                     packageLoadError = error.localizedDescription
@@ -1135,6 +1147,27 @@ struct EffectsPanel: View {
                 packageRevision += 1
             }
         }
+    }
+
+    private func migrateLegacyEffectsToPackages() {
+        guard !stack.isEmpty, !installedPackages.isEmpty else { return }
+        let migrated = stack.compactMap { effect -> TimelinePackageEffect? in
+            guard let package = installedPackages.first(where: { $0.manifest.id == effect.kind.builtInPackageID }) else {
+                return nil
+            }
+            return TimelinePackageEffect(
+                id: effect.id,
+                packageID: package.manifest.id,
+                packageVersion: package.manifest.version,
+                isEnabled: effect.isEnabled,
+                parameters: effect.parameters
+            )
+        }
+        guard migrated.count == stack.count else { return }
+        packageStack = migrated + packageStack
+        stack = []
+        commit()
+        commitPackages()
     }
 
     private func update(_ id: UUID, _ mutation: (inout TimelineEffect) -> Void) {
