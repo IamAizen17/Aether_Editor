@@ -247,7 +247,8 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 - [x] Add deterministic active-layer and source-frame scheduling for visible tracks at a requested composition frame and integrate it with the compositor.
 - [x] Resolve nested prefetch frame positions in both parent-to-child and child-to-parent frame rates; prefetch a bounded six-frame window during playback.
 - [x] Resolve source time from clip start, source-in and playback rate; add reverse and held-frame mapping with explicit clip/source-zero boundaries.
-- [ ] Add source-duration-aware trim-out clamping and frame-accurate reverse/hold audio semantics.
+- [x] Persist measured source duration, clamp source-frame resolution and bound clip trim/split plus audio segments to valid source frames.
+- [ ] Add reverse/hold audio playback semantics and pitch-preserving time stretch.
 - [x] Use asynchronous AVAssetImageGenerator decoding, bounded decoded-frame caches and cancellable prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
 - [ ] Add decode concurrency limits and measured prefetch windows for multi-track playback.
 - [x] Composite simultaneous tracks with stable track order, visibility, solo/hide preview filtering and transform opacity.
