@@ -75,11 +75,12 @@
 - [ ] Implement precomposition as a nested composition that replaces selected source layers with a single composition layer while preserving editable child layers.
 - [x] Persist frame-addressed markers; add/remove at the current playhead frame and navigate between markers.
 - [ ] Add marker labels, colours, contextual editing and marker inspector.
-- [ ] Implement true compositing for multiple visible layers and solo/hide semantics.
+- [x] Implement true compositing for multiple visible layers, solo/hide preview semantics, stable track order and opacity.
 - [ ] Project duration derived from the furthest clip end while preserving a user minimum.
 - [ ] Undo/redo command history, autosave and crash recovery.
 - [x] Synchronize selected-source playback to its clip start, source in-frame and playback rate.
-- [ ] Build composition-level playback scheduling across simultaneous tracks.
+- [x] Build deterministic composition-frame scheduling and cache-backed preview prefetch across simultaneous tracks.
+- [ ] Complete real-time multi-track video preview synchronized to the playback clock.
 - [ ] Position, scale, rotation, anchor and opacity properties.
 - [ ] Add AE-compatible 3D transform model: XYZ position/anchor/scale, orientation, independent X/Y/Z rotation, axis mode, camera-space projection and keyframe mapping.
 - [ ] Border/shadow, blending/opacity, shape editing, effects and presets property panels.
@@ -87,7 +88,7 @@
 - [x] Add persisted keyframe models, interpolation evaluation and keyframe capture/track display.
 - [ ] Add draggable keyframe editing and Bezier graph editor.
 - [x] Add Metal-backed Core Image effect rendering and a multi-layer composition compositor foundation.
-- [ ] Complete live playback scheduling, blending modes, render scheduling and adaptive preview quality.
+- [ ] Complete live playback scheduling, render-stall recovery and adaptive preview quality.
 - [x] Make composition preview render resolution follow Auto/Full/Half/Quarter/Eighth quality tiers.
 - [x] Reduce decoded-frame prefetch resolution to 540 px to lower CPU, memory and decode pressure.
 - [x] Coalesce immediate composition preview renders during timeline scrubbing to avoid rendering every transient seek.
