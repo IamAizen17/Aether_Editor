@@ -38,9 +38,9 @@ final class MetalEffectRenderer {
         for effect in effects where effect.isEnabled {
             switch effect.kind {
             case .radialBlur:
-                let filter = CIFilter.radialBlur()
+                let filter = CIFilter.zoomBlur()
                 filter.inputImage = output
-                filter.radius = Float(min(max(effect.parameters["radius"] ?? 18, 0), 100))
+                filter.amount = Float(min(max(effect.parameters["radius"] ?? 18, 0), 100))
                 filter.center = CGPoint(x: output.extent.midX, y: output.extent.midY)
                 guard let result = filter.outputImage?.cropped(to: output.extent) else { continue }
                 output = result
