@@ -499,6 +499,7 @@ struct EditorWorkspaceView: View {
         removeLoopObserver()
         compositionPrefetchTask?.cancel()
         compositionPrefetchTask = nil
+        pendingCompositionPrefetchFrame = nil
         frameCache.removeAll()
         previewCache.close(projectID: project.id)
     }
@@ -552,6 +553,7 @@ struct EditorWorkspaceView: View {
             frameCompositor.cancelActiveRender()
             compositionPrefetchTask?.cancel()
             compositionPrefetchTask = nil
+            pendingCompositionPrefetchFrame = nil
             frameCache.removeAll()
             previewCache.clearAll()
         } else if phase == .active {
@@ -563,6 +565,7 @@ struct EditorWorkspaceView: View {
     private func handleCacheSettingChange(_ enabled: Bool) {
         compositionPrefetchTask?.cancel()
         compositionPrefetchTask = nil
+        pendingCompositionPrefetchFrame = nil
         if !enabled { previewCache.cancelPrefetch() }
         schedulePrecompositionPrefetch(idle: enabled)
     }
@@ -1829,6 +1832,7 @@ struct EditorWorkspaceView: View {
         previewCache.cancelPrefetch()
         compositionPrefetchTask?.cancel()
         compositionPrefetchTask = nil
+        pendingCompositionPrefetchFrame = nil
         player?.pause()
         isPlaying = false
         seekSelectedMedia(to: boundedFrame, resumePlayback: false)
@@ -1843,6 +1847,7 @@ struct EditorWorkspaceView: View {
         previewCache.cancelPrefetch()
         compositionPrefetchTask?.cancel()
         compositionPrefetchTask = nil
+        pendingCompositionPrefetchFrame = nil
         frameCache.removeAll()
         guard let selectedAsset,
               selectedAsset.kind == .video || selectedAsset.kind == .audio,
@@ -2053,6 +2058,7 @@ struct EditorWorkspaceView: View {
         frameCompositor.cancelActiveRender()
         compositionPrefetchTask?.cancel()
         compositionPrefetchTask = nil
+        pendingCompositionPrefetchFrame = nil
         pendingCompositionPrefetchFrame = nil
         schedulePrecompositionPrefetch(idle: idle)
     }
