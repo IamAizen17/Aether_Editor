@@ -4,81 +4,62 @@
 - Minimum deployment target: iOS/iPadOS 16.0; support iPhone X and newer hardware that can run iOS 16, plus iPad.
 - Use one SwiftUI codebase with adaptive layouts. Gate iOS 26+ visual enhancements behind availability checks; keep a complete iOS 16 fallback.
 - Use XcodeGen through `project.yml`. Never commit a generated `.xcodeproj`.
-- Keep active development on `test-flight` and update PR #2. The manual IPA workflow definition is also available on `main` so GitHub exposes workflow dispatch; choose `test-flight` in the branch selector to build that branch.
+- Keep active development on `test-flight` and update PR #2 only.
 - Vanta Studio is a technical reference for media workflows only. Do not port its compressor, compression UI, or source code.
-- Aether's UI is original, dark, professional, green-accented, and inspired by compact mobile editing workflows without copying another product.
+- Aether Editor is proprietary and closed source. Do not add an open-source license.
+- Keep engine implementation deferred until UI completion.
 
 ## App shell and project setup
-- [x] Launch into Home by default.
-- [x] Add persistent bottom dock destinations: Home, New Project, Projects, Settings.
-- [x] Add Home quick-create action and latest three projects.
-- [x] Add first-project empty-state call to action.
-- [x] Add a dismissible, non-full-screen New Project panel.
-- [x] Add graphical aspect-ratio presets: 16:9, 9:16, 4:5, 1:1, 4:3 and Custom.
-- [x] Add resolution options through 4K and frame rates through 120 FPS.
-- [x] Persist composition background, dimensions and frame rate with each project.
-- [x] Default unnamed projects to New Project and generate a unique numeric suffix when needed.
-- [x] Add project defaults in Settings for future projects.
-- [x] Add project search, sorting, date, aspect ratio, resolution, size, frame rate and action menu.
-- [x] Add rename, duplicate, delete and manifest-only .aetherpjf export/import.
-- [x] Add storage size, cache clearing, basic CPU stress check, patch notes, support links and language preference.
+- [x] Home, Projects, centered create action, AI Features and Settings dock.
+- [x] Home quick-create action and latest three projects.
+- [x] Recent-project labels update on a minute cadence and show "just now" for the first minute.
+- [x] Project search, sorting, rename, duplicate, delete and manifest-only .aetherpjf export/import.
+- [x] Project row tap opens the editor; project selection is a separate multi-select workflow.
+- [x] Long-press project row opens contextual selection; context menu exposes project actions.
+- [x] Multi-project selection dock with close and confirmed destructive bulk delete.
+- [x] Import UI clearly distinguishes implemented .aetherpjf import from planned .aep support.
+- [x] Settings redesign, proprietary license information, repository/help links and device information.
+- [ ] CPU and Metal GPU diagnostic implementation and device coverage validation.
 - [ ] Implement media-bundled .aetherpjf archives and media relinking on import.
 - [ ] Implement After Effects .aep parsing and defined XML interchange formats.
 - [ ] Add real media-derived project thumbnails.
 - [ ] Add complete localized string catalogs and translated resources.
 
-## Phase 0: Editor foundation
-- [x] Establish XcodeGen project and SwiftUI app entry point.
-- [x] Add shared dark/green design tokens and responsive editor preview.
-- [x] Add the editor header with editable project title, project-settings sheet and export entry point.
-- [x] Add the four-tab Format / Preview / Editing / Import settings panel and persist its configuration in project manifests.
-- [x] Add composition grid/camera overlays, preview scale and quality selectors, layer-action and composition-view menus.
-- [x] Add beat-marker placement and previous/next marker navigation for the active source player.
-- [x] Redesign the timeline track list and bottom Shape / Media / Audio / Text / Elements / More dock.
-- [ ] Implement the actual clip/layer timeline engine, editable playhead, clip operations, and real undo/redo.
-- [ ] Complete physical iPhone/iPad review.
+## UI completion
+- [ ] Finish review of Home, Projects, AI Features, Settings, Help and Support.
+- [ ] Review multi-selection behavior, context menus and destructive confirmation on iPhone and iPad.
+- [ ] Validate accessibility labels, Dynamic Type, VoiceOver and landscape layout.
+- [ ] Complete physical iPhone/iPad UI review.
 
-## Phase 1: Project and media foundation
-- [x] Versioned project manifests, legacy migration, atomic writes and corrupt-manifest recovery.
-- [x] Isolated media import, security-scoped access, path validation and rollback.
-- [ ] Import progress, cancellation and duplicate detection.
-- [ ] Asynchronous media metadata inspection and thumbnail generation.
-- [ ] Asset relinking, missing-media recovery, storage cleanup and autosave recovery.
-
-## Phase 2: Editing domain and timeline
+## Engine backlog (deferred until UI completion)
 - [ ] Composition, track, layer, clip, marker and media-reference models.
-- [x] Persist per-project preview and editing preference settings with backward-compatible defaults.
-- [ ] Connect preview quality and motion-blur settings to the renderer; connect snapping and gap-removal settings to timeline commands.
-- [ ] Make composition duration derive from the furthest clip end and expand dynamically as clips are placed.
 - [ ] Deterministic frame/timebase and tested frame conversion.
-- [ ] Clip placement, trim, split, move, reorder, snapping and zoom.
-- [ ] Undo/redo command history and autosave.
+- [ ] Clip placement, trim, split, move, reorder, snapping, zoom and playhead scrubbing.
+- [ ] Project duration derived from the furthest clip end while preserving a user minimum.
+- [ ] Undo/redo command history, autosave and crash recovery.
 - [ ] Playback transport synchronized to composition time.
-
-## Phase 3: Transform and animation
-- [ ] Position, scale, rotation, anchor and opacity.
+- [ ] Position, scale, rotation, anchor and opacity properties.
 - [ ] Precision numeric/ruler controls and continuous position trackpad.
 - [ ] Keyframe model, editing, interpolation and Bezier graph editor.
-
-## Phase 4: Compositing and effects
-- [ ] Metal composition renderer and blending.
-- [ ] Effect browser, ordered effect stack and parameter inspectors.
+- [ ] Metal composition renderer, blending, render scheduling and preview quality.
+- [ ] Effect browser, ordered effect stack, parameter inspectors, masks, shapes and text.
 - [ ] Fixture-tested FFX parsing/conversion; keep shader implementation internal.
-- [ ] Masks, shapes, text, audio controls and nested compositions.
+- [ ] Audio tracks, waveform generation, audio controls and beat detection.
+- [ ] Export configuration, queue, progress, cancellation, recovery and export history.
 
-## Phase 5: Rendering and export
-- [ ] Render graph, preview quality, frame scheduling and memory budgets.
-- [ ] Export configuration, queue, progress, cancellation and recovery.
-- [ ] Export history, crash-safe autosave and diagnostics.
+## Media pipeline backlog
+- [ ] Import progress, cancellation and duplicate detection.
+- [ ] Asynchronous media metadata inspection and thumbnail generation.
+- [ ] Waveform generation, preview caching and media relinking.
+- [ ] Asset cleanup and missing-media recovery.
 
-## Phase 6: Release readiness
+## Release readiness
 - [ ] Accessibility, localization, privacy and permission review.
 - [ ] UI/integration tests and physical device matrix.
 - [ ] Configure Apple signing and App Store Connect credentials for signed TestFlight builds.
 - [ ] Verify signed archive and TestFlight upload only after credentials are configured.
 
 ## Current status
-- The Home / New Project / Projects / Settings shell and project configuration surfaces are implemented on `test-flight`.
-- Project import/export currently handles Aether manifests only; media bundling, AEP and generic XML remain unsupported.
-- The latest editor-workspace changes are awaiting the current GitHub Actions simulator build and unit-test run.
+- Menu and editor UI work remains the active priority. Engine implementation is intentionally deferred.
+- Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
 - Active development branch: `test-flight`; active PR: #2.

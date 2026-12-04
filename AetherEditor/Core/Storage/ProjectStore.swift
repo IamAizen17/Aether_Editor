@@ -79,13 +79,21 @@ final class ProjectStore: ObservableObject {
     }
 
     func delete(_ project: EditorProject) {
-        do {
-            try repository.removeProjectStorage(project.id)
-            projects.removeAll { $0.id == project.id }
-            lastError = nil
-        } catch {
-            lastError = "Unable to delete project: \(error.localizedDescription)"
+        deleteProjects(withIDs: [project.id])
+    }
+
+    func deleteProjects(withIDs ids: Set<UUID>) {
+        var failures: [String] = []
+        for id in ids {
+            do {
+                try repository.removeProjectStorage(id)
+                projects.removeAll { $0.id == id }
+            } catch {
+                let name = projects.first(where: { $0.id == id })?.name ?? id.uuidString
+                failures.append("\(name): \(error.localizedDescription)")
+            }
         }
+        lastError = failures.isEmpty ? nil : "Some projects could not be deleted: \(failures.joined(separator: "; "))"
     }
 
     func exportProject(_ project: EditorProject) -> Data? {
@@ -102,7 +110,7 @@ final class ProjectStore: ObservableObject {
             let extensionName = (fileName as NSString).pathExtension.lowercased()
             switch extensionName {
             case "aep":
-                lastError = "After Effects .aep import is not supported yet."
+                lastError = "After Effects .aep import is planned but is not available yet."
             case "xml":
                 lastError = "XML import needs a defined interchange profile and is not supported yet."
             default:

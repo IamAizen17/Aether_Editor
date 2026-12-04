@@ -119,6 +119,18 @@ struct HomeView: View {
 private struct HomeProjectRow: View {
     let project: EditorProject
 
+    private func relativeLabel(referenceDate: Date) -> String {
+        let seconds = max(0, Int(referenceDate.timeIntervalSince(project.modifiedAt)))
+        if seconds < 60 { return "just now" }
+        if seconds < 3_600 { return "\(seconds / 60) min ago" }
+        if seconds < 86_400 { return "\(seconds / 3_600) hr ago" }
+        if seconds < 604_800 { return "\(seconds / 86_400) day ago" }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter.string(from: project.modifiedAt)
+    }
+
     var body: some View {
         HStack(spacing: 13) {
             ProjectThumbnail(project: project, height: 62)
@@ -131,9 +143,11 @@ private struct HomeProjectRow: View {
                 Text("\(project.aspectRatioLabel)  ·  \(project.width) × \(project.height)")
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(AetherTheme.secondaryText)
-                Text(project.modifiedAt, style: .relative)
-                    .font(.system(size: 10))
-                    .foregroundStyle(AetherTheme.subtleText)
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    Text(relativeLabel(referenceDate: context.date))
+                        .font(.system(size: 10))
+                        .foregroundStyle(AetherTheme.subtleText)
+                }
             }
             Spacer()
             Image(systemName: "chevron.right")
