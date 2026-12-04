@@ -31,16 +31,16 @@
 
 ## Rendering foundation
 - The Phase 1 render graph currently handles the existing built-in Core Image effect stack. The full composition compositor still uses its existing UIKit/Core Image layer assembly path; playback and export do not yet share a unified render graph.
-- Metal shader compilation, compute-pipeline creation, dispatch and bounded texture reuse are available as low-level services. Shader ABI v1 is defined and validated, including its texture, colour, coordinate and parameter-buffer contract. The package runtime now includes an explicit RGBA16Float texture bridge and ordered render-graph package nodes. Per-layer package effects execute through graph nodes, but full layer assembly has not migrated to the shared graph. Simulator verification of this implementation batch is pending.
+- Metal shader compilation, compute-pipeline creation, dispatch and bounded texture reuse are available as low-level services. Shader ABI v1 is defined and validated, including its texture, colour, coordinate and parameter-buffer contract. The package runtime now includes an explicit RGBA16Float texture bridge and ordered render-graph package nodes. Per-layer and adjustment-layer package effects execute through graph nodes, while full layer assembly remains on the existing UIKit/Core Image compositor. The current bundled-effect batch is awaiting Simulator verification.
 - Render scheduling, cancellation, frame-cache integration and full composition-renderer migration remain incomplete. The rendering foundation passed Simulator build and tests in workflow run `47364548084`; the later task-ledger-only commit is awaiting its own Simulator workflow.
 
 - Render request tokens suppress stale compositor results and cancel outstanding AVAssetImageGenerator requests when a newer frame request starts. Precomposition cache keys now include output-size variant, colour-space contract, composition revision and a stable digest of built-in/package effect parameters. Media-source decode cache keys remain source-frame based because decoded source frames are resolution-independent only within their configured generator size.
 
 - The composition clock is connected to a CADisplayLink-driven workspace playhead and preview prefetch. Video composition rendering remains asynchronous and cache-backed; selected-source AVPlayer is used for video decoding while a dedicated AVMutableComposition/AVAudioMix player handles synchronized multi-track audio. Full multi-track video preview remains open.
 
-- Package effects are now part of the persistent timeline layer model and execute in the composition compositor. The effects panel does not yet expose installed-package browsing, preview thumbnails or package-specific parameter controls.
+- Package effects are now part of the persistent timeline layer model and execute in the composition compositor. The effects panel now exposes bundled and installed package browsing with manifest-driven parameter controls. Package preview thumbnails and one unified interleaved effect stack remain open.
 
-- Audio layer settings and a deterministic audio segment scheduler are implemented, but no AVMutableComposition/AVAudioMix is connected yet. Multi-track audible playback is connected through AVMutableComposition/AVAudioMix; selected-source AVPlayer remains the video decode fallback.
+- Audio layer settings, deterministic audio scheduling and AVMutableComposition/AVAudioMix playback are connected. The selected-source AVPlayer remains the video decode fallback; synchronized multi-track visual playback and export remain open.
 
 - The audio segment scheduler, persisted layer audio settings and AVMutableComposition/AVAudioMix builder are connected to a dedicated workspace AVPlayer and composition clock. App background and AVAudioSession interruption/route-change handling are implemented; export audio muxing remains open.
 
