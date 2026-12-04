@@ -1328,10 +1328,21 @@ struct EditorWorkspaceView: View {
                     guard duration.isFinite, duration > 0, project.id == inspectedProjectID else { continue }
                     let measuredFrames = max(TimelineTimebase.frame(for: duration, frameRate: project.frameRate), 1)
                     var changed = false
+                    let defaultDurationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
                     let rootClips = project.clips.indices.filter { project.clips[$0].mediaID == asset.id }
-                    if rootClips.count == 1, let index = rootClips.first, project.clips[index].durationFrames != measuredFrames {
-                        project.clips[index].durationFrames = measuredFrames
-                        changed = true
+                    for index in rootClips {
+                        if project.clips[index].sourceDurationFrames != measuredFrames {
+                            project.clips[index].sourceDurationFrames = measuredFrames
+                            changed = true
+                        }
+                        if rootClips.count == 1,
+                           project.clips[index].durationFrames == defaultDurationFrames ||
+                            project.clips[index].durationFrames > measuredFrames {
+                            if project.clips[index].durationFrames != measuredFrames {
+                                project.clips[index].durationFrames = measuredFrames
+                                changed = true
+                            }
+                        }
                     }
 
                     var changedCompositionIDs: [UUID] = []
@@ -1339,12 +1350,33 @@ struct EditorWorkspaceView: View {
                         var compositionChanged = false
                         for layerIndex in project.compositions[compositionIndex].layers.indices
                         where project.compositions[compositionIndex].layers[layerIndex].sourceMediaID == asset.id {
-                            let clips = project.compositions[compositionIndex].layers[layerIndex].clips
-                            guard clips.count == 1 else { continue }
-                            if clips[0].durationFrames != measuredFrames {
-                                project.compositions[compositionIndex].layers[layerIndex].clips[0].durationFrames = measuredFrames
-                                project.compositions[compositionIndex].layers[layerIndex].durationFrames = measuredFrames
-                                compositionChanged = true
+                            let layer = project.compositions[compositionIndex].layers[layerIndex]
+                            for clipIndex in project.compositions[compositionIndex].layers[layerIndex].clips.indices {
+                                if project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex].sourceDurationFrames != measuredFrames {
+                                    project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex].sourceDurationFrames = measuredFrames
+                                    compositionChanged = true
+                                }
+                            }
+                            if layer.clips.count == 1,
+                               layer.clips[0].durationFrames == defaultDurationFrames ||
+                                layer.clips[0].durationFrames > measuredFrames {
+                                let clipDuration = measuredFrames
+                                let layerDuration = max(layer.clips[0].endFrame - layer.startFrame, 1)
+                                if project.compositions[compositionIndex].layers[layerIndex].clips[0].durationFrames != clipDuration {
+                                    project.compositions[compositionIndex].layers[layerIndex].clips[0].durationFrames = clipDuration
+                                    compositionChanged = true
+                                }
+                                if project.compositions[compositionIndex].layers[layerIndex].durationFrames != layerDuration {
+                                    project.compositions[compositionIndex].layers[layerIndex].durationFrames = layerDuration
+                                    compositionChanged = true
+                                }
+                            } else if !layer.clips.isEmpty {
+                                let end = layer.clips.map(\\.endFrame).max() ?? layer.startFrame
+                                let layerDuration = max(end - layer.startFrame, 1)
+                                if project.compositions[compositionIndex].layers[layerIndex].durationFrames != layerDuration {
+                                    project.compositions[compositionIndex].layers[layerIndex].durationFrames = layerDuration
+                                    compositionChanged = true
+                                }
                             }
                         }
                         if compositionChanged {
