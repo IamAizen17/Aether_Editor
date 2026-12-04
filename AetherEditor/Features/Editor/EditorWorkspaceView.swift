@@ -428,6 +428,7 @@ struct EditorWorkspaceView: View {
             let rawOptions = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             let options = AVAudioSession.InterruptionOptions(rawValue: rawOptions)
             if shouldResumeAfterAudioInterruption && options.contains(.shouldResume) {
+                activateAudioSession()
                 playbackDriver.play()
             }
             shouldResumeAfterAudioInterruption = false
