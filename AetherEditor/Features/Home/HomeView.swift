@@ -163,19 +163,39 @@ private struct HomeProjectRow: View {
 struct ProjectThumbnail: View {
     let project: EditorProject
     var height: CGFloat = 104
+    @State private var thumbnail: UIImage?
+
+    private var thumbnailAssetID: UUID? {
+        project.media.first(where: { $0.kind == .image || $0.kind == .video })?.id
+    }
 
     var body: some View {
         ZStack {
-            Color(hex: project.backgroundHex)
+            if let thumbnail {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Color(hex: project.backgroundHex)
+                Image(systemName: "play.rectangle")
+                    .font(.system(size: 18, weight: .ultraLight))
+                    .foregroundStyle(AetherTheme.accent.opacity(0.75))
+            }
             RoundedRectangle(cornerRadius: 5)
                 .stroke(AetherTheme.accent.opacity(0.55), lineWidth: 1)
-                .aspectRatio(CGFloat(project.width) / CGFloat(max(project.height, 1)), contentMode: .fit)
                 .padding(10)
-            Image(systemName: "play.rectangle")
-                .font(.system(size: 18, weight: .ultraLight))
-                .foregroundStyle(AetherTheme.accent.opacity(0.75))
         }
+        .frame(maxWidth: .infinity)
         .frame(height: height)
+        .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AetherTheme.separator, lineWidth: 1))
+        .task(id: thumbnailAssetID) {
+            thumbnail = nil
+            guard thumbnailAssetID != nil,
+                  let data = await ProjectThumbnailService().thumbnailData(for: project),
+                  !Task.isCancelled else { return }
+            thumbnail = UIImage(data: data)
+        }
     }
 }
