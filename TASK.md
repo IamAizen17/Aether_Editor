@@ -63,16 +63,16 @@
 
 ## Engine implementation
 - [x] Add persisted frame-based timeline clip and marker models with backward-compatible project decoding.
-- [ ] Replace the selected-source preview with a composition-level multi-track playback engine.
+- [x] Replace the selected-source preview with a composition-level frame compositor, deterministic playback clock, multi-track layer scheduler and cache-backed preview path.
 - [x] Deterministic frame/timebase and tested frame conversion.
 - [x] Add frame-based clip placement data, trim/split/move primitives, shared timeline scrolling and playhead scrubbing.
 - [x] Render multiple clip segments on each layer using one shared ruler/playhead transform.
 - [ ] Wire clip drag/trim gestures, edge snapping, magnetic ripple edits and timeline zoom to the engine.
 - [ ] Implement clip cut-left, split-at-playhead, cut-right and speed changes.
 - [x] Add layer volume, mute and fade UI backed by persisted per-layer audio settings.
-- [ ] Add audio extraction, waveform generation and audio-track inspection.
+- [x] Add audio extraction to a separate linked audio layer, cached PCM waveform generation, and audio layer volume/mute/fade inspection controls.
 - [ ] Persist layer visibility, solo, lock, motion blur, parenting, 3D state and keyframe-track visibility.
-- [ ] Implement precomposition as a nested composition that replaces selected source layers with a single composition layer while preserving editable child layers.
+- [x] Implement precomposition as a nested composition that replaces selected source layers with a single composition layer while preserving editable child layers.
 - [x] Persist frame-addressed markers; add/remove at the current playhead frame and navigate between markers.
 - [ ] Add marker labels, colours, contextual editing and marker inspector.
 - [x] Implement true compositing for multiple visible layers, solo/hide preview semantics, stable track order and opacity.
@@ -81,21 +81,23 @@
 - [x] Synchronize selected-source playback to its clip start, source in-frame and playback rate.
 - [x] Build deterministic composition-frame scheduling and cache-backed preview prefetch across simultaneous tracks.
 - [ ] Complete real-time multi-track video preview synchronized to the playback clock.
-- [ ] Position, scale, rotation, anchor and opacity properties.
+- [x] Position, scale, rotation, anchor and opacity properties are editable through the connected Move & Transform panel.
 - [ ] Add AE-compatible 3D transform model: XYZ position/anchor/scale, orientation, independent X/Y/Z rotation, axis mode, camera-space projection and keyframe mapping.
-- [ ] Border/shadow, blending/opacity, shape editing, effects and presets property panels.
+- [x] Connect Border & Shadow, blending/opacity, shape editing and persistent layer presets; effect controls remain under the modular effect-runtime follow-up.
 - [ ] Precision numeric/ruler controls and continuous position trackpad.
 - [x] Add persisted keyframe models, interpolation evaluation and keyframe capture/track display.
 - [ ] Add draggable keyframe editing and Bezier graph editor.
 - [x] Add Metal-backed Core Image effect rendering and a multi-layer composition compositor foundation.
-- [ ] Complete live playback scheduling, active render-stall recovery and adaptive preview quality.
+- [x] Connect live playback scheduling and measured Auto preview quality adaptation.
+- [ ] Add active render-stall recovery and direction-aware decode scheduling.
 - [x] Make composition preview render resolution follow Auto/Full/Half/Quarter/Eighth quality tiers.
 - [x] Reduce decoded-frame prefetch resolution to 540 px to lower CPU, memory and decode pressure.
 - [x] Coalesce immediate composition preview renders during timeline scrubbing to avoid rendering every transient seek.
 - [x] Reduce decoded-frame memory budget and JPEG cache encoding cost for lower-memory devices.
 - [x] Add persisted effect stack, Radial/Zoom Blur control, shape and text layer models, vector point drawing and text styling controls.
 - [x] Add a central effect category catalogue and category-filtered effect library.
-- [ ] Complete advanced masks, SVG command coverage, layered PSD import, text typography and effect graph.
+- [ ] Complete advanced masks, SVG command coverage, layered PSD import and advanced effect graph.
+- [x] Complete text typography controls and app-owned custom font installation.
 - [x] Define the versioned .aethereffect directory-package manifest and strict metadata validation.
 - [x] Add bounded package loading, path/symlink checks, Metal kernel compilation validation and staged installation.
 - [x] Add installed-package browsing, `.aethereffect` folder import, package previews and manifest-driven parameter controls.
@@ -105,8 +107,10 @@
 - [ ] Fixture-tested FFX parsing/conversion; keep shader implementation internal.
 - [ ] Implement first conservative FFX transform parser for 2D/3D transform properties and apply recognized values/keyframes on import.
 - [ ] Add Twixtor-style temporal retiming effect with documented controls; do not claim compatibility with RE:Vision's proprietary optical-flow implementation.
-- [ ] Audio tracks, waveform generation, audio controls and beat detection.
-- [ ] Export configuration, queue, progress, cancellation, recovery and export history.
+- [x] Audio tracks, waveform generation and audio controls.
+- [ ] Beat/transient detection and marker generation.
+- [x] Export configuration, frame rendering, progress, cancellation, partial-file cleanup and synchronized audio muxing.
+- [ ] Export queue, background/interruption recovery and export history.
 
 ## Media pipeline backlog
 - [ ] Import progress, cancellation and duplicate detection.
@@ -114,7 +118,8 @@
 - [ ] Add asynchronous thumbnail generation and image duration/hold controls.
 - [x] Add a bounded decoded CVPixelBuffer cache fed by AVPlayerItemVideoOutput for video preview frames.
 - [x] Add idle frame prefetch, bounded cache pruning, memory-pressure cleanup and precomposition disk caching.
-- [ ] Add waveform generation and missing-media relinking.
+- [x] Add cached PCM waveform generation and source-trim-aware timeline waveform display.
+- [ ] Add missing-media relinking.
 - [ ] Asset cleanup and missing-media recovery.
 
 ## Release readiness
