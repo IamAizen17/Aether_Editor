@@ -29,7 +29,7 @@ enum TimelineFrameScheduler {
                 frame < $0.endFrame
             }
             .sorted {
-                if $0.trackIndex != $1.trackIndex { return $0.trackIndex > $1.trackIndex }
+                if $0.trackIndex != $1.trackIndex { return $0.trackIndex < $1.trackIndex }
                 return $0.id.uuidString < $1.id.uuidString
             }
     }
