@@ -97,3 +97,16 @@ The editor's export sheet exposes Original, 480p, 720p, 1080p, 1440p and 2160p l
 
 ## Animated package parameters
 Each TimelinePackageEffect stores its own parameter keyframes. Manifest parameters are animatable by default and can opt out with `animatable: false`. The host evaluates the matching parameter track at the current composition frame, clamps it to the manifest range and passes the evaluated values into EffectShaderABI. Effect keyframes are also exposed through the selected layer's timeline markers. Legacy TimelineEffect entries are migrated into their matching bundled package references when the Effects panel loads, preserving their IDs, enabled state and parameter values; their old serialized form remains decodable for projects that have not opened the panel yet.
+
+
+## Project package format v2
+New .aetherpjf files use a versioned container with a binary property-list payload, LZFSE compression, Base64 transport encoding, declared uncompressed length and SHA-256 corruption detection. This is reversible encoding, not encryption or access control. The format is intentionally not described as protection against reverse engineering. The decoder enforces a bounded package size, validates media paths and checks that every referenced packaged media file is present. Version 1 AES-GCM files remain importable through a legacy-only password prompt; new exports never request or store a password.
+
+## Media inspection and installed fonts
+Media Information asynchronously reads file size, dimensions, display aspect ratio, nominal video frame rate, codec FourCC and estimated track bitrate from AVFoundation/ImageIO. Imported fonts are copied into app-owned Application Support storage, registered through Core Text for the current process and indexed in a persistent metadata file. Text layers persist the selected font family and PostScript name so the renderer can resolve the same installed font after app restart.
+
+## Layer appearance and shapes
+Timeline layers persist optional border and shadow styles. The compositor applies layer shadows and border strokes after source rendering and before restoring the layer transform. The shape model exposes 22 vector primitives and a dedicated shape picker; shape dimensions, fill, stroke and rounded-rectangle radius are editable. Move & Transform controls edit anchor, position, scale, rotation and opacity through the same persisted layer transform used by preview and export.
+
+## Audio extraction and export muxing
+Extract Audio exports the selected video's audio to an app-owned M4A file, creates a linked audio timeline layer with the source clip timing and playback rate, and mutes the original video's audio settings to prevent duplicate playback. Composition export renders video frames, builds the scheduled multi-track audio composition, exports its volume/fade mix to an intermediate M4A, then muxes that track into the rendered MP4. If the composition contains no usable audio segments, the video-only output is retained.
