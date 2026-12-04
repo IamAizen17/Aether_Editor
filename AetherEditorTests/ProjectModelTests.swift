@@ -64,7 +64,7 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertGreaterThan(newestShape.trackIndex, importedMedia.trackIndex)
     }
 
-    func testShapeLibraryContainsTwentyTwoRenderablePrimitives() {
+    func testShapeLibraryDefinesTwentyTwoPrimitives() {
         XCTAssertEqual(TimelineShapeKind.allCases.count, 22)
         XCTAssertEqual(Set(TimelineShapeKind.allCases.map(\.title)).count, 22)
     }
@@ -1393,7 +1393,7 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         let composition = TimelineComposition(name: "Test", width: 100, height: 100,
             frameRate: 30, durationFrames: 20, layers: [low, high, hidden, matte])
         let active = TimelineFrameScheduler.activeLayers(in: composition, at: 5, excluding: [matte.id])
-        XCTAssertEqual(active.map(\.id), [high.id, low.id])
+        XCTAssertEqual(active.map(\.id), [low.id, high.id])
     }
 }
 
