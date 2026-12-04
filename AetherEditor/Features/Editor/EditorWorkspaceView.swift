@@ -116,18 +116,18 @@ struct EditorWorkspaceView: View {
                         preview.frame(maxWidth: .infinity, maxHeight: .infinity)
                         transport
                         timelineHeader
-                        timelinePanel
-                            .frame(height: timelineExpanded ? min(geometry.size.height * 0.62, 360) : 184)
                             .simultaneousGesture(
-                                DragGesture(minimumDistance: 28)
+                                DragGesture(minimumDistance: 18)
                                     .onEnded { value in
-                                        if value.translation.height < -45 {
+                                        if value.translation.height < -35 {
                                             withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded = true }
-                                        } else if value.translation.height > 45 {
+                                        } else if value.translation.height > 35 {
                                             withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded = false }
                                         }
                                     }
                             )
+                        timelinePanel
+                            .frame(height: timelineExpanded ? min(geometry.size.height * 0.62, 360) : 184)
                     }
                 }
                 .padding(.bottom, 8)
