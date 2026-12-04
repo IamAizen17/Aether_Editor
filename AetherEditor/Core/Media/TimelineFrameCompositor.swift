@@ -115,15 +115,23 @@ final class TimelineFrameCompositor {
         cache: PreviewFrameCache,
         frame: Int,
         depth: Int,
+        outputSize: CGSize? = nil,
+        renderScaleOverride: CGFloat? = nil,
         requestID: UUID? = nil,
         soloLayerID: UUID? = nil,
         hiddenLayerID: UUID? = nil
     ) async -> UIImage? {
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
         let previewDimension = Self.previewDimension(for: project.previewSettings.quality)
-        let renderScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+        let previewScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
-        let rendererSize = CGSize(width: max(compositionSize.width * renderScale, 1), height: max(compositionSize.height * renderScale, 1))
+        let renderScale = renderScaleOverride.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            ?? outputSize.map { min($0.width / max(compositionSize.width, 1), $0.height / max(compositionSize.height, 1)) }
+            ?? previewScale
+        let rendererSize = outputSize ?? CGSize(
+            width: max(compositionSize.width * renderScale, 1),
+            height: max(compositionSize.height * renderScale, 1)
+        )
         let activeRequestID = requestID ?? beginRequest(projectID: project.id, composition: composition, frame: frame, width: Int(rendererSize.width), height: Int(rendererSize.height), soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         let ownsRequest = requestID == nil
         defer { if ownsRequest { requestCoordinator.finish(activeRequestID) } }
@@ -163,7 +171,8 @@ final class TimelineFrameCompositor {
                 repository: repository,
                 cache: cache,
                 depth: depth,
-                requestID: activeRequestID
+                requestID: activeRequestID,
+                renderScale: renderScale
             ) else { continue }
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
@@ -197,7 +206,8 @@ final class TimelineFrameCompositor {
                         repository: repository,
                         cache: cache,
                         depth: depth,
-                        requestID: activeRequestID
+                        requestID: activeRequestID,
+                        renderScale: renderScale
                       ) else { continue }
                 guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
                 let matteCanvas = renderer.image { output in
@@ -314,7 +324,8 @@ final class TimelineFrameCompositor {
         repository: ProjectRepository,
         cache: PreviewFrameCache,
         depth: Int,
-        requestID: UUID
+        requestID: UUID,
+        renderScale: CGFloat
     ) async -> UIImage? {
         switch layer.source {
         case .media:
