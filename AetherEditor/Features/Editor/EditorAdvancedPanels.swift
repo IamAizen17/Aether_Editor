@@ -173,7 +173,7 @@ struct CompositionExportPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 sectionLabel("RESOLUTION")
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                    ForEach(resolutions, id: \\.self) { resolution in
+                    ForEach(resolutions, id: \.self) { resolution in
                         selectionButton(resolution, selected: selectedResolution == resolution) {
                             selectedResolution = resolution
                         }
@@ -183,8 +183,8 @@ struct CompositionExportPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 sectionLabel("FRAME RATE")
                 HStack(spacing: 7) {
-                    ForEach(frameRateOptions, id: \\.self) { rate in
-                        selectionButton("\\(rate)", selected: selectedFrameRate == rate) {
+                    ForEach(frameRateOptions, id: \.self) { rate in
+                        selectionButton("\(rate)", selected: selectedFrameRate == rate) {
                             selectedFrameRate = rate
                         }
                     }
@@ -193,7 +193,7 @@ struct CompositionExportPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 sectionLabel("ENCODING QUALITY")
                 HStack(spacing: 7) {
-                    ForEach(qualities, id: \\.self) { quality in
+                    ForEach(qualities, id: \.self) { quality in
                         selectionButton(quality, selected: selectedQuality == quality) {
                             selectedQuality = quality
                         }
@@ -214,7 +214,7 @@ struct CompositionExportPanel: View {
                     Image(systemName: "arrow.up.right.video")
                     Text("Start Export")
                     Spacer()
-                    Text("\\(dimensions.width) × \\(dimensions.height)")
+                    Text("\(dimensions.width) × \(dimensions.height)")
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .opacity(0.75)
                 }
@@ -235,7 +235,7 @@ struct CompositionExportPanel: View {
                     .tracking(0.8)
                     .foregroundStyle(AetherTheme.secondaryText)
                 Spacer()
-                Text("\\(Int(service.progress * 100))%")
+                Text("\(Int(service.progress * 100))%")
                     .font(.system(size: 15, weight: .bold, design: .monospaced))
                     .foregroundStyle(AetherTheme.primaryText)
             }
@@ -358,7 +358,7 @@ struct CompositionExportPanel: View {
             averageBitRate: Int(Double(recommended.averageBitRate) * multiplier)
         )
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Aether-\\(UUID().uuidString).mp4")
+            .appendingPathComponent("Aether-\(UUID().uuidString).mp4")
         Task {
             do {
                 exportedURL = try await service.export(
