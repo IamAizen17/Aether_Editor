@@ -272,9 +272,9 @@ struct TimelinePanel: View {
                     Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            guard !isSelectionMode else { return }
                             selectedAssetID = nil
                             selectedAssetIDs.removeAll()
+                            isSelectionMode = false
                         }
                 }
                 .clipped()
