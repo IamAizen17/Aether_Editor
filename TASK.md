@@ -200,6 +200,8 @@ Phase 1 establishes the reusable rendering services and routes the existing buil
 **Active task:** Define and enforce shader ABI v1 before adding GPU execution. The contract must specify the Metal entry-point signature, texture slots and format, pixel-coordinate origin, colour space, parameter-buffer layout/order, bounds checks, and error behavior. Add manifest version validation and regression tests. Do not start package texture conversion or Phase 2 playback until this task passes Simulator CI.
 Phase 1 is complete only when the shared renderer can execute built-in and installed package effects through one deterministic, cancellable frame-rendering path, with bounded resource ownership and regression coverage.
 
+**Next queued task after ABI v1 passes Simulator CI:** implement the CIImage/CGImage-to-Metal texture bridge. Inspect the existing pixel-buffer and Core Image paths first; define explicit `.rgba16Float` conversion, top-left orientation, linear-sRGB conversion and premultiplied-alpha handling, then add round-trip pixel tests and device-independent failure tests. Do not enable package dispatch until this bridge is verified.
+
 - [x] Shared CPU/Metal render context, ordered graph and built-in Core Image effect routing.
 - [x] Metal shader compiler, compute-pipeline cache, bounded texture pool and dispatch primitives.
 - [x] Simulator tests for graph ordering, CPU fallback, Metal compilation/dispatch and built-in effects.
@@ -242,4 +244,3 @@ Phase 2 builds on the completed Phase 1 renderer. The goal is one frame-accurate
 3. Implement Phase 2 in small vertical slices: frame clock and video scheduling, compositing, audio synchronization/mixdown, then export.
 4. Every code batch must trigger the repository's iOS Simulator workflow. Wait until the run reaches a terminal result. If it fails, inspect logs, fix the failure and wait for the rerun before starting another task.
 5. Do not mark a phase complete based on scaffolding, compilation alone, or documentation. All listed acceptance checks and regression tests must pass.
-
