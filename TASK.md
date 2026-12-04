@@ -274,3 +274,5 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 3. Implement audio synchronization/mixdown and export as connected vertical slices after frame timing and compositing contracts are stable.
 4. Every code batch must trigger the repository's iOS Simulator workflow. Continue independent implementation while workflows run, then inspect the latest run, fix failures and rerun.
 5. Do not mark a phase complete based on scaffolding, compilation alone, or documentation. All listed acceptance checks and regression tests must pass.
+
+- [x] Hold the nearest valid composition frame for up to six frames when the next playback render is late, with cache identity isolated by composition, revision and visibility state.
