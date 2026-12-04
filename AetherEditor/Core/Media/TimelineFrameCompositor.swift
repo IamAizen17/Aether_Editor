@@ -255,7 +255,7 @@ final class TimelineFrameCompositor {
         return requestCoordinator.begin(RenderRequestIdentity(projectID: projectID, compositionID: composition.id,
             compositionRevision: composition.revision, frame: max(frame, 0), width: max(width, 1), height: max(height, 1),
             colourSpace: "linear-srgb-premultiplied-v1",
-            effectStackRevision: Self.effectStackSignature(for: composition) + (soloLayerID.map { ":solo:\\($0.uuidString)" } ?? "")))
+            effectStackRevision: Self.effectStackSignature(for: composition) + (soloLayerID.map { ":solo:\($0.uuidString)" } ?? "")))
     }
 
     static func cacheVariant(for composition: TimelineComposition, project: EditorProject, soloLayerID: UUID? = nil) -> String {
@@ -263,7 +263,8 @@ final class TimelineFrameCompositor {
         let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let width = max(Int(CGFloat(composition.width) * scale), 1)
         let height = max(Int(CGFloat(composition.height) * scale), 1)
-        return "w\(width)-h\(height)-linear-srgb-v1-e\(effectStackSignature(for: composition))"
+        let soloVariant = soloLayerID.map { "-solo-\($0.uuidString)" } ?? ""
+        return "w\(width)-h\(height)-linear-srgb-v1-e\(effectStackSignature(for: composition))\(soloVariant)"
     }
 
     private static func effectStackSignature(for composition: TimelineComposition) -> String {
