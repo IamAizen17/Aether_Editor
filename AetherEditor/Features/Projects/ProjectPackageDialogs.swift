@@ -3,13 +3,8 @@ import SwiftUI
 struct ProjectPackageExportSheet: View {
     @Environment(\.dismiss) private var dismiss
     let projectName: String
-    let onExport: (Bool, String) -> Void
+    let onExport: (Bool) -> Void
     @State private var includeMedia = true
-    @State private var password = ""
-    @State private var confirmation = ""
-    @State private var revealPassword = false
-
-    private var passwordsMatch: Bool { password == confirmation }
 
     var body: some View {
         NavigationView {
@@ -22,26 +17,11 @@ struct ProjectPackageExportSheet: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Section("Encryption") {
-                    Group {
-                        if revealPassword {
-                            TextField("Password", text: $password)
-                            TextField("Confirm password", text: $confirmation)
-                        } else {
-                            SecureField("Password", text: $password)
-                            SecureField("Confirm password", text: $confirmation)
-                        }
-                    }
-                    Button(revealPassword ? "Hide Password" : "Show Password") {
-                        revealPassword.toggle()
-                    }
-                    .font(.footnote)
-                    Text("AES-256-GCM encryption. Use at least 8 characters. You will need this password to import the file on another device.")
+                Section("Project file format") {
+                    Label("No password required", systemImage: "checkmark.shield")
+                    Text("Aether stores project data in a compact, reversible encoded format. This is not encryption and does not prevent someone from reverse engineering or extracting the contents.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    if !confirmation.isEmpty && !passwordsMatch {
-                        Text("Passwords do not match.").font(.footnote).foregroundStyle(.red)
-                    }
                 }
             }
             .navigationTitle("Export Project")
@@ -52,10 +32,9 @@ struct ProjectPackageExportSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Export") {
-                        onExport(includeMedia, password)
+                        onExport(includeMedia)
                         dismiss()
                     }
-                    .disabled(password.count < 8 || !passwordsMatch)
                 }
             }
         }
@@ -64,28 +43,27 @@ struct ProjectPackageExportSheet: View {
 
 struct ProjectPackageImportSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let onImport: (String) -> Void
-    @State private var password = ""
-    @State private var revealPassword = false
+    let requiresLegacyPassword: Bool
+    let onImport: (String?) -> Void
+    @State private var legacyPassword = ""
 
     var body: some View {
         NavigationView {
             Form {
-                Section("Decrypt project") {
-                    Group {
-                        if revealPassword {
-                            TextField("Project password", text: $password)
-                        } else {
-                            SecureField("Project password", text: $password)
-                        }
+                if requiresLegacyPassword {
+                    Section("Legacy password-protected file") {
+                        SecureField("Original project password", text: $legacyPassword)
+                        Text("This file uses the previous encrypted format. Enter its original password to import it. Newly exported files no longer use password encryption.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    Button(revealPassword ? "Hide Password" : "Show Password") {
-                        revealPassword.toggle()
+                } else {
+                    Section("Import project") {
+                        Label("Ready to import", systemImage: "checkmark.circle")
+                        Text("The app will decode and validate this Aether project file automatically. No password is required.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    .font(.footnote)
-                    Text("Enter the password used when this .aetherpjf file was exported. The file is authenticated before its contents are imported.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Import Project")
@@ -95,11 +73,11 @@ struct ProjectPackageImportSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Decrypt") {
-                        onImport(password)
+                    Button(requiresLegacyPassword ? "Import Legacy File" : "Import") {
+                        onImport(requiresLegacyPassword ? legacyPassword : nil)
                         dismiss()
                     }
-                    .disabled(password.count < 8)
+                    .disabled(requiresLegacyPassword && legacyPassword.count < 8)
                 }
             }
         }
