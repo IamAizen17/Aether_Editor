@@ -1340,7 +1340,8 @@ final class RenderingBackendParityTests: XCTestCase {
         let gpu = try XCTUnwrap(renderer.render(image: source, effects: effects, backend: .gpu))
         XCTAssertEqual(cpu.size, source.size)
         XCTAssertEqual(gpu.size, source.size)
-    }}
+    }
+}
 
 final class TimelinePackageEffectModelTests: XCTestCase {
     func testLayerPersistsPackageEffectReferences() throws {
