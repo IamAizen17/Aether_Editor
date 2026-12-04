@@ -145,11 +145,12 @@ private struct TimelineShapePreview: View {
         GeometryReader { geometry in
             let width = min(geometry.size.width * 0.72, CGFloat(shape.width))
             let height = min(geometry.size.height * 0.72, CGFloat(shape.height))
-            shapeView
-                .fill(Color(hex: shape.fillHex))
+            let rect = CGRect(x: 0, y: 0, width: width, height: height)
+            let path = shapePath(in: rect)
+            path.fill(Color(hex: shape.fillHex))
                 .overlay {
                     if let stroke = shape.strokeHex, shape.strokeWidth > 0 {
-                        shapeView.stroke(Color(hex: stroke), lineWidth: shape.strokeWidth)
+                        path.stroke(Color(hex: stroke), lineWidth: CGFloat(shape.strokeWidth))
                     }
                 }
                 .frame(width: width, height: height)
@@ -157,17 +158,16 @@ private struct TimelineShapePreview: View {
         }
     }
 
-    @ViewBuilder
-    private var shapeView: some Shape {
+    private func shapePath(in rect: CGRect) -> Path {
         switch shape.kind {
         case .rectangle:
-            Rectangle()
+            return Rectangle().path(in: rect)
         case .roundedRectangle:
-            RoundedRectangle(cornerRadius: shape.cornerRadius)
+            return RoundedRectangle(cornerRadius: CGFloat(shape.cornerRadius)).path(in: rect)
         case .ellipse:
-            Ellipse()
+            return Ellipse().path(in: rect)
         case .polygon, .star, .path:
-            TimelineCustomShape(kind: shape.kind, points: shape.points)
+            return TimelineCustomShape(kind: shape.kind, points: shape.points).path(in: rect)
         }
     }
 }
