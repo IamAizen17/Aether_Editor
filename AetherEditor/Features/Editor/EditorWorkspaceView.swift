@@ -68,6 +68,7 @@ struct EditorWorkspaceView: View {
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
     @State private var isPlaying = false
+    @State private var playbackClipID: UUID?
     @StateObject private var playbackDriver = CompositionPlaybackDriver()
     @State private var currentTime: Double = 0
     @State private var selectedAssetHasAudio = false
@@ -1347,6 +1348,35 @@ struct EditorWorkspaceView: View {
         showingImporter = true
     }
 
+    private func seekSelectedMedia(to frame: Int, resumePlayback: Bool) {
+        let activeClip = selectedTimelineClips.first { frame >= $0.startFrame && frame < $0.endFrame }
+        let sourceFrame: Int?
+        if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+            sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: frame)
+        } else if let activeClip {
+            let offset = max(frame - activeClip.startFrame, 0)
+            sourceFrame = activeClip.sourceStartFrame + Int((Double(offset) * activeClip.playbackRate).rounded())
+        } else if selectedTimelineClips.isEmpty {
+            sourceFrame = frame
+        } else {
+            sourceFrame = nil
+        }
+        guard let sourceFrame else {
+            playbackClipID = nil
+            player?.pause()
+            return
+        }
+        let sourceTime = TimelineTimebase.seconds(for: sourceFrame, frameRate: project.frameRate)
+        player?.seek(to: CMTime(seconds: sourceTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        playbackClipID = activeClip?.id
+        guard resumePlayback else { return }
+        if let activeClip {
+            player?.playImmediately(atRate: Float(activeClip.playbackRate))
+        } else if selectedTimelineClips.isEmpty {
+            player?.play()
+        }
+    }
+
     private func configurePlaybackClock() {
         guard let composition = activeComposition else { playbackDriver.stop(); return }
         playbackDriver.configure(frameRate: composition.frameRate, durationFrames: max(composition.durationFrames, 1), initialFrame: currentFrame, loopEnabled: loopEnabled)
@@ -1363,6 +1393,10 @@ struct EditorWorkspaceView: View {
     private func handlePlaybackFrameChange(_ frame: Int) {
         guard let composition = activeComposition else { return }
         currentTime = TimelineTimebase.seconds(for: frame, frameRate: composition.frameRate)
+        let activeClip = selectedTimelineClips.first { frame >= $0.startFrame && frame < $0.endFrame }
+        if activeClip?.id != playbackClipID {
+            seekSelectedMedia(to: frame, resumePlayback: playbackDriver.isPlaying)
+        }
         if frame.isMultiple(of: 2) {
             schedulePrecompositionPrefetch(idle: false)
         }
@@ -1371,7 +1405,13 @@ struct EditorWorkspaceView: View {
     private func handlePlaybackStateChange(_ playing: Bool) {
         isPlaying = playing
         if playing {
-            player?.play()
+            if let clip = selectedTimelineClips.first(where: { playbackDriver.frame >= $0.startFrame && playbackDriver.frame < $0.endFrame }) {
+                player?.playImmediately(atRate: Float(clip.playbackRate))
+            } else if selectedTimelineClips.isEmpty {
+                player?.play()
+            } else {
+                player?.pause()
+            }
         } else {
             player?.pause()
         }
@@ -1387,6 +1427,7 @@ struct EditorWorkspaceView: View {
         let boundedFrame = min(max(frame, 0), maxFrame)
         currentTime = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
         playbackDriver.seek(to: boundedFrame)
+        seekSelectedMedia(to: boundedFrame, resumePlayback: false)
     }
 
     private func seekTimeline(to seconds: Double) {
@@ -1404,16 +1445,8 @@ struct EditorWorkspaceView: View {
         compositionPrefetchTask = nil
         player?.pause()
         isPlaying = false
-        if let clip = selectedTimelineClips.first {
-            let localFrames = max(boundedFrame - clip.startFrame, 0)
-            let sourceFrame = clip.sourceStartFrame + Int((Double(localFrames) * clip.playbackRate).rounded())
-            let sourceTime = TimelineTimebase.seconds(for: sourceFrame, frameRate: project.frameRate)
-            player?.seek(to: CMTime(seconds: sourceTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            schedulePrecompositionPrefetch()
-        } else {
-            player?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            schedulePrecompositionPrefetch(idle: false)
-        }
+        seekSelectedMedia(to: boundedFrame, resumePlayback: false)
+        schedulePrecompositionPrefetch(idle: false)
     }
 
     private func configurePlayer() {
@@ -1460,14 +1493,16 @@ struct EditorWorkspaceView: View {
         let newPlayer = AVPlayer(playerItem: playerItem)
         player = newPlayer
         let loopBinding = $loopEnabled
-        let selectedClip = selectedTimelineClips.first
         let frameRate = project.frameRate
         loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / Double(max(frameRate, 1)), preferredTimescale: 600), queue: .main) { time in
             let seconds = time.seconds
             let sourceFrame = seconds.isFinite ? TimelineTimebase.frame(for: seconds, frameRate: frameRate) : 0
+            let activeClip = selectedTimelineClips.first(where: {
+                playbackDriver.frame >= $0.startFrame && playbackDriver.frame < $0.endFrame
+            }) ?? selectedTimelineClips.first
             if seconds.isFinite {
-                let localFrames = max(sourceFrame - (selectedClip?.sourceStartFrame ?? 0), 0)
-                let compositionFrame = (selectedClip?.startFrame ?? 0) + Int((Double(localFrames) / (selectedClip?.playbackRate ?? 1)).rounded())
+                let localFrames = max(sourceFrame - (activeClip?.sourceStartFrame ?? 0), 0)
+                let compositionFrame = (activeClip?.startFrame ?? 0) + Int((Double(localFrames) / (activeClip?.playbackRate ?? 1)).rounded())
                 if !playbackDriver.isPlaying { currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate) }
             }
             if cacheFramesWhenIdle, sourceFrame.isMultiple(of: 12) {
@@ -1479,22 +1514,26 @@ struct EditorWorkspaceView: View {
                     var displayTime = CMTime.zero
                     if let pixelBuffer = output.copyPixelBuffer(forItemTime: outputTime, itemTimeForDisplay: &displayTime) {
                         let decodedSourceFrame = TimelineTimebase.frame(for: displayTime.seconds, frameRate: frameRate)
-                        let decodedLocalFrames = max(decodedSourceFrame - (selectedClip?.sourceStartFrame ?? 0), 0)
-                        let decodedCompositionFrame = (selectedClip?.startFrame ?? 0) + Int((Double(decodedLocalFrames) / (selectedClip?.playbackRate ?? 1)).rounded())
+                        let decodedLocalFrames = max(decodedSourceFrame - (activeClip?.sourceStartFrame ?? 0), 0)
+                        let decodedCompositionFrame = (activeClip?.startFrame ?? 0) + Int((Double(decodedLocalFrames) / (activeClip?.playbackRate ?? 1)).rounded())
                         frameCache.insert(pixelBuffer, for: decodedCompositionFrame)
                     }
                 }
             }
             guard loopBinding.wrappedValue, let duration = newPlayer.currentItem?.duration.seconds,
                   duration.isFinite, duration > 0, seconds >= duration else { return }
-            newPlayer.seek(to: .zero)
-            newPlayer.play()
+            let sourceStart = selectedTimelineClips.first?.sourceStartFrame ?? 0
+            newPlayer.seek(to: CMTime(seconds: TimelineTimebase.seconds(for: sourceStart, frameRate: frameRate), preferredTimescale: 600))
+            if let firstClip = selectedTimelineClips.first { newPlayer.playImmediately(atRate: Float(firstClip.playbackRate)) }
+            else { newPlayer.play() }
         }
-        if let selectedClip {
+        if let selectedClip = selectedTimelineClips.first {
+            playbackClipID = selectedClip.id
             currentTime = TimelineTimebase.seconds(for: selectedClip.startFrame, frameRate: frameRate)
             let sourceStart = TimelineTimebase.seconds(for: selectedClip.sourceStartFrame, frameRate: frameRate)
             newPlayer.seek(to: CMTime(seconds: sourceStart, preferredTimescale: 600))
         } else {
+            playbackClipID = nil
             currentTime = 0
         }
         isPlaying = false
