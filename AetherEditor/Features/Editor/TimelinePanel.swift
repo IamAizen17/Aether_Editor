@@ -25,7 +25,7 @@ struct TimelinePanel: View {
     @State private var zoomStartScale: CGFloat?
     @State private var zoomScale: CGFloat = 1
 
-    private let labelWidth: CGFloat = 112
+    private let labelWidth: CGFloat = 78
     private let basePointsPerSecond: CGFloat = 68.0 / 30.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * zoomScale }
 
@@ -86,7 +86,7 @@ struct TimelinePanel: View {
                 .onChanged { magnification in
                     if zoomStartScale == nil { zoomStartScale = zoomScale }
                     let start = zoomStartScale ?? zoomScale
-                    zoomScale = min(max(start / max(CGFloat(magnification), 0.01), 0.25), 8)
+                    zoomScale = min(max(start * max(CGFloat(magnification), 0.01), 0.25), 8)
                 }
                 .onEnded { _ in zoomStartScale = nil }
         )
@@ -177,28 +177,30 @@ struct TimelinePanel: View {
             Button {
                 selectLayer(asset.id)
             } label: {
-                HStack(spacing: 7) {
+                HStack(spacing: 5) {
                     Text(String(format: "%02d", index + 1))
-                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .font(.system(size: 7, weight: .bold, design: .monospaced))
                         .foregroundStyle(selected ? AetherTheme.background : AetherTheme.secondaryText)
-                        .frame(width: 19, height: 19)
-                        .background(selected ? tint : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 6))
-                    VStack(alignment: .leading, spacing: 3) {
+                        .frame(width: 14, height: 14)
+                        .background(selected ? tint : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 4))
+                    Image(systemName: icon(for: asset.kind))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(selected ? tint : AetherTheme.secondaryText)
+                        .frame(width: 12)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(asset.originalName)
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 7.5, weight: .semibold))
                             .foregroundStyle(AetherTheme.primaryText)
                             .lineLimit(1)
-                        HStack(spacing: 4) {
-                            Image(systemName: icon(for: asset.kind))
-                            Text(asset.kind.rawValue.uppercased())
-                        }
-                        .font(.system(size: 7, weight: .medium, design: .monospaced))
-                        .foregroundStyle(AetherTheme.secondaryText)
+                            .truncationMode(.middle)
+                        Text(asset.kind.rawValue.uppercased())
+                            .font(.system(size: 5.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(AetherTheme.secondaryText)
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 8)
-                .frame(width: labelWidth, height: 46)
+                .padding(.horizontal, 5)
+                .frame(width: labelWidth, height: 38)
                 .background(selected ? AetherTheme.elevated : AetherTheme.surface)
             }
             .buttonStyle(.plain)
@@ -220,16 +222,16 @@ struct TimelinePanel: View {
                         let clipOffset = offset + CGFloat(startSeconds) * pointsPerSecond + (draggingClipID == clip.id ? clipDragTranslation : 0)
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(selected ? tint.opacity(0.25) : tint.opacity(0.13))
-                            .frame(width: clipWidth, height: 30)
+                            .frame(width: clipWidth, height: 24)
                             .overlay {
                                 HStack(spacing: 6) {
-                                    Capsule().fill(tint).frame(width: 3, height: 18)
+                                    Capsule().fill(tint).frame(width: 3, height: 14)
                                     if asset.kind == .audio { Image(systemName: "waveform").font(.system(size: 9, weight: .bold)) }
-                                    Text(asset.originalName).font(.system(size: 9, weight: .semibold)).lineLimit(1)
+                                    Text(asset.originalName).font(.system(size: 8, weight: .semibold)).lineLimit(1)
                                     Spacer(minLength: 4)
                                 }
                                 .foregroundStyle(selected ? tint : AetherTheme.primaryText)
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, 5)
                             }
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.32), lineWidth: selected ? 1.4 : 0.8))
                             .overlay(alignment: .leading) { Capsule().fill(tint).frame(width: 4, height: 19).padding(.leading, 1) }
@@ -265,10 +267,19 @@ struct TimelinePanel: View {
                             )
                     }
                 }
-                .frame(width: proxy.size.width, height: 46, alignment: .leading)
+                .frame(width: proxy.size.width, height: 38, alignment: .leading)
+                .background {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            guard !isSelectionMode else { return }
+                            selectedAssetID = nil
+                            selectedAssetIDs.removeAll()
+                        }
+                }
                 .clipped()
             }
-            .frame(width: laneWidth, height: 46)
+            .frame(width: laneWidth, height: 38)
             .background(AetherTheme.background.opacity(0.8))
         }
         .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
