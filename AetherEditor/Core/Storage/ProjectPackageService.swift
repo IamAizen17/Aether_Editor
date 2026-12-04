@@ -103,7 +103,7 @@ enum ProjectPackageService {
         let saltEnd = saltStart + saltLength
         let salt = data.subdata(in: saltStart..<saltEnd)
         let header = data.subdata(in: 0..<saltEnd)
-        let combined = data.subdata(in: saltEnd...)
+        let combined = data.subdata(in: saltEnd..<data.count)
         let key = SymmetricKey(data: deriveKey(password: password, salt: salt))
         let plaintext: Data
         do {

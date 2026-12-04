@@ -340,10 +340,6 @@ struct TimelinePanel: View {
         case .adjustment: return "slider.horizontal.3"
         case .group: return "square.stack.3d.up"
         case .camera: return "camera"
-        case .null: return "point.3.connected.trianglepath.dotted"
-        case .adjustment: return "slider.horizontal.3"
-        case .group: return "folder"
-        case .camera: return "camera"
         }
     }
 }
