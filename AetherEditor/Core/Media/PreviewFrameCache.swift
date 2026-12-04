@@ -144,6 +144,16 @@ final class PreviewFrameCache: ObservableObject {
         cachedFrameCount += 1
     }
 
+    func cachedPrecompositionFrame(
+        projectID: UUID,
+        compositionID: UUID,
+        revision: Int,
+        frame: Int
+    ) -> UIImage? {
+        let key = precompositionKey(projectID, compositionID, revision, frame)
+        return memory.object(forKey: key as NSString)
+    }
+
     func precompositionFrame(
         projectID: UUID,
         compositionID: UUID,
