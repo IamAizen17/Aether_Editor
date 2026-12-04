@@ -217,6 +217,11 @@ struct EditorWorkspaceView: View {
         .sheet(isPresented: $showingSettings, onDismiss: { store.save(project) }) {
             projectSettingsSheet
         }
+        .sheet(isPresented: $showingShapePicker) {
+            ShapePickerPanel(onSelect: addShapeLayer)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $showingElementsPanel) {
             elementsSheet
         }
@@ -342,12 +347,6 @@ struct EditorWorkspaceView: View {
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification), perform: handleAudioRouteChange)
         .onChange(of: cacheFramesWhenIdle, perform: handleCacheSettingChange)
         .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
-        .confirmationDialog("Add Shape Layer", isPresented: $showingShapePicker, titleVisibility: .visible) {
-            ForEach(TimelineShapeKind.allCases, id: \.self) { kind in
-                Button(kind.rawValue.capitalized) { addShapeLayer(kind) }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
         .confirmationDialog("Import Media From", isPresented: $showingImportSourceDialog, titleVisibility: .visible) {
             Button("Photos") { showingPhotosPicker = true }
             Button("Files") { startImport(.media) }
@@ -2385,7 +2384,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func addShapeLayer(_ kind: TimelineShapeKind) {
-        guard let id = TimelineGraphEngine.addShape(to: &project, kind: kind, name: kind.rawValue.capitalized, compositionID: activeCompositionID) else { return }
+        guard let id = TimelineGraphEngine.addShape(to: &project, kind: kind, name: kind.title, compositionID: activeCompositionID) else { return }
         store.save(project)
         selectedAssetID = id
         selectedAssetIDs = [id]
