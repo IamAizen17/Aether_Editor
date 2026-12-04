@@ -147,3 +147,7 @@
 - Connected clip speed, nested precomposition, M4A audio extraction and synchronized multi-track audio muxing for composition MP4 export.
 - Reduced timeline rail and row dimensions, corrected pinch zoom direction, added empty-space deselection and show-all-layers editing preference.
 - Added device-aware preview cache budgets, bounded AVAssetImageGenerator instances and thermal/memory-aware Auto preview sizing.
+
+- Corrected timeline stacking to render bottom-to-top, ensuring newly created higher-track layers appear above older layers.
+- Added custom font registration at app startup and preserved original filenames for PhotosPicker imports.
+- Added synchronized audio mixdown and MP4 muxing, with integration coverage for audio-bearing compositions.
