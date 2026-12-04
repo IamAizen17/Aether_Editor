@@ -910,7 +910,9 @@ final class MetalTextureBridgeTests: XCTestCase {
         """
         try Data(manifest.utf8).write(to: root.appendingPathComponent("effects.json"))
         try Data(shader.utf8).write(to: root.appendingPathComponent("shader.metal"))
-        let service = try EffectPackageService(rootDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), device: manager.device)
+        let serviceRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: serviceRoot) }
+        let service = try EffectPackageService(rootDirectory: serviceRoot, device: manager.device)
         let compiled = try service.compile(at: root)
         var graph = RenderGraph()
         graph.append { image, _ in image }
@@ -925,7 +927,7 @@ final class MetalTextureBridgeTests: XCTestCase {
             UIColor.systemRed.setFill()
             drawing.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
         }
-        let effectOutput = try XCTUnwrap(MetalEffectRenderer().render(
+        let effectOutput = try XCTUnwrap(MetalEffectRenderer(device: manager.device).render(
             image: sourceImage,
             effects: [],
             packageEffects: [PackageEffectNode(package: compiled)],
