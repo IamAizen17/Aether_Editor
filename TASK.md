@@ -43,6 +43,14 @@
 - [x] Separate Main Camera selection from the future 3D Camera option.
 - [x] Refresh timeline presentation with a layer rail, clip lanes and ruler. Clip editing and timeline zoom behavior remain engine work.
 - [x] Add Aether Default, White, OLED Dark, Eye Protection and Custom appearance themes.
+- [x] Replace the composition Media dock action with a Photos / Files import menu while retaining the direct Photos picker beside preview quality.
+- [x] Reorder transport controls to Previous, Play/Pause, Next, with a separate marker control and spacing for Undo/Redo and full-screen preview.
+- [x] Add a full-screen composition preview action.
+- [x] Remove the timeline add button and reduce layer-row and clip heights.
+- [x] Replace the normal bottom dock with a compact three-row contextual panel when a layer is selected.
+- [x] Add a selected-layer header with rename, 3D conversion entry, parenting entry, delete and overflow actions.
+- [x] Add layer overflow UI for motion blur, lock, hide, solo, keyframe tracks, duplicate, copy/paste, layer order, labels, precompose, replace media, media information and audio extraction.
+- [x] Implement layer rename, delete, duplicate, clipboard copy/paste, style-label copy/paste, layer reordering and media replacement.
 - [ ] Finish review of Home, Projects, AI Features, Settings, Help and Support.
 - [ ] Review multi-selection behavior, context menus and destructive confirmation on iPhone and iPad.
 - [ ] Validate accessibility labels, Dynamic Type, VoiceOver and landscape layout.
@@ -51,11 +59,18 @@
 ## Engine backlog (deferred until UI completion)
 - [ ] Composition, track, layer, clip, marker and media-reference models.
 - [ ] Deterministic frame/timebase and tested frame conversion.
-- [ ] Clip placement, trim, split, move, reorder, snapping, zoom and playhead scrubbing.
+- [ ] Clip placement, trim, split, move, snapping, zoom and playhead scrubbing.
+- [ ] Implement clip cut-left, split-at-playhead, cut-right and speed changes.
+- [ ] Implement layer volume/mute, audio extraction, and audio-track inspection.
+- [ ] Persist layer visibility, solo, lock, motion blur, labels, parenting, 3D state and keyframe-track visibility.
+- [ ] Implement precomposition as a nested composition that replaces selected source layers with a single composition layer while preserving editable child layers.
+- [ ] Implement marker model, labels, editing, navigation and project persistence.
+- [ ] Implement true compositing for multiple visible layers and solo/hide semantics.
 - [ ] Project duration derived from the furthest clip end while preserving a user minimum.
 - [ ] Undo/redo command history, autosave and crash recovery.
 - [ ] Playback transport synchronized to composition time.
 - [ ] Position, scale, rotation, anchor and opacity properties.
+- [ ] Border/shadow, blending/opacity, shape editing, effects and presets property panels.
 - [ ] Precision numeric/ruler controls and continuous position trackpad.
 - [ ] Keyframe model, editing, interpolation and Bezier graph editor.
 - [ ] Metal composition renderer, blending, render scheduling and preview quality.
@@ -78,5 +93,6 @@
 
 ## Current status
 - Menu and editor UI work remains the active priority. Engine implementation is intentionally deferred.
+- The selected-layer panel and overflow menus are present. Timeline-dependent editing, audio controls, true layer compositing, and precomposition remain engine work.
 - Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
 - Active development branch: `test-flight`; active PR: #2.

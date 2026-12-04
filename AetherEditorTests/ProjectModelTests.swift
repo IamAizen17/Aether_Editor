@@ -3,6 +3,32 @@ import XCTest
 @testable import AetherEditor
 
 final class ProjectModelTests: XCTestCase {
+    func testMediaLayerLabelColorPersists() throws {
+        var asset = MediaAsset(originalName: "clip.mov", relativePath: "Media/clip.mov", kind: .video)
+        asset.labelColor = "Blue"
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(asset)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(MediaAsset.self, from: data)
+        XCTAssertEqual(decoded.labelColor, "Blue")
+    }
+
+    func testLegacyMediaAssetDefaultsToGreenLabel() throws {
+        let asset = MediaAsset(originalName: "clip.mov", relativePath: "Media/clip.mov", kind: .video)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(asset)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "labelColor")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(MediaAsset.self, from: legacyData)
+        XCTAssertEqual(decoded.labelColor, "Green")
+    }
+
     func testNewProjectUsesSquareCompositionDefaults() {
         let project = EditorProject.make(name: "Test")
         XCTAssertEqual(project.width, 1080)

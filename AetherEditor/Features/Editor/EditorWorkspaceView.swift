@@ -32,6 +32,18 @@ struct EditorWorkspaceView: View {
     @State private var selectedTool: EditorTool = .select
     @State private var showingImporter = false
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
+    @State private var showingPhotosPicker = false
+    @State private var showingFullscreenComposition = false
+    @State private var isRenamingLayer = false
+    @State private var copiedAsset: MediaAsset?
+    @State private var copiedStyleColor: String?
+
+    @State private var layerMotionBlurEnabled = false
+    @State private var layerLocked = false
+    @State private var layerHidden = false
+    @State private var layerSolo = false
+    @State private var showKeyframeTracks = false
+    @State private var replaceTargetID: UUID?
     @State private var showingSettings = false
     @State private var showingLayerSettings = false
     @State private var showingMore = false
@@ -61,6 +73,9 @@ struct EditorWorkspaceView: View {
         guard let selectedAsset else { return nil }
         return try? repository.mediaURL(for: selectedAsset, projectID: project.id)
     }
+    private var layerLabelColor: String {
+        selectedAsset?.labelColor ?? "Green"
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -76,30 +91,37 @@ struct EditorWorkspaceView: View {
                         Rectangle().fill(AetherTheme.separator).frame(width: 1)
                         VStack(spacing: 0) {
                             timelineHeader
-                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID)
+                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, selectedLabelColor: layerLabelColor, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks)
                         }
                         .frame(width: min(geometry.size.width * 0.4, 460))
                     }
-                    EditorToolDock(selection: $selectedTool, onImportMedia: { startImport(.media) }, onImportAudio: { startImport(.audio) }, onMore: { showingMore = true }, onSelectTool: chooseTool)
+                    bottomDock
                 } else {
                     preview.frame(maxWidth: .infinity, maxHeight: .infinity)
                     transport
                     timelineHeader
-                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID)
+                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID, selectedLabelColor: layerLabelColor, isSelectedLayerLocked: layerLocked, showKeyframeTracks: showKeyframeTracks)
                         .frame(height: timelineExpanded ? geometry.size.height * 0.52 : 190)
-                    EditorToolDock(selection: $selectedTool, onImportMedia: { startImport(.media) }, onImportAudio: { startImport(.audio) }, onMore: { showingMore = true }, onSelectTool: chooseTool)
+                    bottomDock
                 }
             }
             .background(AetherTheme.background)
             .onAppear {
                 configurePlayer()
             }
-            .onChange(of: selectedAssetID) { _ in configurePlayer() }
-            .onChange(of: project.previewSettings.quality) { value in previewQuality = value }
-        .onChange(of: project.previewSettings.quality) { value in previewQuality = value }
+            .onChange(of: selectedAssetID) { _ in
+                configurePlayer()
+                layerHidden = false
+                layerSolo = false
+                layerLocked = false
+                layerMotionBlurEnabled = false
+                showKeyframeTracks = false
+            }
             .onChange(of: project.previewSettings.quality) { quality in previewQuality = quality }
-            .onChange(of: project.media) { _ in
-                selectedAssetID = project.media.last?.id
+            .onChange(of: project.media) { media in
+                if let selectedAssetID = selectedAssetID, !media.contains(where: { $0.id == selectedAssetID }) {
+                    self.selectedAssetID = nil
+                }
             }
             .onChange(of: selectedPhotoItems) { items in
                 guard !items.isEmpty else { return }
@@ -109,25 +131,52 @@ struct EditorWorkspaceView: View {
                 player?.pause()
                 removeLoopObserver()
             }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: importMode == .audio ? [.audio] : [.movie, .video, .image, .audio], allowsMultipleSelection: true) { result in
+            .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: importMode == .audio ? [.audio] : [.movie, .video, .image, .audio], allowsMultipleSelection: replaceTargetID == nil) { result in
                 switch result {
                 case .success(let urls):
-                    project = store.importMedia(from: urls, into: project)
-                    if selectedAssetID == nil { selectedAssetID = project.media.last?.id }
+                    if let targetID = replaceTargetID, let url = urls.first, let oldAsset = project.media.first(where: { $0.id == targetID }) {
+                        let beforeCount = project.media.count
+                        project = store.importMedia(from: [url], into: project)
+                        if let replacement = project.media.last, project.media.count > beforeCount {
+                            project = store.removeMedia(oldAsset, from: project)
+                            selectedAssetID = replacement.id
+                        }
+                        replaceTargetID = nil
+                    } else {
+                        project = store.importMedia(from: urls, into: project)
+                        if selectedAssetID == nil { selectedAssetID = project.media.last?.id }
+                    }
                 case .failure(let error):
+                    replaceTargetID = nil
                     store.lastError = "Import failed: \(error.localizedDescription)"
                 }
             }
         }
         .background(AetherTheme.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(isPresented: $showingFullscreenComposition) {
+            ZStack(alignment: .topTrailing) {
+                AetherTheme.background.ignoresSafeArea()
+                EditorPreviewCanvas(project: project, selectedAsset: layerHidden ? nil : selectedAsset, mediaURL: selectedURL, player: player, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+                    .padding(24)
+                Button { showingFullscreenComposition = false } label: {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .frame(width: 40, height: 40)
+                        .background(AetherTheme.elevated, in: Circle())
+                }
+                .padding(18)
+                .accessibilityLabel("Close full screen composition")
+            }
+        }
         .sheet(isPresented: $showingSettings, onDismiss: { store.save(project) }) {
             ProjectSettingsPanel(project: $project, onImportFFX: { showNotice("FFX preset decoding is not connected yet.") }, onImportPreset: { showNotice("Aether Preset decoding is not connected yet.") })
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.hidden)
         }
         .sheet(isPresented: $showingLayerSettings) {
-            if let selectedAsset {
+            if let selectedAsset = selectedAsset {
                 LayerSettingsPanel(asset: selectedAsset)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
@@ -141,20 +190,32 @@ struct EditorWorkspaceView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .alert("Rename Project", isPresented: $showingRename) {
-            TextField("Project name", text: $renameValue)
-            Button("Cancel", role: .cancel) {}
+        .alert(isRenamingLayer ? "Rename Layer" : "Rename Project", isPresented: $showingRename) {
+            TextField(isRenamingLayer ? "Layer name" : "Project name", text: $renameValue)
+            Button("Cancel", role: .cancel) { isRenamingLayer = false }
             Button("Save") {
                 let name = renameValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !name.isEmpty { project.name = name; store.save(project) }
+                if !name.isEmpty {
+                    if isRenamingLayer, let id = selectedAssetID, let index = project.media.firstIndex(where: { $0.id == id }) {
+                        project.media[index].originalName = name
+                    } else if !isRenamingLayer {
+                        project.name = name
+                    }
+                    store.save(project)
+                }
+                isRenamingLayer = false
             }
-        } message: { Text("Choose a name for this composition.") }
+        } message: { Text(isRenamingLayer ? "Choose a name for this layer." : "Choose a name for this composition.") }
         .alert("Aether Editor", isPresented: $showingNotice) {
             Button("OK", role: .cancel) {}
         } message: { Text(notice) }
     }
 
     private var header: some View {
+        selectedAsset == nil ? AnyView(compositionHeader) : AnyView(layerHeader)
+    }
+
+    private var compositionHeader: some View {
         HStack(spacing: 10) {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
@@ -177,12 +238,12 @@ struct EditorWorkspaceView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Rename project")
-            Button { if selectedAsset == nil { showingSettings = true } else { showingLayerSettings = true } } label: {
+            .accessibilityLabel("Rename composition")
+            Button { showingSettings = true } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .semibold))
                     .frame(width: 38, height: 38).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
             }
-            .accessibilityLabel(selectedAsset == nil ? "Project settings" : "Layer settings")
+            .accessibilityLabel("Composition settings")
             Button { showNotice("Video rendering and export are not available yet. You can export the project file from Projects.") } label: {
                 Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .bold))
                     .foregroundStyle(AetherTheme.background).frame(width: 40, height: 38)
@@ -193,6 +254,113 @@ struct EditorWorkspaceView: View {
         .foregroundStyle(AetherTheme.primaryText).padding(.horizontal, 13).padding(.vertical, 8)
         .background(AetherTheme.background)
         .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+    }
+
+    private var layerHeader: some View {
+        HStack(spacing: 7) {
+            Button { selectedAssetID = nil } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14, weight: .bold))
+                    .frame(width: 34, height: 36)
+                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .accessibilityLabel("Back to composition")
+            Button {
+                renameValue = selectedAsset?.originalName ?? ""
+                isRenamingLayer = true
+                showingRename = true
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(selectedAsset?.originalName ?? "Layer")
+                        .font(.system(size: 11, weight: .bold)).lineLimit(1)
+                    Text((selectedAsset?.kind.rawValue ?? "media").uppercased())
+                        .font(.system(size: 8, weight: .medium, design: .monospaced))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Rename layer")
+            Button { showNotice("3D conversion will be enabled with the 3D scene and camera engine.") } label: {
+                Image(systemName: "cube.transparent").frame(width: 31, height: 34)
+            }
+            .accessibilityLabel("Convert to 3D")
+            Button { showNotice("Parenting requires null objects and the layer transform engine.") } label: {
+                Image(systemName: "point.3.connected.trianglepath.dotted").frame(width: 31, height: 34)
+            }
+            .accessibilityLabel("Parenting")
+            Button { deleteSelectedLayer() } label: {
+                Image(systemName: "trash").foregroundStyle(.red).frame(width: 31, height: 34)
+            }
+            .accessibilityLabel("Delete layer")
+            Menu {
+                Toggle("Motion Blur", isOn: $layerMotionBlurEnabled)
+                Toggle("Lock Layer", isOn: $layerLocked)
+                Toggle("Hide Layer", isOn: $layerHidden)
+                Toggle("Solo", isOn: $layerSolo)
+                Toggle("Show Keyframe Tracks", isOn: $showKeyframeTracks)
+                Divider()
+                Button { duplicateSelectedLayer() } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+                Button { copySelectedLayer() } label: { Label("Copy Layer", systemImage: "doc.on.doc") }
+                Button { pasteLayer() } label: { Label("Paste Layer", systemImage: "doc.on.clipboard") }.disabled(copiedAsset == nil)
+                Button { copyStyle() } label: { Label("Copy Style", systemImage: "paintbrush.pointed") }
+                Button { pasteStyle() } label: { Label("Paste Style", systemImage: "paintbrush") }.disabled(copiedStyleColor == nil)
+                Divider()
+                Button { moveSelectedLayer(by: 1) } label: { Label("Bring Forward", systemImage: "arrow.up") }
+                Button { moveSelectedLayer(by: -1) } label: { Label("Bring Downward", systemImage: "arrow.down") }
+                Menu {
+                    ForEach(["Green", "Blue", "Purple", "Orange", "Red", "Yellow", "Grey"], id: \.self) { color in
+                        Button {
+                            if let id = selectedAssetID, let index = project.media.firstIndex(where: { $0.id == id }) {
+                                project.media[index].labelColor = color
+                                store.save(project)
+                            }
+                        } label: {
+                            if layerLabelColor == color { Label(color, systemImage: "checkmark") } else { Text(color) }
+                        }
+                    }
+                } label: { Label("Label", systemImage: "tag") }
+                Divider()
+                Button { showNotice("Pre-compose creates a nested composition from selected layers, replacing them with one composition layer. This requires the composition and clip engine.") } label: { Label("Precompose", systemImage: "square.stack.3d.up") }
+                Button { replaceSelectedMedia() } label: { Label("Replace Media", systemImage: "arrow.triangle.2.circlepath") }
+                Button { showMediaInformation() } label: { Label("Media Information", systemImage: "info.circle") }
+                Button { showNotice("Extract Audio will create a separate audio layer from this video's source. The media-processing pipeline is not connected yet.") } label: { Label("Extract Audio", systemImage: "waveform.badge.plus") }.disabled(selectedAsset?.kind != .video)
+                Button { showNotice("Pull to playhead requires clip start-time data, which is part of the deferred timeline engine.") } label: { Label("Pull Layer to Playhead", systemImage: "arrow.down.to.line") }
+                Divider()
+                Button { showingLayerSettings = true } label: { Label("Layer Settings", systemImage: "slider.horizontal.3") }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .bold))
+                    .frame(width: 34, height: 36)
+                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .accessibilityLabel("Layer actions and settings")
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(AetherTheme.primaryText)
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .background(AetherTheme.background)
+        .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+    }
+
+    private var bottomDock: some View {
+        Group {
+            if let selectedAsset = selectedAsset {
+                LayerActionPanel(asset: selectedAsset) { action in
+                    handleLayerAction(action)
+                }
+            } else {
+                EditorToolDock(
+                    selection: $selectedTool,
+                    onImportMedia: { startImport(.media) },
+                    onImportPhotos: { showingPhotosPicker = true },
+                    onImportAudio: { startImport(.audio) },
+                    onMore: { showingMore = true },
+                    onSelectTool: chooseTool
+                )
+            }
+        }
     }
 
     private var preview: some View {
@@ -238,7 +406,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: selectedAsset, mediaURL: selectedURL, player: player, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -260,44 +428,79 @@ struct EditorWorkspaceView: View {
 
     private var transport: some View {
         HStack(spacing: 0) {
-            Button {} label: { Image(systemName: "arrow.uturn.backward") }
-                .disabled(true).accessibilityLabel("Undo")
-            Button {} label: { Image(systemName: "arrow.uturn.forward") }
-                .disabled(true).accessibilityLabel("Redo")
-            Spacer(minLength: 2)
-            Button { jumpToMarker(-1) } label: { Image(systemName: "backward.end.alt").frame(width: 30, height: 38) }
-                .accessibilityLabel("Previous beat marker")
-            Button {
-                if isPlaying { player?.pause() } else { player?.play() }
-                isPlaying.toggle()
-            } label: {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 15, weight: .bold)).foregroundStyle(AetherTheme.background)
-                    .frame(width: 39, height: 39).background(AetherTheme.accent, in: Circle())
+            HStack(spacing: 12) {
+                Button {} label: { Image(systemName: "arrow.uturn.backward") }
+                    .disabled(true).accessibilityLabel("Undo")
+                Button {} label: { Image(systemName: "arrow.uturn.forward") }
+                    .disabled(true).accessibilityLabel("Redo")
             }
-            .disabled(player == nil)
-            .accessibilityLabel(isPlaying ? "Pause" : "Play")
-            .onLongPressGesture(minimumDuration: 0.45) {
-                loopEnabled.toggle()
-                if loopEnabled { player?.seek(to: .zero); player?.play(); isPlaying = true }
+            .frame(height: 38)
+            .padding(.horizontal, 10)
+            .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+            Spacer(minLength: 8)
+            Button { showingFullscreenComposition = true } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .frame(width: 34, height: 36)
             }
+            .accessibilityLabel("Full screen composition")
+            Spacer(minLength: 10)
+            HStack(spacing: 12) {
+                Button { jumpToMarker(-1) } label: {
+                    Image(systemName: "backward.end.fill").frame(width: 27, height: 36)
+                }
+                .accessibilityLabel("Previous marker")
+                Button {
+                    if isPlaying { player?.pause() } else { player?.play() }
+                    isPlaying.toggle()
+                } label: {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(AetherTheme.background)
+                        .frame(width: 38, height: 38)
+                        .background(AetherTheme.accent, in: Circle())
+                }
+                .disabled(player == nil)
+                .accessibilityLabel(isPlaying ? "Pause" : "Play")
+                .onLongPressGesture(minimumDuration: 0.45) {
+                    loopEnabled.toggle()
+                    if loopEnabled { player?.seek(to: .zero); player?.play(); isPlaying = true }
+                }
+                Button { jumpToMarker(1) } label: {
+                    Image(systemName: "forward.end.fill").frame(width: 27, height: 36)
+                }
+                .accessibilityLabel("Next marker")
+            }
+            Spacer(minLength: 8)
             Button { addMarker() } label: {
-                Image(systemName: "waveform.path").frame(width: 34, height: 38)
-                    .foregroundStyle(beatMarkers.isEmpty ? AetherTheme.secondaryText : AetherTheme.accent)
+                VStack(spacing: 2) {
+                    Image(systemName: "bookmark.fill").font(.system(size: 12, weight: .bold))
+                    Text("MARK").font(.system(size: 7, weight: .heavy, design: .monospaced))
+                }
+                .foregroundStyle(AetherTheme.accent)
+                .frame(width: 42, height: 38)
+                .background(AetherTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(AetherTheme.accent.opacity(0.28), lineWidth: 1))
+                .overlay(alignment: .topTrailing) {
+                    if !beatMarkers.isEmpty {
+                        Text("\(beatMarkers.count)")
+                            .font(.system(size: 7, weight: .bold, design: .monospaced))
+                            .foregroundStyle(AetherTheme.background)
+                            .padding(3)
+                            .background(AetherTheme.accent, in: Circle())
+                            .offset(x: 3, y: -3)
+                    }
+                }
             }
-            .accessibilityLabel("Add beat marker")
-            Button { jumpToMarker(1) } label: { Image(systemName: "forward.end.alt").frame(width: 30, height: 38) }
-                .accessibilityLabel("Next beat marker")
+            .accessibilityLabel("Add timeline marker")
             Menu {
-                Button { selectedAssetID = project.media.first?.id } label: { Label("Select All Layers", systemImage: "square.stack") }
-                Divider()
-                Button { showNotice("Layer duplication requires the clip model.") } label: { Label("Duplicate Layer", systemImage: "plus.square.on.square") }.disabled(selectedAsset == nil)
-                Button { showNotice("Preset saving is not connected yet.") } label: { Label("Save Preset", systemImage: "bookmark") }.disabled(selectedAsset == nil)
-                Button { showNotice("Layer copying is not connected yet.") } label: { Label("Copy Layer", systemImage: "doc.on.doc") }.disabled(selectedAsset == nil)
-                Button { showNotice("There is no copied layer.") } label: { Label("Paste Layer", systemImage: "doc.on.clipboard") }
-                Button { showNotice("Style clipboard is not connected yet.") } label: { Label("Paste Style", systemImage: "paintbrush.pointed") }
-            } label: { Image(systemName: "square.stack.3d.up").frame(width: 34, height: 38) }
-            .accessibilityLabel("Layer actions")
+                Button { selectedAssetID = project.media.first?.id } label: { Label("Select First Layer", systemImage: "square.stack") }
+                Button { duplicateSelectedLayer() } label: { Label("Duplicate Layer", systemImage: "plus.square.on.square") }.disabled(selectedAsset == nil)
+                Button { copySelectedLayer() } label: { Label("Copy Layer", systemImage: "doc.on.doc") }.disabled(selectedAsset == nil)
+                Button { pasteLayer() } label: { Label("Paste Layer", systemImage: "doc.on.clipboard") }.disabled(copiedAsset == nil)
+                Button { copyStyle() } label: { Label("Copy Style", systemImage: "paintbrush.pointed") }.disabled(selectedAsset == nil)
+                Button { pasteStyle() } label: { Label("Paste Style", systemImage: "paintbrush") }.disabled(copiedStyleColor == nil || selectedAsset == nil)
+            } label: { Image(systemName: "square.stack.3d.up").frame(width: 32, height: 38) }
+            .accessibilityLabel("Layer clipboard")
             Menu {
                 Picker("Composition Scale", selection: $compositionScale) {
                     Text("25%").tag(0.25)
@@ -316,11 +519,11 @@ struct EditorWorkspaceView: View {
                 }
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Loop Preview", isOn: $loopEnabled)
-            } label: { Image(systemName: "square.dashed").frame(width: 34, height: 38) }
+            } label: { Image(systemName: "square.dashed").frame(width: 32, height: 38) }
             .accessibilityLabel("Composition view")
         }
-        .font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-        .padding(.horizontal, 8).frame(height: 51)
+        .font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+        .padding(.horizontal, 8).frame(height: 52)
         .background(AetherTheme.surface)
         .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
     }
@@ -335,10 +538,6 @@ struct EditorWorkspaceView: View {
             Text(timecode(player?.currentTime().seconds ?? 0))
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.75))
-            Button { startImport(.media) } label: {
-                Image(systemName: "plus").foregroundStyle(AetherTheme.accent).frame(width: 26, height: 26)
-            }
-            .accessibilityLabel("Add layer")
             Button { timelineExpanded.toggle() } label: {
                 Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.secondaryText)
@@ -456,6 +655,93 @@ struct EditorWorkspaceView: View {
         let target = direction < 0 ? beatMarkers.filter { $0 < current - 0.02 }.last : beatMarkers.first { $0 > current + 0.02 }
         if let target { player?.seek(to: CMTime(seconds: target, preferredTimescale: 600)) }
         else if direction < 0 { player?.seek(to: .zero) }
+    }
+
+    private func handleLayerAction(_ action: String) {
+        switch action {
+        case "Speed":
+            showNotice("Speed controls will adjust clip playback rate once editable clip timing is implemented.")
+        case "Volume":
+            showNotice("Volume controls will be connected to the audio mixing engine.")
+        case "Cut From Left", "Split From Center", "Cut From Right":
+            showNotice("\(action) will edit the selected clip at the playhead. Clip in/out points and split operations are part of the deferred timeline engine.")
+        case "Border and Shadow", "Blending and Opacity", "Edit Shape", "Move and Transform", "Presets", "Effects":
+            showNotice("\(action) controls will open here when the layer property and rendering systems are connected.")
+        default:
+            showNotice("\(action) is not available yet.")
+        }
+    }
+
+    private func duplicateSelectedLayer() {
+        guard let asset = selectedAsset else { return }
+        var copy = asset
+        copy.id = UUID()
+        copy.originalName = "\(asset.originalName) Copy"
+        project.media.append(copy)
+        store.save(project)
+        selectedAssetID = copy.id
+    }
+
+    private func copySelectedLayer() {
+        copiedAsset = selectedAsset
+        if copiedAsset != nil { showNotice("Layer copied. Use Paste Layer to create another layer referencing the same imported media.") }
+    }
+
+    private func pasteLayer() {
+        guard var copy = copiedAsset else { return }
+        copy.id = UUID()
+        copy.originalName = "\(copy.originalName) Copy"
+        project.media.append(copy)
+        store.save(project)
+        selectedAssetID = copy.id
+    }
+
+    private func copyStyle() {
+        copiedStyleColor = selectedAsset?.labelColor
+        showNotice("Layer label style copied.")
+    }
+
+    private func pasteStyle() {
+        guard let copiedStyleColor = copiedStyleColor else { return }
+        guard let selectedAssetID = selectedAssetID else { return }
+        guard let index = project.media.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        project.media[index].labelColor = copiedStyleColor
+        store.save(project)
+        showNotice("Copied layer label style applied.")
+    }
+
+    private func moveSelectedLayer(by direction: Int) {
+        guard let id = selectedAssetID, let index = project.media.firstIndex(where: { $0.id == id }) else { return }
+        let target = direction > 0 ? index - 1 : index + 1
+        guard project.media.indices.contains(target) else { return }
+        project.media.swapAt(index, target)
+        store.save(project)
+    }
+
+    private func deleteSelectedLayer() {
+        guard let asset = selectedAsset else { return }
+        project = store.removeMedia(asset, from: project)
+        selectedAssetID = nil
+        layerHidden = false
+        layerSolo = false
+        layerLocked = false
+    }
+
+    private func replaceSelectedMedia() {
+        guard selectedAsset != nil else { return }
+        replaceTargetID = selectedAssetID
+        startImport(.media)
+    }
+
+    private func showMediaInformation() {
+        guard let asset = selectedAsset else { return }
+        let url = try? repository.mediaURL(for: asset, projectID: project.id)
+        let size = url.flatMap { fileURL -> NSNumber? in
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path) else { return nil }
+            return attributes[.size] as? NSNumber
+        }
+        let sizeText = size.map { ByteCountFormatter.string(fromByteCount: $0.int64Value, countStyle: .file) } ?? "Unavailable"
+        showNotice("Name: \(asset.originalName)\nType: \(asset.kind.rawValue.capitalized)\nFile size: \(sizeText)\nProject path: \(asset.relativePath)")
     }
 
     private func chooseTool(_ tool: EditorTool) {

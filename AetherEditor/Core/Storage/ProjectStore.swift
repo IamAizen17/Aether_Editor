@@ -205,6 +205,29 @@ final class ProjectStore: ObservableObject {
         }
     }
 
+    func removeMedia(_ asset: MediaAsset, from project: EditorProject) -> EditorProject {
+        var updated = project
+        updated.media.removeAll { $0.id == asset.id }
+        do {
+            try repository.save(updated)
+            if let index = projects.firstIndex(where: { $0.id == updated.id }) {
+                projects[index] = updated
+            }
+            do {
+                if !updated.media.contains(where: { $0.relativePath == asset.relativePath }) {
+                    try repository.deleteMedia(asset, from: project.id)
+                }
+                lastError = nil
+            } catch {
+                lastError = "Layer removed, but its unused media file could not be cleaned up: \(error.localizedDescription)"
+            }
+            return updated
+        } catch {
+            lastError = "Unable to remove layer media: \(error.localizedDescription)"
+            return project
+        }
+    }
+
     private func availableName(for base: String) -> String {
         let existing = Set(projects.map { $0.name.localizedLowercase })
         guard existing.contains(base.localizedLowercase) else { return base }

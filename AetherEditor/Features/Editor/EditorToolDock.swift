@@ -30,6 +30,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
 struct EditorToolDock: View {
     @Binding var selection: EditorTool
     let onImportMedia: () -> Void
+    let onImportPhotos: () -> Void
     let onImportAudio: () -> Void
     let onMore: () -> Void
     let onSelectTool: (EditorTool) -> Void
@@ -37,27 +38,42 @@ struct EditorToolDock: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(tools) { tool in
-                Button {
-                    selection = tool
-                    switch tool {
-                    case .media: onImportMedia()
-                    case .audio: onImportAudio()
-                    case .effects: onMore()
-                    default: onSelectTool(tool)
+                if tool == .media {
+                    Menu {
+                        Button { selection = .media; onImportPhotos() } label: { Label("Import from Photos", systemImage: "photo.on.rectangle") }
+                        Button { selection = .media; onImportMedia() } label: { Label("Import from Files", systemImage: "folder") }
+                    } label: {
+                        toolButton(tool)
                     }
-                } label: {
-                    VStack(spacing: 5) {
-                        Image(systemName: tool.symbol).font(.system(size: 17, weight: .medium))
-                        Text(tool.title).font(.system(size: 9, weight: .semibold))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Import Media")
+                } else {
+                    Button {
+                        selection = tool
+                        switch tool {
+                        case .audio: onImportAudio()
+                        case .effects: onMore()
+                        default: onSelectTool(tool)
+                        }
+                    } label: {
+                        toolButton(tool)
                     }
-                    .foregroundStyle(selection == tool ? AetherTheme.accent : AetherTheme.secondaryText)
-                    .frame(maxWidth: .infinity).frame(height: 58).contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tool.title)
                 }
-                .buttonStyle(.plain).accessibilityLabel(tool.title)
             }
         }
         .padding(.horizontal, 5).padding(.top, 4)
         .background(AetherTheme.surface)
         .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+    }
+
+    private func toolButton(_ tool: EditorTool) -> some View {
+        VStack(spacing: 5) {
+            Image(systemName: tool.symbol).font(.system(size: 17, weight: .medium))
+            Text(tool.title).font(.system(size: 9, weight: .semibold))
+        }
+        .foregroundStyle(selection == tool ? AetherTheme.accent : AetherTheme.secondaryText)
+        .frame(maxWidth: .infinity).frame(height: 58).contentShape(Rectangle())
     }
 }
