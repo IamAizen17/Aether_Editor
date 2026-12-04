@@ -18,6 +18,7 @@ private enum ProjectSettingsTab: String, CaseIterable, Identifiable {
 }
 
 struct ProjectSettingsPanel: View {
+    @Environment(\.dismiss) private var dismiss
     @Binding var project: EditorProject
     let onImportFFX: () -> Void
     let onImportPreset: () -> Void
@@ -36,11 +37,12 @@ struct ProjectSettingsPanel: View {
                     Text(project.name).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
                 }
                 Spacer()
-                Button {} label: {
-                    Image(systemName: "ellipsis").foregroundStyle(AetherTheme.secondaryText)
-                        .frame(width: 34, height: 34).background(AetherTheme.elevated, in: Circle())
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                        .frame(width: 32, height: 32).background(AetherTheme.elevated, in: Circle())
                 }
-                .hidden()
+                .accessibilityLabel("Close project settings")
             }
             .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 14)
 
@@ -268,7 +270,7 @@ struct ProjectSettingsPanel: View {
 
     private func applyCustomDimensions() {
         guard let width = Int(customWidth), let height = Int(customHeight),
-              (16...7680).contains(width), (16...7680).contains(height) else { return }
+              (16...3840).contains(width), (16...3840).contains(height) else { return }
         project.width = width
         project.height = height
     }
