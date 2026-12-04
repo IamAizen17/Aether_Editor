@@ -5,6 +5,7 @@ private enum AppSection { case home, projects, ai, settings }
 struct AppRootView: View {
     @EnvironmentObject private var projectStore: ProjectStore
     @AppStorage("aether.app.language") private var appLanguage = "system"
+    @AppStorage("aether.theme") private var activeTheme = "Aether Default"
     @State private var selectedSection: AppSection = .home
     @State private var showingNewProject = false
     @State private var activeProject: EditorProject?
@@ -24,6 +25,7 @@ struct AppRootView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(activeTheme)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { navigationDock }
             .toolbar(.hidden, for: .navigationBar)
@@ -88,14 +90,14 @@ struct AppRootView: View {
                     Button { selectedProjectIDs.removeAll() } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AetherTheme.primaryText)
                             .frame(width: 42, height: 42)
                             .background(AetherTheme.elevated, in: Circle())
                     }
                     .accessibilityLabel("Close project selection")
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(selectedProjectIDs.count) selected")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
                         Text("Project selection")
                             .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
                     }
@@ -103,7 +105,7 @@ struct AppRootView: View {
                     Button { showingBulkDeleteConfirmation = true } label: {
                         Label("Delete", systemImage: "trash")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AetherTheme.primaryText)
                             .padding(.horizontal, 15).padding(.vertical, 11)
                             .background(Color.red.opacity(0.2), in: Capsule())
                             .overlay(Capsule().stroke(Color.red.opacity(0.45), lineWidth: 1))
@@ -148,7 +150,7 @@ private struct AIFeaturesView: View {
                 .font(.system(size: 34, weight: .light)).foregroundStyle(AetherTheme.accent)
                 .frame(width: 76, height: 76)
                 .background(AetherTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 24))
-            Text("AI Features").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(.white)
+            Text("AI Features").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(AetherTheme.primaryText)
             Text("Intelligent editing tools are being developed for Aether Editor.")
                 .font(.system(size: 13)).foregroundStyle(AetherTheme.secondaryText)
                 .multilineTextAlignment(.center).frame(maxWidth: 280)
