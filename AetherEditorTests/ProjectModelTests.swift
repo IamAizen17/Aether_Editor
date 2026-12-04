@@ -10,26 +10,31 @@ import XCTest
 
 final class ProjectModelTests: XCTestCase {
 
-    func testEncryptedProjectPackageRoundTripsWithoutMedia() throws {
-        let project = EditorProject.make(name: "Encrypted")
-        let data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [], password: "correct horse")
+    func testEncodedProjectPackageRoundTripsWithoutPassword() throws {
+        let project = EditorProject.make(name: "Encoded")
+        let data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [])
         XCTAssertFalse(data.isEmpty)
-        let decoded = try ProjectPackageService.decode(data, password: "correct horse")
-        XCTAssertEqual(decoded.project.name, "Encrypted")
+        XCTAssertEqual(data[9], 2)
+        let decoded = try ProjectPackageService.decode(data)
+        XCTAssertEqual(decoded.project.name, "Encoded")
         XCTAssertTrue(decoded.mediaFiles.isEmpty)
     }
 
-    func testEncryptedProjectPackageRejectsIncorrectPassword() throws {
-        let project = EditorProject.make(name: "Encrypted")
-        let data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [], password: "correct horse")
-        XCTAssertThrowsError(try ProjectPackageService.decode(data, password: "wrong horse"))
+    func testEncodedProjectPackageRejectsCorruption() throws {
+        let project = EditorProject.make(name: "Encoded")
+        var data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [])
+        data[data.count - 1] ^= 0x01
+        XCTAssertThrowsError(try ProjectPackageService.decode(data))
     }
 
-    func testEncryptedProjectPackageRejectsTampering() throws {
-        let project = EditorProject.make(name: "Encrypted")
-        var data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [], password: "correct horse")
-        data[data.count - 1] ^= 0x01
-        XCTAssertThrowsError(try ProjectPackageService.decode(data, password: "correct horse"))
+    func testLegacyProjectPackageRequiresPasswordOnlyForVersionOne() throws {
+        let legacyHeader = Data("AETHERPJF".utf8) + Data([1])
+        XCTAssertTrue(ProjectPackageService.requiresLegacyPassword(legacyHeader))
+        XCTAssertThrowsError(try ProjectPackageService.decode(legacyHeader)) { error in
+            XCTAssertEqual(error as? ProjectPackageError, .legacyPasswordRequired)
+        }
+        let currentHeader = Data("AETHERPJF".utf8) + Data([2])
+        XCTAssertFalse(ProjectPackageService.requiresLegacyPassword(currentHeader))
     }
 
     func testMediaLayerLabelColorPersists() throws {
