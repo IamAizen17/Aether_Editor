@@ -10,7 +10,7 @@ struct EffectPackageParameter: Codable, Equatable {
     let maximum: Double
     let step: Double
     let unit: String?
-    let animatable: Bool? = nil
+    let animatable: Bool?
 
     var range: ClosedRange<Double> { minimum...maximum }
     var supportsAnimation: Bool { animatable ?? true }
