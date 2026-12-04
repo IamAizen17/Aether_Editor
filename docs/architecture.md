@@ -86,3 +86,7 @@ Media inspection persists the measured source duration on every clip referencing
 
 ## Render-stall preview fallback
 The preview resolves the exact cached composition frame first. If it is not ready, it displays the nearest earlier cached frame within a six-frame window, preserving the last valid composition image instead of switching to the selected source or a blank preview. The cache checks memory first and can recover the frame from the variant-specific disk cache. This reduces visible flicker but does not guarantee real-time playback; frame-step controls, explicit render-stall recovery and device profiling remain open.
+
+
+## Composition export
+CompositionExportService renders every output frame through TimelineFrameCompositor and writes H.264 MP4 using AVAssetWriter and a pixel-buffer adaptor. Export settings validate even dimensions, frame rate and bitrate; recommended bitrates scale by output resolution. Export rendering propagates its output scale through nested compositions and AVAssetImageGenerator, and resolution is included in nested-frame cache variants. The service reports progress, supports cancellation and removes partial files on failure. This first pass is video-only; synchronized audio muxing and the export UI remain separate tasks.
