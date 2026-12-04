@@ -330,7 +330,14 @@ final class TimelineFrameCompositor {
         case "Half": return 540
         case "Quarter": return 270
         case "Eighth": return 135
-        default: return 540
+        default:
+            let memory = ProcessInfo.processInfo.physicalMemory
+            switch ProcessInfo.processInfo.thermalState {
+            case .serious, .critical: return 270
+            case .fair: return memory <= 4 * 1_024 * 1_024 * 1_024 ? 360 : 480
+            case .nominal: return memory <= 4 * 1_024 * 1_024 * 1_024 ? 420 : 540
+            @unknown default: return 360
+            }
         }
     }
 
