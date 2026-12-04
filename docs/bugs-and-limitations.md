@@ -88,3 +88,7 @@
 - Imported custom fonts are registered for the current app process and metadata persists across launches. Font collections currently select the first font descriptor in the collection; per-face selection and font removal UI remain open.
 - Audio extraction and MP4 audio muxing are connected. Nested precomposition audio flattening, reverse-audio playback, pitch-preserving time stretch and sustained device playback validation remain open.
 - Shape picker exposes 22 primitives. Polygon/path editing handles, Bézier controls and per-vertex editing remain open.
+
+- Timeline layer stacking is now consistent between the UI and compositor: higher track indices are shown first and composited last. Existing projects retain their stored track indices; no automatic destructive renumbering is performed.
+- PhotosPicker image and video imports preserve the original provider filename in app-managed project media storage. Some providers may still supply a generic filename; the importer preserves the name it receives.
+- Custom font files are registered during app startup and again when the font library is opened. Font removal and per-face selection for TTC collections remain open.
