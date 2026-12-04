@@ -372,7 +372,7 @@ private struct SavedEffectStack: Codable, Identifiable {
 
 private struct EffectLibraryPanel: View {
     let onAdd: (TimelineEffectKind) -> Void
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     @State private var selectedCategory: TimelineEffectCategory?
 

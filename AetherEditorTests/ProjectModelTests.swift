@@ -178,7 +178,7 @@ final class TimelineEffectCatalogTests: XCTestCase {
 
     func testEffectCatalogFiltersBuiltInsByCategory() {
         XCTAssertEqual(
-            TimelineEffectCatalog.effects(in: .blurAndSharpen).map(\\.title),
+            TimelineEffectCatalog.effects(in: .blurAndSharpen).map(\.title),
             ["Radial Blur", "Gaussian Blur"]
         )
         XCTAssertEqual(
