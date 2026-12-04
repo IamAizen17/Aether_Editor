@@ -1,0 +1,37 @@
+import Foundation
+
+enum TimelineFrameScheduler {
+    static func activeLayers(
+        in composition: TimelineComposition,
+        at frame: Int,
+        excluding excludedLayerIDs: Set<UUID> = []
+    ) -> [TimelineLayer] {
+        composition.layers
+            .filter {
+                $0.isVisible &&
+                !excludedLayerIDs.contains($0.id) &&
+                frame >= $0.startFrame &&
+                frame < $0.endFrame
+            }
+            .sorted {
+                if $0.trackIndex != $1.trackIndex { return $0.trackIndex > $1.trackIndex }
+                return $0.id.uuidString < $1.id.uuidString
+            }
+    }
+
+    static func sourceFrame(for layer: TimelineLayer, at compositionFrame: Int) -> Int? {
+        let localFrame = compositionFrame - layer.startFrame
+        guard localFrame >= 0 else { return nil }
+        guard !layer.clips.isEmpty else { return localFrame }
+        guard let clip = layer.clips.first(where: {
+            compositionFrame >= $0.startFrame && compositionFrame < $0.endFrame
+        }) else { return nil }
+
+        let offset = compositionFrame - clip.startFrame
+        let scaledOffset = (Double(offset) * clip.playbackRate).rounded()
+        guard scaledOffset.isFinite, scaledOffset >= 0, scaledOffset <= Double(Int.max) else { return nil }
+        let (sourceFrame, overflow) = clip.sourceStartFrame.addingReportingOverflow(Int(scaledOffset))
+        guard !overflow else { return nil }
+        return max(sourceFrame, 0)
+    }
+}

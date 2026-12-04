@@ -963,3 +963,73 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         cache.close(projectID: projectID)
     }
 }
+
+
+final class CompositionPlaybackClockTests: XCTestCase {
+    func testClockAdvancesAtCompositionFrameRate() {
+        var clock = CompositionPlaybackClock(frameRate: 30, durationFrames: 300)
+        clock.play(at: 100)
+        XCTAssertEqual(clock.frame(at: 100.5), 15)
+        XCTAssertEqual(clock.frame(at: 101), 30)
+    }
+
+    func testClockPauseAndSeekPreserveFrameAlignment() {
+        var clock = CompositionPlaybackClock(frameRate: 24, durationFrames: 240)
+        clock.play(at: 10)
+        XCTAssertEqual(clock.pause(at: 10.5), 12)
+        XCTAssertFalse(clock.isPlaying)
+        clock.seek(to: 90, at: 20)
+        XCTAssertEqual(clock.frame(at: 25), 90)
+        clock.play(at: 25)
+        XCTAssertEqual(clock.frame(at: 25.25), 96)
+    }
+
+    func testClockLoopsAndClampsAtCompositionEnd() {
+        var looping = CompositionPlaybackClock(frameRate: 10, durationFrames: 20, initialFrame: 15, loopEnabled: true)
+        looping.play(at: 0)
+        XCTAssertEqual(looping.frame(at: 1), 5)
+
+        var bounded = CompositionPlaybackClock(frameRate: 10, durationFrames: 20, initialFrame: 18)
+        bounded.play(at: 0)
+        XCTAssertEqual(bounded.frame(at: 1), 19)
+    }
+
+    func testClockRejectsInvalidHostTimeAndStopsAtFrameZero() {
+        var clock = CompositionPlaybackClock(frameRate: 30, durationFrames: 90, initialFrame: 20)
+        clock.play(at: 4)
+        XCTAssertEqual(clock.frame(at: .infinity), 20)
+        clock.stop()
+        XCTAssertEqual(clock.frame(at: 10), 0)
+        XCTAssertFalse(clock.isPlaying)
+    }
+}
+
+final class TimelineFrameSchedulerTests: XCTestCase {
+    func testSourceFrameUsesClipSourceInAndPlaybackRate() {
+        let mediaID = UUID()
+        let clip = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 10,
+            sourceStartFrame: 4, durationFrames: 8, playbackRate: 2)
+        let layer = TimelineLayer(name: "Video", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 30)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 13), 10)
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 19))
+    }
+
+    func testUnsegmentedLayerMapsCompositionFrameToLocalSourceFrame() {
+        let layer = TimelineLayer(name: "Video", trackIndex: 0, source: .media,
+            startFrame: 5, durationFrames: 20)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 12), 7)
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 4))
+    }
+
+    func testActiveLayersRespectVisibilityMatteExclusionAndTrackOrder() {
+        let low = TimelineLayer(name: "Low", trackIndex: 0, source: .shape, durationFrames: 20)
+        let high = TimelineLayer(name: "High", trackIndex: 2, source: .shape, durationFrames: 20)
+        let hidden = TimelineLayer(name: "Hidden", trackIndex: 3, source: .shape, durationFrames: 20, isVisible: false)
+        let matte = TimelineLayer(name: "Matte", trackIndex: 1, source: .shape, durationFrames: 20)
+        let composition = TimelineComposition(name: "Test", width: 100, height: 100,
+            frameRate: 30, durationFrames: 20, layers: [low, high, hidden, matte])
+        let active = TimelineFrameScheduler.activeLayers(in: composition, at: 5, excluding: [matte.id])
+        XCTAssertEqual(active.map(\.id), [high.id, low.id])
+    }
+}

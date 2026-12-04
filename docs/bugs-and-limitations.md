@@ -35,3 +35,5 @@
 - Render scheduling, cancellation, frame-cache integration and full composition-renderer migration remain incomplete. The rendering foundation passed Simulator build and tests in workflow run `47364548084`; the later task-ledger-only commit is awaiting its own Simulator workflow.
 
 - Render request tokens suppress stale compositor results and cancel outstanding AVAssetImageGenerator requests when a newer frame request starts. Precomposition cache keys now include output-size variant, colour-space contract and composition revision. Media-source decode cache keys remain source-frame based because decoded source frames are resolution-independent only within their configured generator size.
+
+- The composition clock and frame scheduler are implemented as deterministic services and are used by the offline compositor. The workspace still uses selected-source AVPlayer playback; synchronized multi-track live preview and audio mixing are not yet connected.

@@ -103,11 +103,7 @@ final class TimelineFrameCompositor {
             output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
         }
         let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
-        for layer in composition.layers.sorted(by: { $0.trackIndex > $1.trackIndex }) {
-            guard layer.isVisible,
-                  !matteLayerIDs.contains(layer.id),
-                  frame >= layer.startFrame,
-                  frame < layer.endFrame else { continue }
+        for layer in TimelineFrameScheduler.activeLayers(in: composition, at: frame, excluding: matteLayerIDs) {
 
             if layer.source == .adjustment {
                 composite = effectRenderer.render(image: composite, effects: layer.effects ?? []) ?? composite
@@ -216,14 +212,7 @@ final class TimelineFrameCompositor {
             case .image:
                 return UIImage(contentsOfFile: url.path)
             case .video:
-                let clip = layer.clips.first { localFrame + layer.startFrame >= $0.startFrame && localFrame + layer.startFrame < $0.endFrame }
-                let sourceFrame: Int
-                if let clip {
-                    let offset = max(localFrame + layer.startFrame - clip.startFrame, 0)
-                    sourceFrame = clip.sourceStartFrame + Int((Double(offset) * clip.playbackRate).rounded())
-                } else {
-                    sourceFrame = localFrame
-                }
+                guard let sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: localFrame + layer.startFrame) else { return nil }
                 if let cached = await cache.image(projectID: project.id, mediaID: mediaID, sourceFrame: sourceFrame) {
                     return requestCoordinator.isCurrent(requestID) ? cached : nil
                 }

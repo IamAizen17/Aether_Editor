@@ -46,3 +46,9 @@
 - Added resolution- and colour-contract-specific precomposition memory/disk cache variants while retaining composition revision and frame identity.
 - Pruned stale output variants when retaining the active preview quality to bound disk use.
 - Updated the compositor to use the same cache variant for nested and root compositions. Simulator verification is pending.
+
+
+## 2026-12-04: Composition clock and frame scheduler
+- Added deterministic host-time-to-frame playback clock with pause, seek, loop and end-of-composition behavior.
+- Added shared active-layer ordering and clip source-frame scheduling; the compositor now uses the scheduler and returns no frame during gaps between clips.
+- Added clock and scheduler regression tests. Simulator verification is pending.

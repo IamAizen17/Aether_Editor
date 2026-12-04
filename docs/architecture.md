@@ -30,3 +30,7 @@ Composition frame rendering uses request identities scoped to project, compositi
 
 ## Preview cache identity
 Precomposition disk and memory cache identities include project, composition, composition revision, frame, output-size variant and the linear-sRGB render contract. A quality or output-dimension change therefore cannot reuse a frame generated at another resolution. Composition revision remains the effect-stack invalidation boundary.
+
+
+## Composition frame scheduling
+The frame scheduler resolves visible layer order and source-frame mapping from composition frame, clip start, source-in and playback rate. Clip gaps return no source frame instead of silently falling back to a different source time. The playback clock maps monotonic host time to integer composition frames, with deterministic pause, seek, loop and end-boundary behavior. Live audio/video playback still requires a display/tick driver and AVFoundation integration.
