@@ -95,6 +95,7 @@ struct EditorWorkspaceView: View {
                 configurePlayer()
             }
             .onChange(of: selectedAssetID) { _ in configurePlayer() }
+            .onChange(of: project.previewSettings.quality) { quality in previewQuality = quality }
             .onChange(of: project.media) { _ in
                 selectedAssetID = project.media.last?.id
             }
@@ -308,6 +309,7 @@ struct EditorWorkspaceView: View {
                 Picker("Composition Scale", selection: $compositionScale) {
                     ForEach(["Fit", "25%", "50%", "75%", "100%", "200%"], id: \.self) { Text($0).tag($0) }
                 }
+                .disabled(project.previewSettings.lockCompositionScale)
                 Divider()
                 Picker("Camera", selection: $cameraMode) {
                     Text("Main Camera").tag("Main Camera")
