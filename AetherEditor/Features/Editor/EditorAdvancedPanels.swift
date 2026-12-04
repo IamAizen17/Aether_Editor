@@ -86,9 +86,17 @@ struct ElementsPanel: View {
 
 struct EffectsPanel: View {
     let effects: [TimelineEffect]
+    let packageEffects: [TimelinePackageEffect]
     let onChange: ([TimelineEffect]) -> Void
+    let onPackageChange: ([TimelinePackageEffect]) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var stack: [TimelineEffect] = []
+    @State private var packageStack: [TimelinePackageEffect] = []
+    @State private var installedPackages: [CompiledEffectPackage] = []
+    @State private var packageRevision = 0
+    @State private var selectedPackageEffectID: UUID?
+    @State private var showingPackageLibrary = false
+    @State private var packageLoadError: String?
     @State private var selectedEffectID: UUID?
     @State private var showingLibrary = false
     @State private var showingSavedEffects = false
@@ -103,12 +111,17 @@ struct EffectsPanel: View {
         stack.first { $0.id == selectedEffectID }
     }
 
+    private var selectedPackageEffect: TimelinePackageEffect? {
+        packageStack.first { $0.id == selectedPackageEffectID }
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 12) {
                 Button {
-                    if selectedEffectID != nil {
+                    if selectedEffectID != nil || selectedPackageEffectID != nil {
                         selectedEffectID = nil
+                        selectedPackageEffectID = nil
                     } else {
                         dismiss()
                     }
@@ -149,6 +162,8 @@ struct EffectsPanel: View {
             VStack(spacing: 0) {
                 if let effect = selectedEffect {
                     effectDetails(effect)
+                } else if let packageEffect = selectedPackageEffect {
+                    packageEffectDetails(packageEffect)
                 } else {
                     effectStack
                 }
@@ -158,7 +173,9 @@ struct EffectsPanel: View {
         .background(AetherTheme.background)
         .onAppear {
             stack = effects
+            packageStack = packageEffects
             savedPresets = loadPresets()
+            loadInstalledPackages()
         }
         .sheet(isPresented: $showingLibrary) {
             EffectLibraryPanel { kind in
@@ -166,6 +183,18 @@ struct EffectsPanel: View {
                 stack.append(effect)
                 selectedEffectID = effect.id
                 commit()
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingPackageLibrary) {
+            InstalledEffectPackageLibraryPanel(packages: installedPackages) { package in
+                let reference = TimelinePackageEffect(packageID: package.manifest.id, packageVersion: package.manifest.version)
+                packageStack.append(reference)
+                selectedEffectID = nil
+                selectedPackageEffectID = reference.id
+                commitPackages()
+                showingPackageLibrary = false
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -202,20 +231,31 @@ struct EffectsPanel: View {
                     Text("Effect stack").font(.system(size: 20, weight: .bold)).foregroundStyle(AetherTheme.primaryText)
                 }
                 Spacer()
-                Button { showingLibrary = true } label: {
-                    Label("Add Effect", systemImage: "plus")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(AetherTheme.background)
-                        .padding(.horizontal, 12).padding(.vertical, 10)
-                        .background(AetherTheme.accent, in: Capsule())
+                HStack(spacing: 7) {
+                    Button { showingPackageLibrary = true } label: {
+                        Image(systemName: "shippingbox")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                            .frame(width: 36, height: 36)
+                            .background(AetherTheme.elevated, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add installed effect package")
+                    Button { showingLibrary = true } label: {
+                        Label("Add Effect", systemImage: "plus")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(AetherTheme.background)
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .background(AetherTheme.accent, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 16)
             .padding(.top, 18)
             .padding(.bottom, 12)
 
-            EffectComparisonPreview(effects: stack.filter(\.isEnabled))
+            EffectComparisonPreview(effects: stack.filter(\.isEnabled), packageEffects: packageStack.filter(\.isEnabled), installedPackages: installedPackages, packageRevision: packageRevision)
                 .frame(height: 156)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 14)
@@ -223,12 +263,12 @@ struct EffectsPanel: View {
             HStack {
                 Text("APPLIED EFFECTS").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1).foregroundStyle(AetherTheme.secondaryText)
                 Spacer()
-                Text("\(stack.count) EFFECTS").font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.subtleText)
+                Text("\(stack.count + packageStack.count) EFFECTS").font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.subtleText)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
 
-            if stack.isEmpty {
+            if stack.isEmpty && packageStack.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "camera.filters").font(.system(size: 25, weight: .light)).foregroundStyle(AetherTheme.secondaryText)
                     Text("No effects applied").font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
