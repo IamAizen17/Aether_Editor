@@ -44,8 +44,8 @@ struct EditorWorkspaceView: View {
     @State private var loopEnabled = false
     @State private var beatMarkers: [Double] = []
     @State private var showGrid = false
-    @State private var showCameraFrame = false
     @State private var compositionScale = "Fit"
+    @State private var cameraMode = "Main Camera"
     @State private var timelineExpanded = false
     @State private var previewQuality = "Auto"
 
@@ -210,11 +210,31 @@ struct EditorWorkspaceView: View {
                         .foregroundStyle(AetherTheme.accent)
                 }
                 .accessibilityLabel("Import photos and videos from Photos")
-                Text(previewQuality.uppercased()).font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(AetherTheme.secondaryText)
+                Menu {
+                    ForEach(["Auto", "Full", "Half", "Quarter", "Eighth"], id: \.self) { quality in
+                        Button {
+                            previewQuality = quality
+                            project.previewSettings.quality = quality
+                            store.save(project)
+                        } label: {
+                            if previewQuality == quality { Label(quality, systemImage: "checkmark") }
+                            else { Text(quality) }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(previewQuality.uppercased())
+                        Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                    }
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(AetherTheme.accent)
+                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .background(AetherTheme.elevated, in: Capsule())
+                }
+                .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: selectedAsset, mediaURL: selectedURL, player: player, showGrid: showGrid, showCameraFrame: showCameraFrame, scaleMode: compositionScale)
+            EditorPreviewCanvas(project: project, selectedAsset: selectedAsset, mediaURL: selectedURL, player: player, showGrid: showGrid, scaleMode: compositionScale, scaleLocked: project.previewSettings.lockCompositionScale)
                 .frame(maxWidth: 500, maxHeight: .infinity).padding(.horizontal, 18)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -286,9 +306,13 @@ struct EditorWorkspaceView: View {
             .accessibilityLabel("Layer actions")
             Menu {
                 Picker("Composition Scale", selection: $compositionScale) {
-                    ForEach(["Fit", "Fill", "100%", "200%"], id: \.self) { Text($0).tag($0) }
+                    ForEach(["Fit", "25%", "50%", "75%", "100%", "200%"], id: \.self) { Text($0).tag($0) }
                 }
-                Toggle("Camera Frame", isOn: $showCameraFrame)
+                Divider()
+                Picker("Camera", selection: $cameraMode) {
+                    Text("Main Camera").tag("Main Camera")
+                    Text("3D Camera · Coming Soon").tag("3D Camera").disabled(true)
+                }
                 Toggle("Grid", isOn: $showGrid)
                 Toggle("Loop Preview", isOn: $loopEnabled)
             } label: { Image(systemName: "square.dashed").frame(width: 34, height: 38) }
