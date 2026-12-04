@@ -57,9 +57,37 @@ struct ProjectRepository {
     }
 
     func save(_ project: EditorProject) throws {
-        let destination = try projectsDirectory().appendingPathComponent("\(project.id.uuidString).json")
-        let document = ProjectDocument(schemaVersion: Self.currentSchemaVersion, project: project)
-        try encoder.encode(document).write(to: destination, options: .atomic)
+        try Self.writeManifest(project, rootDirectory: rootDirectory)
+    }
+
+    func saveOffMain(_ project: EditorProject) async throws {
+        let directory = rootDirectory
+        try await Task.detached(priority: .utility) {
+            try Self.writeManifest(project, rootDirectory: directory)
+        }.value
+    }
+
+    private static func writeManifest(_ project: EditorProject, rootDirectory: URL?) throws {
+        let fileManager = FileManager.default
+        let directory: URL
+        if let rootDirectory {
+            directory = rootDirectory
+        } else {
+            let root = try fileManager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            directory = root.appendingPathComponent("Aether/Projects", isDirectory: true)
+        }
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(ProjectDocument(schemaVersion: Self.currentSchemaVersion, project: project))
+        let destination = directory.appendingPathComponent("\(project.id.uuidString).json")
+        let backup = destination.appendingPathExtension("bak")
+        if fileManager.fileExists(atPath: destination.path) {
+            if fileManager.fileExists(atPath: backup.path) { try fileManager.removeItem(at: backup) }
+            try fileManager.copyItem(at: destination, to: backup)
+        }
+        try data.write(to: destination, options: .atomic)
     }
 
     func exportData(for project: EditorProject) throws -> Data {
@@ -76,7 +104,7 @@ struct ProjectRepository {
 
     func exportMediaFiles(for project: EditorProject) throws -> [ProjectPackageMedia] {
         try project.media.map { asset in
-            ProjectPackageMedia(relativePath: asset.relativePath, data: try Data(contentsOf: mediaURL(for: asset, projectID: project.id)))
+            ProjectPackageMedia(relativePath: asset.relativePath, sourceURL: try mediaURL(for: asset, projectID: project.id))
         }
     }
 
@@ -124,7 +152,7 @@ struct ProjectRepository {
                     throw ProjectPackageError.invalidMediaPath
                 }
                 try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try item.data.write(to: target, options: .atomic)
+                try item.loadData().write(to: target, options: .atomic)
             }
             if fileManager.fileExists(atPath: destination.path) {
                 throw ProjectRepositoryError.invalidProjectFile
@@ -161,6 +189,15 @@ struct ProjectRepository {
                     continue
                 }
                 projects.append(document.project)
+                continue
+            }
+            let backupURL = url.appendingPathExtension("bak")
+            if let backupData = try? Data(contentsOf: backupURL),
+               let backupDocument = try? decoder.decode(ProjectDocument.self, from: backupData),
+               backupDocument.schemaVersion == Self.currentSchemaVersion {
+                try? backupData.write(to: url, options: .atomic)
+                projects.append(backupDocument.project)
+                warnings.append("Recovered \(url.lastPathComponent) from its last-known-good backup.")
                 continue
             }
             do {
@@ -211,7 +248,9 @@ struct ProjectRepository {
         let root = try projectsDirectory()
         let manifest = root.appendingPathComponent("\(projectID.uuidString).json")
         let media = root.appendingPathComponent(projectID.uuidString, isDirectory: true)
+        let backup = manifest.appendingPathExtension("bak")
         if fileManager.fileExists(atPath: manifest.path) { try fileManager.removeItem(at: manifest) }
+        if fileManager.fileExists(atPath: backup.path) { try fileManager.removeItem(at: backup) }
         if fileManager.fileExists(atPath: media.path) { try fileManager.removeItem(at: media) }
     }
 
