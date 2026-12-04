@@ -1022,14 +1022,39 @@ struct EditorWorkspaceView: View {
                     let source = AVURLAsset(url: url)
                     let assetDuration = try await source.load(.duration)
                     let duration = assetDuration.seconds
-                    guard duration.isFinite, duration > 0,
-                          project.id == inspectedProjectID,
-                          project.media.contains(where: { $0.id == asset.id }) else { continue }
-                    let relatedClips = project.clips.filter { $0.mediaID == asset.id }
-                    guard relatedClips.count == 1, let clipIndex = project.clips.firstIndex(where: { $0.mediaID == asset.id }) else { continue }
-                    let measuredFrames = TimelineTimebase.frame(for: duration, frameRate: project.frameRate)
-                    guard project.clips[clipIndex].durationFrames != measuredFrames else { continue }
-                    project.clips[clipIndex].durationFrames = max(measuredFrames, 1)
+                    guard duration.isFinite, duration > 0, project.id == inspectedProjectID else { continue }
+                    let measuredFrames = max(TimelineTimebase.frame(for: duration, frameRate: project.frameRate), 1)
+                    var changed = false
+                    let rootClips = project.clips.indices.filter { project.clips[$0].mediaID == asset.id }
+                    if rootClips.count == 1, let index = rootClips.first, project.clips[index].durationFrames != measuredFrames {
+                        project.clips[index].durationFrames = measuredFrames
+                        changed = true
+                    }
+
+                    var changedCompositionIDs: [UUID] = []
+                    for compositionIndex in project.compositions.indices {
+                        var compositionChanged = false
+                        for layerIndex in project.compositions[compositionIndex].layers.indices
+                        where project.compositions[compositionIndex].layers[layerIndex].sourceMediaID == asset.id {
+                            let clips = project.compositions[compositionIndex].layers[layerIndex].clips
+                            guard clips.count == 1 else { continue }
+                            if clips[0].durationFrames != measuredFrames {
+                                project.compositions[compositionIndex].layers[layerIndex].clips[0].durationFrames = measuredFrames
+                                project.compositions[compositionIndex].layers[layerIndex].durationFrames = measuredFrames
+                                compositionChanged = true
+                            }
+                        }
+                        if compositionChanged {
+                            changedCompositionIDs.append(project.compositions[compositionIndex].id)
+                            changed = true
+                        }
+                    }
+
+                    guard changed else { continue }
+                    TimelineGraphEngine.synchronizeRoot(project: &project)
+                    for compositionID in changedCompositionIDs {
+                        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+                    }
                     store.save(project)
                 } catch {
                     continue
@@ -1380,6 +1405,59 @@ struct EditorWorkspaceView: View {
     }
 
 
+
+    private func editSelectedClip(_ action: String) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }),
+              let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: {
+                  currentFrame >= $0.startFrame && currentFrame <= $0.endFrame
+              }) else {
+            showNotice("Move the playhead onto the selected clip before trimming or splitting.")
+            return
+        }
+
+        let clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
+        switch action {
+        case "Cut From Left":
+            guard let trimmed = TimelineEngine.trimStart(clip, to: currentFrame) else {
+                showNotice("The playhead must be inside the clip to trim its start.")
+                return
+            }
+            project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = trimmed
+        case "Cut From Right":
+            guard let trimmed = TimelineEngine.trimEnd(clip, to: currentFrame) else {
+                showNotice("The playhead must be after the clip's first frame.")
+                return
+            }
+            project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = trimmed
+        case "Split From Center":
+            guard let (left, right) = TimelineEngine.split(clip, at: currentFrame) else {
+                showNotice("The playhead must be inside the clip to split it.")
+                return
+            }
+            project.compositions[compositionIndex].layers[layerIndex].clips.remove(at: clipIndex)
+            project.compositions[compositionIndex].layers[layerIndex].clips.append(contentsOf: [left, right])
+        default:
+            return
+        }
+
+        let clips = project.compositions[compositionIndex].layers[layerIndex].clips
+        let first = clips.map(\.startFrame).min() ?? 0
+        let last = clips.map(\.endFrame).max() ?? first + 1
+        project.compositions[compositionIndex].layers[layerIndex].startFrame = first
+        project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
+        if compositionID == project.rootCompositionID {
+            let updatedByID = Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0) })
+            project.clips.removeAll { $0.mediaID == project.compositions[compositionIndex].layers[layerIndex].sourceMediaID && !updatedByID.keys.contains($0.id) }
+            project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
+            project.clips.append(contentsOf: clips.filter { !project.clips.contains(where: { $0.id == $1.id }) })
+        }
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        schedulePrecompositionPrefetch()
+    }
+
     private func addCurrentKeyframe() {
         guard let layerID = selectedAssetID,
               let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }),
@@ -1417,7 +1495,7 @@ struct EditorWorkspaceView: View {
         case "Volume":
             showNotice("Volume controls will be connected to the audio mixing engine.")
         case "Cut From Left", "Split From Center", "Cut From Right":
-            showNotice("\(action) will edit the selected clip at the playhead. Clip in/out points and split operations are part of the deferred timeline engine.")
+            editSelectedClip(action)
         case "Open Precomposition":
             guard let compositionID = selectedAsset?.compositionID else { return }
             activeCompositionID = compositionID
