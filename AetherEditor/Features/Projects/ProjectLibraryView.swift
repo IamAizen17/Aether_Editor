@@ -90,7 +90,7 @@ struct ProjectLibraryView: View {
                 .font(.system(size: 14))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .foregroundStyle(.white)
+                .foregroundStyle(AetherTheme.primaryText)
             if !searchText.isEmpty {
                 Button { searchText = "" } label: {
                     Image(systemName: "xmark.circle.fill")
@@ -119,7 +119,7 @@ struct ProjectLibraryView: View {
                 }
                 Text("Your creative space.")
                     .font(.system(size: 29, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AetherTheme.primaryText)
                 Text("Projects, compositions and ideas in one place.")
                     .font(.system(size: 13))
                     .foregroundStyle(AetherTheme.secondaryText)
@@ -207,7 +207,7 @@ private struct ProjectCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(project.name)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AetherTheme.primaryText)
                     .lineLimit(1)
                 HStack {
                     Label("\(project.media.count) assets", systemImage: "square.stack.3d.up")
