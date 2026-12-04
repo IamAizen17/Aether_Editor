@@ -212,7 +212,7 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 - [ ] Execute installed package kernels using the ABI, cached pipelines and pooled render targets.
 - [ ] Add package-effect render graph nodes and deterministic parameter-buffer encoding.
 - [x] Add render request identity, cancellation and stale-result suppression in the compositor; newer requests invalidate older decode/render results.
-- [ ] Integrate frame-cache keys with composition revision, frame index, render size, colour space and effect-stack revision.
+- [x] Integrate precomposition frame-cache keys with composition revision, frame index, output dimensions, linear-sRGB contract and effect-stack revision (composition revision).
 - [ ] Route the composition compositor through the shared render graph without changing existing layer ordering, mattes, parenting or adjustment-layer semantics.
 - [ ] Add package fixture tests, malformed ABI tests, GPU/CPU parity tests where applicable, cancellation tests and cache invalidation tests.
 - [ ] Run and wait for the complete iOS Simulator build/test workflow after each implementation batch; fix failures before beginning the next batch.

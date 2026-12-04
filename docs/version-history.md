@@ -40,3 +40,9 @@
 - Added a thread-safe render request coordinator keyed by project, composition revision, frame, output dimensions and colour-space contract.
 - Integrated supersession checks through compositor pre-render, nested precomposition and video-frame decode paths; superseded AVAssetImageGenerator requests are cancelled and stale results are not published.
 - Added request identity/cancellation regression coverage. Simulator verification is pending.
+
+
+## 2026-12-04: Preview cache identity
+- Added resolution- and colour-contract-specific precomposition memory/disk cache variants while retaining composition revision and frame identity.
+- Pruned stale output variants when retaining the active preview quality to bound disk use.
+- Updated the compositor to use the same cache variant for nested and root compositions. Simulator verification is pending.

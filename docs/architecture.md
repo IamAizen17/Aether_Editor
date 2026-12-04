@@ -26,3 +26,7 @@ The current composition compositor still assembles layers through UIKit drawing 
 
 ## Render request lifecycle
 Composition frame rendering uses request identities scoped to project, composition revision, frame, output dimensions and colour-space contract. Starting a newer request invalidates the previous token; decode results and rendered frames are checked before they can be returned or cached. AVAssetImageGenerator work is cancelled when a request is superseded.
+
+
+## Preview cache identity
+Precomposition disk and memory cache identities include project, composition, composition revision, frame, output-size variant and the linear-sRGB render contract. A quality or output-dimension change therefore cannot reuse a frame generated at another resolution. Composition revision remains the effect-stack invalidation boundary.

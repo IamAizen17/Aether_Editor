@@ -12,7 +12,7 @@ final class PreviewFrameCache: ObservableObject {
     private var activeProjectID: UUID?
     private var memoryWarningObserver: NSObjectProtocol?
     private var mediaFrameKeys: [String: (projectID: UUID, mediaID: UUID, frame: Int)] = [:]
-    private var precompositionFrameKeys: [String: (projectID: UUID, compositionID: UUID, revision: Int, frame: Int)] = [:]
+    private var precompositionFrameKeys: [String: (projectID: UUID, compositionID: UUID, revision: Int, frame: Int, cacheVariant: String)] = [:]
     private let fileManager = FileManager.default
 
     init() {
@@ -59,20 +59,27 @@ final class PreviewFrameCache: ObservableObject {
         projectID: UUID,
         compositionID: UUID,
         revision: Int,
-        keeping range: ClosedRange<Int>
+        keeping range: ClosedRange<Int>,
+        cacheVariant: String = "default"
     ) {
+        let variant = normalizedCacheVariant(cacheVariant)
         let staleKeys = precompositionFrameKeys.compactMap { key, metadata in
-            metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision == revision && !range.contains(metadata.frame) ? key : nil
+            metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision == revision && (metadata.cacheVariant != variant || !range.contains(metadata.frame)) ? key : nil
         }
         for key in staleKeys {
             memory.removeObject(forKey: key as NSString)
             precompositionFrameKeys.removeValue(forKey: key)
         }
-        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision),
+        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant),
               let files = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
         for file in files where file.pathExtension.lowercased() == "jpg" {
             guard let frame = Int(file.deletingPathExtension().lastPathComponent), !range.contains(frame) else { continue }
             try? fileManager.removeItem(at: file)
+        }
+        if let revisionDirectory = directory.deletingLastPathComponent() as URL? {
+            let legacyFiles = (try? fileManager.contentsOfDirectory(at: revisionDirectory, includingPropertiesForKeys: nil)) ?? []
+            for file in legacyFiles where file.pathExtension.lowercased() == "jpg" { try? fileManager.removeItem(at: file) }
+            for child in legacyFiles where child.hasDirectoryPath && child.lastPathComponent != variant { try? fileManager.removeItem(at: child) }
         }
     }
 
@@ -131,16 +138,18 @@ final class PreviewFrameCache: ObservableObject {
         projectID: UUID,
         compositionID: UUID,
         revision: Int,
-        frame: Int
+        frame: Int,
+        cacheVariant: String = "default"
     ) {
-        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision) else { return }
+        let variant = normalizedCacheVariant(cacheVariant)
+        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return }
         try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent("\(max(frame, 0)).jpg")
         guard let data = image.jpegData(compressionQuality: 0.82) else { return }
         try? data.write(to: url, options: .atomic)
-        let key = precompositionKey(projectID, compositionID, revision, frame)
+        let key = precompositionKey(projectID, compositionID, revision, frame, variant: variant)
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
-        precompositionFrameKeys[key] = (projectID, compositionID, revision, max(frame, 0))
+        precompositionFrameKeys[key] = (projectID, compositionID, revision, max(frame, 0), variant)
         cachedFrameCount += 1
     }
 
@@ -148,9 +157,10 @@ final class PreviewFrameCache: ObservableObject {
         projectID: UUID,
         compositionID: UUID,
         revision: Int,
-        frame: Int
+        frame: Int,
+        cacheVariant: String = "default"
     ) -> UIImage? {
-        let key = precompositionKey(projectID, compositionID, revision, frame)
+        let key = precompositionKey(projectID, compositionID, revision, frame, variant: normalizedCacheVariant(cacheVariant))
         return memory.object(forKey: key as NSString)
     }
 
@@ -158,15 +168,17 @@ final class PreviewFrameCache: ObservableObject {
         projectID: UUID,
         compositionID: UUID,
         revision: Int,
-        frame: Int
+        frame: Int,
+        cacheVariant: String = "default"
     ) -> UIImage? {
-        let key = precompositionKey(projectID, compositionID, revision, frame)
+        let variant = normalizedCacheVariant(cacheVariant)
+        let key = precompositionKey(projectID, compositionID, revision, frame, variant: variant)
         if let image = memory.object(forKey: key as NSString) { return image }
-        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision) else { return nil }
+        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return nil }
         let url = directory.appendingPathComponent("\(max(frame, 0)).jpg")
         guard let image = UIImage(contentsOfFile: url.path) else { return nil }
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
-        precompositionFrameKeys[key] = (projectID, compositionID, revision, max(frame, 0))
+        precompositionFrameKeys[key] = (projectID, compositionID, revision, max(frame, 0), variant)
         return image
     }
 
@@ -253,17 +265,21 @@ final class PreviewFrameCache: ObservableObject {
             .appendingPathComponent("\(max(frame, 0)).jpg")
     }
 
-    private func precompositionDirectory(projectID: UUID, compositionID: UUID, revision: Int) -> URL? {
+    private func precompositionDirectory(projectID: UUID, compositionID: UUID, revision: Int, cacheVariant: String = "default") -> URL? {
         cacheRoot(projectID: projectID)?
-            .appendingPathComponent("Precomps/\(compositionID.uuidString)/v\(max(revision, 0))", isDirectory: true)
+            .appendingPathComponent("Precomps/\(compositionID.uuidString)/v\(max(revision, 0))/\(normalizedCacheVariant(cacheVariant))", isDirectory: true)
+    }
+
+    private func normalizedCacheVariant(_ value: String) -> String {
+        value.range(of: "^[A-Za-z0-9._-]{1,64}$", options: .regularExpression) == nil ? "default" : value
     }
 
     private func memoryKey(projectID: UUID, mediaID: UUID, frame: Int) -> String {
         "\(projectID.uuidString)-\(mediaID.uuidString)-\(max(frame, 0))"
     }
 
-    private func precompositionKey(_ projectID: UUID, _ compositionID: UUID, _ revision: Int, _ frame: Int) -> String {
-        "\(projectID.uuidString)-precomp-\(compositionID.uuidString)-v\(revision)-f\(frame)"
+    private func precompositionKey(_ projectID: UUID, _ compositionID: UUID, _ revision: Int, _ frame: Int, variant: String = "default") -> String {
+        "\(projectID.uuidString)-precomp-\(compositionID.uuidString)-v\(revision)-\(variant)-f\(frame)"
     }
 
     private func imageCost(_ image: UIImage) -> Int {

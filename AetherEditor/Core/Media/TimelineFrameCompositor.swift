@@ -30,7 +30,8 @@ final class TimelineFrameCompositor {
             height: Int(max(CGFloat(composition.height) * scale, 1))
         )
         defer { requestCoordinator.finish(requestID) }
-        await cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 3, 0)...min(end + 3, max(composition.durationFrames - 1, 0)))
+        let cacheVariant = Self.cacheVariant(for: composition, project: project)
+        await cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 3, 0)...min(end + 3, max(composition.durationFrames - 1, 0)), cacheVariant: cacheVariant)
         for layer in composition.layers where layer.source == .media {
             guard let mediaID = layer.sourceMediaID,
                   let asset = project.media.first(where: { $0.id == mediaID }),
@@ -49,7 +50,8 @@ final class TimelineFrameCompositor {
                 projectID: project.id,
                 compositionID: composition.id,
                 revision: composition.revision,
-                frame: frame
+                frame: frame,
+                cacheVariant: cacheVariant
             ) != nil { continue }
             guard requestCoordinator.isCurrent(requestID) else { return }
 
@@ -69,7 +71,8 @@ final class TimelineFrameCompositor {
                 projectID: project.id,
                 compositionID: composition.id,
                 revision: composition.revision,
-                frame: frame
+                frame: frame,
+                cacheVariant: cacheVariant
             )
         }
     }
@@ -176,6 +179,14 @@ final class TimelineFrameCompositor {
             colourSpace: "linear-srgb-premultiplied-v1"))
     }
 
+    private static func cacheVariant(for composition: TimelineComposition, project: EditorProject) -> String {
+        let dimension = previewDimension(for: project.previewSettings.quality)
+        let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+        let width = max(Int(CGFloat(composition.width) * scale), 1)
+        let height = max(Int(CGFloat(composition.height) * scale), 1)
+        return "w\(width)-h\(height)-linear-srgb-v1"
+    }
+
     private static func previewDimension(for quality: String) -> CGFloat {
         switch quality {
         case "Full": return 1080
@@ -256,7 +267,8 @@ final class TimelineFrameCompositor {
                 projectID: project.id,
                 compositionID: nested.id,
                 revision: nested.revision,
-                frame: nestedFrame
+                frame: nestedFrame,
+                cacheVariant: Self.cacheVariant(for: nested, project: project)
             ) { return requestCoordinator.isCurrent(requestID) ? cached : nil }
             let rendered = await render(
                 composition: nested,
@@ -269,7 +281,7 @@ final class TimelineFrameCompositor {
             )
             guard requestCoordinator.isCurrent(requestID) else { return nil }
             if let rendered {
-                await cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame)
+                await cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame, cacheVariant: Self.cacheVariant(for: nested, project: project))
             }
             return rendered
         case .null, .adjustment, .group, .camera:
