@@ -1223,14 +1223,15 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
             cacheVariant: "preview"
         )
         XCTAssertEqual(nearest?.frame, 7)
-        XCTAssertNil(await cache.nearestPrecompositionFrame(
+        let distant = await cache.nearestPrecompositionFrame(
             projectID: projectID,
             compositionID: compositionID,
             revision: 1,
             atOrBefore: 12,
             maxDistance: 3,
             cacheVariant: "preview"
-        ))
+        )
+        XCTAssertNil(distant)
         cache.close(projectID: projectID)
     }
 
@@ -1244,10 +1245,12 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         }
         await cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1")
-        XCTAssertNotNil(await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
-            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
-        XCTAssertNil(await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
-            revision: 1, frame: 4, cacheVariant: "w16-h16-linear-srgb-v1"))
+        let matchingVariant = await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1")
+        let otherVariant = await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w16-h16-linear-srgb-v1")
+        XCTAssertNotNil(matchingVariant)
+        XCTAssertNil(otherVariant)
         XCTAssertNotNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
         cache.clearMemory()
