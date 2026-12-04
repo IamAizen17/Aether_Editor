@@ -42,14 +42,28 @@ final class TimelineFrameCompositor {
             guard let sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: start) else { continue }
             let activeClip = layer.clips.first { start >= $0.startFrame && start < $0.endFrame }
             let playbackRate = activeClip?.playbackRate ?? 1
-            let sourceDeltaValue = (Double(end - start) * playbackRate).rounded()
-            let sourceDelta = sourceDeltaValue.isFinite && sourceDeltaValue < Double(Int.max) ? Int(max(sourceDeltaValue, 0)) : Int.max
-            let (endSource, overflow) = sourceFrame.addingReportingOverflow(sourceDelta)
-            let upperBound = overflow ? Int.max : endSource
+            let sourceDeltaValue = activeClip?.holdsSourceFrame == true
+                ? 0
+                : (Double(end - start) * playbackRate).rounded()
+            let sourceDelta = sourceDeltaValue.isFinite && sourceDeltaValue < Double(Int.max)
+                ? Int(max(sourceDeltaValue, 0))
+                : Int.max
+            let sourceEnd: Int
+            if activeClip?.reversesPlayback == true {
+                let (candidate, overflow) = sourceFrame.subtractingReportingOverflow(sourceDelta)
+                sourceEnd = overflow ? 0 : max(candidate, 0)
+            } else {
+                let (candidate, overflow) = sourceFrame.addingReportingOverflow(sourceDelta)
+                sourceEnd = overflow ? Int.max : candidate
+            }
+            let lowerBound = min(sourceFrame, sourceEnd)
+            let upperBound = max(sourceFrame, sourceEnd)
+            let lowerWithMargin = max(lowerBound - 3, 0)
+            let upperWithMargin = upperBound > Int.max - 3 ? Int.max : upperBound + 3
             await cache.retainMediaFrames(
                 projectID: project.id,
                 mediaID: mediaID,
-                keeping: max(sourceFrame - 3, 0)...max(upperBound > Int.max - 3 ? Int.max : upperBound + 3, sourceFrame)
+                keeping: lowerWithMargin...upperWithMargin
             )
         }
 
