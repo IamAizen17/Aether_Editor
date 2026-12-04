@@ -16,8 +16,9 @@ final class DecodedFrameCache: ObservableObject {
     private let frames = NSCache<NSNumber, PixelBufferReference>()
 
     init() {
-        frames.countLimit = 12
-        frames.totalCostLimit = 48 * 1024 * 1024
+        let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
+        frames.countLimit = lowMemoryDevice ? 6 : 12
+        frames.totalCostLimit = lowMemoryDevice ? 24 * 1_024 * 1_024 : 48 * 1_024 * 1_024
     }
 
     func insert(_ pixelBuffer: CVPixelBuffer, for frame: Int) {
