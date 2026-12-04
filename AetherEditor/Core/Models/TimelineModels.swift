@@ -198,6 +198,7 @@ enum TimelineShapeKind: String, Codable, CaseIterable, Identifiable {
     case cross
     case plus
     case ring
+    case line
     case speechBubble
     case trapezoid
     case parallelogram
@@ -225,6 +226,7 @@ enum TimelineShapeKind: String, Codable, CaseIterable, Identifiable {
         case .cross: return "Cross"
         case .plus: return "Plus"
         case .ring: return "Ring"
+        case .line: return "Line"
         case .speechBubble: return "Speech Bubble"
         case .trapezoid: return "Trapezoid"
         case .parallelogram: return "Parallelogram"
@@ -288,6 +290,7 @@ enum TimelineShapeKind: String, Codable, CaseIterable, Identifiable {
         case .chevron: return "chevron.right"
         case .cross, .plus: return "plus"
         case .ring: return "circle"
+        case .line: return "line.diagonal"
         case .speechBubble: return "bubble.left"
         case .trapezoid: return "trapezoid.and.line.vertical"
         case .parallelogram: return "parallelogram"
