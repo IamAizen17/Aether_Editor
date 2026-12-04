@@ -34,9 +34,20 @@ enum TimelineFrameScheduler {
         }) else { return nil }
 
         let offset = compositionFrame - clip.startFrame
+        if clip.holdsSourceFrame {
+            return clip.sourceStartFrame
+        }
+
         let scaledOffset = (Double(offset) * clip.playbackRate).rounded()
         guard scaledOffset.isFinite, scaledOffset >= 0, scaledOffset < Double(Int.max) else { return nil }
-        let (sourceFrame, overflow) = clip.sourceStartFrame.addingReportingOverflow(Int(scaledOffset))
+        let sourceDelta = Int(scaledOffset)
+        if clip.reversesPlayback {
+            let (sourceFrame, overflow) = clip.sourceStartFrame.subtractingReportingOverflow(sourceDelta)
+            guard !overflow, sourceFrame >= 0 else { return nil }
+            return sourceFrame
+        }
+
+        let (sourceFrame, overflow) = clip.sourceStartFrame.addingReportingOverflow(sourceDelta)
         guard !overflow else { return nil }
         return max(sourceFrame, 0)
     }
