@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "shaderContractVersion": 1,
+  "id": "com.aether.builtin.radial-blur",
+  "name": "Radial Blur",
+  "category": "Blur & Sharpen",
+  "version": "1.0.0",
+  "description": "Creates a center-directed zoom blur.",
+  "entryPoint": "aether_main",
+  "shaderFile": "shader.metal",
+  "previewFile": null,
+  "parameters": [
+    {
+      "key": "radius",
+      "title": "Amount",
+      "defaultValue": 18,
+      "minimum": 0,
+      "maximum": 100,
+      "step": 1,
+      "unit": null
+    }
+  ]
+}
