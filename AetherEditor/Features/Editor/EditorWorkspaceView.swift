@@ -975,7 +975,7 @@ struct EditorWorkspaceView: View {
                 Button { replaceSelectedMedia() } label: { Label("Replace Media", systemImage: "arrow.triangle.2.circlepath") }
                 Button { showMediaInformation() } label: { Label("Media Information", systemImage: "info.circle") }
                 Button { extractAudioFromSelectedVideo() } label: { Label("Extract Audio", systemImage: "waveform.badge.plus") }.disabled(selectedAsset?.kind != .video)
-                Button { showNotice("Pull to playhead requires clip start-time data, which is part of the deferred timeline engine.") } label: { Label("Pull Layer to Playhead", systemImage: "arrow.down.to.line") }
+                Button { pullSelectedClipsToPlayhead(preserveSpacing: false) } label: { Label("Pull Layer to Playhead", systemImage: "arrow.down.to.line") }
                 Divider()
             } label: {
                 Image(systemName: "ellipsis")
