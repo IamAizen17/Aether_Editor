@@ -6,60 +6,176 @@ struct EditorWorkspaceView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var project: EditorProject
     @State private var showingImporter = false
+    @State private var isPlaying = false
+    @State private var selectedTool: EditorTool = .select
+    @State private var timelineExpanded = false
 
     init(project: EditorProject) {
         _project = State(initialValue: project)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.headline)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(project.name).font(.headline)
-                    Text("1080 × 1920 · 30 FPS").font(.caption2).foregroundStyle(AetherTheme.secondaryText)
-                }
-                Spacer()
-                Button { showingImporter = true } label: {
-                    Image(systemName: "plus").font(.headline).frame(width: 38, height: 38)
-                        .background(AetherTheme.elevated, in: Circle())
-                }
-                .accessibilityLabel("Import media")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-
-            Spacer(minLength: 12)
-            ZStack {
-                RoundedRectangle(cornerRadius: 8).fill(Color.black)
-                VStack(spacing: 10) {
-                    Image(systemName: "rectangle.portrait").font(.system(size: 42)).foregroundStyle(.white.opacity(0.2))
-                    Text("Composition preview").font(.caption).foregroundStyle(.white.opacity(0.4))
+        GeometryReader { geometry in
+            let isWide = geometry.size.width >= 760
+            VStack(spacing: 0) {
+                editorHeader
+                if isWide {
+                    HStack(spacing: 0) {
+                        previewArea
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        Rectangle().fill(AetherTheme.separator).frame(width: 1)
+                        timelineColumn
+                            .frame(width: min(geometry.size.width * 0.38, 430))
+                    }
+                } else {
+                    previewArea
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    transportBar
+                    timelineColumn
+                        .frame(height: timelineExpanded ? geometry.size.height * 0.58 : 245)
+                    EditorToolDock(selection: $selectedTool, onImport: { showingImporter = true })
                 }
             }
-            .aspectRatio(9 / 16, contentMode: .fit)
-            .frame(maxHeight: 380)
-            .padding(.horizontal, 32)
-            Spacer(minLength: 12)
-
-            TimelinePanel(media: project.media)
-                .frame(height: 230)
+            .background(AetherTheme.background)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .fileImporter(
+                isPresented: $showingImporter,
+                allowedContentTypes: [.movie, .video, .image, .audio],
+                allowsMultipleSelection: true
+            ) { result in
+                switch result {
+                case .success(let urls):
+                    project = store.importMedia(from: urls, into: project)
+                case .failure(let error):
+                    store.lastError = "Import failed: \(error.localizedDescription)"
+                }
+            }
         }
         .background(AetherTheme.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .fileImporter(
-            isPresented: $showingImporter,
-            allowedContentTypes: [.movie, .video, .image, .audio],
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls):
-                project = store.importMedia(from: urls, into: project)
-            case .failure(let error):
-                store.lastError = "Import failed: \(error.localizedDescription)"
+        .statusBarHidden(false)
+    }
+
+    private var editorHeader: some View {
+        HStack(spacing: 13) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 38, height: 38)
+                    .background(AetherTheme.elevated, in: Circle())
+            }
+            .accessibilityLabel("Back to projects")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(project.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AetherTheme.secondaryText)
+            }
+            Spacer(minLength: 4)
+            Button { } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 36, height: 36)
+            }
+            .disabled(true)
+            .accessibilityLabel("Undo unavailable")
+            Button { } label: {
+                Image(systemName: "arrow.uturn.forward")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 36, height: 36)
+            }
+            .disabled(true)
+            .accessibilityLabel("Redo unavailable")
+            Button { showingImporter = true } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(AetherTheme.background)
+                    .frame(width: 38, height: 38)
+                    .background(AetherTheme.accent, in: Circle())
+            }
+            .accessibilityLabel("Import media")
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(AetherTheme.background)
+    }
+
+    private var previewArea: some View {
+        VStack(spacing: 12) {
+            Spacer(minLength: 4)
+            EditorPreviewCanvas(project: project)
+                .frame(maxWidth: 430, maxHeight: .infinity)
+                .padding(.horizontal, 22)
+            if selectedTool != .select {
+                HStack(spacing: 7) {
+                    Image(systemName: selectedTool.symbol).foregroundStyle(AetherTheme.accent)
+                    Text(selectedTool.title).font(.caption.weight(.semibold))
+                    Text("Workspace").font(.caption).foregroundStyle(AetherTheme.secondaryText)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(AetherTheme.elevated, in: Capsule())
+            }
+            Spacer(minLength: 4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AetherTheme.background)
+    }
+
+    private var transportBar: some View {
+        HStack(spacing: 24) {
+            Button { } label: { Image(systemName: "backward.end.fill") }
+                .accessibilityLabel("Go to beginning")
+            Button { isPlaying.toggle() } label: {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(AetherTheme.background)
+                    .frame(width: 42, height: 42)
+                    .background(AetherTheme.accent, in: Circle())
+            }
+            .accessibilityLabel(isPlaying ? "Pause preview" : "Play preview")
+            Button { } label: { Image(systemName: "forward.end.fill") }
+                .accessibilityLabel("Go to end")
+            Spacer()
+            Text("00:00:00:00")
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .foregroundStyle(AetherTheme.secondaryText)
+            Button { timelineExpanded.toggle() } label: {
+                Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .accessibilityLabel(timelineExpanded ? "Collapse timeline" : "Expand timeline")
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 20)
+        .frame(height: 54)
+        .background(AetherTheme.surface)
+    }
+
+    private var timelineColumn: some View {
+        VStack(spacing: 0) {
+            if geometryIsWide {
+                HStack {
+                    Text("TIMELINE").font(.system(size: 11, weight: .bold)).tracking(1.5)
+                    Spacer()
+                    Button { showingImporter = true } label: {
+                        Label("Media", systemImage: "plus").font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(AetherTheme.accent)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(AetherTheme.surface)
+            }
+            TimelinePanel(media: project.media)
+            if geometryIsWide {
+                EditorToolDock(selection: $selectedTool, onImport: { showingImporter = true })
             }
         }
+    }
+
+    private var geometryIsWide: Bool {
+        UIScreen.main.bounds.width >= 760
     }
 }

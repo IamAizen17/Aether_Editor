@@ -1,44 +1,79 @@
-# Aether Editor Task Tracker
+# Aether Editor Task Plan
 
-## Current milestone: Native app and project foundation
+## Product constraints
+- Minimum deployment target: iOS/iPadOS 16.0; support iPhone X and newer hardware that can run iOS 16, plus iPad.
+- Use one SwiftUI codebase with adaptive layouts. Gate iOS 26+ visual enhancements behind availability checks; keep a complete iOS 16 fallback.
+- Use XcodeGen through `project.yml`. Never commit a generated `.xcodeproj`.
+- Work only on `test-flight` and update the existing PR #2. Do not reset or modify `main`.
+- Vanta Studio is a technical reference for media workflows only. Do not port its compressor, compression UI, or source code.
+- Aether's UI is original, dark, professional, green-accented, and inspired by compact mobile editing workflows without copying another product.
 
-- [x] Establish the single development branch `test-flight` from `main`.
-- [x] Use XcodeGen via `project.yml`; do not commit an Xcode project.
-- [x] Add a modular SwiftUI application structure.
-- [x] Add initial project model and JSON persistence.
-- [x] Add app-owned media import for video, image and audio.
-- [x] Add a starter project library and editing workspace.
-- [x] Add GitHub Actions simulator validation and unsigned IPA packaging workflows.
-- [ ] Confirm first simulator build and XCTest workflow succeeds.
-- [ ] Confirm first unsigned IPA workflow produces a verified artifact.
+## Phase 0: Working application UI
+**Goal:** Deliver a coherent, navigable app shell that can be built and exercised on iOS 16.
 
-## Next milestones
+- [x] Establish XcodeGen project and SwiftUI app entry point.
+- [x] Add shared dark/green design tokens.
+- [ ] Replace the starter project list with a polished project library, search, empty state, and project creation flow.
+- [ ] Build the editor top bar with project context, undo/redo affordances, and media import entry point.
+- [ ] Build a responsive preview workspace for phone portrait, phone landscape, and iPad layouts.
+- [ ] Add transport controls and a contextual bottom tool dock with real selection state.
+- [ ] Build a compact multi-track timeline shell with playhead, ruler, track rows, and expandable height.
+- [ ] Ensure controls have accessibility labels and usable touch targets.
+- [ ] Validate the iOS 16 deployment target and run simulator build/tests in GitHub Actions.
+- [ ] Review screenshots/runtime behavior on a physical iPhone and iPad before marking Phase 0 fully accepted.
 
-### Media foundation
-- [ ] Extract media inspection into an isolated service.
-- [ ] Add thumbnail generation and cache invalidation.
-- [ ] Add import progress, cancellation and duplicate handling.
-- [ ] Add project asset relinking and missing-file recovery.
-- [ ] Add storage usage and safe project deletion.
+**Acceptance criteria**
+- A new user can launch the app, create a named project, open it, and return to the library.
+- The editor has a recognizable preview, transport, timeline, and contextual tool dock.
+- Import is reachable from the editor and imported assets appear in the timeline.
+- Layout adapts without clipping at compact phone and regular iPad widths.
+- No editor control is presented as working when it has no behavior; future capabilities are clearly disabled or marked.
+- The app builds against iOS 16 APIs without relying on iOS 26-only components.
 
-### Editing foundation
-- [ ] Define composition, track, layer and clip domain models.
-- [ ] Implement timeline timebase and frame-accurate playhead.
-- [ ] Add preview playback and transport controls.
-- [ ] Add transform properties and keyframe model.
-- [ ] Add autosave and project recovery.
+## Phase 1: Project and media foundation
+- [ ] Harden project persistence with schema versioning, migration strategy, atomic writes, and corruption recovery.
+- [ ] Fix import lifecycle, security-scoped access, cancellation, duplicate detection, and partial-failure reporting.
+- [ ] Extract video/audio/image metadata asynchronously.
+- [ ] Generate thumbnails and define bounded cache/invalidation behavior.
+- [ ] Add asset relinking, missing-media recovery, storage usage, and safe project deletion.
+- [ ] Add tests for persistence, malformed project data, imports, and relinking.
 
-### Rendering and effects
-- [ ] Define renderer contracts independent of SwiftUI.
-- [ ] Add Metal-backed composition renderer after model contracts stabilize.
-- [ ] Add effect stack and preset architecture.
-- [ ] Research and implement FFX parsing as a separate validated subsystem.
-- [ ] Research AEP support; do not claim compatibility before implementation and fixtures pass.
+## Phase 2: Editing domain and timeline
+- [ ] Define composition, track, layer, clip, marker, and media-reference models.
+- [ ] Define a deterministic rational frame/timebase and test frame conversion/rounding.
+- [ ] Implement playhead, selection, clip placement, trim, split, move, reorder, snapping, and zoom.
+- [ ] Add undo/redo command history and autosave/recovery.
+- [ ] Add playback transport and preview synchronization.
 
-## Non-negotiable constraints
+## Phase 3: Transform and animation
+- [ ] Add transform properties: position, scale, rotation, anchor, opacity, and dimensions.
+- [ ] Add precision numeric/ruler controls and continuous position trackpad.
+- [ ] Implement keyframe storage, selection, movement, deletion, and interpolation.
+- [ ] Add graph/curve editor with Bezier handles and velocity/value views.
+- [ ] Add gesture/accessibility alternatives and regression tests.
 
-- iOS/iPadOS 16.0 minimum; iPhone and iPad support.
-- XcodeGen spec is committed; generated `.xcodeproj` is not.
-- One working branch and one PR, maintained until owner requests otherwise.
-- Never reset or rewrite `main`.
-- Vanta is a technical reference only. No Vanta code or compressor is ported.
+## Phase 4: Compositing and effects
+- [ ] Define renderer contracts independently from SwiftUI.
+- [ ] Implement Metal-backed composition and layer blending.
+- [ ] Add effect browser, ordered effect stack, typed inspectors, and parameter animation.
+- [ ] Build FFX parsing/conversion as a separate fixture-tested subsystem; keep shader implementation internal.
+- [ ] Research AEP support independently and report unsupported features honestly.
+- [ ] Add masks, shapes, text, audio controls, and nested compositions incrementally.
+
+## Phase 5: Rendering, export, and recovery
+- [ ] Implement render graph, preview quality levels, frame scheduling, and memory budgets.
+- [ ] Implement export configuration, queue, progress, cancellation, and failure recovery.
+- [ ] Add export history, project recovery, crash-safe autosave, and diagnostics.
+- [ ] Benchmark on supported iPhone/iPad hardware before setting performance claims.
+
+## Phase 6: Release readiness
+- [ ] Complete accessibility, localization, privacy, and permission review.
+- [ ] Add UI/integration tests for critical editing workflows.
+- [ ] Configure optional Apple code signing and App Store Connect/TestFlight delivery secrets.
+- [ ] Verify signed archive and TestFlight upload only after credentials are configured.
+- [ ] Complete device matrix, memory-pressure, long-project, and export regression testing.
+
+## Current status
+- Active phase: Phase 0, working application UI.
+- Next action: finish project library/editor UI shell, then run the existing GitHub Actions simulator workflow and fix any compile/test failures.
+- Branch: `test-flight`; active PR: #2.
