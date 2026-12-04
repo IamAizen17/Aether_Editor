@@ -1464,6 +1464,7 @@ struct EditorWorkspaceView: View {
             selectedAssetHasAudio = false
             player?.pause()
             player = nil
+            playbackClipID = nil
             isPlaying = false
             configurePlaybackClock()
             schedulePrecompositionPrefetch()
