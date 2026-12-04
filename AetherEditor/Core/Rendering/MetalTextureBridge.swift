@@ -81,10 +81,15 @@ final class MetalPackageEffectExecutor {
               let pool = context.texturePool else { throw MetalExecutionError.deviceUnavailable }
 
         let input = try bridge.makeInputTexture(from: image, context: context)
-        var recyclableTextures: [MTLTexture] = [input]
         var outputTextures: [MTLTexture] = []
+        var retainedOutput: MTLTexture?
         var parameterBuffers: [MTLBuffer] = []
-        defer { recyclableTextures.forEach { pool.recycle($0) } }
+        defer {
+            if input !== retainedOutput { pool.recycle(input) }
+            for texture in outputTextures where texture !== retainedOutput {
+                pool.recycle(texture)
+            }
+        }
 
         let commandBuffer = try dispatcher.makeCommandBuffer()
         var current = input
@@ -127,7 +132,8 @@ final class MetalPackageEffectExecutor {
 
         commandBuffer.commit()
         try dispatcher.waitForCompletion(commandBuffer)
-        recyclableTextures.append(contentsOf: outputTextures.dropLast())
-        return try bridge.makeImage(from: current)
+        let outputImage = try bridge.makeImage(from: current)
+        retainedOutput = current
+        return outputImage
     }
 }

@@ -239,7 +239,7 @@ final class TimelineFrameCompositor {
             do {
                 guard let cgImage = rendered.cgImage else { continue }
                 effected = try effectRenderer.renderImageThrowing(
-                    image: CIImage(cgImage: cgImage),
+                    image: CIImage(image: rendered) ?? CIImage(cgImage: cgImage),
                     effects: layer.effects ?? [],
                     packageEffects: packageEffects,
                     textureQuality: textureQuality
@@ -593,7 +593,7 @@ final class TimelineFrameCompositor {
                 "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 1),
                 "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 1),
                 "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0),
-                "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1)
+                "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 0)
             ])
             let blurred = alphaMask
                 .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: max(shadow.blurRadius * Double(renderScale), 0)])
@@ -604,11 +604,11 @@ final class TimelineFrameCompositor {
                 "inputRVector": CIVector(x: shadowColor.red, y: 0, z: 0, w: 0),
                 "inputGVector": CIVector(x: 0, y: shadowColor.green, z: 0, w: 0),
                 "inputBVector": CIVector(x: 0, y: 0, z: shadowColor.blue, w: 0),
-                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity),
+                "inputAVector": CIVector(x: opacity, y: 0, z: 0, w: 0),
                 "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 0)
             ]).transformed(by: CGAffineTransform(
-                translationX: shadow.offsetX * renderScale,
-                y: -shadow.offsetY * renderScale
+                translationX: CGFloat(shadow.offsetX) * renderScale,
+                y: -CGFloat(shadow.offsetY) * renderScale
             )).cropped(to: outputBounds)
             layerImage = layerImage.composited(over: coloredShadow)
         }
