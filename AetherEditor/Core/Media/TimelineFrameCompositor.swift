@@ -531,7 +531,24 @@ final class TimelineFrameCompositor {
         } else {
             drawRect = CGRect(origin: .zero, size: canvas)
         }
+        if let shadow = layer.shadow, shadow.isEnabled, shadow.opacity > 0 {
+            let shadowColor = color(shadow.colorHex).withAlphaComponent(CGFloat(shadow.opacity))
+            context.setShadow(
+                offset: CGSize(width: shadow.offsetX, height: shadow.offsetY),
+                blur: CGFloat(shadow.blurRadius),
+                color: shadowColor.cgColor
+            )
+        }
         image.draw(in: drawRect)
+        context.setShadow(offset: .zero, blur: 0, color: nil)
+        if let border = layer.border, border.width > 0 {
+            let borderRect = drawRect.insetBy(dx: CGFloat(border.width / 2), dy: CGFloat(border.width / 2))
+            let borderPath = UIBezierPath(roundedRect: borderRect, cornerRadius: CGFloat(border.cornerRadius))
+            context.setStrokeColor(color(border.colorHex).cgColor)
+            context.setLineWidth(CGFloat(border.width))
+            context.addPath(borderPath.cgPath)
+            context.strokePath()
+        }
         context.restoreGState()
     }
 
