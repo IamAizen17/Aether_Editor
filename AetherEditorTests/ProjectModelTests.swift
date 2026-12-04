@@ -5,8 +5,8 @@ import XCTest
 final class ProjectModelTests: XCTestCase {
     func testNewProjectUsesSquareCompositionDefaults() {
         let project = EditorProject.make(name: "Test")
-        XCTAssertEqual(project.width, 1920)
-        XCTAssertEqual(project.height, 1920)
+        XCTAssertEqual(project.width, 1080)
+        XCTAssertEqual(project.height, 1080)
         XCTAssertEqual(project.frameRate, 30)
         XCTAssertEqual(project.aspectRatioLabel, "1:1")
         XCTAssertEqual(project.backgroundHex, "#080B0C")

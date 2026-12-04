@@ -99,9 +99,15 @@ final class ProjectStore: ObservableObject {
 
     func importProject(data: Data, fileName: String) {
         guard fileName.lowercased().hasSuffix(".aetherpjf") else {
-            lastError = fileName.lowercased().hasSuffix(".aep")
-                ? "After Effects .aep import is not supported yet."
-                : "Only Aether .aetherpjf project files can be imported currently."
+            let extensionName = (fileName as NSString).pathExtension.lowercased()
+            switch extensionName {
+            case "aep":
+                lastError = "After Effects .aep import is not supported yet."
+            case "xml":
+                lastError = "XML import needs a defined interchange profile and is not supported yet."
+            default:
+                lastError = "Only Aether .aetherpjf project files can be imported currently."
+            }
             return
         }
         do {

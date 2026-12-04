@@ -58,7 +58,7 @@ struct SettingsView: View {
                     }
                 }
 
-                settingsSection("LANGUAGE", subtitle: "Choose the app language preference. Translated interface strings will be added progressively.") {
+                settingsSection("LANGUAGE", subtitle: "Choose the app display language preference.") {
                     Picker("App Language", selection: $language) {
                         Text("System Default").tag("system")
                         Text("English").tag("en")
@@ -135,7 +135,7 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 5)
                     divider
-                    Link(destination: URL(string: "https://github.com/IamAizen17/Aether_Editor")!) {
+                    Link(destination: URL(string: "https://github.com/IamAizen17/Aether_Editor/issues")!) {
                         Label("Project Repository", systemImage: "chevron.left.forwardslash.chevron.right")
                             .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
                     }
