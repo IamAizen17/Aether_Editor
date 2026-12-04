@@ -248,27 +248,28 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 - [x] Introduce a deterministic composition playback clock using the project frame rate and monotonic host-time input.
 - [x] Connect the clock to a CADisplayLink-driven workspace playhead, frame-accurate seeks and preview prefetch requests; selected-source AVPlayer supplies video decode while AVMutableComposition/AVAudioMix supplies synchronized multi-track audio.
 - [x] Add deterministic active-layer and source-frame scheduling for visible tracks at a requested composition frame and integrate it with the compositor.
-- [x] Resolve nested prefetch frame positions in both parent-to-child and child-to-parent frame rates; prefetch a bounded six-frame window during playback.
+- [x] Resolve nested prefetch frame positions in both parent-to-child and child-to-parent frame rates; coalesce in-flight requests to the newest playhead frame and prefetch a bounded three-frame look-ahead.
 - [x] Resolve source time from clip start, source-in and playback rate; add reverse and held-frame mapping with explicit clip/source-zero boundaries.
 - [x] Persist measured source duration, clamp source-frame resolution and bound clip trim/split plus audio segments to valid source frames.
 - [ ] Add reverse/hold audio playback semantics and pitch-preserving time stretch.
 - [x] Use asynchronous AVAssetImageGenerator decoding, bounded decoded-frame caches and cancellable prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
 - [ ] Add decode concurrency limits and measured prefetch windows for multi-track playback.
-- [x] Composite simultaneous tracks with stable track order, visibility, solo/hide preview filtering and transform opacity.
+- [x] Composite simultaneous tracks bottom-to-top so higher track indices appear above older layers, with visibility, solo/hide preview filtering and transform opacity.
 - [x] Add eight persisted blend modes and include blend settings in composition render/cache identity.
 - [x] Synchronize audio track scheduling to the same composition clock, including gain, mute, trim, playback rate and fades.
 - [ ] Mix audio to a defined PCM format and sample-rate timeline for export; handle gaps, overlaps and end-of-composition boundaries.
 - [x] Add play, pause, seek, loop and AVAudioSession interruption/route-change handling.
 - [ ] Add step-frame controls and active render recovery after render stalls.
-- [ ] Add adaptive preview quality based on measured render latency and memory pressure, with user-selected quality remaining authoritative when explicitly set.
-- [x] Implement export settings for dimensions, frame rate, H.264 codec, bitrate and colour format; audio inclusion remains blocked on muxing.
+- [x] Add adaptive Auto preview quality based on measured render latency, device memory and thermal pressure; explicit user-selected quality remains authoritative.
+- [x] Implement export settings for dimensions, frame rate, H.264 codec, bitrate and colour format.
 - [x] Render export frames through the composition evaluator and shared render graph used by preview.
-- [ ] Encode video and synchronized mixed audio with AVFoundation writer APIs; current first pass writes video-only H.264.
+- [x] Encode video with AVAssetWriter, mix scheduled multi-track audio with AVMutableComposition/AVAudioMix, and mux the mixed audio into the MP4 with AVAssetExportSession.
 - [x] Add export progress, cancellation and partial-file cleanup.
 - [ ] Add export queue, background/interruption handling and atomic finalization.
 - [ ] Persist export history and recover or clean incomplete jobs after relaunch.
-- [x] Add an AVFoundation audio-mix integration test using a generated CAF source asset.
-- [ ] Add deterministic export integration tests and physical-device audio timing validation.
+- [x] Add AVFoundation audio-mix and export-mux integration tests using generated CAF source assets.
+- [x] Add deterministic video export and audio-mux integration tests.
+- [ ] Validate sustained audio/video timing on physical devices.
 - [ ] Profile memory, frame latency and export throughput on supported physical devices before claiming real-time or performance targets.
 
 ### Execution order and validation gate
