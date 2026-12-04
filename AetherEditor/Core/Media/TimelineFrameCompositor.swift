@@ -90,6 +90,7 @@ final class TimelineFrameCompositor {
             ) != nil { continue }
             guard requestCoordinator.isCurrent(requestID) else { return }
 
+            let renderStartedAt = ProcessInfo.processInfo.systemUptime
             guard let image = await render(
                 composition: composition,
                 project: project,
@@ -97,10 +98,16 @@ final class TimelineFrameCompositor {
                 cache: cache,
                 frame: frame,
                 depth: 0,
+                outputSize: CGSize(width: composition.width * scale, height: composition.height * scale),
+                renderScaleOverride: scale,
                 requestID: requestID,
                 soloLayerID: soloLayerID,
                 hiddenLayerID: hiddenLayerID
             ) else { continue }
+            previewQualityController.record(
+                renderDuration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
+                frameRate: composition.frameRate
+            )
             guard requestCoordinator.isCurrent(requestID) else { return }
 
             await cache.cachePrecompositionFrame(
