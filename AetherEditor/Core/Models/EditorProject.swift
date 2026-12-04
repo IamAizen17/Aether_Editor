@@ -9,6 +9,43 @@ struct EditorPreviewSettings: Codable, Equatable {
     var samplesPerFrame = 16
     var adaptiveLimits = 1.0
     var lockCompositionScale = false
+
+    private enum CodingKeys: String, CodingKey {
+        case quality, motionBlurEnabled, shutterAngle, shutterPhase
+        case centerExposure, samplesPerFrame, adaptiveLimits, lockCompositionScale
+    }
+
+    init(
+        quality: String = "Auto",
+        motionBlurEnabled: Bool = false,
+        shutterAngle: Double = 180,
+        shutterPhase: Double = -90,
+        centerExposure: Double = 0,
+        samplesPerFrame: Int = 16,
+        adaptiveLimits: Double = 1,
+        lockCompositionScale: Bool = false
+    ) {
+        self.quality = quality
+        self.motionBlurEnabled = motionBlurEnabled
+        self.shutterAngle = shutterAngle
+        self.shutterPhase = shutterPhase
+        self.centerExposure = centerExposure
+        self.samplesPerFrame = samplesPerFrame
+        self.adaptiveLimits = adaptiveLimits
+        self.lockCompositionScale = lockCompositionScale
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        quality = try values.decodeIfPresent(String.self, forKey: .quality) ?? "Auto"
+        motionBlurEnabled = try values.decodeIfPresent(Bool.self, forKey: .motionBlurEnabled) ?? false
+        shutterAngle = try values.decodeIfPresent(Double.self, forKey: .shutterAngle) ?? 180
+        shutterPhase = try values.decodeIfPresent(Double.self, forKey: .shutterPhase) ?? -90
+        centerExposure = try values.decodeIfPresent(Double.self, forKey: .centerExposure) ?? 0
+        samplesPerFrame = try values.decodeIfPresent(Int.self, forKey: .samplesPerFrame) ?? 16
+        adaptiveLimits = try values.decodeIfPresent(Double.self, forKey: .adaptiveLimits) ?? 1
+        lockCompositionScale = try values.decodeIfPresent(Bool.self, forKey: .lockCompositionScale) ?? false
+    }
 }
 
 struct EditorEditingSettings: Codable, Equatable {
