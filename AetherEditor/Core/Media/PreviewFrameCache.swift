@@ -65,10 +65,8 @@ final class PreviewFrameCache: ObservableObject {
             metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision == revision && !range.contains(metadata.frame) ? key : nil
         }
         for key in staleKeys {
-            if !range.contains(metadata.frame) {
-                memory.removeObject(forKey: key as NSString)
-                precompositionFrameKeys.removeValue(forKey: key)
-            }
+            memory.removeObject(forKey: key as NSString)
+            precompositionFrameKeys.removeValue(forKey: key)
         }
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision),
               let files = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }

@@ -143,7 +143,12 @@ struct EditorWorkspaceView: View {
     }
 
     private var selectedTimelineClips: [TimelineClip] {
-        activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.clips ?? project.clips.filter { $0.mediaID == selectedAssetID }
+        guard let selectedAssetID else { return [] }
+        if let activeComposition,
+           let layer = activeComposition.layers.first(where: { $0.id == selectedAssetID }) {
+            return layer.clips
+        }
+        return project.clips.filter { $0.mediaID == selectedAssetID }
     }
 
     private var selectedURL: URL? {
@@ -1807,8 +1812,9 @@ struct EditorWorkspaceView: View {
     }
 
     private func updateSelectedLayerEffects(_ effects: [TimelineEffect]) {
-        guard let id = selectedAssetID,
-              let compositionID = activeCompositionID ?? project.rootCompositionID,
+        guard let id = selectedAssetID else { return }
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard
               let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
         project.compositions[index].layers[layerIndex].effects = effects
