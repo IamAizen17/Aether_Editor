@@ -39,6 +39,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSPhotoLibraryUsageDescription: "Aether uses your selected media to build editing projects."
+        NSPhotoLibraryAddUsageDescription: "Aether saves exported videos to your Photos library."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.toxxic.aethereditor
