@@ -279,11 +279,15 @@ struct EffectsPanel: View {
             loadInstalledPackages()
         }
         .sheet(isPresented: $showingLibrary) {
-            EffectLibraryPanel { kind in
-                let effect = TimelineEffect(kind: kind)
-                stack.append(effect)
-                selectedEffectID = effect.id
-                commit()
+            EffectLibraryPanel(packages: installedPackages) { package in
+                let reference = TimelinePackageEffect(
+                    packageID: package.manifest.id,
+                    packageVersion: package.manifest.version
+                )
+                packageStack.append(reference)
+                selectedEffectID = nil
+                selectedPackageEffectID = reference.id
+                commitPackages()
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -687,18 +691,28 @@ private struct SavedEffectStack: Codable, Identifiable {
 }
 
 private struct EffectLibraryPanel: View {
-    let onAdd: (TimelineEffectKind) -> Void
+    let packages: [CompiledEffectPackage]
+    let onAdd: (CompiledEffectPackage) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
-    @State private var selectedCategory: TimelineEffectCategory?
+    @State private var selectedCategory: String?
 
-    private var filtered: [TimelineEffectKind] {
-        TimelineEffectKind.allCases.filter { kind in
-            let matchesCategory = selectedCategory == nil || kind.categoryGroup == selectedCategory
+    private var categories: [String] {
+        Array(Set(packages.map { $0.manifest.category })).sorted()
+    }
+
+    private var filtered: [CompiledEffectPackage] {
+        packages.filter { package in
+            let manifest = package.manifest
+            let matchesCategory = selectedCategory == nil || manifest.category == selectedCategory
             let matchesSearch = search.isEmpty
-                || kind.title.localizedCaseInsensitiveContains(search)
-                || kind.category.localizedCaseInsensitiveContains(search)
+                || manifest.name.localizedCaseInsensitiveContains(search)
+                || manifest.category.localizedCaseInsensitiveContains(search)
+                || manifest.description.localizedCaseInsensitiveContains(search)
             return matchesCategory && matchesSearch
+        }
+        .sorted {
+            $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
         }
     }
 
@@ -707,11 +721,11 @@ private struct EffectLibraryPanel: View {
             VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        categoryChip(title: "All", symbol: "square.grid.2x2", selected: selectedCategory == nil) {
+                        categoryChip(title: "All", selected: selectedCategory == nil) {
                             selectedCategory = nil
                         }
-                        ForEach(TimelineEffectCatalog.availableCategories) { category in
-                            categoryChip(title: category.rawValue, symbol: category.symbol, selected: selectedCategory == category) {
+                        ForEach(categories, id: \.self) { category in
+                            categoryChip(title: category, selected: selectedCategory == category) {
                                 selectedCategory = category
                             }
                         }
@@ -722,37 +736,47 @@ private struct EffectLibraryPanel: View {
 
                 if filtered.isEmpty {
                     VStack(spacing: 8) {
-                        Image(systemName: "line.3.horizontal.decrease.circle")
+                        Image(systemName: "shippingbox")
                             .font(.system(size: 24))
                             .foregroundStyle(AetherTheme.secondaryText)
-                        Text("No matching effects")
+                        Text(packages.isEmpty ? "No effects installed" : "No matching effects")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AetherTheme.primaryText)
-                        Text("Try another category or search term.")
+                        Text(packages.isEmpty
+                             ? "Add an .aethereffect package or bundle one in AetherEffects."
+                             : "Try another category or search term.")
                             .font(.system(size: 10))
                             .foregroundStyle(AetherTheme.secondaryText)
+                            .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(24)
                 } else {
                     List {
-                        ForEach(filtered) { kind in
+                        ForEach(filtered, id: \.manifest.id) { package in
                             Button {
-                                onAdd(kind)
+                                onAdd(package)
                                 dismiss()
                             } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: kind.symbol)
+                                    Image(systemName: "shippingbox.fill")
                                         .font(.system(size: 17))
                                         .foregroundStyle(AetherTheme.accent)
                                         .frame(width: 38, height: 38)
                                         .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(kind.title)
+                                        Text(package.manifest.name)
                                             .font(.system(size: 12, weight: .semibold))
                                             .foregroundStyle(AetherTheme.primaryText)
-                                        Text(kind.category.uppercased())
+                                        Text("\(package.manifest.category.uppercased()) · V\(package.manifest.version)")
                                             .font(.system(size: 8, weight: .medium, design: .monospaced))
                                             .foregroundStyle(AetherTheme.secondaryText)
+                                        if !package.manifest.description.isEmpty {
+                                            Text(package.manifest.description)
+                                                .font(.system(size: 9))
+                                                .foregroundStyle(AetherTheme.subtleText)
+                                                .lineLimit(2)
+                                        }
                                     }
                                     Spacer()
                                     Image(systemName: "plus.circle.fill")
@@ -775,17 +799,15 @@ private struct EffectLibraryPanel: View {
         .preferredColorScheme(.dark)
     }
 
-    private func categoryChip(title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func categoryChip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                Text(title).font(.system(size: 10, weight: .semibold))
-            }
-            .foregroundStyle(selected ? AetherTheme.background : AetherTheme.primaryText)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 9)
-            .background(selected ? AetherTheme.accent : AetherTheme.surface, in: Capsule())
-            .overlay(Capsule().stroke(selected ? AetherTheme.accent : AetherTheme.separator, lineWidth: 1))
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(selected ? AetherTheme.background : AetherTheme.primaryText)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 9)
+                .background(selected ? AetherTheme.accent : AetherTheme.surface, in: Capsule())
+                .overlay(Capsule().stroke(selected ? AetherTheme.accent : AetherTheme.separator, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
