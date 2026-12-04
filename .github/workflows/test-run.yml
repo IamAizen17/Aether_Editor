@@ -2,7 +2,7 @@ name: Test Run
 
 on:
   push:
-    branches: [main, test-flight]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
