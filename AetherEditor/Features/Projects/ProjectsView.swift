@@ -24,6 +24,7 @@ struct ProjectsView: View {
     @State private var showingPackageExport = false
     @State private var showingPackageImport = false
     @State private var pendingImportData: Data?
+    @State private var pendingImportFileName = ""
 
     private var visibleProjects: [EditorProject] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -135,6 +136,7 @@ struct ProjectsView: View {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 pendingImportData = try Data(contentsOf: url)
+                pendingImportFileName = url.lastPathComponent
                 showingPackageImport = true
             } catch { store.lastError = "Project import failed: \(error.localizedDescription)" }
         }
@@ -171,8 +173,9 @@ struct ProjectsView: View {
         .sheet(isPresented: $showingPackageImport) {
             ProjectPackageImportSheet { password in
                 guard let data = pendingImportData else { return }
-                store.importProject(data: data, fileName: "import.aetherpjf", password: password)
+                store.importProject(data: data, fileName: pendingImportFileName, password: password)
                 pendingImportData = nil
+                pendingImportFileName = ""
             }
         }
     }

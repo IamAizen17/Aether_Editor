@@ -71,14 +71,25 @@ final class TimelineFrameCompositor {
     ) async -> UIImage? {
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
         let rendererSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
-        var renderedLayers: [(TimelineLayer, UIImage)] = []
-
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: rendererSize, format: format)
+        var composite = renderer.image { output in
+            output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
+        }
         let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
         for layer in composition.layers.sorted(by: { $0.trackIndex > $1.trackIndex }) {
             guard layer.isVisible,
                   !matteLayerIDs.contains(layer.id),
                   frame >= layer.startFrame,
                   frame < layer.endFrame else { continue }
+
+            if layer.source == .adjustment {
+                composite = effectRenderer.render(image: composite, effects: layer.effects ?? []) ?? composite
+                continue
+            }
+
             let localFrame = frame - layer.startFrame
             guard var rendered = await image(
                 for: layer,
@@ -106,20 +117,13 @@ final class TimelineFrameCompositor {
                 rendered = applyMatte(rendered, matte: matte, mode: layer.matteMode ?? .alpha)
             }
             rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
-            renderedLayers.append((layer, rendered))
-        }
-
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        let renderer = UIGraphicsImageRenderer(size: rendererSize, format: format)
-        return renderer.image { output in
-            let cg = output.cgContext
-            cg.clear(CGRect(origin: .zero, size: rendererSize))
-            for (layer, image) in renderedLayers {
-                draw(image, for: layer, frame: frame, in: cg, canvas: rendererSize)
+            let previous = composite
+            composite = renderer.image { output in
+                previous.draw(in: CGRect(origin: .zero, size: rendererSize))
+                draw(rendered, for: layer, frame: frame, in: output.cgContext, canvas: rendererSize)
             }
         }
+        return composite
     }
 
     private func image(
