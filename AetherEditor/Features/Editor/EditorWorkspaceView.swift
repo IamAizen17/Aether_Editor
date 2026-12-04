@@ -34,6 +34,7 @@ struct EditorWorkspaceView: View {
     @State private var loopObserver: Any?
     @StateObject private var frameCache = DecodedFrameCache()
     @StateObject private var previewCache = PreviewFrameCache()
+    @State private var frameCompositor = TimelineFrameCompositor()
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @State private var layerDockExpanded = false
     @State private var selectedAssetID: UUID?
@@ -324,6 +325,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func closeWorkspace() {
+        frameCompositor.cancelActiveRender()
         player?.pause()
         removeLoopObserver()
         compositionPrefetchTask?.cancel()
@@ -334,6 +336,7 @@ struct EditorWorkspaceView: View {
 
     private func handleScenePhase(_ phase: ScenePhase) {
         if phase == .background {
+            frameCompositor.cancelActiveRender()
             compositionPrefetchTask?.cancel()
             compositionPrefetchTask = nil
             frameCache.removeAll()
@@ -1348,6 +1351,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func seekTimeline(to seconds: Double) {
+        frameCompositor.cancelActiveRender()
         let frame = TimelineTimebase.frame(for: seconds, frameRate: project.frameRate)
         let boundedFrame = min(frame, TimelineTimebase.frame(for: timelineDuration, frameRate: project.frameRate))
         let bounded = TimelineTimebase.seconds(for: boundedFrame, frameRate: project.frameRate)
@@ -1371,6 +1375,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func configurePlayer() {
+        frameCompositor.cancelActiveRender()
         removeLoopObserver()
         previewCache.cancelPrefetch()
         compositionPrefetchTask?.cancel()
@@ -1597,6 +1602,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func refreshCompositionPreview(idle: Bool = true) {
+        frameCompositor.cancelActiveRender()
         compositionPrefetchTask?.cancel()
         compositionPrefetchTask = nil
         schedulePrecompositionPrefetch(idle: idle)
@@ -1639,7 +1645,7 @@ struct EditorWorkspaceView: View {
                 childID = parent.id
             }
 
-            let compositor = TimelineFrameCompositor()
+            let compositor = frameCompositor
             for (_, target) in targets {
                 if Task.isCancelled { break }
                 let composition = target.0

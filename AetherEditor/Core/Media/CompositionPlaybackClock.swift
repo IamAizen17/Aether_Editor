@@ -48,8 +48,11 @@ struct CompositionPlaybackClock: Equatable {
         guard elapsedFrames.isFinite else { return loopEnabled ? anchorFrame : durationFrames - 1 }
 
         if loopEnabled {
-            let delta = Int(elapsedFrames.truncatingRemainder(dividingBy: Double(durationFrames)))
-            return ((anchorFrame % durationFrames) + delta) % durationFrames
+            let remainder = elapsedFrames.truncatingRemainder(dividingBy: Double(durationFrames))
+            let delta = remainder >= Double(Int.max) ? durationFrames - 1 : Int(remainder)
+            let base = anchorFrame % durationFrames
+            let framesUntilWrap = durationFrames - base
+            return delta >= framesUntilWrap ? delta - framesUntilWrap : base + delta
         }
 
         let remaining = durationFrames - 1 - anchorFrame
