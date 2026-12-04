@@ -278,3 +278,29 @@ Sources:
 - The render graph must declare the source region needed by each effect. Blur radius, glow spread and displacement bounds must influence upstream sampling and cache identity.
 - Future manifests should describe cost-sensitive controls and runtime capabilities (Metal support, supported pixel formats/precision, temporal dependencies, deterministic behavior and safe concurrent execution). A package must not claim a capability that the runtime has not verified.
 - Package UI should be generated from manifest metadata, expose per-parameter keyframe controls, and show a useful performance warning for high-cost settings rather than silently degrading quality.
+
+
+## 3.1 Public effect parameter contracts and authoring requirements (2026-12-04)
+
+### After Effects parameter model
+
+The After Effects SDK describes parameters as time-varying streams and exposes effect-specific parameter definitions. Its public parameter types include layer references, float sliders, angles, checkboxes, colours, points, pop-ups, arbitrary data, paths, parameter groups, buttons and 3D points. The host supplies the value at the requested time and manages interpolation. There is no single global parameter list or universal set of parameter names shared by all effects. The correct compatibility target is the exact parameter definition for the individual effect being recreated, not a generic AE-wide schema.
+
+SmartFX uses a pre-render phase to declare required input pixels and output bounds, followed by a render phase that can only access the checked-out inputs. Incorrect bounds can cause missing pixels or wasted cache/memory. Multi-Frame Rendering is independent of GPU support and requires thread-safe render behavior. Shared mutable state, static caches and unsynchronized sequence data are not safe to assume.
+
+### Alight Motion public parameter examples
+
+The official guide provides individual effect descriptions and property tables. The public Brightness / Contrast guide uses the exact labels **Brightness** and **Contrast** with ranges -100% to +100% and -100% to +300%, both defaulting to +0%. The Motion Blur guide exposes **Tune** (0 to 4, default 1) and toggles **Position**, **Scale**, and **Angle** (default On). Soft Glow exposes **Diffusion**, **Brightness**, **Contrast**, **Highlights**, **Color**, **Blend**, **Alpha**, and **Outer Glow**, each with its own public defaults and ranges. These are per-effect contracts, not aliases for Aether's existing Core Image parameters.
+
+Alight Motion also exposes a large catalogue, effect-specific guides, effect copy/paste and full-stack reuse. Its official help article describes Extract Audio as a video-layer action that creates a separate audio layer; this confirms the user-facing behavior now implemented in Aether. Its font help recommends TTF import, which is supported by Aether's TTF/OTF/TTC library.
+
+### Decisions and gaps for the next effects phase
+
+- Match public parameter display labels, units, defaults and ranges per effect. Preserve exact capitalization, punctuation and ordering as documented for that effect.
+- Do not pretend AE and Alight Motion have one shared internal plugin format. Aether packages remain its own format, while adopting the documented host behaviors that are useful.
+- Split stable parameter machine keys from display labels. A future manifest version must add typed controls (float, angle, toggle, colour, point, enum, layer reference, path, group and button).
+- Keep one interleaved ordered stack for built-in and imported effects. Each instance owns values and keyframes; copy/paste duplicates the complete instance.
+- Evaluate parameter keyframes in the host before shader dispatch. Spatial shaders should remain deterministic and stateless.
+- ABI v2 must plan input regions and output bounds before rendering, including blur/glow expansion and displacement limits.
+- GPU support, temporal dependencies, deterministic output and concurrent-frame safety must be declared independently. Never infer one capability from another.
+- The current seven built-in effects still have a legacy Swift enum and CPU fallback path. The next effects milestone must remove that registry and use package discovery as the single source of truth; adding a new effect must not require Swift source changes.
