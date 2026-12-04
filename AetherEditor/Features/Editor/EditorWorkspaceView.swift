@@ -171,6 +171,7 @@ struct EditorWorkspaceView: View {
     private var selectedAssets: [MediaAsset] { timelineMedia.filter { selectedAssetIDs.contains($0.id) } }
     private var currentFrame: Int { TimelineTimebase.frame(for: currentTime, frameRate: activeComposition?.frameRate ?? project.frameRate) }
     private var soloLayerID: UUID? { layerSolo ? selectedAssetID : nil }
+    private var hiddenLayerID: UUID? { layerHidden ? selectedAssetID : nil }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
     private var timelineDuration: Double {
         let frames = activeComposition?.durationFrames ?? project.clips.map(\.endFrame).max() ?? 0
@@ -269,6 +270,8 @@ struct EditorWorkspaceView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: timelineExpanded)
         .onAppear(perform: prepareWorkspace)
         .onChange(of: selectedAssetID, perform: handleSelectionChange)
+        .onChange(of: layerSolo) { _ in refreshCompositionPreview(idle: false) }
+        .onChange(of: layerHidden) { _ in refreshCompositionPreview(idle: false) }
         .onChange(of: project.previewSettings.quality) { previewQuality = $0 }
          .modifier(CompositionPlaybackObserver(state: playbackDriver.state, onFrame: handlePlaybackFrameChange, onStateChange: handlePlaybackStateChange))
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
@@ -958,7 +961,7 @@ struct EditorWorkspaceView: View {
             compositionID: composition.id,
             revision: composition.revision,
             frame: currentFrame,
-            cacheVariant: TimelineFrameCompositor.cacheVariant(for: composition, project: project, soloLayerID: soloLayerID)
+            cacheVariant: TimelineFrameCompositor.cacheVariant(for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         )
     }
 
@@ -1909,6 +1912,8 @@ struct EditorWorkspaceView: View {
         let rootID = project.rootCompositionID
         let activeID = active.id
         let activeFrame = currentFrame
+        let soloLayerID = self.soloLayerID
+        let hiddenLayerID = self.hiddenLayerID
 
         compositionPrefetchTask = Task { @MainActor in
             let coalescingDelay: UInt64 = idle && cacheEnabled ? 1_400_000_000 : (playbackDriver.isPlaying ? 16_000_000 : 220_000_000)
@@ -1918,11 +1923,11 @@ struct EditorWorkspaceView: View {
                 return
             }
 
-            let soloLayerID = self.soloLayerID
-            var targets: [UUID: (TimelineComposition, Int, UUID?)] = [
-                active.id: (active, activeFrame, soloLayerID)
+            var targets: [UUID: (TimelineComposition, Int, UUID?, UUID?)] = [
+                active.id: (active, activeFrame, soloLayerID, hiddenLayerID)
             ]
-            for layer in active.layers where soloLayerID == nil || layer.id == soloLayerID {
+            for layer in active.layers where
+                (soloLayerID == nil || layer.id == soloLayerID) && layer.id != hiddenLayerID {
                 guard let childID = layer.precompositionID,
                       let child = snapshot.compositions.first(where: { $0.id == childID }) else { continue }
                 let parentLocalFrame = max(activeFrame - layer.startFrame, 0)
@@ -1932,7 +1937,7 @@ struct EditorWorkspaceView: View {
                     nestedFrameRate: child.frameRate,
                     nestedDurationFrames: child.durationFrames
                 )
-                targets[childID] = (child, childFrame, nil)
+                targets[childID] = (child, childFrame, nil, nil)
             }
 
             var childID = activeID
@@ -1949,7 +1954,7 @@ struct EditorWorkspaceView: View {
                 )
                 let frameInParent = parentLayer.startFrame + parentLocalFrame
                 if parent.id != rootID {
-                    targets[parent.id] = (parent, frameInParent, nil)
+                    targets[parent.id] = (parent, frameInParent, nil, nil)
                 }
                 frameInChild = frameInParent
                 childComposition = parent
@@ -1976,7 +1981,8 @@ struct EditorWorkspaceView: View {
                     frameCount: composition.id == active.id
                         ? (playbackDriver.isPlaying ? 6 : 1)
                         : (cacheEnabled ? (idle ? 8 : (playbackDriver.isPlaying ? 6 : 2)) : 1),
-                    soloLayerID: target.2
+                    soloLayerID: target.2,
+                    hiddenLayerID: target.3
                 )
             }
             compositionPrefetchTask = nil
