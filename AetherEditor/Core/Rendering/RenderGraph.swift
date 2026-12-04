@@ -16,12 +16,21 @@ struct RenderGraph {
     func executeThrowing(input: CIImage, context: RenderContext,
                          packageExecutor: MetalPackageEffectExecutor?) throws -> CIImage {
         var output = input
-        for node in nodes {
-            switch node {
-            case .operation(let operation): output = operation(output, context)
-            case .package(let effect):
+        var index = 0
+        while index < nodes.count {
+            switch nodes[index] {
+            case .operation(let operation):
+                output = operation(output, context)
+                index += 1
+            case .package:
                 guard let packageExecutor else { throw MetalExecutionError.deviceUnavailable }
-                output = try packageExecutor.apply(output, package: effect.package, parameterOverrides: effect.parameterOverrides, context: context)
+                var batch: [PackageEffectNode] = []
+                while index < nodes.count {
+                    guard case .package(let effect) = nodes[index] else { break }
+                    batch.append(effect)
+                    index += 1
+                }
+                output = try packageExecutor.apply(output, packages: batch, context: context)
             }
         }
         return output

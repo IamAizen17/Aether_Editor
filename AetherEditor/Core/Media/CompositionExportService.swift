@@ -216,7 +216,8 @@ final class CompositionExportService: ObservableObject {
                     outputSize: outputSize,
                     renderScaleOverride: renderScale,
                     usePrecompositionCache: false,
-                    isRealTimePlayback: false
+                    isRealTimePlayback: false,
+                    textureQuality: .final
                 ), let cgImage = rendered.cgImage else {
                     try checkCancellation()
                     throw CompositionExportError.frameRenderFailed(outputFrame)

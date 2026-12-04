@@ -223,41 +223,56 @@ final class MetalComputeDispatcher {
         buffers: [Int: MTLBuffer] = [:],
         waitUntilCompleted: Bool = false
     ) throws -> MTLCommandBuffer {
-        guard threadCount.width > 0, threadCount.height > 0, threadCount.depth > 0 else {
-            throw MetalExecutionError.commandExecutionFailed("Thread dimensions must be positive.")
+        let commandBuffer = try makeCommandBuffer()
+        try encode(
+            pipeline: pipeline,
+            threadCount: threadCount,
+            textures: textures,
+            buffers: buffers,
+            into: commandBuffer
+        )
+        commandBuffer.commit()
+        if waitUntilCompleted {
+            try waitForCompletion(commandBuffer)
         }
+        return commandBuffer
+    }
+    func makeCommandBuffer() throws -> MTLCommandBuffer {
         guard let commandBuffer = commandQueue.makeCommandBuffer() else {
             throw MetalExecutionError.commandBufferUnavailable
+        }
+        return commandBuffer
+    }
+
+    func encode(
+        pipeline: MTLComputePipelineState,
+        threadCount: MTLSize,
+        textures: [Int: MTLTexture] = [:],
+        buffers: [Int: MTLBuffer] = [:],
+        into commandBuffer: MTLCommandBuffer
+    ) throws {
+        guard threadCount.width > 0, threadCount.height > 0, threadCount.depth > 0 else {
+            throw MetalExecutionError.commandExecutionFailed("Thread dimensions must be positive.")
         }
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
             throw MetalExecutionError.computeEncoderUnavailable
         }
-
         encoder.setComputePipelineState(pipeline)
-        for (index, texture) in textures {
-            encoder.setTexture(texture, index: index)
-        }
-        for (index, buffer) in buffers {
-            encoder.setBuffer(buffer, offset: 0, index: index)
-        }
-
+        for (index, texture) in textures { encoder.setTexture(texture, index: index) }
+        for (index, buffer) in buffers { encoder.setBuffer(buffer, offset: 0, index: index) }
         let width = pipeline.threadExecutionWidth
         let height = max(1, pipeline.maxTotalThreadsPerThreadgroup / max(width, 1))
-        encoder.dispatchThreads(
-            threadCount,
-            threadsPerThreadgroup: MTLSize(width: width, height: height, depth: 1)
-        )
+        encoder.dispatchThreads(threadCount, threadsPerThreadgroup: MTLSize(width: width, height: height, depth: 1))
         encoder.endEncoding()
-        commandBuffer.commit()
-
-        if waitUntilCompleted {
-            commandBuffer.waitUntilCompleted()
-            if commandBuffer.status == .error {
-                throw MetalExecutionError.commandExecutionFailed(
-                    commandBuffer.error?.localizedDescription ?? "Unknown GPU error."
-                )
-            }
-        }
-        return commandBuffer
     }
+
+    func waitForCompletion(_ commandBuffer: MTLCommandBuffer) throws {
+        commandBuffer.waitUntilCompleted()
+        if commandBuffer.status == .error {
+            throw MetalExecutionError.commandExecutionFailed(
+                commandBuffer.error?.localizedDescription ?? "Unknown GPU error."
+            )
+        }
+    }
+
 }

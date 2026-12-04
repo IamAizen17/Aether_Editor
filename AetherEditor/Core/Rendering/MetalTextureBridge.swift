@@ -2,6 +2,18 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import Metal
+enum MetalTextureQuality {
+    case preview
+    case final
+
+    var pixelFormat: MTLPixelFormat {
+        switch self {
+        case .preview: return .bgra8Unorm
+        case .final: return .rgba16Float
+        }
+    }
+}
+
 enum MetalTextureBridgeError: LocalizedError {
     case metalUnavailable, invalidExtent, textureAllocationFailed, imageConversionFailed
     var errorDescription: String? {
@@ -25,7 +37,7 @@ final class MetalTextureBridge {
             throw MetalTextureBridgeError.invalidExtent
         }
         let width = Int(extent.width), height = Int(extent.height)
-        guard let texture = pool.acquire(width: width, height: height, pixelFormat: Self.pixelFormat,
+        guard let texture = pool.acquire(width: width, height: height, pixelFormat: context.texturePixelFormat,
             usage: [.shaderRead, .shaderWrite, .renderTarget], storageMode: .private) else {
             throw MetalTextureBridgeError.textureAllocationFailed
         }
@@ -59,30 +71,65 @@ final class MetalPackageEffectExecutor {
     private let bridge = MetalTextureBridge()
     func apply(_ image: CIImage, package: CompiledEffectPackage,
                parameterOverrides: [String: Double], context: RenderContext) throws -> CIImage {
+        try apply(image, packages: [PackageEffectNode(package: package, parameterOverrides: parameterOverrides)], context: context)
+    }
+
+    func apply(_ image: CIImage, packages: [PackageEffectNode], context: RenderContext) throws -> CIImage {
+        guard !packages.isEmpty else { return image }
         guard context.backend != .cpu, let device = context.metalDevice,
               let pipelineCache = context.pipelineCache, let dispatcher = context.computeDispatcher,
               let pool = context.texturePool else { throw MetalExecutionError.deviceUnavailable }
-        let parameters = try EffectShaderABI.packedParameters(for: package.manifest, overrides: parameterOverrides)
-        let key = "\(package.manifest.id):\(package.manifest.version):\(package.shaderDigest)"
-        let pipeline = try pipelineCache.pipeline(library: package.library, functionName: package.manifest.entryPoint, cacheKey: key)
+
         let input = try bridge.makeInputTexture(from: image, context: context)
-        defer { pool.recycle(input) }
-        guard let output = pool.acquire(width: input.width, height: input.height, pixelFormat: MetalTextureBridge.pixelFormat,
-            usage: [.shaderRead, .shaderWrite], storageMode: .private) else { throw MetalTextureBridgeError.textureAllocationFailed }
-        defer { pool.recycle(output) }
-        let buffer: MTLBuffer? = parameters.withUnsafeBytes { bytes in
-            guard let address = bytes.baseAddress else { return nil }
-            return device.makeBuffer(bytes: address, length: bytes.count, options: .storageModeShared)
+        var ownedTextures: [MTLTexture] = [input]
+        var parameterBuffers: [MTLBuffer] = []
+        defer { ownedTextures.forEach(pool.recycle) }
+
+        let commandBuffer = try dispatcher.makeCommandBuffer()
+        var current = input
+        for effect in packages {
+            let parameters = try EffectShaderABI.packedParameters(
+                for: effect.package.manifest,
+                overrides: effect.parameterOverrides
+            )
+            let key = "\(effect.package.manifest.id):\(effect.package.manifest.version):\(effect.package.shaderDigest)"
+            let pipeline = try pipelineCache.pipeline(
+                library: effect.package.library,
+                functionName: effect.package.manifest.entryPoint,
+                cacheKey: key
+            )
+            guard let output = pool.acquire(
+                width: input.width,
+                height: input.height,
+                pixelFormat: context.texturePixelFormat,
+                usage: [.shaderRead, .shaderWrite],
+                storageMode: .private
+            ) else { throw MetalTextureBridgeError.textureAllocationFailed }
+            ownedTextures.append(output)
+            let buffer: MTLBuffer? = parameters.withUnsafeBytes { bytes in
+                guard let address = bytes.baseAddress else { return nil }
+                return device.makeBuffer(bytes: address, length: bytes.count, options: .storageModeShared)
+            }
+            guard let buffer else {
+                throw MetalExecutionError.commandExecutionFailed("Unable to allocate the effect parameter buffer.")
+            }
+            parameterBuffers.append(buffer)
+            try dispatcher.encode(
+                pipeline: pipeline,
+                threadCount: MTLSize(width: output.width, height: output.height, depth: 1),
+                textures: [0: current, 1: output],
+                buffers: [0: buffer],
+                into: commandBuffer
+            )
+            current = output
         }
-        guard let buffer else { throw MetalExecutionError.commandExecutionFailed("Unable to allocate the effect parameter buffer.") }
-        try dispatcher.dispatch(pipeline: pipeline,
-            threadCount: MTLSize(width: output.width, height: output.height, depth: 1),
-            textures: [0: input, 1: output], buffers: [0: buffer], waitUntilCompleted: true)
-        let outputImage = try bridge.makeImage(from: output)
-        let bounds = CGRect(x: 0, y: 0, width: output.width, height: output.height)
+
+        commandBuffer.commit()
+        try dispatcher.waitForCompletion(commandBuffer)
+        let outputImage = try bridge.makeImage(from: current)
+        let bounds = CGRect(x: 0, y: 0, width: current.width, height: current.height)
         guard let cgImage = context.metalImageContext?.createCGImage(outputImage, from: bounds) else {
             throw MetalTextureBridgeError.imageConversionFailed
         }
         return CIImage(cgImage: cgImage)
-    }
-}
+    }}

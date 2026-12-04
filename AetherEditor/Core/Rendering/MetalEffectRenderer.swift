@@ -32,19 +32,21 @@ final class MetalEffectRenderer {
         image: UIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
-        backend: RenderingBackend = .automatic
+        backend: RenderingBackend = .automatic,
+        textureQuality: MetalTextureQuality = .preview
     ) -> UIImage? {
-        try? renderThrowing(image: image, effects: effects, packageEffects: packageEffects, backend: backend)
+        try? renderThrowing(image: image, effects: effects, packageEffects: packageEffects, backend: backend, textureQuality: textureQuality)
     }
 
     func renderThrowing(
         image: UIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
-        backend: RenderingBackend = .automatic
+        backend: RenderingBackend = .automatic,
+        textureQuality: MetalTextureQuality = .preview
     ) throws -> UIImage? {
         guard let cgImage = image.cgImage else { return nil }
-        let context = try deviceManager.makeRenderContext(backend: backend)
+        let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
         let useMetalPackages = backend != .cpu && deviceManager.isGPUAvailable
         if !packageEffects.isEmpty && !useMetalPackages {
             throw EffectPackageError.missingMetalDevice

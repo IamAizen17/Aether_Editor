@@ -111,7 +111,8 @@ final class TimelineFrameCompositor {
                 requestID: requestID,
                 soloLayerID: soloLayerID,
                 hiddenLayerID: hiddenLayerID,
-                isRealTimePlayback: isRealTimePlayback
+                isRealTimePlayback: isRealTimePlayback,
+                textureQuality: textureQuality
             ) else { continue }
             previewQualityController.record(
                 renderDuration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
@@ -143,7 +144,8 @@ final class TimelineFrameCompositor {
         requestID: UUID? = nil,
         soloLayerID: UUID? = nil,
         hiddenLayerID: UUID? = nil,
-        isRealTimePlayback: Bool = true
+        isRealTimePlayback: Bool = true,
+        textureQuality: MetalTextureQuality = .preview
     ) async -> UIImage? {
         let signpostID = OSSignpostID(log: Self.performanceLog)
         os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID, "frame=%d depth=%d", frame, depth)
@@ -188,10 +190,10 @@ final class TimelineFrameCompositor {
                 let packageEffects: [PackageEffectNode]
                 do { packageEffects = try packageEffectNodes(for: layer, atFrame: frame) } catch { return nil }
                 if packageEffects.isEmpty {
-                    composite = effectRenderer.render(image: composite, effects: layer.effects ?? []) ?? composite
+                    composite = effectRenderer.render(image: composite, effects: layer.effects ?? [], textureQuality: textureQuality) ?? composite
                 } else {
                     do {
-                        guard let effected = try effectRenderer.renderThrowing(image: composite, effects: layer.effects ?? [], packageEffects: packageEffects) else { return nil }
+                        guard let effected = try effectRenderer.renderThrowing(image: composite, effects: layer.effects ?? [], packageEffects: packageEffects, textureQuality: textureQuality) else { return nil }
                         composite = effected
                     } catch {
                         return nil
@@ -212,17 +214,18 @@ final class TimelineFrameCompositor {
                 requestID: activeRequestID,
                 renderScale: renderScale,
                 usePrecompositionCache: usePrecompositionCache,
-                isRealTimePlayback: isRealTimePlayback
+                isRealTimePlayback: isRealTimePlayback,
+                textureQuality: textureQuality
             ) else { continue }
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
             let packageEffects: [PackageEffectNode]
             do { packageEffects = try packageEffectNodes(for: layer, atFrame: frame) } catch { return nil }
             if packageEffects.isEmpty {
-                rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
+                rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? [], textureQuality: textureQuality) ?? rendered
             } else {
                 do {
-                    guard let effected = try effectRenderer.renderThrowing(image: rendered, effects: layer.effects ?? [], packageEffects: packageEffects) else { return nil }
+                    guard let effected = try effectRenderer.renderThrowing(image: rendered, effects: layer.effects ?? [], packageEffects: packageEffects, textureQuality: textureQuality) else { return nil }
                     rendered = effected
                 } catch {
                     return nil
@@ -422,7 +425,8 @@ final class TimelineFrameCompositor {
         requestID: UUID,
         renderScale: CGFloat,
         usePrecompositionCache: Bool,
-        isRealTimePlayback: Bool
+        isRealTimePlayback: Bool,
+        textureQuality: MetalTextureQuality
     ) async -> UIImage? {
         switch layer.source {
         case .media:
@@ -503,7 +507,8 @@ final class TimelineFrameCompositor {
                 renderScaleOverride: renderScale,
                 usePrecompositionCache: usePrecompositionCache,
                 requestID: requestID,
-                isRealTimePlayback: isRealTimePlayback
+                isRealTimePlayback: isRealTimePlayback,
+                textureQuality: textureQuality
             )
             guard requestCoordinator.isCurrent(requestID) else { return nil }
             if usePrecompositionCache, let rendered {

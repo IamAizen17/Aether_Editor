@@ -22,6 +22,7 @@ final class MetalDeviceManager {
     let pipelineCache: MetalPipelineCache?
     let texturePool: MetalTexturePool?
     let computeDispatcher: MetalComputeDispatcher?
+    let texturePixelFormat: MTLPixelFormat
 
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         self.device = device
@@ -71,7 +72,8 @@ final class MetalDeviceManager {
     func makeRenderContext(
         backend: RenderingBackend = .automatic,
         frameIndex: Int? = nil,
-        renderSize: CGSize? = nil
+        renderSize: CGSize? = nil,
+        textureQuality: MetalTextureQuality = .final
     ) throws -> RenderContext {
         RenderContext(
             backend: backend,
@@ -82,7 +84,8 @@ final class MetalDeviceManager {
             metalImageContext: gpuImageContext,
             pipelineCache: pipelineCache,
             texturePool: texturePool,
-            computeDispatcher: computeDispatcher
+            computeDispatcher: computeDispatcher,
+            texturePixelFormat: textureQuality.pixelFormat
         )
     }
 }
@@ -107,7 +110,8 @@ struct RenderContext {
         metalImageContext: CIContext? = nil,
         pipelineCache: MetalPipelineCache? = nil,
         texturePool: MetalTexturePool? = nil,
-        computeDispatcher: MetalComputeDispatcher? = nil
+        computeDispatcher: MetalComputeDispatcher? = nil,
+        texturePixelFormat: MTLPixelFormat = .rgba16Float
     ) {
         self.backend = backend
         self.imageContext = imageContext
@@ -118,5 +122,6 @@ struct RenderContext {
         self.pipelineCache = pipelineCache
         self.texturePool = texturePool
         self.computeDispatcher = computeDispatcher
+        self.texturePixelFormat = texturePixelFormat
     }
 }
