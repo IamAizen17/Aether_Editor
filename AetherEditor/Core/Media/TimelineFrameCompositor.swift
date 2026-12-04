@@ -2,8 +2,13 @@ import AVFoundation
 import CoreImage
 import Foundation
 import UIKit
+import os
 
 final class TimelineFrameCompositor {
+    private static let performanceLog = OSLog(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
+        category: "PreviewPerformance"
+    )
     private var generators: [String: AVAssetImageGenerator] = [:]
     private var generatorAccessOrder: [String] = []
     private let maximumGeneratorCount = 6
@@ -135,6 +140,11 @@ final class TimelineFrameCompositor {
         soloLayerID: UUID? = nil,
         hiddenLayerID: UUID? = nil
     ) async -> UIImage? {
+        let signpostID = OSSignpostID(log: Self.performanceLog)
+        os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID, "frame=%d depth=%d", frame, depth)
+        defer {
+            os_signpost(.end, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID)
+        }
         let renderStartedAt = ProcessInfo.processInfo.systemUptime
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
         let previewDimension = previewDimension(for: project.previewSettings.quality)

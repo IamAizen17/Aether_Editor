@@ -2,9 +2,14 @@ import AVFoundation
 import Combine
 import Foundation
 import UIKit
+import os
 
 @MainActor
 final class PreviewFrameCache: ObservableObject {
+    private static let performanceLog = OSLog(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
+        category: "PreviewPerformance"
+    )
     @Published private(set) var cachedFrameCount = 0
 
     private let memory = NSCache<NSString, UIImage>()
@@ -177,6 +182,11 @@ final class PreviewFrameCache: ObservableObject {
         frame: Int,
         cacheVariant: String = "default"
     ) -> UIImage? {
+        let signpostID = OSSignpostID(log: Self.performanceLog)
+        os_signpost(.begin, log: Self.performanceLog, name: "PreviewCache.precompositionFrame", signpostID: signpostID, "frame=%d", frame)
+        defer {
+            os_signpost(.end, log: Self.performanceLog, name: "PreviewCache.precompositionFrame", signpostID: signpostID)
+        }
         let variant = normalizedCacheVariant(cacheVariant)
         let key = precompositionKey(projectID, compositionID, revision, frame, variant: variant)
         if let image = memory.object(forKey: key as NSString) { return image }
@@ -196,6 +206,11 @@ final class PreviewFrameCache: ObservableObject {
         maxDistance: Int = 3,
         cacheVariant: String = "default"
     ) -> (frame: Int, image: UIImage)? {
+        let signpostID = OSSignpostID(log: Self.performanceLog)
+        os_signpost(.begin, log: Self.performanceLog, name: "PreviewCache.nearestPrecompositionFrame", signpostID: signpostID, "frame=%d", frame)
+        defer {
+            os_signpost(.end, log: Self.performanceLog, name: "PreviewCache.nearestPrecompositionFrame", signpostID: signpostID)
+        }
         let variant = normalizedCacheVariant(cacheVariant)
         let candidates = precompositionFrameKeys.values
             .filter {
