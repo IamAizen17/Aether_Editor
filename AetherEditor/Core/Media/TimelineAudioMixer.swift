@@ -26,8 +26,7 @@ final class TimelineAudioMixer {
 
         let output = AVMutableComposition()
         let frameRate = Int32(TimelineTimebase.normalizedFrameRate(composition.frameRate))
-        var assets: [UUID: AVURLAsset] = [:]
-        var sourceTracks: [UUID: [AVAssetTrack]] = [:]
+        var sourceAssets: [UUID: (asset: AVURLAsset, tracks: [AVAssetTrack])] = [:]
         var mixParameters: [AVAudioMixInputParameters] = []
 
         for segment in segments {

@@ -318,6 +318,7 @@ struct EditorWorkspaceView: View {
         previewCache.configure(projectID: project.id)
         ensureTimelineClips()
         configurePlayer()
+        refreshAudioMix()
         inspectMediaDurations(project.media)
         schedulePrecompositionPrefetch()
     }
@@ -1515,6 +1516,7 @@ struct EditorWorkspaceView: View {
         let bounded = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
         currentTime = bounded
         playbackDriver.seek(to: boundedFrame)
+        audioMixPlayer?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         frameCache.removeAll()
         previewCache.cancelPrefetch()
         compositionPrefetchTask?.cancel()
