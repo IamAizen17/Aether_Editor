@@ -126,3 +126,7 @@ Audio scheduling recursively walks nested precompositions while tracking absolut
 
 ## Audio waveform cache
 Audio waveform data is generated from float32 PCM in bounded 8,192-frame chunks and reduced to a fixed peak envelope. Cache identity includes standardized file path, file size, modification time and sample count. Timeline rendering slices the envelope by each clip's source in-point and playback duration. Decoding runs at utility priority, propagates cancellation, and is paused on background; waveform data remains in the app cache for reuse.
+
+
+## Layer preset persistence
+Layer presets are stored as versioned Codable model records in app-owned Application Support storage. A preset captures transform, border, shadow, blend mode, built-in effect values, package-effect values, and shape/text styling when applicable. Applying a preset updates only compatible shape/text-specific properties while reusing the target layer's identity, source, clips and timeline placement. Presets are local to the app installation and are not embedded in project packages.
