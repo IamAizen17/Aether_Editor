@@ -45,7 +45,7 @@ struct NewProjectPanel: View {
                         Text("NEW COMPOSITION")
                             .font(.system(size: 19, weight: .black, design: .monospaced))
                             .tracking(2.1)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AetherTheme.primaryText)
                             .multilineTextAlignment(.center)
                         Text("Set up your canvas before entering the editor.")
                             .font(.system(size: 12)).foregroundStyle(AetherTheme.secondaryText)
@@ -226,7 +226,7 @@ struct NewProjectPanel: View {
 
     private func settingValue(_ value: String) -> some View {
         HStack {
-            Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+            Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
             Spacer()
             Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(AetherTheme.secondaryText)
         }
