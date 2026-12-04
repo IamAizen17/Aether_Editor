@@ -151,7 +151,7 @@ Parameter IDs and order must be versioned. If a parameter is renamed visually, p
 
 Each effect instance owns its own parameter values and keyframes. The host evaluates animated values at the composition frame before packing shader parameters. The shader should be a deterministic function of the input texture, evaluated parameters and declared frame context.
 
-The target effect stack follows these rules:
+The target effect stack follows these rules, matching Alight Motion's public per-effect and whole-stack copy/paste workflows:
 
 1. All built-in and third-party effects appear in one ordered stack.
 2. Stack order is explicit and preserved by save/load, duplicate, copy/paste and export.
@@ -160,6 +160,7 @@ The target effect stack follows these rules:
 5. Copy/paste duplicates the full effect instance, including keyframes, enabled state and parameter values.
 6. Reordering an effect changes the render graph order and cache identity.
 7. Unsupported or missing package versions produce an actionable error. They must not silently fall back to a different effect.
+8. Copy Effect duplicates one complete effect instance; Copy Effects duplicates the ordered stack. Both operations preserve parameter values, keyframes and enabled state.
 
 ## 6. Rendering and performance contract
 
@@ -178,7 +179,11 @@ Aether package authoring requirements:
 - Handle cancellation and failed command buffers without exposing partial output.
 - Do not claim GPU, multi-frame or deterministic capabilities unless the host has verified them.
 
-## 7. Build, install and test
+## 7. Preview performance guidance
+
+Alight Motion's public iOS performance guidance recommends avoiding unnecessary 4K work, matching source resolution/frame rate to the composition, limiting heavy blur/glow/shadow effects on many simultaneous layers, and disabling nonessential layers while editing. It notes that iOS automatically manages preview resolution. Aether therefore keeps export quality independent from preview quality, uses memory/thermal-aware Auto preview sizing, and should profile actual frame time before raising resolution. Do not promise a fixed frame rate based only on the device model.
+
+## 8. Build, install and test
 
 For a bundled effect:
 
@@ -195,7 +200,7 @@ For a bundled effect:
 
 For an imported effect, the same validator and compiler are used. Installation is staged and atomic. Metal source is executable code, not inert data. Manifest validation does not sandbox a malicious shader; publisher identity, signing, trust prompts and update policy remain necessary before a public third-party marketplace.
 
-## 8. Reference sources
+## 9. Reference sources
 
 - [After Effects SDK: Parameters](https://ae-plugins.docsforadobe.dev/effect-basics/parameters/)
 - [After Effects SDK: PF_ParamDef](https://ae-plugins.docsforadobe.dev/effect-basics/PF_ParamDef/)
@@ -206,4 +211,9 @@ For an imported effect, the same validator and compiler are used. Installation i
 - [Alight Motion Brightness / Contrast](https://guide.alightmotion.com/effects/brightness-contrast)
 - [Alight Motion Motion Blur](https://guide.alightmotion.com/effects/motion-blur)
 - [Alight Motion Soft Glow](https://guide.alightmotion.com/effects/soft-glow)
+- [Alight Motion Light Glow](https://guide.alightmotion.com/effects/light-glow)
+- [Alight Motion Copy and Paste Effects](https://support.alightmotion.com/hc/en-us/articles/13725250940689-How-do-I-copy-and-paste-effects)
+- [Alight Motion Performance Guide](https://support.alightmotion.com/hc/en-us/articles/10537513451793-Performance-Guide)
+- [Alight Motion Extract Audio workflow](https://support.alightmotion.com/hc/en-us/articles/13398462602257-How-do-I-extract-audio-from-a-video-layer)
+- [Alight Motion custom font import](https://support.alightmotion.com/hc/en-us/articles/10536992041617-How-do-I-import-my-own-fonts)
 - [Alight Motion Effects Guide](https://support.alightmotion.com/hc/en-us/articles/10536991943569-Effects-Guide)
