@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreImage
 import Foundation
+import Metal
 import XCTest
 @testable import AetherEditor
 
@@ -666,5 +667,59 @@ final class RenderGraphTests: XCTestCase {
         XCTAssertFalse(manager.isGPUAvailable)
         XCTAssertNotNil(context.imageContext)
         XCTAssertThrowsError(try manager.makeRenderContext(backend: .gpu))
+    }
+}
+
+
+final class MetalExecutionTests: XCTestCase {
+    func testMetalShaderCompilationPipelineDispatchAndTextureReuse() throws {
+        guard let device = MTLCreateSystemDefaultDevice(),
+              let commandQueue = device.makeCommandQueue() else {
+            throw XCTSkip("Metal is unavailable on this test device.")
+        }
+
+        let source = """
+        #include <metal_stdlib>
+        using namespace metal;
+
+        kernel void fillTexture(
+            texture2d<float, access::write> output [[texture(0)]],
+            uint2 position [[thread_position_in_grid]]
+        ) {
+            if (position.x < output.get_width() && position.y < output.get_height()) {
+                output.write(float4(0.25, 0.5, 0.75, 1.0), position);
+            }
+        }
+        """
+
+        let compiler = MetalShaderCompiler(device: device)
+        let library = try compiler.compile(source: source)
+        let cache = MetalPipelineCache(device: device)
+        let pipeline = try cache.pipeline(
+            library: library,
+            functionName: "fillTexture",
+            cacheKey: "render-foundation-fill-texture-v1"
+        )
+        let cachedPipeline = try cache.pipeline(
+            library: library,
+            functionName: "fillTexture",
+            cacheKey: "render-foundation-fill-texture-v1"
+        )
+        XCTAssertTrue(pipeline === cachedPipeline)
+
+        let pool = MetalTexturePool(device: device, maximumPooledTextures: 2, maximumPooledBytes: 1_024)
+        let texture = try XCTUnwrap(pool.acquire(width: 8, height: 8, pixelFormat: .rgba8Unorm))
+        let dispatcher = MetalComputeDispatcher(commandQueue: commandQueue)
+        let commandBuffer = try dispatcher.dispatch(
+            pipeline: pipeline,
+            threadCount: MTLSize(width: 8, height: 8, depth: 1),
+            textures: [0: texture],
+            waitUntilCompleted: true
+        )
+
+        XCTAssertEqual(commandBuffer.status, .completed)
+        pool.recycle(texture)
+        let reusedTexture = try XCTUnwrap(pool.acquire(width: 8, height: 8, pixelFormat: .rgba8Unorm))
+        XCTAssertTrue(texture === reusedTexture)
     }
 }
