@@ -92,6 +92,7 @@ struct EditorWorkspaceView: View {
     @State private var showingAudioSettings = false
     @State private var showingSpeedSettings = false
     @State private var showingTextSettings = false
+    @State private var showingTransformSettings = false
     @State private var showingBlendSettings = false
     @State private var mediaInformationAsset: MediaAsset?
     @State private var showingExportSheet = false
@@ -250,6 +251,18 @@ struct EditorWorkspaceView: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingTransformSettings) {
+            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
+               let composition = activeComposition {
+                LayerTransformPanel(
+                    transform: layer.transform,
+                    compositionSize: CGSize(width: composition.width, height: composition.height),
+                    onApply: updateSelectedLayerTransform
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
         }
         .sheet(isPresented: $showingTextSettings) {
             if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
@@ -2197,6 +2210,8 @@ struct EditorWorkspaceView: View {
             showingSpeedSettings = true
         case "Edit Text":
             showingTextSettings = true
+        case "Move and Transform":
+            showingTransformSettings = true
         case "Volume":
             showingAudioSettings = true
         case "Cut From Left", "Split From Center", "Cut From Right":
@@ -2215,8 +2230,10 @@ struct EditorWorkspaceView: View {
             showingEffectsPanel = true
         case "Blending and Opacity":
             showingBlendSettings = true
-        case "Border and Shadow", "Edit Shape", "Move and Transform", "Presets":
-            showNotice("\(action) controls will open here when the layer property and rendering systems are connected.")
+        case "Edit Shape":
+            showingShapePicker = true
+        case "Border and Shadow", "Presets":
+            showNotice("\(action) controls are being connected to the layer appearance engine.")
         default:
             showNotice("\(action) is not available yet.")
         }
@@ -2541,6 +2558,16 @@ struct EditorWorkspaceView: View {
         selectedAssetIDs = [id]
         isSelectionMode = false
         showingTextSettings = true
+    }
+
+    private func updateSelectedLayerTransform(_ transform: TimelineTransform) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].transform = transform
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
     }
 
     private func updateSelectedTextSettings(_ text: String, _ style: TimelineTextStyle) {
