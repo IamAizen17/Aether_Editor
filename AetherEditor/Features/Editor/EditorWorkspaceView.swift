@@ -39,7 +39,7 @@ struct EditorWorkspaceView: View {
                         VStack(spacing: 0) {
                             previewArea
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            transportBar(showTimelineControl: true)(showTimelineControl: false)
+                            transportBar(showTimelineControl: false)
                         }
                         Rectangle().fill(AetherTheme.separator).frame(width: 1)
                         timelineColumn(isWide: true)
@@ -48,7 +48,7 @@ struct EditorWorkspaceView: View {
                 } else {
                     previewArea
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    transportBar
+                    transportBar(showTimelineControl: true)
                     timelineColumn(isWide: false)
                         .frame(height: timelineExpanded ? geometry.size.height * 0.58 : 245)
                     EditorToolDock(selection: $selectedTool, onImport: { showingImporter = true })
