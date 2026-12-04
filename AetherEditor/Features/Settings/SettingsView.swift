@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage("aether.defaults.resolution") private var resolution = "1080p"
     @AppStorage("aether.defaults.fps") private var frameRate = 30
     @AppStorage("aether.defaults.background") private var background = "#080B0C"
+    @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @AppStorage("aether.app.language") private var language = "system"
     @AppStorage("aether.theme") private var theme = "Aether Default"
     @AppStorage("aether.theme.background") private var customThemeBackground = "#080B0C"
@@ -121,6 +122,23 @@ struct SettingsView: View {
                         Text("Arabic").tag("ar")
                         Text("Japanese").tag("ja")
                     }.tint(AetherTheme.accent)
+                }
+
+
+                section("PERFORMANCE", "Control preview decoding and temporary frame storage.") {
+                    Toggle(isOn: $cacheFramesWhenIdle) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Cache Frames When Idle")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AetherTheme.primaryText)
+                            Text("Decode upcoming preview frames in the background, reuse them while scrubbing, and discard frames outside the active window.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AetherTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(AetherTheme.accent)
+                    .accessibilityLabel("Cache frames when idle")
                 }
 
                 section("STORAGE", "Project files and disposable cache are stored separately.") {
