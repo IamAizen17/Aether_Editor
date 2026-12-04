@@ -27,10 +27,13 @@ private struct ImportedPhotoVideo: Transferable {
 struct EditorWorkspaceView: View {
     @EnvironmentObject private var store: ProjectStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var project: EditorProject
     @State private var player: AVPlayer?
     @State private var loopObserver: Any?
     @StateObject private var frameCache = DecodedFrameCache()
+    @StateObject private var previewCache = PreviewFrameCache()
+    @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @State private var selectedAssetID: UUID?
     @State private var selectedAssetIDs: Set<UUID> = []
     @State private var isSelectionMode = false
@@ -75,22 +78,46 @@ struct EditorWorkspaceView: View {
         _previewQuality = State(initialValue: project.previewSettings.quality)
     }
 
-    private var selectedAsset: MediaAsset? { project.media.first { $0.id == selectedAssetID } }
-    private var selectedAssets: [MediaAsset] { project.media.filter { selectedAssetIDs.contains($0.id) } }
-    private var timelineMedia: [MediaAsset] {
-        if isSelectionMode || selectedAssetIDs.isEmpty { return project.media }
-        return project.media.filter { selectedAssetIDs.contains($0.id) }
+    private var rootComposition: TimelineComposition? {
+        project.compositions.first { $0.id == project.rootCompositionID }
     }
+
+    private var timelineMedia: [MediaAsset] {
+        guard let rootComposition else { return project.media }
+        return rootComposition.layers.sorted { $0.trackIndex < $1.trackIndex }.compactMap { layer in
+            switch layer.source {
+            case .media:
+                return project.media.first { $0.id == layer.sourceMediaID }
+            case .precomposition:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .precomposition, compositionID: layer.precompositionID, importedAt: project.createdAt)
+            case .shape:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .shape, shape: layer.shape, importedAt: project.createdAt)
+            case .text:
+                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .text, textContent: layer.text, importedAt: project.createdAt)
+            }
+        }
+    }
+
+    private var timelineClips: [TimelineClip] {
+        guard let rootComposition else { return project.clips }
+        return rootComposition.layers.flatMap { layer in
+            if layer.source == .media { return layer.clips }
+            return [TimelineClip(id: layer.id, mediaID: layer.id, trackIndex: layer.trackIndex, startFrame: layer.startFrame, durationFrames: layer.durationFrames)]
+        }
+    }
+
+    private var selectedAsset: MediaAsset? { timelineMedia.first { $0.id == selectedAssetID } }
+    private var selectedAssets: [MediaAsset] { timelineMedia.filter { selectedAssetIDs.contains($0.id) } }
     private var currentFrame: Int { frameCache.latestFrameIndex ?? TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate) }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
     private var timelineDuration: Double {
-        let clipEndFrame = project.clips.map(\.endFrame).max() ?? 0
-        let clipDuration = TimelineTimebase.seconds(for: clipEndFrame, frameRate: project.frameRate)
-        return max(max(project.duration, clipDuration), 1)
+        let frames = rootComposition?.durationFrames ?? project.clips.map(\.endFrame).max() ?? 0
+        return max(TimelineTimebase.seconds(for: frames, frameRate: project.frameRate), project.duration, 1)
     }
     private var selectedURL: URL? {
-        guard let selectedAsset else { return nil }
-        return try? repository.mediaURL(for: selectedAsset, projectID: project.id)
+        guard let selectedAsset, [.video, .image, .audio].contains(selectedAsset.kind),
+              let source = project.media.first(where: { $0.id == selectedAsset.id }) else { return nil }
+        return try? repository.mediaURL(for: source, projectID: project.id)
     }
 
     var body: some View {
@@ -142,9 +169,12 @@ struct EditorWorkspaceView: View {
             .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedAssetIDs)
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: timelineExpanded)
             .onAppear {
+                previewCache.configure(projectID: project.id)
                 ensureTimelineClips()
                 configurePlayer()
                 inspectMediaDurations(project.media)
+                scheduleSelectedFramePrefetch(idle: true)
+                schedulePrecompositionPrefetch()
             }
             .onChange(of: selectedAssetID) { _ in
                 configurePlayer()
@@ -156,11 +186,12 @@ struct EditorWorkspaceView: View {
             }
             .onChange(of: project.previewSettings.quality) { quality in previewQuality = quality }
             .onChange(of: project.media) { media in
-                selectedAssetIDs = Set(selectedAssetIDs.filter { id in media.contains(where: { $0.id == id }) })
-                if let selectedAssetID = selectedAssetID, !media.contains(where: { $0.id == selectedAssetID }) {
+                ensureTimelineClips()
+                let availableIDs = Set(timelineMedia.map(\.id))
+                selectedAssetIDs = Set(selectedAssetIDs.filter { availableIDs.contains($0) })
+                if let selectedAssetID = selectedAssetID, !availableIDs.contains(selectedAssetID) {
                     self.selectedAssetID = selectedAssetIDs.first
                 }
-                ensureTimelineClips()
                 inspectMediaDurations(media)
             }
             .onChange(of: selectedPhotoItems) { items in
@@ -170,6 +201,18 @@ struct EditorWorkspaceView: View {
             .onDisappear {
                 player?.pause()
                 removeLoopObserver()
+                frameCache.removeAll()
+                previewCache.close(projectID: project.id)
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase == .background {
+                    frameCache.removeAll()
+                    previewCache.clearAll()
+                }
+            }
+            .onChange(of: cacheFramesWhenIdle) { enabled in
+                if enabled { scheduleSelectedFramePrefetch(idle: true) }
+                else { previewCache.cancelPrefetch() }
             }
             .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: importMode == .audio ? [.audio] : [.movie, .video, .image, .audio], allowsMultipleSelection: replaceTargetID == nil) { result in
@@ -361,16 +404,13 @@ struct EditorWorkspaceView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             multiHeaderButton("square.stack.3d.up", "Precompose") {
-                guard selectedAssetIDs.count > 1 else { showNotice("Select at least two layers to precompose."); return }
-                showNotice("Precompose will move all selected layers into a nested composition and replace them with one composition layer. The nested-composition renderer is still required.")
+                precomposeSelected(matteMode: nil, excludeTopLayer: false)
             }
             multiHeaderButton("rectangle.on.rectangle", "Precompose with mask") {
-                guard selectedAssetIDs.count > 1 else { showNotice("Select at least two layers to precompose."); return }
-                showNotice("Precompose with Mask will precompose the selected fill layers, keep the topmost selected layer outside the new composition, and use that layer as an Alpha Matte for the resulting precomp.")
+                precomposeSelected(matteMode: .alpha, excludeTopLayer: false)
             }
             multiHeaderButton("rectangle.on.rectangle.slash", "Precompose excluding top matte") {
-                guard selectedAssetIDs.count > 1 else { showNotice("Select at least two layers to precompose."); return }
-                showNotice("Precompose Excluding Top Layer will precompose the selected layers below the topmost one and leave the topmost layer in the parent composition as a normal, unlinked layer.")
+                precomposeSelected(matteMode: nil, excludeTopLayer: true)
             }
             multiHeaderButton("point.3.connected.trianglepath.dotted", "Parenting") {
                 showNotice("Parenting requires the transform hierarchy and null-object engine.")
@@ -584,7 +624,7 @@ struct EditorWorkspaceView: View {
     private var timelinePanel: some View {
         TimelinePanel(
             media: timelineMedia,
-            clips: project.clips,
+            clips: timelineClips,
             selectedAssetID: $selectedAssetID,
             selectedAssetIDs: $selectedAssetIDs,
             isSelectionMode: $isSelectionMode,
@@ -594,7 +634,8 @@ struct EditorWorkspaceView: View {
             currentTime: $currentTime,
             duration: timelineDuration,
             frameRate: project.frameRate,
-            onSeek: seekTimeline
+            onSeek: seekTimeline,
+            onMoveClip: moveTimelineClip
         )
     }
 
@@ -631,7 +672,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in rootComposition.flatMap { previewCache.precompositionFrame(projectID: project.id, compositionID: id, revision: project.compositions.first(where: { $0.id == id })?.revision ?? 0, frame: currentFrame) } } : nil, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -779,8 +820,8 @@ struct EditorWorkspaceView: View {
     private enum ClipAlignment { case left, center, right }
 
     private func selectAllLayers() {
-        selectedAssetIDs = Set(project.media.map(\.id))
-        selectedAssetID = project.media.first?.id
+        selectedAssetIDs = Set(timelineMedia.map(\.id))
+        selectedAssetID = timelineMedia.first?.id
         isSelectionMode = true
     }
 
@@ -792,40 +833,60 @@ struct EditorWorkspaceView: View {
 
     private func invertLayerSelection() {
         let current = selectedAssetIDs
-        selectedAssetIDs = Set(project.media.map(\.id).filter { !current.contains($0) })
+        selectedAssetIDs = Set(timelineMedia.map(\.id).filter { !current.contains($0) })
         selectedAssetID = selectedAssetIDs.first
         isSelectionMode = true
     }
 
     private func deleteSelectedLayers() {
         let ids = selectedAssetIDs
-        for asset in project.media.filter({ ids.contains($0.id) }) {
-            project = store.removeMedia(asset, from: project)
+        for asset in selectedAssets {
+            if [.precomposition, .shape, .text].contains(asset.kind) {
+                removeGraphLayer(asset.id)
+            } else {
+                project = store.removeMedia(asset, from: project)
+            }
         }
         clearLayerSelection()
     }
 
     private func duplicateSelectedLayers() {
         let assets = selectedAssets
+        var duplicatedIDs: [UUID] = []
         for asset in assets {
-            var duplicate = asset
-            duplicate.id = UUID()
-            duplicate.originalName = "\(asset.originalName) Copy"
-            project.media.append(duplicate)
-            let sourceClips = project.clips.filter { $0.mediaID == asset.id }
-            project.clips.append(contentsOf: sourceClips.map { clip in
-                var copy = clip
+            if let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }),
+               let layerIndex = project.compositions[rootIndex].layers.firstIndex(where: { $0.id == asset.id }) {
+                var copy = project.compositions[rootIndex].layers[layerIndex]
                 copy.id = UUID()
-                copy.mediaID = duplicate.id
-                copy.trackIndex = project.media.count - 1
+                copy.name += " Copy"
+                copy.trackIndex = (project.compositions[rootIndex].layers.map(\.trackIndex).max() ?? 0) + 1
                 copy.startFrame += max(project.frameRate, 1)
-                return copy
-            })
+                project.compositions[rootIndex].layers.append(copy)
+                project.compositions[rootIndex].revision += 1
+                duplicatedIDs.append(copy.id)
+            } else if let source = project.media.first(where: { $0.id == asset.id }) {
+                var duplicate = source
+                duplicate.id = UUID()
+                duplicate.originalName = "\(source.originalName) Copy"
+                project.media.append(duplicate)
+                let sourceClips = project.clips.filter { $0.mediaID == source.id }
+                let copied = sourceClips.map { clip -> TimelineClip in
+                    var copy = clip
+                    copy.id = UUID()
+                    copy.mediaID = duplicate.id
+                    copy.trackIndex = project.media.count - 1
+                    copy.startFrame += max(project.frameRate, 1)
+                    return copy
+                }
+                project.clips.append(contentsOf: copied)
+                duplicatedIDs.append(duplicate.id)
+            }
         }
+        TimelineGraphEngine.synchronizeRoot(project: &project)
         store.save(project)
-        selectedAssetIDs = Set(project.media.suffix(assets.count).map(\.id))
-        selectedAssetID = selectedAssetIDs.first
-        isSelectionMode = selectedAssetIDs.count > 1
+        selectedAssetIDs = Set(duplicatedIDs)
+        selectedAssetID = duplicatedIDs.first
+        isSelectionMode = duplicatedIDs.count > 1
     }
 
     private func pullSelectedClipsToPlayhead(preserveSpacing: Bool) {
@@ -879,8 +940,10 @@ struct EditorWorkspaceView: View {
     private func ensureTimelineClips() {
         let durationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
         let clips = TimelineEngine.ensureClips(media: project.media, existing: project.clips, frameRate: project.frameRate, defaultDurationFrames: durationFrames)
-        guard clips != project.clips else { return }
+        let previousCompositions = project.compositions
         project.clips = clips
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+        guard clips != project.clips || previousCompositions != project.compositions else { return }
         store.save(project)
     }
 
@@ -964,8 +1027,10 @@ struct EditorWorkspaceView: View {
             let sourceFrame = clip.sourceStartFrame + Int((Double(localFrames) * clip.playbackRate).rounded())
             let sourceTime = TimelineTimebase.seconds(for: sourceFrame, frameRate: project.frameRate)
             player?.seek(to: CMTime(seconds: sourceTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            scheduleSelectedFramePrefetch(sourceFrame: sourceFrame, idle: true)
         } else {
             player?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            scheduleSelectedFramePrefetch(sourceFrame: boundedFrame, idle: true)
         }
     }
 
@@ -1016,6 +1081,7 @@ struct EditorWorkspaceView: View {
                 let compositionFrame = (selectedClip?.startFrame ?? 0) + Int((Double(localFrames) / (selectedClip?.playbackRate ?? 1)).rounded())
                 currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate)
             }
+            if cacheFramesWhenIdle, sourceFrame.isMultiple(of: 12) { scheduleSelectedFramePrefetch(sourceFrame: selectedClip.map { clip in clip.sourceStartFrame + max(sourceFrame - clip.startFrame, 0) } ?? sourceFrame, idle: false) }
             if let output {
                 let outputTime = output.itemTime(forHostTime: CACurrentMediaTime())
                 if output.hasNewPixelBuffer(forItemTime: outputTime) {
@@ -1037,8 +1103,10 @@ struct EditorWorkspaceView: View {
             currentTime = TimelineTimebase.seconds(for: selectedClip.startFrame, frameRate: frameRate)
             let sourceStart = TimelineTimebase.seconds(for: selectedClip.sourceStartFrame, frameRate: frameRate)
             newPlayer.seek(to: CMTime(seconds: sourceStart, preferredTimescale: 600))
+            scheduleSelectedFramePrefetch(sourceFrame: selectedClip.sourceStartFrame, idle: true)
         } else {
             currentTime = 0
+            scheduleSelectedFramePrefetch(sourceFrame: 0, idle: true)
         }
         isPlaying = false
     }
@@ -1046,6 +1114,88 @@ struct EditorWorkspaceView: View {
     private func removeLoopObserver() {
         if let loopObserver, let player { player.removeTimeObserver(loopObserver) }
         loopObserver = nil
+    }
+
+
+    private func moveTimelineClip(_ id: UUID, to startFrame: Int, commit: Bool) {
+        guard let index = project.clips.firstIndex(where: { $0.id == id }) else { return }
+        project.clips[index] = TimelineEngine.move(project.clips[index], to: startFrame)
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+        if commit {
+            store.save(project)
+            schedulePrecompositionPrefetch()
+        }
+    }
+
+    private func precomposeSelected(matteMode: TimelineMatteMode?, excludeTopLayer: Bool) {
+        guard selectedAssetIDs.count >= 2 else {
+            showNotice("Select at least two layers to precompose.")
+            return
+        }
+        let name = "Precomp \(project.compositions.count)"
+        guard let compositionID = TimelineGraphEngine.precomposeProject(
+            &project,
+            selectedLayerIDs: selectedAssetIDs,
+            name: name,
+            matteMode: matteMode,
+            excludeTopLayer: excludeTopLayer
+        ) else {
+            showNotice("The selected layers could not be precomposed.")
+            return
+        }
+        store.save(project)
+        previewCache.invalidatePrecomposition(projectID: project.id, compositionID: compositionID, keeping: 0)
+        selectedAssetIDs = Set(project.compositions.first(where: { $0.id == project.rootCompositionID })?.layers.filter { $0.precompositionID == compositionID }.map(\.id) ?? [])
+        selectedAssetID = selectedAssetIDs.first
+        isSelectionMode = false
+        schedulePrecompositionPrefetch()
+    }
+
+    private func removeGraphLayer(_ id: UUID) {
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }),
+              let layer = project.compositions[rootIndex].layers.first(where: { $0.id == id }) else { return }
+        project.compositions[rootIndex].layers.removeAll { $0.id == id }
+        project.compositions[rootIndex].revision += 1
+        if let compositionID = layer.precompositionID {
+            let stillReferenced = project.compositions.contains { composition in
+                composition.layers.contains { $0.precompositionID == compositionID }
+            }
+            if !stillReferenced { project.compositions.removeAll { $0.id == compositionID } }
+        }
+        store.save(project)
+    }
+
+    private func scheduleSelectedFramePrefetch(sourceFrame: Int? = nil, idle: Bool) {
+        guard cacheFramesWhenIdle,
+              let asset = selectedAsset,
+              asset.kind == .video,
+              let url = selectedURL else { return }
+        let clip = project.clips.first { $0.mediaID == asset.id }
+        let currentCompositionFrame = TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate)
+        let local = max(currentCompositionFrame - (clip?.startFrame ?? 0), 0)
+        let resolvedSourceFrame = sourceFrame ?? ((clip?.sourceStartFrame ?? 0) + Int((Double(local) * (clip?.playbackRate ?? 1)).rounded()))
+        previewCache.prefetchAhead(
+            url: url,
+            projectID: project.id,
+            mediaID: asset.id,
+            sourceStartFrame: resolvedSourceFrame,
+            frameRate: project.frameRate,
+            frameCount: 48,
+            idleDelay: idle ? 900_000_000 : 0
+        )
+    }
+
+    private func schedulePrecompositionPrefetch() {
+        guard cacheFramesWhenIdle else { return }
+        let compositions = project.compositions.filter { $0.id != project.rootCompositionID }
+        guard !compositions.isEmpty else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard cacheFramesWhenIdle else { return }
+            for composition in compositions {
+                previewCache.invalidatePrecomposition(projectID: project.id, compositionID: composition.id, keeping: composition.revision)
+            }
+        }
     }
 
     private func addMarker() {
@@ -1077,12 +1227,24 @@ struct EditorWorkspaceView: View {
 
     private func duplicateSelectedLayer() {
         guard let asset = selectedAsset else { return }
-        var copy = asset
-        copy.id = UUID()
-        copy.originalName = "\(asset.originalName) Copy"
-        project.media.append(copy)
-        store.save(project)
-        selectedAssetID = copy.id
+        if let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }),
+           let layerIndex = project.compositions[rootIndex].layers.firstIndex(where: { $0.id == asset.id }) {
+            var copy = project.compositions[rootIndex].layers[layerIndex]
+            copy.id = UUID()
+            copy.name += " Copy"
+            copy.trackIndex = (project.compositions[rootIndex].layers.map(\.trackIndex).max() ?? 0) + 1
+            project.compositions[rootIndex].layers.append(copy)
+            project.compositions[rootIndex].revision += 1
+            store.save(project)
+            selectedAssetID = copy.id
+        } else {
+            guard var copy = project.media.first(where: { $0.id == asset.id }) else { return }
+            copy.id = UUID()
+            copy.originalName = "\(asset.originalName) Copy"
+            project.media.append(copy)
+            store.save(project)
+            selectedAssetID = copy.id
+        }
     }
 
     private func copySelectedLayer() {
@@ -1123,8 +1285,12 @@ struct EditorWorkspaceView: View {
 
     private func deleteSelectedLayer() {
         guard let asset = selectedAsset else { return }
-        if copiedAsset?.relativePath == asset.relativePath { copiedAsset = nil }
-        project = store.removeMedia(asset, from: project)
+        if [.precomposition, .shape, .text].contains(asset.kind) {
+            removeGraphLayer(asset.id)
+        } else if let source = project.media.first(where: { $0.id == asset.id }) {
+            if copiedAsset?.relativePath == source.relativePath { copiedAsset = nil }
+            project = store.removeMedia(source, from: project)
+        }
         selectedAssetID = nil
         layerHidden = false
         layerSolo = false
@@ -1132,19 +1298,19 @@ struct EditorWorkspaceView: View {
     }
 
     private func replaceSelectedMedia() {
-        guard selectedAsset != nil else { return }
+        guard let selectedAsset, [.video, .image, .audio].contains(selectedAsset.kind) else { return }
         replaceTargetID = selectedAssetID
         showingImportSourceDialog = true
     }
 
     private func showMediaInformation() {
         guard let asset = selectedAsset else { return }
-        let url = try? repository.mediaURL(for: asset, projectID: project.id)
+        let url = project.media.first(where: { $0.id == asset.id }).flatMap { try? repository.mediaURL(for: $0, projectID: project.id) }
         let size = url.flatMap { fileURL -> NSNumber? in
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path) else { return nil }
             return attributes[.size] as? NSNumber
         }
-        let sizeText = size.map { ByteCountFormatter.string(fromByteCount: $0.int64Value, countStyle: .file) } ?? "Unavailable"
+        let sizeText = size.map { ByteCountFormatter.string(fromByteCount: $0.int64Value, countStyle: .file) } ?? "Generated layer"
         showNotice("Name: \(asset.originalName)\nType: \(asset.kind.rawValue.capitalized)\nFile size: \(sizeText)\nProject path: \(asset.relativePath)")
     }
 
