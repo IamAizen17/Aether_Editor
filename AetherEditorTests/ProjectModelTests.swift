@@ -1406,7 +1406,7 @@ final class TimelinePackageEffectModelTests: XCTestCase {
         ]
         let values = EffectParameterEvaluator.evaluate(
             definitions: [definition],
-            baseValues: ["intensity": 0.7],
+            baseValues: ["intensity": 1.5],
             keyframes: keyframes,
             atFrame: 5
         )
