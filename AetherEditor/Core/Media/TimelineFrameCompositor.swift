@@ -172,7 +172,7 @@ final class TimelineFrameCompositor {
                 revision: nested.revision,
                 frame: nestedFrame
             ) { return cached }
-            return await render(
+            let rendered = await render(
                 composition: nested,
                 project: project,
                 repository: repository,
@@ -180,6 +180,10 @@ final class TimelineFrameCompositor {
                 frame: nestedFrame,
                 depth: depth + 1
             )
+            if let rendered {
+                cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame)
+            }
+            return rendered
         }
     }
 

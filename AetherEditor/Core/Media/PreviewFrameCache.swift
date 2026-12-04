@@ -40,6 +40,7 @@ final class PreviewFrameCache: ObservableObject {
         guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: sourceFrame),
               let image = UIImage(contentsOfFile: url.path) else { return nil }
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
+        mediaFrameKeys[key] = (projectID, mediaID, sourceFrame)
         return image
     }
 
@@ -123,18 +124,22 @@ final class PreviewFrameCache: ObservableObject {
         let url = directory.appendingPathComponent("\(max(frame, 0)).jpg")
         guard let image = UIImage(contentsOfFile: url.path) else { return nil }
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
+        precompositionFrameKeys[key] = (projectID, compositionID, revision)
         return image
     }
 
     func invalidatePrecomposition(projectID: UUID, compositionID: UUID, keeping revision: Int) {
-        guard let root = cacheRoot(projectID: projectID)?.appendingPathComponent("Precomps/\(compositionID.uuidString)", isDirectory: true) else { return }
-        guard let versions = try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
-        for version in versions where version.lastPathComponent != "v\(revision)" {
-            try? fileManager.removeItem(at: version)
+        let staleKeys = precompositionFrameKeys.compactMap { key, metadata in
+            metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision != revision ? key : nil
         }
-        for (key, metadata) in precompositionFrameKeys where metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision != revision {
+        for key in staleKeys {
             memory.removeObject(forKey: key as NSString)
             precompositionFrameKeys.removeValue(forKey: key)
+        }
+        guard let root = cacheRoot(projectID: projectID)?.appendingPathComponent("Precomps/\(compositionID.uuidString)", isDirectory: true),
+              let versions = try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
+        for version in versions where version.lastPathComponent != "v\(revision)" {
+            try? fileManager.removeItem(at: version)
         }
     }
 
@@ -180,7 +185,10 @@ final class PreviewFrameCache: ObservableObject {
     }
 
     private func prune(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) {
-        for (key, metadata) in mediaFrameKeys where metadata.projectID == projectID && metadata.mediaID == mediaID && !range.contains(metadata.frame) {
+        let staleKeys = mediaFrameKeys.compactMap { key, metadata in
+            metadata.projectID == projectID && metadata.mediaID == mediaID && !range.contains(metadata.frame) ? key : nil
+        }
+        for key in staleKeys {
             memory.removeObject(forKey: key as NSString)
             mediaFrameKeys.removeValue(forKey: key)
         }
