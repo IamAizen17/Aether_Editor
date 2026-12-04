@@ -73,6 +73,7 @@ struct EditorWorkspaceView: View {
     @State private var audioExtractionGeneration = UUID()
     @State private var audioWaveforms: [UUID: AudioWaveformData] = [:]
     @State private var waveformTasks: [UUID: Task<Void, Never>] = [:]
+    @State private var waveformTaskTokens: [UUID: UUID] = [:]
     @State private var audioMixGeneration = UUID()
     @State private var audioMixSignature: String?
     @State private var audioMixPendingSignature: String?
@@ -521,6 +522,7 @@ struct EditorWorkspaceView: View {
         audioExtractionGeneration = UUID()
         for task in waveformTasks.values { task.cancel() }
         waveformTasks.removeAll()
+        waveformTaskTokens.removeAll()
         audioWaveforms.removeAll()
         audioMixGeneration = UUID()
         audioMixSignature = nil
@@ -2423,23 +2425,31 @@ struct EditorWorkspaceView: View {
         for id in Array(waveformTasks.keys) where !activeAudioIDs.contains(id) {
             waveformTasks[id]?.cancel()
             waveformTasks[id] = nil
+            waveformTaskTokens[id] = nil
             audioWaveforms[id] = nil
         }
 
         for mediaID in activeAudioIDs where audioWaveforms[mediaID] == nil && waveformTasks[mediaID] == nil {
             guard let asset = project.media.first(where: { $0.id == mediaID }),
                   let url = try? repository.mediaURL(for: asset, projectID: project.id) else { continue }
+            let token = UUID()
+            waveformTaskTokens[mediaID] = token
             waveformTasks[mediaID] = Task { @MainActor in
+                defer {
+                    if waveformTaskTokens[mediaID] == token {
+                        waveformTasks[mediaID] = nil
+                        waveformTaskTokens[mediaID] = nil
+                    }
+                }
                 do {
                     let waveform = try await AudioWaveformService().waveform(for: url)
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, waveformTaskTokens[mediaID] == token else { return }
                     audioWaveforms[mediaID] = waveform
                 } catch {
-                    if !Task.isCancelled {
+                    if !Task.isCancelled, waveformTaskTokens[mediaID] == token {
                         audioWaveforms[mediaID] = nil
                     }
                 }
-                waveformTasks[mediaID] = nil
             }
         }
     }
