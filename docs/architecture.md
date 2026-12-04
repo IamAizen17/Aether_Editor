@@ -122,3 +122,7 @@ Auto preview resolution starts from a memory-aware device baseline and is capped
 
 ## Nested audio flattening
 Audio scheduling recursively walks nested precompositions while tracking absolute timeline time in seconds. Child frame rates are converted to the root composition timebase for destination and source positions. Parent precomposition visibility, mute, gain and fade boundaries are propagated to child media segments. A visited-composition set prevents cyclic references from recursing indefinitely.
+
+
+## Audio waveform cache
+Audio waveform data is generated from float32 PCM in bounded 8,192-frame chunks and reduced to a fixed peak envelope. Cache identity includes standardized file path, file size, modification time and sample count. Timeline rendering slices the envelope by each clip's source in-point and playback duration. Decoding runs at utility priority, propagates cancellation, and is paused on background; waveform data remains in the app cache for reuse.
