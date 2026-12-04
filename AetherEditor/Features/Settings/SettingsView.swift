@@ -16,6 +16,11 @@ struct SettingsView: View {
     @AppStorage("aether.defaults.fps") private var frameRate = 30
     @AppStorage("aether.defaults.background") private var background = "#080B0C"
     @AppStorage("aether.app.language") private var language = "system"
+    @AppStorage("aether.theme") private var theme = "Aether Default"
+    @AppStorage("aether.theme.background") private var customThemeBackground = "#080B0C"
+    @AppStorage("aether.theme.surface") private var customThemeSurface = "#131719"
+    @AppStorage("aether.theme.elevated") private var customThemeElevated = "#1B2022"
+    @AppStorage("aether.theme.accent") private var customThemeAccent = "#57E99A"
     @State private var showingClearCache = false
     @State private var showingSupport = false
     @State private var isRunningCPU = false
@@ -27,7 +32,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 23) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Settings").font(.system(size: 29, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                    Text("Settings").font(.system(size: 29, weight: .bold, design: .rounded)).foregroundStyle(AetherTheme.primaryText)
                     Text("Preferences, storage, diagnostics and application information.")
                         .font(.system(size: 12)).foregroundStyle(AetherTheme.secondaryText)
                 }
@@ -65,13 +70,44 @@ struct SettingsView: View {
                                         .overlay(Circle().stroke(.white.opacity(0.35), lineWidth: 1))
                                     Text(AetherColorPreset.name(for: background))
                                         .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(AetherTheme.primaryText)
                                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                                         .foregroundStyle(AetherTheme.secondaryText)
                                 }
                             }
                         }
                         AetherColorPicker(title: "Custom background", hex: $background)
+                    }
+                }
+
+                section("APPEARANCE", "Choose the workspace appearance and interface colours.") {
+                    VStack(alignment: .leading, spacing: 9) {
+                        ForEach(["Aether Default", "White Theme", "Dark Theme (OLED)", "Eye Protection", "Custom"], id: \.self) { option in
+                            Button { theme = option } label: {
+                                HStack(spacing: 12) {
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(themeSwatch(option))
+                                        .frame(width: 42, height: 32)
+                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AetherTheme.separator, lineWidth: 1))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(option).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                                        Text(themeDescription(option)).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
+                                    }
+                                    Spacer()
+                                    if theme == option { Image(systemName: "checkmark.circle.fill").foregroundStyle(AetherTheme.accent) }
+                                }
+                                .padding(9)
+                                .background(theme == option ? AetherTheme.accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 11))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if theme == "Custom" {
+                            AetherColorPicker(title: "Background", hex: $customThemeBackground)
+                            AetherColorPicker(title: "Panel", hex: $customThemeSurface)
+                            AetherColorPicker(title: "Raised controls", hex: $customThemeElevated)
+                            AetherColorPicker(title: "Accent", hex: $customThemeAccent)
+                        }
                     }
                 }
 
@@ -161,6 +197,26 @@ struct SettingsView: View {
         }
     }
 
+    private func themeSwatch(_ option: String) -> Color {
+        switch option {
+        case "White Theme": return Color(hex: "#F3F5F4")
+        case "Dark Theme (OLED)": return .black
+        case "Eye Protection": return Color(hex: "#DCE6D2")
+        case "Custom": return Color(hex: customThemeBackground)
+        default: return Color(hex: "#080B0C")
+        }
+    }
+
+    private func themeDescription(_ option: String) -> String {
+        switch option {
+        case "White Theme": return "Bright surfaces with dark interface text"
+        case "Dark Theme (OLED)": return "True black surfaces for OLED displays"
+        case "Eye Protection": return "Soft green-tinted low-glare surfaces"
+        case "Custom": return "Choose your own interface colours"
+        default: return "Aether's signature dark and green appearance"
+        }
+    }
+
     private var divider: some View { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
 
     private func section<Content: View>(_ title: String, _ subtitle: String, @ViewBuilder content: () -> Content) -> some View {
@@ -178,7 +234,7 @@ struct SettingsView: View {
     private func settingRow<Trailing: View>(_ title: String, detail: String, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
                 Text(detail).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
             }
             Spacer(minLength: 8)
@@ -191,7 +247,7 @@ struct SettingsView: View {
             Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(AetherTheme.accent)
                 .frame(width: 32, height: 32).background(AetherTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
                 Text(detail).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
             }
             Spacer()
@@ -207,7 +263,7 @@ struct SettingsView: View {
                     Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(AetherTheme.accent)
                         .frame(width: 32, height: 32).background(AetherTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(running ? "Testing…" : title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                        Text(running ? "Testing…" : title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
                         Text(detail).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
                     }
                     Spacer()
@@ -322,7 +378,7 @@ private struct DeviceInformationView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(device.name.isEmpty ? device.model : device.name)
                                 .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AetherTheme.primaryText)
                             Text("DEVICE INFORMATION")
                                 .font(.system(size: 9, weight: .bold))
                                 .tracking(1.4)
@@ -460,7 +516,7 @@ private struct DeviceInformationView: View {
             Text(title).foregroundStyle(AetherTheme.secondaryText)
             Spacer(minLength: 8)
             Text(value)
-                .foregroundStyle(.white)
+                .foregroundStyle(AetherTheme.primaryText)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
@@ -507,7 +563,7 @@ private struct HelpSupportView: View {
                     case .donate:
                         VStack(alignment: .leading, spacing: 10) {
                             Image(systemName: "heart").font(.system(size: 28, weight: .light)).foregroundStyle(AetherTheme.accent)
-                            Text("Support Aether").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+                            Text("Support Aether").font(.system(size: 20, weight: .bold)).foregroundStyle(AetherTheme.primaryText)
                             Text("Aether Editor is independently developed. Official donation options will appear here once a verified support channel is available.")
                                 .font(.system(size: 12)).foregroundStyle(AetherTheme.secondaryText)
                             Text("DONATION LINK COMING SOON")
@@ -536,7 +592,7 @@ private struct HelpSupportView: View {
             Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(AetherTheme.accent)
                 .frame(width: 35, height: 35).background(AetherTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
                 Text(detail).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
