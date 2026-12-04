@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 import Security
 
-enum ProjectPackageError: LocalizedError {
+enum ProjectPackageError: LocalizedError, Equatable {
     case invalidPassword
     case legacyPasswordRequired
     case invalidFile
