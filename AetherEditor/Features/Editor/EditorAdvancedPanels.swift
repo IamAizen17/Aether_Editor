@@ -946,7 +946,7 @@ struct EffectsPanel: View {
             .padding(.horizontal, 15).padding(.vertical, 14)
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
 
-            EffectComparisonPreview(effects: [effect].filter(\.isEnabled))
+            EffectComparisonPreview(effects: [effect].filter(\.isEnabled), currentFrame: currentFrame)
                 .frame(height: 156)
                 .padding(14)
 
