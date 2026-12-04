@@ -108,3 +108,15 @@
 - The timeline now persists frame-addressed clips and markers, uses tested frame/timebase primitives, supports clip move/trim/split operations in the model layer, and renders multiple clip segments per layer under a shared playhead transform. Marker toggling and navigation are frame-based. Selected-source playback maps through clip source-in and playback-rate values; AVPlayerItemVideoOutput feeds a bounded decoded-frame cache used by the preview, and imported video/audio durations are inspected asynchronously. Multi-track playback, cache prefetch/memory-pressure policy, interactive clip gestures, image hold-duration controls, audio mixing, compositing and precomposition remain in progress.
 - Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
 - Active development branch: `test-flight`; active PR: #2.
+
+
+## Editor interaction and multi-selection pass
+- [x] Selecting one layer filters the timeline to that layer; deselecting restores the full layer list.
+- [x] Multi-select mode exposes all layers and supports adding/removing layers from the selection.
+- [x] Multi-selection header and floating action dock with select-all, clear, done, pull-to-playhead, spacing-preserving pull, and left/center/right alignment.
+- [x] Layer action palette floats over the workspace instead of consuming a permanent layout row.
+- [x] Full-screen preview has a dedicated playback interface and dismisses with a downward swipe.
+- [x] Timeline expansion animates to a capped partial-height workspace rather than occupying the entire screen.
+- [ ] Nested composition graph and precompose operations.
+- [ ] Track-matte relationship and alpha/luma compositing.
+- [ ] Parenting and transform hierarchy.

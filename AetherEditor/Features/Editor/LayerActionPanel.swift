@@ -1,5 +1,12 @@
 import SwiftUI
 
+private struct LayerPanelAction: Identifiable {
+    let title: String
+    let symbol: String
+    let identifier: String
+    var id: String { identifier }
+}
+
 struct LayerActionPanel: View {
     let asset: MediaAsset
     var isLocked: Bool = false
@@ -9,20 +16,20 @@ struct LayerActionPanel: View {
     private var supportsSpeed: Bool { asset.kind == .video || asset.kind == .audio }
     private var supportsVolume: Bool { asset.kind == .audio || (asset.kind == .video && hasAudio) }
 
-    private var actions: [(String, String, String)] {
-        var values: [(String, String, String)] = []
-        if supportsSpeed { values.append(("Speed", "speedometer", "Speed")) }
+    private var actions: [LayerPanelAction] {
+        var values: [LayerPanelAction] = []
+        if supportsSpeed { values.append(LayerPanelAction(title: "Speed", symbol: "speedometer", identifier: "Speed")) }
         values += [
-            ("Trim", "scissors", "Cut From Left"),
-            ("Split", "arrow.triangle.branch", "Split From Center"),
-            ("Volume", "speaker.wave.2", "Volume"),
-            ("Transform", "move.3d", "Move and Transform"),
-            ("Effects", "slider.horizontal.3", "Effects"),
-            ("Blend", "circle.lefthalf.filled", "Blending and Opacity"),
-            ("Shadow", "square.on.square", "Border and Shadow"),
-            ("Presets", "square.grid.2x2", "Presets")
+            LayerPanelAction(title: "Trim", symbol: "scissors", identifier: "Cut From Left"),
+            LayerPanelAction(title: "Split", symbol: "arrow.triangle.branch", identifier: "Split From Center"),
+            LayerPanelAction(title: "Volume", symbol: "speaker.wave.2", identifier: "Volume"),
+            LayerPanelAction(title: "Transform", symbol: "move.3d", identifier: "Move and Transform"),
+            LayerPanelAction(title: "Effects", symbol: "slider.horizontal.3", identifier: "Effects"),
+            LayerPanelAction(title: "Blend", symbol: "circle.lefthalf.filled", identifier: "Blending and Opacity"),
+            LayerPanelAction(title: "Shadow", symbol: "square.on.square", identifier: "Border and Shadow"),
+            LayerPanelAction(title: "Presets", symbol: "square.grid.2x2", identifier: "Presets")
         ]
-        return values.filter { $0.0 != "Volume" || supportsVolume }
+        return values.filter { $0.identifier != "Volume" || supportsVolume }
     }
 
     var body: some View {
@@ -41,11 +48,11 @@ struct LayerActionPanel: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
-                    ForEach(actions, id: \.2) { action in
-                        Button { onAction(action.2) } label: {
+                    ForEach(actions) { action in
+                        Button { onAction(action.identifier) } label: {
                             VStack(spacing: 5) {
-                                Image(systemName: action.1).font(.system(size: 14, weight: .semibold))
-                                Text(action.0).font(.system(size: 8, weight: .semibold))
+                                Image(systemName: action.symbol).font(.system(size: 14, weight: .semibold))
+                                Text(action.title).font(.system(size: 8, weight: .semibold))
                             }
                             .foregroundStyle(isLocked ? AetherTheme.secondaryText : AetherTheme.primaryText)
                             .frame(width: 56, height: 48)
@@ -54,7 +61,7 @@ struct LayerActionPanel: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(isLocked)
-                        .accessibilityLabel(action.0)
+                        .accessibilityLabel(action.title)
                     }
                 }
             }

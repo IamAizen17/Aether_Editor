@@ -366,11 +366,11 @@ struct EditorWorkspaceView: View {
             }
             multiHeaderButton("rectangle.on.rectangle", "Precompose with mask") {
                 guard selectedAssetIDs.count > 1 else { showNotice("Select at least two layers to precompose."); return }
-                showNotice("Precompose with Mask will place the topmost selected layer inside the new composition as an Alpha Matte for the other selected layers.")
+                showNotice("Precompose with Mask will precompose the selected fill layers, keep the topmost selected layer outside the new composition, and use that layer as an Alpha Matte for the resulting precomp.")
             }
             multiHeaderButton("rectangle.on.rectangle.slash", "Precompose excluding top matte") {
                 guard selectedAssetIDs.count > 1 else { showNotice("Select at least two layers to precompose."); return }
-                showNotice("Precompose Excluding Top Matte will precompose the selected layers below the topmost one, then keep the topmost layer in the parent composition as the matte source for the new precomp.")
+                showNotice("Precompose Excluding Top Layer will precompose the selected layers below the topmost one and leave the topmost layer in the parent composition as a normal, unlinked layer.")
             }
             multiHeaderButton("point.3.connected.trianglepath.dotted", "Parenting") {
                 showNotice("Parenting requires the transform hierarchy and null-object engine.")

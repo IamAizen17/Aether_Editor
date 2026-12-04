@@ -51,3 +51,16 @@ The full UI specification, interaction states, panel inventory, and acceptance c
 ## Design status
 
 These are product and UI requirements, not claims about implemented application functionality. Each interaction must be validated against the actual app architecture and target devices before release.
+
+
+## Selected-layer and preview interaction
+The selected-layer tool palette is presented as a floating material panel over the editor instead of participating in the main vertical layout. Selecting a single layer filters the timeline to that layer. Multi-selection mode temporarily restores all layers for selection; when selection is complete, the timeline narrows to the selected set.
+
+The multi-selection header uses icon-only commands for precompose, precompose with matte, precompose while excluding the top layer, parenting, deletion, and overflow actions. The bottom panel contains a translucent selection summary and a separate action surface for pull-to-playhead, spacing-preserving pull, and edge/center alignment.
+
+Full-screen preview is a dedicated dark presentation with composition metadata, preview-quality selection, transport controls, a prominent play/pause button, and a time scrubber. A downward swipe dismisses it. Timeline expansion is spring-animated and capped at a partial workspace height.
+
+## Matte behavior
+After Effects track mattes use the matte layer's alpha or luminance channel to control the transparency of the fill layer. A matte normally applies to the layer directly beneath it; to apply one matte to a group, precompose the target layers and apply the matte to the resulting precomp. Therefore:
+- **Precompose with Mask**: precompose the selected fill layers, keep the topmost selected layer outside the new composition, and link it as the precomp's matte.
+- **Precompose excluding top layer**: precompose the selected layers below the topmost one, leaving the topmost layer outside as an ordinary, unlinked layer.
