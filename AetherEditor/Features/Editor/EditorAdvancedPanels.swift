@@ -907,7 +907,7 @@ private struct InstalledEffectPackageLibraryPanel: View {
         NavigationView {
             List {
                 if let errorMessage {
-                    Text(errorMessage).font(.system(size: 11)).foregroundStyle(AetherTheme.warning)
+                    Text(errorMessage).font(.system(size: 11)).foregroundStyle(.red)
                         .padding(.vertical, 8).listRowBackground(AetherTheme.surface)
                 }
                 if packages.isEmpty {
