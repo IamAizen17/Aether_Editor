@@ -293,3 +293,46 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 - [ ] Add per-effect parameter keyframes and host-side frame evaluation.
 - [ ] Implement a unified ordered effect-instance stack with effect copy/paste.
 - [ ] Design shader ABI v2 region-of-interest and output-bounds declarations.
+
+## Active milestone: engine wiring, timeline UX, media and project packages
+
+User-requested acceptance criteria, in priority order:
+
+### Playback and preview performance
+- [ ] Connect the composition compositor to the live preview on every playback frame, with bounded in-flight renders and stale-frame rejection.
+- [ ] Make playback prefetch directional and adaptive to measured render/decode latency; avoid serially rendering stale frames after a seek.
+- [ ] Bound decoded-frame, image and CI/Metal caches to device-aware budgets; release generators and buffers on project close, memory warning and background.
+- [ ] Keep preview resolution adaptive in Auto mode while respecting explicit Full/Half/Quarter/Eighth choices.
+- [ ] Validate frame pacing, memory and thermal behavior on the iPhone 11; simulator success is not physical-device evidence.
+
+### Timeline interaction and layer presentation
+- [ ] Pinch out to zoom in and expand the timeline; pinch in to zoom out and compress it.
+- [ ] Reduce layer rail width and row height; use compact source-type icons and readable truncated names.
+- [ ] Ensure newly created layers appear above existing layers in both UI ordering and compositing.
+- [ ] Tapping unused timeline space clears active layer selection.
+- [ ] Add Settings > Editing option: show all layers while highlighting the active layer, or filter to active layer only.
+- [ ] Make effect/property ruler gestures increase values on rightward movement and decrease on leftward movement.
+
+### Media and editing engines
+- [ ] Add asynchronous metadata inspection: filename, file size, dimensions, aspect ratio, frame rate, codec, bitrate and media type.
+- [ ] Replace placeholder Extract Audio action with a real audio-only extraction pipeline and a linked audio layer.
+- [ ] Wire clip speed UI to persisted playbackRate, preview, audio scheduling and export behavior.
+- [ ] Wire Precompose action to the existing nested-composition engine and preserve layer timing, transforms, mattes and parenting.
+- [ ] Add undo/redo, missing-media relinking and project recovery after core edit actions.
+
+### Shapes and typography
+- [ ] Replace the shape confirmation dialog with a dedicated grid picker and graphical previews for approximately 20 shape primitives.
+- [ ] Extend the shape model and renderer for each supported primitive, with editable fill, stroke and geometry.
+- [ ] Add a font library that imports font files into app-owned storage, registers them safely, and persists installed-font metadata.
+- [ ] Add a dedicated font picker and connect font family, size, weight, style, alignment, tracking, leading and text shadow to the renderer.
+
+### Project package format correction
+- [ ] Replace new .aetherpjf exports with a password-free, versioned reversible binary/encoded package format.
+- [ ] Explicitly document that encoding/obfuscation is not cryptographic protection and cannot prevent reverse engineering.
+- [ ] Keep bounded parsing, path validation, integrity checks and atomic import. Preserve legacy v1 AES-GCM package import with an explicit legacy-password flow if compatibility is feasible.
+- [ ] Remove password creation and password prompts from new package export/import.
+
+### Deferred follow-up requested by the user
+- [ ] Research official After Effects effect SDK and Alight Motion public workflows, then document effect identity, descriptions, parameter naming/units/defaults/ranges, keyframe behavior and stack ordering.
+- [ ] Reconcile effect packages with the researched host/plugin model and document authoring, validation, compilation and installation.
+- [ ] Continue FFX parsing only after the engine/UI milestone is stable.
