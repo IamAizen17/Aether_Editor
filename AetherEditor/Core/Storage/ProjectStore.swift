@@ -14,8 +14,11 @@ final class ProjectStore: ObservableObject {
 
     func refresh() {
         do {
-            projects = try repository.loadProjects()
-            lastError = nil
+            let result = try repository.loadProjects()
+            projects = result.projects
+            lastError = result.warnings.isEmpty
+                ? nil
+                : result.warnings.joined(separator: "\n")
         } catch {
             lastError = "Unable to load projects: \(error.localizedDescription)"
         }

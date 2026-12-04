@@ -15,12 +15,22 @@ enum ProjectRepositoryError: LocalizedError {
     }
 }
 
+struct ProjectLoadResult {
+    let projects: [EditorProject]
+    let warnings: [String]
+}
+
 struct ProjectRepository {
+    private static let currentSchemaVersion = 1
+
     private let fileManager = FileManager.default
+    private let rootDirectory: URL?
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
-    init() {
+    init(rootDirectory: URL? = nil) {
+        self.rootDirectory = rootDirectory
+
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -32,13 +42,19 @@ struct ProjectRepository {
     }
 
     func projectsDirectory() throws -> URL {
-        let root = try fileManager.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        let directory = root.appendingPathComponent("Aether/Projects", isDirectory: true)
+        let directory: URL
+        if let rootDirectory {
+            directory = rootDirectory
+        } else {
+            let root = try fileManager.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+            directory = root.appendingPathComponent("Aether/Projects", isDirectory: true)
+        }
+
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }
@@ -54,21 +70,79 @@ struct ProjectRepository {
     func save(_ project: EditorProject) throws {
         let directory = try projectsDirectory()
         let destination = directory.appendingPathComponent("\(project.id.uuidString).json")
-        let data = try encoder.encode(project)
+        let document = ProjectDocument(
+            schemaVersion: Self.currentSchemaVersion,
+            project: project
+        )
+        let data = try encoder.encode(document)
         try data.write(to: destination, options: .atomic)
     }
 
-    func loadProjects() throws -> [EditorProject] {
+    func loadProjects() throws -> ProjectLoadResult {
         let directory = try projectsDirectory()
         let urls = try fileManager.contentsOfDirectory(
             at: directory,
-            includingPropertiesForKeys: nil,
+            includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
         )
-        return try urls
-            .filter { $0.pathExtension.lowercased() == "json" }
-            .compactMap { try decoder.decode(EditorProject.self, from: Data(contentsOf: $0)) }
-            .sorted { $0.modifiedAt > $1.modifiedAt }
+
+        var projects: [EditorProject] = []
+        var warnings: [String] = []
+
+        for url in urls where url.pathExtension.lowercased() == "json" {
+            let data: Data
+            do {
+                data = try Data(contentsOf: url)
+            } catch {
+                warnings.append("Could not read \(url.lastPathComponent): \(error.localizedDescription)")
+                continue
+            }
+
+            if let document = try? decoder.decode(ProjectDocument.self, from: data) {
+                guard document.schemaVersion == Self.currentSchemaVersion else {
+                    warnings.append(
+                        "Skipped \(url.lastPathComponent): schema version \(document.schemaVersion) is not supported."
+                    )
+                    continue
+                }
+                projects.append(document.project)
+                continue
+            }
+
+            do {
+                let legacyProject = try decoder.decode(EditorProject.self, from: data)
+                projects.append(legacyProject)
+                do {
+                    try save(legacyProject)
+                } catch {
+                    warnings.append(
+                        "Loaded \(url.lastPathComponent), but could not migrate it: \(error.localizedDescription)"
+                    )
+                }
+            } catch {
+                do {
+                    let recoveryDirectory = directory.appendingPathComponent("Recovery", isDirectory: true)
+                    try fileManager.createDirectory(
+                        at: recoveryDirectory,
+                        withIntermediateDirectories: true
+                    )
+                    let recoveryURL = recoveryDirectory.appendingPathComponent(
+                        "\(UUID().uuidString)-\(url.lastPathComponent)"
+                    )
+                    try fileManager.moveItem(at: url, to: recoveryURL)
+                    warnings.append(
+                        "Moved unreadable project manifest \(url.lastPathComponent) into Recovery."
+                    )
+                } catch {
+                    warnings.append(
+                        "Could not recover \(url.lastPathComponent): \(error.localizedDescription)"
+                    )
+                }
+            }
+        }
+
+        projects.sort { $0.modifiedAt > $1.modifiedAt }
+        return ProjectLoadResult(projects: projects, warnings: warnings)
     }
 
     func mediaURL(for asset: MediaAsset, projectID: UUID) throws -> URL {
@@ -106,6 +180,7 @@ struct ProjectRepository {
         let filename = UUID().uuidString + (fileExtension.isEmpty ? "" : ".\(fileExtension)")
         let destination = destinationDirectory.appendingPathComponent(filename)
         try fileManager.copyItem(at: source, to: destination)
+
         let kind: MediaKind
         if type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true {
             kind = .video
@@ -123,4 +198,9 @@ struct ProjectRepository {
             kind: kind
         )
     }
+}
+
+private struct ProjectDocument: Codable {
+    let schemaVersion: Int
+    let project: EditorProject
 }
