@@ -5,6 +5,8 @@ import UIKit
 
 final class TimelineFrameCompositor {
     private var generators: [String: AVAssetImageGenerator] = [:]
+    private var generatorAccessOrder: [String] = []
+    private let maximumGeneratorCount = 6
     private let effectRenderer = MetalEffectRenderer()
     private let context = CIContext(options: [.cacheIntermediates: true])
     private let requestCoordinator = RenderRequestCoordinator()
@@ -277,6 +279,12 @@ final class TimelineFrameCompositor {
         generators.values.forEach { $0.cancelAllCGImageGeneration() }
     }
 
+    func releaseResources() {
+        cancelActiveRender()
+        generators.removeAll()
+        generatorAccessOrder.removeAll()
+    }
+
     private func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> UUID {
         cancelActiveRender()
         return requestCoordinator.begin(RenderRequestIdentity(projectID: projectID, compositionID: composition.id,
@@ -355,14 +363,21 @@ final class TimelineFrameCompositor {
                 let key = url.path + "#\(Int(maximumSize.width))x\(Int(maximumSize.height))"
                 let generator: AVAssetImageGenerator
                 if let existing = generators[key] {
+                    generatorAccessOrder.removeAll { $0 == key }
+                    generatorAccessOrder.append(key)
                     generator = existing
                 } else {
+                    if generators.count >= maximumGeneratorCount, let oldest = generatorAccessOrder.first {
+                        generators.removeValue(forKey: oldest)?.cancelAllCGImageGeneration()
+                        generatorAccessOrder.removeFirst()
+                    }
                     let created = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                     created.appliesPreferredTrackTransform = true
                     created.maximumSize = maximumSize
                     created.requestedTimeToleranceBefore = .zero
                     created.requestedTimeToleranceAfter = .zero
                     generators[key] = created
+                    generatorAccessOrder.append(key)
                     generator = created
                 }
                 do {
