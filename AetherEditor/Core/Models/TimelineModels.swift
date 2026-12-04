@@ -562,10 +562,12 @@ enum TimelineGraphEngine {
         _ project: inout EditorProject,
         selectedLayerIDs: Set<UUID>,
         name: String,
+        compositionID: UUID? = nil,
         matteMode: TimelineMatteMode? = nil,
         excludeTopLayer: Bool = false
     ) -> UUID? {
-        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return nil }
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
         var parent = project.compositions[rootIndex]
         guard let nested = precompose(
             parent: &parent,
@@ -582,9 +584,11 @@ enum TimelineGraphEngine {
     static func addShape(
         to project: inout EditorProject,
         kind: TimelineShapeKind,
-        name: String
+        name: String,
+        compositionID: UUID? = nil
     ) -> UUID? {
-        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return nil }
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
         var root = project.compositions[rootIndex]
         let nextTrack = (root.layers.map(\.trackIndex).max() ?? -1) + 1
         let layer = makeShapeLayer(
@@ -602,8 +606,9 @@ enum TimelineGraphEngine {
     }
 
 
-    static func addTextLayer(to project: inout EditorProject, text: String) -> UUID? {
-        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return nil }
+    static func addTextLayer(to project: inout EditorProject, text: String, compositionID: UUID? = nil) -> UUID? {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
         var root = project.compositions[rootIndex]
         let nextTrack = (root.layers.map(\.trackIndex).max() ?? -1) + 1
         let layer = TimelineLayer(

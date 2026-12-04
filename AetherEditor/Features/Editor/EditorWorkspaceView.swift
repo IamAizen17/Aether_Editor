@@ -29,6 +29,7 @@ struct EditorWorkspaceView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var project: EditorProject
+    @State private var activeCompositionID: UUID?
     @State private var player: AVPlayer?
     @State private var loopObserver: Any?
     @StateObject private var frameCache = DecodedFrameCache()
@@ -83,9 +84,14 @@ struct EditorWorkspaceView: View {
         project.compositions.first { $0.id == project.rootCompositionID }
     }
 
+    private var activeComposition: TimelineComposition? {
+        let id = activeCompositionID ?? project.rootCompositionID
+        return project.compositions.first { $0.id == id }
+    }
+
     private var timelineMedia: [MediaAsset] {
-        guard let rootComposition else { return project.media }
-        return rootComposition.layers.sorted { $0.trackIndex < $1.trackIndex }.compactMap { layer in
+        guard let activeComposition else { return project.media }
+        return activeComposition.layers.sorted { $0.trackIndex < $1.trackIndex }.compactMap { layer in
             switch layer.source {
             case .media:
                 return project.media.first { $0.id == layer.sourceMediaID }
@@ -100,8 +106,8 @@ struct EditorWorkspaceView: View {
     }
 
     private var timelineClips: [TimelineClip] {
-        guard let rootComposition else { return project.clips }
-        return rootComposition.layers.flatMap { layer in
+        guard let activeComposition else { return project.clips }
+        return activeComposition.layers.flatMap { layer in
             if layer.source == .media { return layer.clips }
             return [TimelineClip(id: layer.id, mediaID: layer.id, trackIndex: layer.trackIndex, startFrame: layer.startFrame, durationFrames: layer.durationFrames)]
         }
@@ -112,9 +118,14 @@ struct EditorWorkspaceView: View {
     private var currentFrame: Int { frameCache.latestFrameIndex ?? TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate) }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
     private var timelineDuration: Double {
-        let frames = rootComposition?.durationFrames ?? project.clips.map(\.endFrame).max() ?? 0
+        let frames = activeComposition?.durationFrames ?? project.clips.map(\.endFrame).max() ?? 0
         return max(TimelineTimebase.seconds(for: frames, frameRate: project.frameRate), project.duration, 1)
     }
+
+    private var selectedTimelineClips: [TimelineClip] {
+        activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.clips ?? project.clips.filter { $0.mediaID == selectedAssetID }
+    }
+
     private var selectedURL: URL? {
         guard let selectedAsset, [.video, .image, .audio].contains(selectedAsset.kind),
               let source = project.media.first(where: { $0.id == selectedAsset.id }) else { return nil }
@@ -170,6 +181,7 @@ struct EditorWorkspaceView: View {
             .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedAssetIDs)
             .animation(.spring(response: 0.4, dampingFraction: 0.86), value: timelineExpanded)
             .onAppear {
+                activeCompositionID = project.rootCompositionID
                 previewCache.configure(projectID: project.id)
                 ensureTimelineClips()
                 configurePlayer()
@@ -638,7 +650,7 @@ struct EditorWorkspaceView: View {
             isSelectedLayerLocked: layerLocked,
             showKeyframeTracks: showKeyframeTracks,
             markers: project.markers,
-            keyframes: rootComposition?.layers.first(where: { $0.id == selectedAssetID })?.keyframes ?? [],
+            keyframes: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.keyframes ?? [],
             currentTime: $currentTime,
             duration: timelineDuration,
             frameRate: project.frameRate,
@@ -803,7 +815,19 @@ struct EditorWorkspaceView: View {
 
     private var timelineHeader: some View {
         HStack(spacing: 8) {
-            Text("TIMELINE").font(.system(size: 9, weight: .bold)).tracking(1.3)
+            if (activeCompositionID ?? project.rootCompositionID) != project.rootCompositionID {
+                Button {
+                    activeCompositionID = project.rootCompositionID
+                    selectedAssetID = nil
+                    selectedAssetIDs.removeAll()
+                    configurePlayer()
+                } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
+                        .frame(width: 24, height: 24).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+                }
+                .accessibilityLabel("Return to parent composition")
+            }
+            Text(activeComposition?.name.uppercased() ?? "TIMELINE").font(.system(size: 9, weight: .bold)).tracking(1.3)
                 .foregroundStyle(AetherTheme.secondaryText)
             Text("\(timelineMedia.count) LAYERS").font(.system(size: 8, weight: .semibold))
                 .foregroundStyle(AetherTheme.subtleText)
@@ -948,10 +972,11 @@ struct EditorWorkspaceView: View {
     private func ensureTimelineClips() {
         let durationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
         let clips = TimelineEngine.ensureClips(media: project.media, existing: project.clips, frameRate: project.frameRate, defaultDurationFrames: durationFrames)
+        let previousClips = project.clips
         let previousCompositions = project.compositions
         project.clips = clips
         TimelineGraphEngine.synchronizeRoot(project: &project)
-        guard clips != project.clips || previousCompositions != project.compositions else { return }
+        guard previousClips != project.clips || previousCompositions != project.compositions else { return }
         store.save(project)
     }
 
@@ -1030,7 +1055,7 @@ struct EditorWorkspaceView: View {
         frameCache.removeAll()
         player?.pause()
         isPlaying = false
-        if let clip = project.clips.first(where: { $0.mediaID == selectedAssetID }) {
+        if let clip = selectedTimelineClips.first {
             let localFrames = max(boundedFrame - clip.startFrame, 0)
             let sourceFrame = clip.sourceStartFrame + Int((Double(localFrames) * clip.playbackRate).rounded())
             let sourceTime = TimelineTimebase.seconds(for: sourceFrame, frameRate: project.frameRate)
@@ -1080,7 +1105,7 @@ struct EditorWorkspaceView: View {
         let newPlayer = AVPlayer(playerItem: playerItem)
         player = newPlayer
         let loopBinding = $loopEnabled
-        let selectedClip = project.clips.first(where: { $0.mediaID == selectedAsset.id })
+        let selectedClip = selectedTimelineClips.first
         let frameRate = project.frameRate
         loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / Double(max(frameRate, 1)), preferredTimescale: 600), queue: .main) { time in
             let seconds = time.seconds
@@ -1127,9 +1152,24 @@ struct EditorWorkspaceView: View {
 
 
     private func moveTimelineClip(_ id: UUID, to startFrame: Int, commit: Bool) {
-        guard let index = project.clips.firstIndex(where: { $0.id == id }) else { return }
-        project.clips[index] = TimelineEngine.move(project.clips[index], to: startFrame)
-        TimelineGraphEngine.synchronizeRoot(project: &project)
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.clips.contains(where: { $0.id == id }) }) else { return }
+        let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id })!
+        var clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
+        clip = TimelineEngine.move(clip, to: startFrame)
+        project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = clip
+        let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+        let first = layerClips.map(\.startFrame).min() ?? clip.startFrame
+        let last = layerClips.map(\.endFrame).max() ?? clip.endFrame
+        project.compositions[compositionIndex].layers[layerIndex].startFrame = first
+        project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        if compositionID == project.rootCompositionID {
+            if let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
+                project.clips[projectClipIndex] = clip
+            }
+        }
         if commit {
             store.save(project)
             schedulePrecompositionPrefetch()
@@ -1146,6 +1186,7 @@ struct EditorWorkspaceView: View {
             &project,
             selectedLayerIDs: selectedAssetIDs,
             name: name,
+            compositionID: activeCompositionID,
             matteMode: matteMode,
             excludeTopLayer: excludeTopLayer
         ) else {
@@ -1161,7 +1202,8 @@ struct EditorWorkspaceView: View {
     }
 
     private func removeGraphLayer(_ id: UUID) {
-        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }),
+        let activeID = activeCompositionID ?? project.rootCompositionID
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == activeID }),
               let layer = project.compositions[rootIndex].layers.first(where: { $0.id == id }) else { return }
         project.compositions[rootIndex].layers.removeAll { $0.id == id }
         project.compositions[rootIndex].revision += 1
@@ -1179,7 +1221,7 @@ struct EditorWorkspaceView: View {
               let asset = selectedAsset,
               asset.kind == .video,
               let url = selectedURL else { return }
-        let clip = project.clips.first { $0.mediaID == asset.id }
+        let clip = selectedTimelineClips.first
         let currentCompositionFrame = TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate)
         let local = max(currentCompositionFrame - (clip?.startFrame ?? 0), 0)
         let resolvedSourceFrame = sourceFrame ?? ((clip?.sourceStartFrame ?? 0) + Int((Double(local) * (clip?.playbackRate ?? 1)).rounded()))
@@ -1198,15 +1240,16 @@ struct EditorWorkspaceView: View {
         guard cacheFramesWhenIdle else { return }
         let snapshot = project
         let projectID = project.id
-        let root = snapshot.compositions.first { $0.id == snapshot.rootCompositionID }
-        let compositions = snapshot.compositions.filter { $0.id != snapshot.rootCompositionID }
-        guard !compositions.isEmpty else { return }
+        let activeID = activeCompositionID ?? project.rootCompositionID
+        let parent = snapshot.compositions.first { $0.id == activeID }
+        let compositions = snapshot.compositions.filter { $0.id != activeID }
+        guard let parent, !compositions.isEmpty else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard cacheFramesWhenIdle, project.id == projectID else { return }
             let compositor = TimelineFrameCompositor()
             for composition in compositions {
-                guard let parentLayer = root?.layers.first(where: { $0.precompositionID == composition.id }) else { continue }
+                guard let parentLayer = parent.layers.first(where: { $0.precompositionID == composition.id }) else { continue }
                 let localFrame = max(currentFrame - parentLayer.startFrame, 0)
                 previewCache.invalidatePrecomposition(projectID: projectID, compositionID: composition.id, keeping: composition.revision)
                 await compositor.preRender(
@@ -1224,7 +1267,7 @@ struct EditorWorkspaceView: View {
 
     private func addCurrentKeyframe() {
         guard let layerID = selectedAssetID,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }),
+              let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }) else { return }
         let frame = TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate)
         var layer = project.compositions[compositionIndex].layers[layerIndex]
@@ -1234,7 +1277,7 @@ struct EditorWorkspaceView: View {
         layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "rotation", frame: frame, values: [transform.rotation])
         layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "opacity", frame: frame, values: [transform.opacity])
         project.compositions[compositionIndex].layers[layerIndex] = layer
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: project.rootCompositionID)
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: project.compositions[compositionIndex].id)
         store.save(project)
         showKeyframeTracks = true
         schedulePrecompositionPrefetch()
@@ -1373,7 +1416,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func addShapeLayer(_ kind: TimelineShapeKind) {
-        guard let id = TimelineGraphEngine.addShape(to: &project, kind: kind, name: kind.rawValue.capitalized) else { return }
+        guard let id = TimelineGraphEngine.addShape(to: &project, kind: kind, name: kind.rawValue.capitalized, compositionID: activeCompositionID) else { return }
         store.save(project)
         selectedAssetID = id
         selectedAssetIDs = [id]
@@ -1383,7 +1426,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func addTextLayer() {
-        guard let id = TimelineGraphEngine.addTextLayer(to: &project, text: "Text") else { return }
+        guard let id = TimelineGraphEngine.addTextLayer(to: &project, text: "Text", compositionID: activeCompositionID) else { return }
         store.save(project)
         selectedAssetID = id
         selectedAssetIDs = [id]
