@@ -1045,7 +1045,10 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         let composition = try! XCTUnwrap(project.compositions.first)
         let normal = TimelineFrameCompositor.cacheVariant(for: composition, project: project)
         let solo = TimelineFrameCompositor.cacheVariant(for: composition, project: project, soloLayerID: UUID())
+        let hidden = TimelineFrameCompositor.cacheVariant(for: composition, project: project, hiddenLayerID: UUID())
         XCTAssertNotEqual(normal, solo)
+        XCTAssertNotEqual(normal, hidden)
+        XCTAssertNotEqual(solo, hidden)
     }
 
     func testPrecompositionFramesAreIsolatedByOutputVariant() {
@@ -1264,6 +1267,8 @@ final class TimelineFrameSchedulerTests: XCTestCase {
 
         let active = TimelineFrameScheduler.activeLayers(in: composition, at: 5, soloLayerID: high.id)
         XCTAssertEqual(active.map(\.id), [high.id])
+        let hidden = TimelineFrameScheduler.activeLayers(in: composition, at: 5, hiddenLayerID: high.id)
+        XCTAssertEqual(hidden.map(\.id), [low.id])
     }
 
     func testActiveLayersRespectVisibilityMatteExclusionAndTrackOrder() {
