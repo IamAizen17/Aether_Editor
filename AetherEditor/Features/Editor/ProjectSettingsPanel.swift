@@ -335,17 +335,21 @@ private struct NumericEntry: View {
     let range: ClosedRange<Double>
     let suffix: String
     @State private var text = ""
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         TextField("", text: $text)
             .keyboardType(.decimalPad)
             .font(.system(size: 11, weight: .semibold, design: .monospaced))
             .multilineTextAlignment(.trailing)
+            .focused($isFocused)
             .padding(.horizontal, 8).padding(.vertical, 7)
             .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
             .onAppear { syncText() }
-            .onChange(of: value) { _ in syncText() }
-            .onSubmit { commit() }
+            .onChange(of: value.wrappedValue) { _ in if !isFocused { syncText() } }
+            .onChange(of: text) { newValue in if let parsed = Double(newValue), range.contains(parsed) { value = parsed } }
+            .onChange(of: isFocused) { focused in if !focused { commit() } }
+            .onSubmit { commit(); isFocused = false }
                 }
 
     private func syncText() {
