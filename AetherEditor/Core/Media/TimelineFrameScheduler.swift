@@ -29,7 +29,7 @@ enum TimelineFrameScheduler {
 
         let offset = compositionFrame - clip.startFrame
         let scaledOffset = (Double(offset) * clip.playbackRate).rounded()
-        guard scaledOffset.isFinite, scaledOffset >= 0, scaledOffset <= Double(Int.max) else { return nil }
+        guard scaledOffset.isFinite, scaledOffset >= 0, scaledOffset < Double(Int.max) else { return nil }
         let (sourceFrame, overflow) = clip.sourceStartFrame.addingReportingOverflow(Int(scaledOffset))
         guard !overflow else { return nil }
         return max(sourceFrame, 0)
