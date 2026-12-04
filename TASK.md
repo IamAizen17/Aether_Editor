@@ -179,7 +179,7 @@
 - [x] Add Metal shader compilation, compute-pipeline caching, byte- and count-bounded reusable texture allocation, and compute dispatch primitives.
 - [x] Add unit coverage for render-node ordering, render output dimensions and CPU fallback when Metal is unavailable.
 - [x] Add simulator integration coverage for Metal kernel compilation, pipeline caching, compute dispatch, texture reuse, and all built-in Core Image effects.
-- [ ] Validate the new rendering foundation with the iOS Simulator workflow and resolve all compiler/test failures. The first run failed on a Swift initializer function-reference mismatch in MetalDeviceManager; fixed on 2026-12-04 and awaiting rerun.
+- [x] Validate the rendering foundation with the iOS Simulator workflow. PR #2 run 47364548084 completed successfully: project specification validation and iOS Simulator build/tests both passed.
 - [ ] Connect package-backed Metal kernels to the render graph with an explicit, versioned shader input/output contract.
 - [ ] Add GPU texture conversion and render-target integration for package effects.
 - [ ] Add render-graph scheduling, cancellation and resource lifetime instrumentation before moving composition playback onto it.
@@ -187,7 +187,56 @@
 Phase 1 establishes the reusable rendering services and routes the existing built-in Core Image effects through an ordered graph. It does not yet execute third-party .aethereffect kernels or replace the current UIKit-based composition compositor. Package-kernel execution and full composition renderer migration remain separate integration milestones.
 
 
-### Phase 1 repair status (2026-12-04)
-- The initial Phase 1 simulator run failed during Swift compilation: `MetalTexturePool.init(device:)` could not be inferred when passed as a function reference because the initializer also accepts a defaulted pool-capacity argument.
-- Replaced the initializer reference with an explicit closure in `RenderContext.swift`.
-- Next action: rerun PR #2 simulator build/tests, inspect any further compiler or test failures, and only mark validation complete after a successful run.
+### Phase 1 validation status (2026-12-04)
+- The initial Phase 1 simulator run exposed a Swift initializer function-reference mismatch in `MetalDeviceManager`; `RenderContext.swift` now uses an explicit closure.
+- PR #2 workflow run `47364548084` completed successfully. Both `Validate project specification` and `iOS Simulator build and tests` passed.
+- This validates compilation and the current automated test suite only. It does not validate physical-device GPU behavior, sustained playback, or export performance.
+
+
+## Rendering and playback roadmap
+
+### Phase 1: Shared rendering runtime and effect-package execution
+Phase 1 is complete only when the shared renderer can execute built-in and installed package effects through one deterministic, cancellable frame-rendering path, with bounded resource ownership and regression coverage.
+
+- [x] Shared CPU/Metal render context, ordered graph and built-in Core Image effect routing.
+- [x] Metal shader compiler, compute-pipeline cache, bounded texture pool and dispatch primitives.
+- [x] Simulator tests for graph ordering, CPU fallback, Metal compilation/dispatch and built-in effects.
+- [x] Initial simulator build and test validation (run 47364548084).
+- [ ] Define and document shader ABI v1: input/output textures, pixel format, coordinate origin, colour space, parameter buffer layout, thread bounds and failure contract.
+- [ ] Validate ABI metadata and reject unsupported shader contract versions before package installation.
+- [ ] Add CIImage/CGImage to Metal texture conversion with explicit pixel format, orientation, colour-space and alpha handling.
+- [ ] Execute installed package kernels using the ABI, cached pipelines and pooled render targets.
+- [ ] Add package-effect render graph nodes and deterministic parameter-buffer encoding.
+- [ ] Add render request identity, cancellation and stale-result suppression.
+- [ ] Integrate frame-cache keys with composition revision, frame index, render size, colour space and effect-stack revision.
+- [ ] Route the composition compositor through the shared render graph without changing existing layer ordering, mattes, parenting or adjustment-layer semantics.
+- [ ] Add package fixture tests, malformed ABI tests, GPU/CPU parity tests where applicable, cancellation tests and cache invalidation tests.
+- [ ] Run and wait for the complete iOS Simulator build/test workflow after each implementation batch; fix failures before beginning the next batch.
+- [ ] Review the final diff and update architecture, limitations and version history.
+
+### Phase 2: Real-time composition playback and export pipeline
+Phase 2 builds on the completed Phase 1 renderer. The goal is one frame-accurate composition evaluator shared by preview and export, with synchronized audio/video playback and a recoverable export queue.
+
+- [ ] Introduce a composition playback clock based on the project's rational frame rate and monotonic host time.
+- [ ] Schedule all visible video/image/text/shape/precomposition tracks at a requested composition frame.
+- [ ] Resolve source time from clip start, source-in, playback rate, trim range and reverse/hold behavior with explicit boundary handling.
+- [ ] Add bounded asynchronous frame decoding and prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
+- [ ] Composite simultaneous tracks with stable z-order, visibility, solo, opacity and supported blend modes.
+- [ ] Synchronize audio track scheduling to the same composition clock, including gain, mute, trim, playback rate and fades.
+- [ ] Mix audio to a defined PCM format and sample-rate timeline; handle gaps, overlaps and end-of-composition boundaries.
+- [ ] Add playback state transitions for play, pause, seek, step-frame, loop and interruption recovery.
+- [ ] Add adaptive preview quality based on measured render latency and memory pressure, with user-selected quality remaining authoritative when explicitly set.
+- [ ] Implement export settings for dimensions, frame rate, codec, bitrate, colour format and audio inclusion.
+- [ ] Render export frames through the same composition evaluator and render graph used by preview.
+- [ ] Encode video and mixed audio with AVFoundation writer APIs; avoid loading full exports into memory.
+- [ ] Add export queue, progress, cancellation, background/interruption handling, temporary-file cleanup and atomic finalization.
+- [ ] Persist export history and recover or clean incomplete jobs after relaunch.
+- [ ] Add deterministic timeline/render tests, audio-mix tests, export integration tests and simulator workflow validation.
+- [ ] Profile memory, frame latency and export throughput on supported physical devices before claiming real-time or performance targets.
+
+### Execution order and validation gate
+1. Finish Phase 1 shader ABI and package-kernel execution before migrating the composition compositor.
+2. Finish Phase 1 cancellation, cache identity and compositor integration before beginning Phase 2 playback scheduling.
+3. Implement Phase 2 in small vertical slices: frame clock and video scheduling, compositing, audio synchronization/mixdown, then export.
+4. Every code batch must trigger the repository's iOS Simulator workflow. Wait until the run reaches a terminal result. If it fails, inspect logs, fix the failure and wait for the rerun before starting another task.
+5. Do not mark a phase complete based on scaffolding, compilation alone, or documentation. All listed acceptance checks and regression tests must pass.
