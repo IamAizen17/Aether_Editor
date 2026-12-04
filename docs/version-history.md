@@ -104,3 +104,9 @@
 - Added a deterministic audio schedule signature so visual-only layer edits do not rebuild or restart the AVMutableComposition audio mix.
 - Added cancellation and generation guards for audio mix rebuilds and AVPlayer periodic observers.
 - Fixed async AVPlayer seek usage and isolated periodic frame handling to the main actor. The corrected Simulator run is queued.
+
+
+## 2026-12-04: Effect package library UI
+- Added installed-package browsing and `.aethereffect` folder import with security-scoped access and atomic package installation.
+- Added package preview thumbnails, version/category metadata, manifest-driven parameter controls and per-layer enable/reorder/duplicate/remove actions.
+- Connected package stack edits to project persistence, composition cache invalidation and the original/effected preview. Unified interleaved ordering and export support remain open.

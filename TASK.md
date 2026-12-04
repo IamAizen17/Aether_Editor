@@ -96,8 +96,10 @@
 - [ ] Complete advanced masks, SVG command coverage, layered PSD import, text typography and effect graph.
 - [x] Define the versioned .aethereffect directory-package manifest and strict metadata validation.
 - [x] Add bounded package loading, path/symlink checks, Metal kernel compilation validation and staged installation.
-- [ ] Add installed-package browsing and parameter controls to the effect library, and connect package effects to export. Timeline layer references and composition rendering are implemented.
-- [ ] Add package-backed effects as persistent entries in the ordered layer effect stack, including enable/disable, reorder, duplicate and remove.
+- [x] Add installed-package browsing, `.aethereffect` folder import, package previews and manifest-driven parameter controls.
+- [ ] Merge package and built-in effects into one interleaved ordered stack and connect package effects to export.
+- [x] Persist package effects per layer with enable/disable, reorder, duplicate and remove controls.
+- [ ] Merge package effects and built-in effects into one interleaved ordered layer stack.
 - [ ] Add a single-file .aethereffect archive transport and package signing/trust policy.
 - [ ] Fixture-tested FFX parsing/conversion; keep shader implementation internal.
 - [ ] Implement first conservative FFX transform parser for 2D/3D transform properties and apply recognized values/keyframes on import.

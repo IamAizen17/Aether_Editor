@@ -54,3 +54,7 @@ Audio scheduling emits source/destination frame segments for visible audio-beari
 `TimelineAudioMixer` turns the deterministic audio schedule into an `AVMutableComposition` with one destination audio track per scheduled source segment, clamps source ranges to the asset track, scales each segment to its destination playback rate, and applies gain/mute/fade automation through `AVMutableAudioMix`. The resulting `AVPlayerItem` is connected to a dedicated AVPlayer synchronized with the composition clock for play, pause, seek and loop transitions. App backgrounding and AVAudioSession interruption/route-change notifications pause playback, with conditional resume after interruptions.
 
 Audio-mix construction is keyed by a deterministic signature of media identity, clip timing, playback rate, gain, mute and fade settings. Visual-only transform/effect edits therefore do not rebuild or restart the audio composition.
+
+
+## Effect package UI
+The Effects panel loads installed packages, imports `.aethereffect` folders through the document picker, displays package metadata and optional preview images, and exposes manifest-defined parameter controls. Package references persist on timeline layers and can be enabled, reordered, duplicated and removed. Built-in and package effects are still displayed in separate stack sections; interleaved ordering and export integration remain open.
