@@ -342,3 +342,7 @@ User-requested acceptance criteria, in priority order:
 - [ ] Research official After Effects effect SDK and Alight Motion public workflows, then document effect identity, descriptions, parameter naming/units/defaults/ranges, keyframe behavior and stack ordering.
 - [ ] Reconcile effect packages with the researched host/plugin model and document authoring, validation, compilation and installation.
 - [ ] Continue FFX parsing only after the engine/UI milestone is stable.
+
+- [x] Generate cached PCM peak waveforms for audio assets and draw source-trim-aware waveforms in timeline clips.
+- [x] Cancel background waveform extraction on app background/close and resume from disk cache on foreground.
+- [ ] Add waveform zoom/detail levels, beat/transient detection and marker generation.
