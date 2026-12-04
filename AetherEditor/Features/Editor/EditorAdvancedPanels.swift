@@ -100,6 +100,94 @@ struct AudioLayerSettingsPanel: View {
     }
 }
 
+struct LayerBlendSettingsPanel: View {
+    let blendMode: TimelineBlendMode
+    let opacity: Double
+    let onChange: (TimelineBlendMode, Double) -> Void
+    @Environment(\\.dismiss) private var dismiss
+    @State private var selectedMode: TimelineBlendMode
+    @State private var opacityValue: Double
+
+    init(
+        blendMode: TimelineBlendMode,
+        opacity: Double,
+        onChange: @escaping (TimelineBlendMode, Double) -> Void
+    ) {
+        self.blendMode = blendMode
+        self.opacity = min(max(opacity.isFinite ? opacity : 100, 0), 100)
+        self.onChange = onChange
+        _selectedMode = State(initialValue: blendMode)
+        _opacityValue = State(initialValue: min(max(opacity.isFinite ? opacity : 100, 0), 100))
+    }
+
+    private let columns = [
+        GridItem(.flexible(), spacing: 8),
+        GridItem(.flexible(), spacing: 8)
+    ]
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text("BLEND MODE")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .tracking(0.9)
+                            .foregroundStyle(AetherTheme.secondaryText)
+                        LazyVGrid(columns: columns, spacing: 8) {
+                            ForEach(TimelineBlendMode.allCases) { mode in
+                                Button {
+                                    selectedMode = mode
+                                    commit()
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Text(mode.title)
+                                            .font(.system(size: 11, weight: .semibold))
+                                        Spacer(minLength: 0)
+                                        if selectedMode == mode {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 12, weight: .semibold))
+                                        }
+                                    }
+                                    .foregroundStyle(selectedMode == mode ? AetherTheme.background : AetherTheme.primaryText)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 12)
+                                    .background(selectedMode == mode ? AetherTheme.accent : AetherTheme.surface,
+                                                in: RoundedRectangle(cornerRadius: 10))
+                                    .overlay(RoundedRectangle(cornerRadius: 10)
+                                        .stroke(selectedMode == mode ? AetherTheme.accent : AetherTheme.separator, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    EffectParameterControl(
+                        parameter: EffectParameterDefinition(key: "opacity", title: "Opacity", range: 0...100, step: 1, suffix: "%"),
+                        value: opacityValue
+                    ) { value in
+                        opacityValue = value
+                        commit()
+                    }
+                }
+                .padding(16)
+            }
+            .background(AetherTheme.background)
+            .navigationTitle("Blending & Opacity")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }.foregroundStyle(AetherTheme.accent)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func commit() {
+        onChange(selectedMode, opacityValue)
+    }
+}
+
 struct ElementsPanel: View {
     let currentProjectID: UUID
     let onAdd: (TimelineLayerSource, String) -> Void
