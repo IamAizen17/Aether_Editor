@@ -276,3 +276,11 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 5. Do not mark a phase complete based on scaffolding, compilation alone, or documentation. All listed acceptance checks and regression tests must pass.
 
 - [x] Hold the nearest valid composition frame for up to six frames when the next playback render is late, with cache identity isolated by composition, revision and visibility state.
+
+
+### Composition export
+- [x] Add frame-by-frame H.264 MP4 export from the composition renderer with explicit output dimensions, frame rate, bitrate, progress reporting and cancellation.
+- [x] Propagate export resolution through nested compositions and video decoding; isolate render cache variants by output size.
+- [ ] Add synchronized multi-track audio muxing to the exported MP4.
+- [ ] Add export settings UI, progress/cancel presentation, Photos save and share workflow.
+- [ ] Verify full-resolution export performance and memory limits on iPhone X-class and newer devices.
