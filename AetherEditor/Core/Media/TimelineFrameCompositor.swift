@@ -176,7 +176,7 @@ final class TimelineFrameCompositor {
             guard let shape = layer.shape else { return nil }
             return renderShape(shape)
         case .text:
-            return renderText(layer.text ?? layer.name, size: CGSize(width: composition.width, height: composition.height))
+            return renderText(layer.text ?? layer.name, size: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)))
         case .precomposition:
             guard let id = layer.precompositionID,
                   let nested = project.compositions.first(where: { $0.id == id }) else { return nil }
@@ -246,13 +246,13 @@ final class TimelineFrameCompositor {
 
         context.saveGState()
         context.translateBy(x: canvas.width / 2 + CGFloat(transform.positionX), y: canvas.height / 2 + CGFloat(transform.positionY))
-        context.rotate(by: transform.rotation * .pi / 180)
+        context.rotate(by: CGFloat(transform.rotation * .pi / 180))
         context.scaleBy(x: CGFloat(transform.scaleX / 100), y: CGFloat(transform.scaleY / 100))
         context.translateBy(x: -canvas.width / 2, y: -canvas.height / 2)
         context.setAlpha(CGFloat(min(max(transform.opacity / 100, 0), 1)))
         let drawRect: CGRect
         if layer.source == .shape, let shape = layer.shape {
-            drawRect = CGRect(x: (canvas.width - shape.width) / 2, y: (canvas.height - shape.height) / 2, width: CGFloat(shape.width), height: CGFloat(shape.height))
+            drawRect = CGRect(x: (canvas.width - CGFloat(shape.width)) / 2, y: (canvas.height - CGFloat(shape.height)) / 2, width: CGFloat(shape.width), height: CGFloat(shape.height))
         } else {
             drawRect = CGRect(origin: .zero, size: canvas)
         }
@@ -261,7 +261,7 @@ final class TimelineFrameCompositor {
     }
 
     private func renderShape(_ shape: TimelineShape) -> UIImage {
-        let size = CGSize(width: shape.width, height: shape.height)
+        let size = CGSize(width: CGFloat(shape.width), height: CGFloat(shape.height))
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { output in
             let rect = CGRect(origin: .zero, size: size).insetBy(dx: CGFloat(shape.strokeWidth / 2), dy: CGFloat(shape.strokeWidth / 2))
@@ -271,7 +271,7 @@ final class TimelineFrameCompositor {
             output.cgContext.drawPath(using: .fill)
             if let stroke = shape.strokeHex, shape.strokeWidth > 0 {
                 output.cgContext.setStrokeColor(color(stroke).cgColor)
-                output.cgContext.setLineWidth(shape.strokeWidth)
+                output.cgContext.setLineWidth(CGFloat(shape.strokeWidth))
                 output.cgContext.addPath(path.cgPath)
                 output.cgContext.strokePath()
             }
