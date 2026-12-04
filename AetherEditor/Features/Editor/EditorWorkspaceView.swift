@@ -570,12 +570,12 @@ struct EditorWorkspaceView: View {
             playbackDriver.pause()
             audioMixPlayer?.pause()
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            frameCompositor.cancelActiveRender()
+            frameCompositor.releaseResources()
             compositionPrefetchTask?.cancel()
             compositionPrefetchTask = nil
             pendingCompositionPrefetchFrame = nil
             frameCache.removeAll()
-            previewCache.clearAll()
+            previewCache.clearMemory()
         } else if phase == .active {
             activateAudioSession()
             schedulePrecompositionPrefetch()
