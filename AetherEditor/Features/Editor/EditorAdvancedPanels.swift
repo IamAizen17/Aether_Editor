@@ -118,18 +118,18 @@ struct EffectsPanel: View {
                 }
                 Spacer()
                 Menu {
-                    Button("Copy Effects", systemImage: "doc.on.doc") { copiedEffects = stack }
-                    Button("Paste Effects", systemImage: "doc.on.clipboard") {
+                    Button { copiedEffects = stack } label: { Label("Copy Effects", systemImage: "doc.on.doc") }
+                    Button {
                         guard let copiedEffects else { return }
                         stack = copiedEffects.map { var item = $0; item.id = UUID(); return item }
                         commit()
-                    }
+                    } label: { Label("Paste Effects", systemImage: "doc.on.clipboard") }
                     .disabled(copiedEffects == nil)
-                    Button("Save Effects", systemImage: "square.and.arrow.down") {
+                    Button {
                         presetName = "My Effect Stack"
                         showingSavePrompt = true
-                    }
-                    Button("My Effects", systemImage: "square.grid.2x2") { showingSavedEffects = true }
+                    } label: { Label("Save Effects", systemImage: "square.and.arrow.down") }
+                    Button { showingSavedEffects = true } label: { Label("My Effects", systemImage: "square.grid.2x2") }
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 16, weight: .semibold))
@@ -445,7 +445,7 @@ private struct EffectParameterControl: View {
                 Text("\(value, specifier: "%.2f")\(parameter.suffix)")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.accent)
             }
-            Slider(value: Binding(get: { value }, set: { editingValue = $0 }), in: parameter.range, step: parameter.step) { editing in
+            Slider(value: $editingValue, in: parameter.range, step: parameter.step) { editing in
                 if !editing { onChange(editingValue) }
             }
             .tint(AetherTheme.accent)

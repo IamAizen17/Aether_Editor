@@ -97,7 +97,7 @@ struct LayerActionPanel: View {
                     quickAction("Transform", symbol: "move.3d", action: "Move and Transform")
                     quickAction("Effects", symbol: "camera.filters", action: "Effects")
                     quickAction("Keyframes", symbol: "diamond", action: "Add Keyframe")
-                    quickAction("More", symbol: "ellipsis", action: "More Layer Actions")
+                    quickAction("Trim", symbol: "scissors", action: "Cut From Left")
                 }
                 .padding(.horizontal, 12)
                 .transition(.move(edge: .bottom).combined(with: .opacity))

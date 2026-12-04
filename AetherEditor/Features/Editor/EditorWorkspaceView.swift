@@ -35,6 +35,7 @@ struct EditorWorkspaceView: View {
     @StateObject private var frameCache = DecodedFrameCache()
     @StateObject private var previewCache = PreviewFrameCache()
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
+    @State private var layerDockExpanded = false
     @State private var selectedAssetID: UUID?
     @State private var selectedAssetIDs: Set<UUID> = []
     @State private var isSelectionMode = false
@@ -102,7 +103,7 @@ struct EditorWorkspaceView: View {
 
     private var timelineMedia: [MediaAsset] {
         guard let activeComposition else { return project.media }
-        return activeComposition.layers.sorted { $0.trackIndex < $1.trackIndex }.compactMap { layer in
+        let visibleLayers = activeComposition.layers.sorted { $0.trackIndex < $1.trackIndex }.compactMap { layer in
             switch layer.source {
             case .media:
                 return project.media.first { $0.id == layer.sourceMediaID }
@@ -304,6 +305,7 @@ struct EditorWorkspaceView: View {
         layerLocked = false
         layerMotionBlurEnabled = false
         showKeyframeTracks = false
+        layerDockExpanded = false
     }
 
     private func handleMediaChange(_ media: [MediaAsset]) {
@@ -810,7 +812,7 @@ struct EditorWorkspaceView: View {
                 onAlignRight: { alignSelectedClips(edge: .right) }
             )
         } else if let selectedAsset = selectedAsset {
-            LayerActionPanel(asset: selectedAsset, isLocked: layerLocked, hasAudio: selectedAssetHasAudio) { action in
+            LayerActionPanel(asset: selectedAsset, isLocked: layerLocked, hasAudio: selectedAssetHasAudio, isExpanded: $layerDockExpanded) { action in
                 handleLayerAction(action)
             }
         } else {

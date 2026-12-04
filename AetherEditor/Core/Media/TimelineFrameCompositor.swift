@@ -19,7 +19,7 @@ final class TimelineFrameCompositor {
         let start = min(max(startFrame, 0), max(composition.durationFrames - 1, 0))
         let end = min(start + max(frameCount, 1), composition.durationFrames)
         guard start < end else { return }
-        cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 3, 0)...min(end + 3, max(composition.durationFrames - 1, 0)))
+        await cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 3, 0)...min(end + 3, max(composition.durationFrames - 1, 0)))
         for layer in composition.layers where layer.source == .media {
             guard let mediaID = layer.sourceMediaID,
                   let asset = project.media.first(where: { $0.id == mediaID }),
@@ -29,12 +29,12 @@ final class TimelineFrameCompositor {
             let localOffset = max(compositionFrame - (activeClip?.startFrame ?? layer.startFrame), 0)
             let sourceFrame = (activeClip?.sourceStartFrame ?? 0) + Int((Double(localOffset) * (activeClip?.playbackRate ?? 1)).rounded())
             let endSource = sourceFrame + Int((Double(end - start) * (activeClip?.playbackRate ?? 1)).rounded())
-            cache.retainMediaFrames(projectID: project.id, mediaID: mediaID, keeping: max(sourceFrame - 3, 0)...max(endSource + 3, sourceFrame + 3))
+            await cache.retainMediaFrames(projectID: project.id, mediaID: mediaID, keeping: max(sourceFrame - 3, 0)...max(endSource + 3, sourceFrame + 3))
         }
 
         for frame in start..<end {
             if Task.isCancelled { return }
-            if cache.precompositionFrame(
+            if await cache.precompositionFrame(
                 projectID: project.id,
                 compositionID: composition.id,
                 revision: composition.revision,
@@ -50,7 +50,7 @@ final class TimelineFrameCompositor {
                 depth: 0
             ) else { continue }
 
-            cache.cachePrecompositionFrame(
+            await cache.cachePrecompositionFrame(
                 image,
                 projectID: project.id,
                 compositionID: composition.id,
@@ -165,7 +165,7 @@ final class TimelineFrameCompositor {
                 } else {
                     sourceFrame = localFrame
                 }
-                if let cached = cache.image(projectID: project.id, mediaID: mediaID, sourceFrame: sourceFrame) { return cached }
+                if let cached = await cache.image(projectID: project.id, mediaID: mediaID, sourceFrame: sourceFrame) { return cached }
                 let key = url.path
                 let generator: AVAssetImageGenerator
                 if let existing = generators[key] {
@@ -183,7 +183,7 @@ final class TimelineFrameCompositor {
                     let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(TimelineTimebase.normalizedFrameRate(composition.frameRate)))
                     let result = try await generator.image(at: time)
                     let decoded = UIImage(cgImage: result.image)
-                    cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame)
+                    await cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame)
                     return decoded
                 } catch {
                     return nil
@@ -200,7 +200,7 @@ final class TimelineFrameCompositor {
             guard let id = layer.precompositionID,
                   let nested = project.compositions.first(where: { $0.id == id }) else { return nil }
             let nestedFrame = min(localFrame, max(nested.durationFrames - 1, 0))
-            if let cached = cache.precompositionFrame(
+            if let cached = await cache.precompositionFrame(
                 projectID: project.id,
                 compositionID: nested.id,
                 revision: nested.revision,
@@ -215,7 +215,7 @@ final class TimelineFrameCompositor {
                 depth: depth + 1
             )
             if let rendered {
-                cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame)
+                await cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame)
             }
             return rendered
         case .null, .adjustment, .group, .camera:
