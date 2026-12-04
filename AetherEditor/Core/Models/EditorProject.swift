@@ -1,5 +1,22 @@
 import Foundation
 
+struct EditorPreviewSettings: Codable, Equatable {
+    var quality: String = "Auto"
+    var motionBlurEnabled = false
+    var shutterAngle = 180.0
+    var shutterPhase = -90.0
+    var centerExposure = 0.0
+    var samplesPerFrame = 16
+    var adaptiveLimits = 1.0
+}
+
+struct EditorEditingSettings: Codable, Equatable {
+    var clipSnapping = true
+    var keyframeAllLayers = false
+    var magneticTimeline = true
+    var removeEmptyGaps = false
+}
+
 struct EditorProject: Codable, Identifiable, Equatable {
     var id: UUID
     var name: String
@@ -11,6 +28,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
     var duration: Double
     var media: [MediaAsset]
     var backgroundHex: String
+    var previewSettings: EditorPreviewSettings
+    var editingSettings: EditorEditingSettings
 
     var aspectRatioLabel: String {
         let divisor = Self.gcd(width, height)
@@ -49,7 +68,9 @@ struct EditorProject: Codable, Identifiable, Equatable {
         frameRate: Int,
         duration: Double,
         media: [MediaAsset],
-        backgroundHex: String = "#080B0C"
+        backgroundHex: String = "#080B0C",
+        previewSettings: EditorPreviewSettings = EditorPreviewSettings(),
+        editingSettings: EditorEditingSettings = EditorEditingSettings()
     ) {
         self.id = id
         self.name = name
@@ -61,10 +82,13 @@ struct EditorProject: Codable, Identifiable, Equatable {
         self.duration = duration
         self.media = media
         self.backgroundHex = backgroundHex
+        self.previewSettings = previewSettings
+        self.editingSettings = editingSettings
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, createdAt, modifiedAt, width, height, frameRate, duration, media, backgroundHex
+        case previewSettings, editingSettings
     }
 
     init(from decoder: Decoder) throws {
@@ -79,6 +103,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
         duration = try values.decodeIfPresent(Double.self, forKey: .duration) ?? 30
         media = try values.decodeIfPresent([MediaAsset].self, forKey: .media) ?? []
         backgroundHex = try values.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#080B0C"
+        previewSettings = try values.decodeIfPresent(EditorPreviewSettings.self, forKey: .previewSettings) ?? EditorPreviewSettings()
+        editingSettings = try values.decodeIfPresent(EditorEditingSettings.self, forKey: .editingSettings) ?? EditorEditingSettings()
     }
 
     func encode(to encoder: Encoder) throws {
@@ -93,6 +119,8 @@ struct EditorProject: Codable, Identifiable, Equatable {
         try values.encode(duration, forKey: .duration)
         try values.encode(media, forKey: .media)
         try values.encode(backgroundHex, forKey: .backgroundHex)
+        try values.encode(previewSettings, forKey: .previewSettings)
+        try values.encode(editingSettings, forKey: .editingSettings)
     }
 
     private static func gcd(_ lhs: Int, _ rhs: Int) -> Int {
