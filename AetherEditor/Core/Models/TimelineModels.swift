@@ -242,6 +242,15 @@ enum TimelineEffectKind: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var builtInPackageID: String {
+        let slug = rawValue.replacingOccurrences(
+            of: "([a-z0-9])([A-Z])",
+            with: "$1-$2",
+            options: .regularExpression
+        ).lowercased()
+        return "com.aether.builtin.\\(slug)"
+    }
+
     var title: String {
         switch self {
         case .radialBlur: return "Radial Blur"
