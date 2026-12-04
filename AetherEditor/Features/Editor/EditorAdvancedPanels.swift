@@ -198,7 +198,6 @@ struct EffectsPanel: View {
     @State private var showingPackageImporter = false
     @State private var shouldPresentPackageImporter = false
     @State private var packageLoadError: String?
-    @State private var packageImportError: String?
     @State private var selectedEffectID: UUID?
     @State private var showingLibrary = false
     @State private var showingSavedEffects = false
@@ -328,23 +327,16 @@ struct EffectsPanel: View {
                             commitPackages()
                             packageRevision += 1
                             packageLoadError = nil
-                            packageImportError = nil
                         case .failure(let error):
-                            packageImportError = error.localizedDescription
+                            packageLoadError = error.localizedDescription
+                            showingPackageLibrary = true
                         }
                     }
                 }
             case .failure(let error):
-                packageImportError = error.localizedDescription
+                packageLoadError = error.localizedDescription
+                showingPackageLibrary = true
             }
-        }
-        .alert("Effect Package", isPresented: Binding(
-            get: { packageImportError != nil },
-            set: { if !$0 { packageImportError = nil } }
-        )) {
-            Button("OK", role: .cancel) { packageImportError = nil }
-        } message: {
-            Text(packageImportError ?? "The effect package could not be installed.")
         }
         .sheet(isPresented: $showingSavedEffects) {
             SavedEffectStacksPanel(presets: savedPresets) { preset in
