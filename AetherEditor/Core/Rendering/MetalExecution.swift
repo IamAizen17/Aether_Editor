@@ -275,7 +275,7 @@ final class MetalComputeDispatcher {
         }
     }
 
-    func waitForCompletionAsync(_ commandBuffer: MTLCommandBuffer) async throws {
+    func commitAndWaitAsync(_ commandBuffer: MTLCommandBuffer) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             commandBuffer.addCompletedHandler { buffer in
                 if buffer.status == .error {
@@ -286,7 +286,7 @@ final class MetalComputeDispatcher {
                     continuation.resume()
                 }
             }
+            commandBuffer.commit()
         }
     }
-
 }

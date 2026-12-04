@@ -194,8 +194,7 @@ final class MetalPackageEffectExecutor {
             current = output
         }
 
-        commandBuffer.commit()
-        try await dispatcher.waitForCompletionAsync(commandBuffer)
+        try await dispatcher.commitAndWaitAsync(commandBuffer)
         let outputImage = try bridge.makeImage(from: current)
         retainedOutput = current
         return outputImage
