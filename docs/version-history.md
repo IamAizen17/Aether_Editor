@@ -52,3 +52,9 @@
 - Added deterministic host-time-to-frame playback clock with pause, seek, loop and end-of-composition behavior.
 - Added shared active-layer ordering and clip source-frame scheduling; the compositor now uses the scheduler and returns no frame during gaps between clips.
 - Added clock and scheduler regression tests. Simulator verification is pending.
+
+
+## 2026-12-04: Composition package effect integration
+- Added backward-compatible timeline layer references for installed effect package ID/version and parameter overrides.
+- Routed layer and adjustment-layer package effects through the shared render graph, cached compiled package libraries and made missing packages or execution failures fail the frame.
+- Added package-effect model migration tests. Simulator verification is pending.

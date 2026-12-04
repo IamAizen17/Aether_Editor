@@ -1046,3 +1046,28 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         XCTAssertEqual(active.map(\.id), [high.id, low.id])
     }
 }
+
+
+final class TimelinePackageEffectModelTests: XCTestCase {
+    func testLayerPersistsPackageEffectReferences() throws {
+        let reference = TimelinePackageEffect(
+            packageID: "com.toxxic.glow",
+            packageVersion: "1.2.0",
+            parameters: ["intensity": 0.75]
+        )
+        let layer = TimelineLayer(name: "Footage", trackIndex: 0, source: .media, packageEffects: [reference])
+        let data = try JSONEncoder().encode(layer)
+        let decoded = try JSONDecoder().decode(TimelineLayer.self, from: data)
+        XCTAssertEqual(decoded.packageEffects, [reference])
+    }
+
+    func testLegacyLayerWithoutPackageEffectsStillDecodes() throws {
+        let layer = TimelineLayer(name: "Legacy", trackIndex: 0, source: .shape)
+        let encoded = try JSONEncoder().encode(layer)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "packageEffects")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(TimelineLayer.self, from: legacyData)
+        XCTAssertNil(decoded.packageEffects)
+    }
+}

@@ -19,6 +19,15 @@ final class MetalEffectRenderer {
         packageEffects: [PackageEffectNode] = [],
         backend: RenderingBackend = .automatic
     ) -> UIImage? {
+        try? renderThrowing(image: image, effects: effects, packageEffects: packageEffects, backend: backend)
+    }
+
+    func renderThrowing(
+        image: UIImage,
+        effects: [TimelineEffect],
+        packageEffects: [PackageEffectNode] = [],
+        backend: RenderingBackend = .automatic
+    ) throws -> UIImage? {
         guard let cgImage = image.cgImage,
               let context = try? deviceManager.makeRenderContext(backend: backend) else {
             return nil
@@ -72,7 +81,7 @@ final class MetalEffectRenderer {
             graph.appendPackageEffect(packageEffect.package, overrides: packageEffect.parameterOverrides)
         }
 
-        guard let rendered = renderEngine.render(
+        guard let rendered = try renderEngine.renderThrowing(
             input: CIImage(cgImage: cgImage),
             graph: graph,
             context: context

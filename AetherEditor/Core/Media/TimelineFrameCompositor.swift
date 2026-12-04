@@ -8,6 +8,9 @@ final class TimelineFrameCompositor {
     private let effectRenderer = MetalEffectRenderer()
     private let context = CIContext(options: [.cacheIntermediates: true])
     private let requestCoordinator = RenderRequestCoordinator()
+    private let packageService = try? EffectPackageService()
+    private let packageCacheLock = NSLock()
+    private var compiledPackages: [String: CompiledEffectPackage]?
 
     func preRender(
         composition: TimelineComposition,
@@ -106,7 +109,15 @@ final class TimelineFrameCompositor {
         for layer in TimelineFrameScheduler.activeLayers(in: composition, at: frame, excluding: matteLayerIDs) {
 
             if layer.source == .adjustment {
-                composite = effectRenderer.render(image: composite, effects: layer.effects ?? []) ?? composite
+                let packageEffects: [PackageEffectNode]
+                do { packageEffects = try packageEffectNodes(for: layer) } catch { return nil }
+                if packageEffects.isEmpty {
+                    composite = effectRenderer.render(image: composite, effects: layer.effects ?? []) ?? composite
+                } else {
+                    guard let effected = try? effectRenderer.renderThrowing(image: composite, effects: layer.effects ?? [], packageEffects: packageEffects),
+                          let effected else { return nil }
+                    composite = effected
+                }
                 continue
             }
 
@@ -123,7 +134,15 @@ final class TimelineFrameCompositor {
             ) else { continue }
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
-            rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
+            let packageEffects: [PackageEffectNode]
+            do { packageEffects = try packageEffectNodes(for: layer) } catch { return nil }
+            if packageEffects.isEmpty {
+                rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
+            } else {
+                guard let effected = try? effectRenderer.renderThrowing(image: rendered, effects: layer.effects ?? [], packageEffects: packageEffects),
+                      let effected else { return nil }
+                rendered = effected
+            }
             var layerCanvas = renderer.image { output in
                 output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
                 output.cgContext.scaleBy(x: renderScale, y: renderScale)
@@ -161,6 +180,39 @@ final class TimelineFrameCompositor {
         }
         guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
         return composite
+    }
+
+    func reloadInstalledEffectPackages() {
+        packageCacheLock.lock()
+        compiledPackages = nil
+        packageCacheLock.unlock()
+    }
+
+    private func packageEffectNodes(for layer: TimelineLayer) throws -> [PackageEffectNode] {
+        let references = (layer.packageEffects ?? []).filter(\.isEnabled)
+        guard !references.isEmpty else { return [] }
+        packageCacheLock.lock()
+        let cached = compiledPackages
+        packageCacheLock.unlock()
+        let packages: [String: CompiledEffectPackage]
+        if let cached {
+            packages = cached
+        } else {
+            guard let packageService else { throw EffectPackageError.fileOperation("Effect package storage is unavailable.") }
+            let installed = try packageService.installedPackages()
+            let loaded = Dictionary(uniqueKeysWithValues: installed.map { ($0.manifest.id, $0) })
+            packageCacheLock.lock()
+            if compiledPackages == nil { compiledPackages = loaded }
+            packages = compiledPackages ?? loaded
+            packageCacheLock.unlock()
+        }
+        return try references.map { reference in
+            guard let package = packages[reference.packageID],
+                  package.manifest.version == reference.packageVersion else {
+                throw EffectPackageError.packageUnavailable(reference.packageID)
+            }
+            return PackageEffectNode(package: package, parameterOverrides: reference.parameters)
+        }
     }
 
     func cancelActiveRender() {

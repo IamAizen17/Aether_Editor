@@ -286,6 +286,22 @@ enum TimelineMatteMode: String, Codable {
     case lumaInverted
 }
 
+struct TimelinePackageEffect: Codable, Identifiable, Equatable {
+    var id: UUID
+    var packageID: String
+    var packageVersion: String
+    var isEnabled: Bool
+    var parameters: [String: Double]
+
+    init(id: UUID = UUID(), packageID: String, packageVersion: String, isEnabled: Bool = true, parameters: [String: Double] = [:]) {
+        self.id = id
+        self.packageID = packageID
+        self.packageVersion = packageVersion
+        self.isEnabled = isEnabled
+        self.parameters = parameters
+    }
+}
+
 struct TimelineLayer: Codable, Identifiable, Equatable {
     var id: UUID
     var name: String
@@ -306,6 +322,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     var matteSourceLayerID: UUID?
     var matteMode: TimelineMatteMode?
     var effects: [TimelineEffect]?
+    var packageEffects: [TimelinePackageEffect]?
     var textStyle: TimelineTextStyle?
 
     init(
@@ -328,6 +345,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         matteSourceLayerID: UUID? = nil,
         matteMode: TimelineMatteMode? = nil,
         effects: [TimelineEffect]? = [],
+        packageEffects: [TimelinePackageEffect]? = [],
         textStyle: TimelineTextStyle? = nil
     ) {
         self.id = id
@@ -349,6 +367,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         self.matteSourceLayerID = matteSourceLayerID
         self.matteMode = matteMode
         self.effects = effects
+        self.packageEffects = packageEffects
         self.textStyle = textStyle
     }
 

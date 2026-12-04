@@ -43,6 +43,7 @@ enum EffectPackageError: LocalizedError {
     case missingMetalDevice
     case compilationFailed(String)
     case packageAlreadyInstalled(String)
+    case packageUnavailable(String)
     case fileOperation(String)
 
     var errorDescription: String? {
@@ -53,6 +54,7 @@ enum EffectPackageError: LocalizedError {
         case .missingMetalDevice: return "Metal is not available on this device."
         case .compilationFailed(let reason): return "Metal shader compilation failed: \(reason)"
         case .packageAlreadyInstalled(let id): return "An effect package with ID \(id) is already installed."
+        case .packageUnavailable(let id): return "The required effect package or version is not installed: \(id)."
         case .fileOperation(let reason): return "Effect package file operation failed: \(reason)"
         }
     }
