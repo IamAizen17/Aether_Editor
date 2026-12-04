@@ -1,6 +1,10 @@
 # Bugs and limitations
 
-- The current timeline is an asset-selection and preview surface, not yet a nonlinear editing timeline. Clip timing, multiple editable tracks, trimming, splitting, keyframes and snapping are not implemented.
+- The redesigned timeline currently displays imported media as selectable layer rows. It is not yet a nonlinear editing timeline: clip start/end times, multiple independently editable clips per layer, drag placement, trimming, splitting, keyframes, playhead scrubbing and snapping are not implemented.
+- The editor now has a four-tab project settings sheet. Format values and preview/editing preferences persist per project, but preview quality and motion-blur controls are not yet connected to a render engine, and editing toggles are not yet connected to clip commands.
+- Beat markers can be added during source playback and navigated within the current editor session; they are not persisted or backed by audio beat detection.
+- Undo/redo, layer duplication/copy/paste, preset saving, shape/text creation, vector/drawing tools, and final video export remain unavailable. The UI reports unavailable operations instead of simulating success.
+- Composition duration is currently a project setting, not yet derived from the end time of the furthest timeline clip.
 - Project manifests use schema version 1. Legacy manifests migrate on load; unreadable manifests are quarantined in Recovery. Future schema versions are preserved but skipped.
 - Imported media is copied into app-owned project storage. Security-scoped access, partial-failure reporting and rollback on manifest-save failure are implemented.
 - Import progress, cancellation, duplicate detection, metadata extraction, thumbnails, waveform generation, preview caching and media relinking are not implemented.

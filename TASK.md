@@ -30,7 +30,12 @@
 ## Phase 0: Editor foundation
 - [x] Establish XcodeGen project and SwiftUI app entry point.
 - [x] Add shared dark/green design tokens and responsive editor preview.
-- [x] Add transport controls, contextual tool dock, timeline shell and media preview.
+- [x] Add the editor header with editable project title, project-settings sheet and export entry point.
+- [x] Add the four-tab Format / Preview / Editing / Import settings panel and persist its configuration in project manifests.
+- [x] Add composition grid/camera overlays, preview scale and quality selectors, layer-action and composition-view menus.
+- [x] Add beat-marker placement and previous/next marker navigation for the active source player.
+- [x] Redesign the timeline track list and bottom Shape / Media / Audio / Text / Elements / More dock.
+- [ ] Implement the actual clip/layer timeline engine, editable playhead, clip operations, and real undo/redo.
 - [ ] Complete physical iPhone/iPad review.
 
 ## Phase 1: Project and media foundation
@@ -42,6 +47,9 @@
 
 ## Phase 2: Editing domain and timeline
 - [ ] Composition, track, layer, clip, marker and media-reference models.
+- [x] Persist per-project preview and editing preference settings with backward-compatible defaults.
+- [ ] Connect preview quality and motion-blur settings to the renderer; connect snapping and gap-removal settings to timeline commands.
+- [ ] Make composition duration derive from the furthest clip end and expand dynamically as clips are placed.
 - [ ] Deterministic frame/timebase and tested frame conversion.
 - [ ] Clip placement, trim, split, move, reorder, snapping and zoom.
 - [ ] Undo/redo command history and autosave.
@@ -72,5 +80,5 @@
 ## Current status
 - The Home / New Project / Projects / Settings shell and project configuration surfaces are implemented on `test-flight`.
 - Project import/export currently handles Aether manifests only; media bundling, AEP and generic XML remain unsupported.
-- The latest pre-change simulator CI run passed. The new navigation and project workflow changes require a fresh CI build before acceptance.
+- The latest editor-workspace changes are awaiting the current GitHub Actions simulator build and unit-test run.
 - Active development branch: `test-flight`; active PR: #2.
