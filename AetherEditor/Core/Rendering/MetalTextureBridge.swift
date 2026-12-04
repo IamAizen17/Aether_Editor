@@ -20,7 +20,7 @@ enum MetalTextureBridgeError: LocalizedError {
         switch self {
         case .metalUnavailable: return "A Metal render context is required for package effects."
         case .invalidExtent: return "The source image has an invalid or unsupported extent."
-        case .textureAllocationFailed: return "Unable to allocate an RGBA16Float Metal texture."
+        case .textureAllocationFailed: return "Unable to allocate the requested Metal texture format."
         case .imageConversionFailed: return "Unable to convert the Metal texture back to a Core Image frame."
         }
     }

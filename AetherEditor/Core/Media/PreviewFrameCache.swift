@@ -86,6 +86,11 @@ final class PreviewFrameCache: ObservableObject {
             precompositionFrameKeys.removeValue(forKey: key)
         }
         let indexKey = PrecompositionIndexKey(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant)
+        precompositionFrameIndex = precompositionFrameIndex.filter {
+            $0.key.projectID != projectID ||
+            $0.key.compositionID != compositionID ||
+            ($0.key.revision == revision && $0.key.cacheVariant == variant)
+        }
         precompositionFrameIndex[indexKey]?.removeAll { !range.contains($0) }
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return }
         let keepRange = range

@@ -1032,6 +1032,14 @@ final class MetalExecutionTests: XCTestCase {
 }
 
 final class MetalTextureBridgeTests: XCTestCase {
+    func testPreviewAndFinalTextureQualitySelectExpectedFormats() {
+        let deviceManager = MetalDeviceManager(device: MTLCreateSystemDefaultDevice())
+        let preview = try? deviceManager.makeRenderContext(textureQuality: .preview)
+        let final = try? deviceManager.makeRenderContext(textureQuality: .final)
+        XCTAssertEqual(preview?.texturePixelFormat, .bgra8Unorm)
+        XCTAssertEqual(final?.texturePixelFormat, .rgba16Float)
+    }
+
     func testTextureBridgeRejectsCPUOnlyContext() {
         let bridge = MetalTextureBridge()
         let context = RenderContext(backend: .cpu, imageContext: CIContext(options: [.cacheIntermediates: false]))
