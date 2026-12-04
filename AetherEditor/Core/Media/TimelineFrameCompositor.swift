@@ -8,7 +8,10 @@ final class TimelineFrameCompositor {
     private var generatorAccessOrder: [String] = []
     private let maximumGeneratorCount = 6
     private let effectRenderer = MetalEffectRenderer()
-    private let context = CIContext(options: [.cacheIntermediates: true])
+    private let context: CIContext = {
+        let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
+        return CIContext(options: [.cacheIntermediates: !lowMemoryDevice])
+    }()
     private let requestCoordinator = RenderRequestCoordinator()
     private let packageService = try? EffectPackageService()
     private let packageCacheLock = NSLock()
@@ -283,6 +286,8 @@ final class TimelineFrameCompositor {
         cancelActiveRender()
         generators.removeAll()
         generatorAccessOrder.removeAll()
+        context.clearCaches()
+        effectRenderer.releaseResources()
     }
 
     private func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> UUID {
