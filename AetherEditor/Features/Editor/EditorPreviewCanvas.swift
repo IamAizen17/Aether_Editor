@@ -40,7 +40,7 @@ struct EditorPreviewCanvas: View {
         switch asset.kind {
         case .video:
             if let player {
-                VideoPlayer(player: player)
+                PlayerSurface(player: player)
                     .accessibilityLabel("Video preview: \(asset.originalName)")
             } else {
                 mediaUnavailable
@@ -110,6 +110,25 @@ struct EditorPreviewCanvas: View {
             Text("Preview unavailable")
                 .font(.system(size: 11))
                 .foregroundStyle(AetherTheme.secondaryText)
+        }
+    }
+}
+
+
+private struct PlayerSurface: UIViewControllerRepresentable {
+    let player: AVPlayer
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.showsPlaybackControls = false
+        controller.videoGravity = .resizeAspect
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player {
+            controller.player = player
         }
     }
 }

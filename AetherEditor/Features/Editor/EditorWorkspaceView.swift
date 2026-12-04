@@ -150,6 +150,15 @@ struct EditorWorkspaceView: View {
             )
                 .frame(maxWidth: 430, maxHeight: .infinity)
                 .padding(.horizontal, 22)
+            if let error = store.lastError {
+                Text(error)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.red.opacity(0.9))
+                    .lineLimit(2)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
             if selectedTool != .select {
                 HStack(spacing: 7) {
                     Image(systemName: selectedTool.symbol).foregroundStyle(AetherTheme.accent)
@@ -196,10 +205,12 @@ struct EditorWorkspaceView: View {
                 .disabled(player == nil)
                 .accessibilityLabel("Skip forward five seconds")
             Spacer()
-            Text(selectedAsset?.originalName ?? "NO MEDIA")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(AetherTheme.secondaryText)
-                .lineLimit(1)
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                Text(timecode(for: player?.currentTime().seconds ?? 0))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AetherTheme.secondaryText)
+                    .monospacedDigit()
+            }
             if showTimelineControl {
                 Button { timelineExpanded.toggle() } label: {
                     Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
@@ -212,6 +223,18 @@ struct EditorWorkspaceView: View {
         .padding(.horizontal, 20)
         .frame(height: 54)
         .background(AetherTheme.surface)
+    }
+
+    private func timecode(for seconds: Double) -> String {
+        let frameRate = max(project.frameRate, 1)
+        let safeSeconds = seconds.isFinite ? max(seconds, 0) : 0
+        let totalFrames = Int((safeSeconds * Double(frameRate)).rounded(.down))
+        let frames = totalFrames % frameRate
+        let totalSeconds = totalFrames / frameRate
+        let hours = totalSeconds / 3_600
+        let minutes = (totalSeconds % 3_600) / 60
+        let remainingSeconds = totalSeconds % 60
+        return String(format: "%02d:%02d:%02d:%02d", hours, minutes, remainingSeconds, frames)
     }
 
     private func configurePreview(for assetID: UUID?) {
