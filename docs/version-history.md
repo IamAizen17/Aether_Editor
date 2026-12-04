@@ -115,3 +115,7 @@
 ## 2026-12-04: Layer audio controls
 - Replaced the placeholder Volume action with a dedicated audio settings panel.
 - Added custom controls for gain, mute, fade-in and fade-out, persisted per timeline layer and applied by the AVAudioMix builder.
+
+
+## 2026-12-04: Audio mixer integration coverage
+- Added an AVFoundation integration test that writes a temporary CAF audio asset, builds a timeline mix item and verifies the generated audio mix contains the expected track.

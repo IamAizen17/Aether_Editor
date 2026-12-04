@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import CoreImage
 import CoreVideo
@@ -1296,3 +1297,50 @@ final class TimelineAudioMixSignatureTests: XCTestCase {
         XCTAssertEqual(original, TimelineAudioScheduler.signature(in: composition, project: project))
     }
 }
+
+final class TimelineAudioMixerIntegrationTests: XCTestCase {
+    func testMixerBuildsPlayerItemFromProjectAudioMedia() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherAudioMix-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = ProjectRepository(rootDirectory: root)
+        var project = EditorProject.make(name: "Audio Mix Integration")
+        let mediaDirectory = try repository.mediaDirectory(for: project.id)
+        let audioURL = mediaDirectory.appendingPathComponent("music.caf")
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        do {
+            let file = try AVAudioFile(forWriting: audioURL, settings: format.settings)
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+            buffer.frameLength = 44_100
+            let samples = try XCTUnwrap(buffer.floatChannelData).pointee
+            for frame in 0..<44_100 {
+                samples[frame] = Float(sin(2 * Double.pi * 440 * Double(frame) / 44_100) * 0.25)
+            }
+            try file.write(from: buffer)
+        }
+
+        let mediaID = UUID()
+        project.media = [MediaAsset(
+            id: mediaID,
+            originalName: "music.caf",
+            relativePath: "Media/music.caf",
+            kind: .audio
+        )]
+        var composition = try XCTUnwrap(project.compositions.first)
+        composition.durationFrames = 30
+        composition.layers = [
+            TimelineLayer(name: "Music", trackIndex: 0, source: .media,
+                sourceMediaID: mediaID, durationFrames: 30)
+        ]
+        project.compositions = [composition]
+
+        let item = try await TimelineAudioMixer().makePlayerItem(
+            project: project,
+            composition: composition,
+            repository: repository
+        )
+        let playerItem = try XCTUnwrap(item)
+        XCTAssertEqual(playerItem.audioMix?.inputParameters.count, 1)
+        XCTAssertGreaterThan(playerItem.duration.seconds, 0.9)
+    }
+}
+

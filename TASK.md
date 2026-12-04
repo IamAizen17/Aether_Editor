@@ -244,7 +244,8 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 - [ ] Encode video and mixed audio with AVFoundation writer APIs; avoid loading full exports into memory.
 - [ ] Add export queue, progress, cancellation, background/interruption handling, temporary-file cleanup and atomic finalization.
 - [ ] Persist export history and recover or clean incomplete jobs after relaunch.
-- [ ] Add deterministic timeline/render tests, audio-mix tests, export integration tests and simulator workflow validation.
+- [x] Add an AVFoundation audio-mix integration test using a generated CAF source asset.
+- [ ] Add deterministic export integration tests and physical-device audio timing validation.
 - [ ] Profile memory, frame latency and export throughput on supported physical devices before claiming real-time or performance targets.
 
 ### Execution order and validation gate

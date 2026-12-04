@@ -45,3 +45,5 @@
 - The audio segment scheduler, persisted layer audio settings and AVMutableComposition/AVAudioMix builder are connected to a dedicated workspace AVPlayer and composition clock. App background and AVAudioSession interruption/route-change handling are implemented; export audio muxing remains open.
 
 - Audio mix rebuilding is intentionally skipped for visual-only edits by comparing a deterministic audio schedule signature; media replacement or audio schedule changes rebuild the mix.
+
+- AVMutableComposition/AVAudioMix has a generated-CAF integration test, but sustained audio synchronization and sample-rate behavior still require device validation.
