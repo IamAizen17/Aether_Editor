@@ -15,6 +15,7 @@ struct EditorWorkspaceView: View {
     @State private var selectedTool: EditorTool = .select
     @State private var showingImporter = false
     @State private var showingSettings = false
+    @State private var showingLayerSettings = false
     @State private var showingMore = false
     @State private var showingRename = false
     @State private var showingNotice = false
@@ -73,12 +74,11 @@ struct EditorWorkspaceView: View {
             }
             .background(AetherTheme.background)
             .onAppear {
-                if selectedAssetID == nil { selectedAssetID = project.media.first?.id }
                 configurePlayer()
             }
             .onChange(of: selectedAssetID) { _ in configurePlayer() }
             .onChange(of: project.media) { _ in
-                if selectedAssetID == nil { selectedAssetID = project.media.first?.id }
+                selectedAssetID = project.media.last?.id
             }
             .onDisappear {
                 player?.pause()
@@ -100,6 +100,13 @@ struct EditorWorkspaceView: View {
             ProjectSettingsPanel(project: $project, onImportFFX: { showNotice("FFX preset decoding is not connected yet.") }, onImportPreset: { showNotice("Aether Preset decoding is not connected yet.") })
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.hidden)
+        }
+        .sheet(isPresented: $showingLayerSettings) {
+            if let selectedAsset {
+                LayerSettingsPanel(asset: selectedAsset)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
         }
         .sheet(isPresented: $showingMore) {
             MoreEditorToolsPanel { title in
@@ -146,11 +153,11 @@ struct EditorWorkspaceView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Rename project")
-            Button { showingSettings = true } label: {
+            Button { if selectedAsset == nil { showingSettings = true } else { showingLayerSettings = true } } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .semibold))
                     .frame(width: 38, height: 38).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
             }
-            .accessibilityLabel("Project settings")
+            .accessibilityLabel(selectedAsset == nil ? "Project settings" : "Layer settings")
             Button { showNotice("Video rendering and export are not available yet. You can export the project file from Projects.") } label: {
                 Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .bold))
                     .foregroundStyle(AetherTheme.background).frame(width: 40, height: 38)
