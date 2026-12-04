@@ -1521,6 +1521,7 @@ struct EditorWorkspaceView: View {
                 player?.pause()
             }
         } else {
+            audioMixPlayer?.pause()
             player?.pause()
         }
     }

@@ -93,3 +93,8 @@
 - Connected scheduled timeline audio segments to AVMutableComposition and AVMutableAudioMix with source-range clamping, playback-rate scaling, gain, mute and fade automation.
 - Added a dedicated mixed-audio AVPlayer synchronized to the composition clock for play, pause, seek and loop transitions.
 - Added app-background, AVAudioSession interruption and audio-route removal handling. Simulator verification is pending.
+
+
+## 2026-12-04: Audio playback pause lifecycle fix
+- Ensured user pause and composition clock stops pause both the mixed-audio player and selected-source video player.
+- Updated Phase 2 task status to reflect that synchronized multi-track audio scheduling and playback are connected; export mixdown remains open.

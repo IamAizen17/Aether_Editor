@@ -121,7 +121,7 @@
 - [ ] Verify signed archive and TestFlight upload only after credentials are configured.
 
 ## Current status
-- The project is in engine development. Frame scheduling, decoded-video caching, Metal package execution, render cancellation, effect-aware cache identity, memory-pressure cleanup and a CADisplayLink-driven composition clock are implemented. The next milestone is simultaneous visual-track compositing and synchronized multi-track audio.
+- The project is in engine development. Frame scheduling, decoded-video caching, Metal package execution, render cancellation, effect-aware cache identity, memory-pressure cleanup and a CADisplayLink-driven composition clock are implemented. The next milestone is simultaneous visual-track compositing, export and full renderer unification.
 - The timeline persists frame-addressed clips and markers, supports clip move/trim/split primitives and renders multiple clip segments under a shared playhead transform. The compositor now uses deterministic active-layer/source-frame scheduling, supersedable render request identities, resolution/effect-stack-specific precomposition cache variants, and package-backed layer effects. The deterministic monotonic composition clock is connected to the workspace playhead and frame-preview prefetch. AVMutableComposition/AVAudioMix now schedules audible multi-track audio against the composition clock, while selected-source AVPlayer remains the video decode fallback. Export, interactive clip gestures, image hold-duration controls and full composition-wide render-graph migration remain in progress.
 - Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
 - Active development branch: `test-flight`; active PR: #2.
@@ -229,8 +229,8 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 - [ ] Resolve source time from clip start, source-in, playback rate, trim range and reverse/hold behavior with explicit boundary handling.
 - [ ] Add bounded asynchronous frame decoding and prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
 - [ ] Composite simultaneous tracks with stable z-order, visibility, solo, opacity and supported blend modes.
-- [ ] Synchronize audio track scheduling to the same composition clock, including gain, mute, trim, playback rate and fades.
-- [ ] Mix audio to a defined PCM format and sample-rate timeline; handle gaps, overlaps and end-of-composition boundaries.
+- [x] Synchronize audio track scheduling to the same composition clock, including gain, mute, trim, playback rate and fades.
+- [ ] Mix audio to a defined PCM format and sample-rate timeline for export; handle gaps, overlaps and end-of-composition boundaries.
 - [ ] Add playback state transitions for play, pause, seek, step-frame, loop and interruption recovery.
 - [ ] Add adaptive preview quality based on measured render latency and memory pressure, with user-selected quality remaining authoritative when explicitly set.
 - [ ] Implement export settings for dimensions, frame rate, codec, bitrate, colour format and audio inclusion.
