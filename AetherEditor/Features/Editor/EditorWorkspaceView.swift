@@ -966,13 +966,29 @@ struct EditorWorkspaceView: View {
 
     private var activeCompositionFrame: UIImage? {
         guard let composition = activeComposition else { return nil }
-        return previewCache.cachedPrecompositionFrame(
+        let cacheVariant = TimelineFrameCompositor.cacheVariant(
+            for: composition,
+            project: project,
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID
+        )
+        if let exact = previewCache.precompositionFrame(
             projectID: project.id,
             compositionID: composition.id,
             revision: composition.revision,
             frame: currentFrame,
-            cacheVariant: TimelineFrameCompositor.cacheVariant(for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
-        )
+            cacheVariant: cacheVariant
+        ) {
+            return exact
+        }
+        return previewCache.nearestPrecompositionFrame(
+            projectID: project.id,
+            compositionID: composition.id,
+            revision: composition.revision,
+            atOrBefore: currentFrame,
+            maxDistance: 3,
+            cacheVariant: cacheVariant
+        )?.image
     }
 
     private var preview: some View {
