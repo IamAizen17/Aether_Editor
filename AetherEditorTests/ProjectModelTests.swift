@@ -1340,6 +1340,22 @@ final class TimelinePackageEffectModelTests: XCTestCase {
         XCTAssertEqual(decoded.packageEffects, [reference])
     }
 
+    func testLayerBlendModePersists() throws {
+        let layer = TimelineLayer(name: "Blend", trackIndex: 0, source: .shape, blendMode: .multiply)
+        let decoded = try JSONDecoder().decode(TimelineLayer.self, from: JSONEncoder().encode(layer))
+        XCTAssertEqual(decoded.blendMode, .multiply)
+    }
+
+    func testLegacyLayerWithoutBlendModeStillDecodes() throws {
+        let layer = TimelineLayer(name: "Legacy Blend", trackIndex: 0, source: .shape)
+        let encoded = try JSONEncoder().encode(layer)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "blendMode")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(TimelineLayer.self, from: legacyData)
+        XCTAssertNil(decoded.blendMode)
+    }
+
     func testLegacyLayerWithoutPackageEffectsStillDecodes() throws {
         let layer = TimelineLayer(name: "Legacy", trackIndex: 0, source: .shape)
         let encoded = try JSONEncoder().encode(layer)
