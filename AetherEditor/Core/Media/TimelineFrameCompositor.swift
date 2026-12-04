@@ -18,7 +18,8 @@ final class TimelineFrameCompositor {
         repository: ProjectRepository,
         cache: PreviewFrameCache,
         startFrame: Int,
-        frameCount: Int = 60
+        frameCount: Int = 60,
+        soloLayerID: UUID? = nil
     ) async {
         let start = min(max(startFrame, 0), max(composition.durationFrames - 1, 0))
         let end = min(start + max(frameCount, 1), composition.durationFrames)
@@ -30,10 +31,11 @@ final class TimelineFrameCompositor {
             composition: composition,
             frame: start,
             width: Int(max(CGFloat(composition.width) * scale, 1)),
-            height: Int(max(CGFloat(composition.height) * scale, 1))
+            height: Int(max(CGFloat(composition.height) * scale, 1)),
+            soloLayerID: soloLayerID
         )
         defer { requestCoordinator.finish(requestID) }
-        let cacheVariant = Self.cacheVariant(for: composition, project: project)
+        let cacheVariant = Self.cacheVariant(for: composition, project: project, soloLayerID: soloLayerID)
         await cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 3, 0)...min(end + 3, max(composition.durationFrames - 1, 0)), cacheVariant: cacheVariant)
         for layer in composition.layers where layer.source == .media {
             guard let mediaID = layer.sourceMediaID,
@@ -85,7 +87,8 @@ final class TimelineFrameCompositor {
                 cache: cache,
                 frame: frame,
                 depth: 0,
-                requestID: requestID
+                requestID: requestID,
+                soloLayerID: soloLayerID
             ) else { continue }
             guard requestCoordinator.isCurrent(requestID) else { return }
 
@@ -107,14 +110,15 @@ final class TimelineFrameCompositor {
         cache: PreviewFrameCache,
         frame: Int,
         depth: Int,
-        requestID: UUID? = nil
+        requestID: UUID? = nil,
+        soloLayerID: UUID? = nil
     ) async -> UIImage? {
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
         let previewDimension = Self.previewDimension(for: project.previewSettings.quality)
         let renderScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
         let rendererSize = CGSize(width: max(compositionSize.width * renderScale, 1), height: max(compositionSize.height * renderScale, 1))
-        let activeRequestID = requestID ?? beginRequest(projectID: project.id, composition: composition, frame: frame, width: Int(rendererSize.width), height: Int(rendererSize.height))
+        let activeRequestID = requestID ?? beginRequest(projectID: project.id, composition: composition, frame: frame, width: Int(rendererSize.width), height: Int(rendererSize.height), soloLayerID: soloLayerID)
         let ownsRequest = requestID == nil
         defer { if ownsRequest { requestCoordinator.finish(activeRequestID) } }
         guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
@@ -126,7 +130,7 @@ final class TimelineFrameCompositor {
             output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
         }
         let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
-        for layer in TimelineFrameScheduler.activeLayers(in: composition, at: frame, excluding: matteLayerIDs) {
+        for layer in TimelineFrameScheduler.activeLayers(in: composition, at: frame, excluding: matteLayerIDs, soloLayerID: soloLayerID) {
 
             if layer.source == .adjustment {
                 let packageEffects: [PackageEffectNode]
@@ -246,15 +250,15 @@ final class TimelineFrameCompositor {
         generators.values.forEach { $0.cancelAllCGImageGeneration() }
     }
 
-    private func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int) -> UUID {
+    private func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int, soloLayerID: UUID? = nil) -> UUID {
         cancelActiveRender()
         return requestCoordinator.begin(RenderRequestIdentity(projectID: projectID, compositionID: composition.id,
             compositionRevision: composition.revision, frame: max(frame, 0), width: max(width, 1), height: max(height, 1),
             colourSpace: "linear-srgb-premultiplied-v1",
-            effectStackRevision: Self.effectStackSignature(for: composition)))
+            effectStackRevision: Self.effectStackSignature(for: composition) + (soloLayerID.map { ":solo:\\($0.uuidString)" } ?? "")))
     }
 
-    static func cacheVariant(for composition: TimelineComposition, project: EditorProject) -> String {
+    static func cacheVariant(for composition: TimelineComposition, project: EditorProject, soloLayerID: UUID? = nil) -> String {
         let dimension = previewDimension(for: project.previewSettings.quality)
         let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let width = max(Int(CGFloat(composition.width) * scale), 1)
