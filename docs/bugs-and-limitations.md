@@ -92,3 +92,6 @@
 - Timeline layer stacking is now consistent between the UI and compositor: higher track indices are shown first and composited last. Existing projects retain their stored track indices; no automatic destructive renumbering is performed.
 - PhotosPicker image and video imports preserve the original provider filename in app-managed project media storage. Some providers may still supply a generic filename; the importer preserves the name it receives.
 - Custom font files are registered during app startup and again when the font library is opened. Font removal and per-face selection for TTC collections remain open.
+
+- Audio waveforms are peak envelopes, not full-resolution sample displays. Beat/transient detection, waveform zoom levels and marker generation are not implemented yet.
+- Waveforms currently render for separate audio media layers. Video-layer source audio does not show a waveform until extracted to a dedicated audio layer.
