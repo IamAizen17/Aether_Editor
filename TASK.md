@@ -176,7 +176,7 @@
 - [x] Centralize Metal device, command queue, Core Image contexts, shader compiler, compute dispatcher, pipeline cache and texture pool ownership.
 - [x] Add an ordered render graph and a composition-independent render executor for CIImage processing.
 - [x] Route built-in layer effects through the render graph without changing their persisted effect models or parameter ranges.
-- [x] Add Metal shader compilation, compute-pipeline caching, bounded reusable texture allocation and compute dispatch primitives.
+- [x] Add Metal shader compilation, compute-pipeline caching, byte- and count-bounded reusable texture allocation, and compute dispatch primitives.
 - [x] Add unit coverage for render-node ordering, render output dimensions and CPU fallback when Metal is unavailable.
 - [ ] Validate the new rendering foundation with the iOS Simulator workflow and resolve all compiler/test failures. The first run failed on a Swift initializer function-reference mismatch in MetalDeviceManager; fixed on 2026-12-04 and awaiting rerun.
 - [ ] Connect package-backed Metal kernels to the render graph with an explicit, versioned shader input/output contract.
@@ -190,3 +190,5 @@ Phase 1 establishes the reusable rendering services and routes the existing buil
 - The initial Phase 1 simulator run failed during Swift compilation: `MetalTexturePool.init(device:)` could not be inferred when passed as a function reference because the initializer also accepts a defaulted pool-capacity argument.
 - Replaced the initializer reference with an explicit closure in `RenderContext.swift`.
 - Next action: rerun PR #2 simulator build/tests, inspect any further compiler or test failures, and only mark validation complete after a successful run.
+
+- [x] Add a Metal integration test that compiles a compute kernel, creates and reuses its pipeline, dispatches work, and verifies texture reuse (simulator validation pending).
