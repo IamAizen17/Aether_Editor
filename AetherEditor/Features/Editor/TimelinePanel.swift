@@ -65,8 +65,9 @@ struct TimelinePanel: View {
                                 onScrub(frameAlignedTime(max((panStartTime ?? currentTime) - Double(delta), 0)))
                             }
                             .onEnded { _ in
+                                let didPan = panStartTime != nil
                                 panStartTime = nil
-                                onSeek(currentTime)
+                                if didPan { onSeek(currentTime) }
                             }
                     )
                 }
@@ -104,9 +105,11 @@ struct TimelinePanel: View {
 
             GeometryReader { proxy in
                 let tickInterval = rulerTickInterval
-                let tickCount = max(Int(ceil(duration / tickInterval)) + 1, 2)
+                let visibleHalfSpan = Double(laneWidth / 2) / Double(pointsPerSecond)
+                let firstTick = max(Int(floor((currentTime - visibleHalfSpan) / tickInterval)), 0)
+                let lastTick = min(Int(ceil((currentTime + visibleHalfSpan) / tickInterval)), Int(ceil(duration / tickInterval)))
                 ZStack(alignment: .topLeading) {
-                    ForEach(0..<tickCount, id: \.self) { tick in
+                    ForEach(firstTick...max(lastTick, firstTick), id: \.self) { tick in
                         let tickTime = Double(tick) * tickInterval
                         VStack(alignment: .leading, spacing: 5) {
                             Text(rulerLabel(tickTime))
@@ -339,8 +342,8 @@ struct TimelinePanel: View {
     }
 
     private func rulerLabel(_ seconds: Double) -> String {
-        let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
-        return TimelineTimebase.timecode(for: frame, frameRate: frameRate)
+        let wholeSeconds = max(Int(seconds.rounded()), 0)
+        return String(format: "%02d:%02d", wholeSeconds / 60, wholeSeconds % 60)
     }
 
     private func frameAlignedTime(_ seconds: Double) -> Double {
