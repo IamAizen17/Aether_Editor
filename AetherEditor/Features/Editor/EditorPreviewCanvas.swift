@@ -83,14 +83,14 @@ struct EditorPreviewCanvas: View {
         case .audio:
             VStack(spacing: 14) {
                 Image(systemName: "waveform").font(.system(size: 44, weight: .ultraLight)).foregroundStyle(AetherTheme.accent)
-                Text(asset.originalName).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.center)
+                Text(asset.originalName).font(.system(size: 12, weight: .medium)).foregroundStyle(AetherTheme.primaryText).lineLimit(2).multilineTextAlignment(.center)
                 Text("AUDIO PREVIEW").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1.8).foregroundStyle(AetherTheme.secondaryText)
             }
             .padding(24)
         case .unknown:
             VStack(spacing: 10) {
                 Image(systemName: "doc").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(AetherTheme.secondaryText)
-                Text(asset.originalName).font(.system(size: 11)).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.center)
+                Text(asset.originalName).font(.system(size: 11)).foregroundStyle(AetherTheme.primaryText).lineLimit(2).multilineTextAlignment(.center)
             }
             .padding(24)
         }
@@ -98,9 +98,9 @@ struct EditorPreviewCanvas: View {
 
     private var emptyPreview: some View {
         VStack(spacing: 10) {
-            Image(systemName: "play.rectangle").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(.white.opacity(0.22))
-            Text("PREVIEW").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(2).foregroundStyle(.white.opacity(0.35))
-            Text("Import media to see it here").font(.system(size: 10)).foregroundStyle(.white.opacity(0.25))
+            Image(systemName: "play.rectangle").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(AetherTheme.primaryText.opacity(0.22))
+            Text("PREVIEW").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(2).foregroundStyle(AetherTheme.primaryText.opacity(0.35))
+            Text("Import media to see it here").font(.system(size: 10)).foregroundStyle(AetherTheme.primaryText.opacity(0.25))
         }
     }
 
