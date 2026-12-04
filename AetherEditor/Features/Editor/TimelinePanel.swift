@@ -239,6 +239,7 @@ struct TimelinePanel: View {
                                         .stroke(tint.opacity(selected ? 0.9 : 0.65), lineWidth: 0.8)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 4)
+                                        .offset(y: 4)
                                     }
                                     HStack(spacing: 6) {
                                         Capsule().fill(tint).frame(width: 3, height: 14)
