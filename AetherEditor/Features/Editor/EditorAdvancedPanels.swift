@@ -104,7 +104,7 @@ struct LayerBlendSettingsPanel: View {
     let blendMode: TimelineBlendMode
     let opacity: Double
     let onChange: (TimelineBlendMode, Double) -> Void
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var selectedMode: TimelineBlendMode
     @State private var opacityValue: Double
 
