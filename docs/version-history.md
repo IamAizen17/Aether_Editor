@@ -15,3 +15,9 @@
 - Added a composition compositor with adjustment-layer effects and a Metal-backed Core Image radial/zoom blur.
 - Added shared CPU/GPU rendering diagnostics and bounded memory-pressure assessment.
 - Fixed compile errors in timeline callback scope, optional composition IDs and precomposition cache metadata; final simulator verification is pending.
+
+
+## 2026-12-04: Rendering foundation, Phase 1
+- Added a shared CPU/Metal Core Image render context and ordered CIImage render graph; built-in effect rendering now uses the graph.
+- Added Metal shader compilation, compute-pipeline caching, compute dispatch and a texture pool bounded by both object count and estimated allocation bytes.
+- Added render graph and Metal execution tests. Simulator validation is pending; the initial CI compile error in texture-pool initialization was corrected before the latest run.
