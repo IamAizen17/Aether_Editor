@@ -93,6 +93,7 @@ struct EditorWorkspaceView: View {
     @State private var showingSpeedSettings = false
     @State private var showingTextSettings = false
     @State private var showingTransformSettings = false
+    @State private var showingShapeSettings = false
     @State private var showingBlendSettings = false
     @State private var mediaInformationAsset: MediaAsset?
     @State private var showingExportSheet = false
@@ -251,6 +252,13 @@ struct EditorWorkspaceView: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingShapeSettings) {
+            if let shape = activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.shape {
+                ShapeSettingsPanel(shape: shape, onApply: updateSelectedShape)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
         }
         .sheet(isPresented: $showingTransformSettings) {
             if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
@@ -2231,7 +2239,7 @@ struct EditorWorkspaceView: View {
         case "Blending and Opacity":
             showingBlendSettings = true
         case "Edit Shape":
-            showingShapePicker = true
+            showingShapeSettings = true
         case "Border and Shadow", "Presets":
             showNotice("\(action) controls are being connected to the layer appearance engine.")
         default:
@@ -2558,6 +2566,16 @@ struct EditorWorkspaceView: View {
         selectedAssetIDs = [id]
         isSelectionMode = false
         showingTextSettings = true
+    }
+
+    private func updateSelectedShape(_ shape: TimelineShape) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].shape = shape
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
     }
 
     private func updateSelectedLayerTransform(_ transform: TimelineTransform) {
