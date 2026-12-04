@@ -1,3 +1,5 @@
+import CoreGraphics
+import CoreImage
 import Foundation
 import XCTest
 @testable import AetherEditor
