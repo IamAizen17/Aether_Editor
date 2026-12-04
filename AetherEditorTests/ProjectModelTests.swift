@@ -1105,6 +1105,49 @@ final class TimelineFrameSchedulerTests: XCTestCase {
 }
 
 
+final class RenderingBackendParityTests: XCTestCase {
+    func testBuiltInEffectsStayWithinCPUAndGPUPixelTolerance() throws {
+        let renderer = MetalEffectRenderer()
+        guard renderer.isGPUAvailable else { throw XCTSkip("Metal is unavailable on this test device.") }
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { output in
+            let bounds = CGRect(x: 0, y: 0, width: 32, height: 32)
+            output.cgContext.setFillColor(UIColor(red: 0.12, green: 0.35, blue: 0.72, alpha: 1).cgColor)
+            output.cgContext.fill(bounds)
+            output.cgContext.setFillColor(UIColor(red: 0.92, green: 0.24, blue: 0.16, alpha: 1).cgColor)
+            output.cgContext.fillEllipse(in: CGRect(x: 7, y: 7, width: 18, height: 18))
+        }
+        let effects = [
+            TimelineEffect(kind: .brightnessContrast, parameters: ["brightness": 0.04, "contrast": 1.15]),
+            TimelineEffect(kind: .gaussianBlur, parameters: ["radius": 1.5])
+        ]
+        let cpu = try XCTUnwrap(renderer.render(image: source, effects: effects, backend: .cpu))
+        let gpu = try XCTUnwrap(renderer.render(image: source, effects: effects, backend: .gpu))
+
+        func rgbaBytes(_ image: UIImage) throws -> [UInt8] {
+            guard let cgImage = image.cgImage else { throw MetalTextureBridgeError.imageConversionFailed }
+            let width = cgImage.width
+            let height = cgImage.height
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+            let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+            let rendered = bytes.withUnsafeMutableBytes { storage -> Bool in
+                guard let context = CGContext(data: storage.baseAddress, width: width, height: height,
+                    bitsPerComponent: 8, bytesPerRow: width * 4, space: colorSpace, bitmapInfo: bitmapInfo) else { return false }
+                context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+                return true
+            }
+            guard rendered else { throw MetalTextureBridgeError.imageConversionFailed }
+            return bytes
+        }
+
+        let cpuBytes = try rgbaBytes(cpu)
+        let gpuBytes = try rgbaBytes(gpu)
+        XCTAssertEqual(cpuBytes.count, gpuBytes.count)
+        let maximumDifference = zip(cpuBytes, gpuBytes).map { abs(Int($0) - Int($1)) }.max() ?? 0
+        XCTAssertLessThanOrEqual(maximumDifference, 6)
+    }
+}
+
 final class TimelinePackageEffectModelTests: XCTestCase {
     func testLayerPersistsPackageEffectReferences() throws {
         let reference = TimelinePackageEffect(

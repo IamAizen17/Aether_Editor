@@ -70,3 +70,8 @@
 - Added a CADisplayLink playback driver over the deterministic composition clock, including play, pause, loop, seek and end-of-composition transitions.
 - Connected workspace playhead updates to frame-based preview prefetch, with cancellation on seek, player reconfiguration, backgrounding and workspace close.
 - Kept selected-source AVPlayer as the current audio source; multi-track audio mixing remains open. Simulator verification is pending.
+
+
+## 2026-12-04: CPU/GPU parity coverage
+- Added pixel-level CPU versus Metal backend comparison for representative built-in brightness/contrast and blur effects with a six-level RGBA tolerance.
+- Metal-unavailable test environments skip explicitly. Simulator verification is pending.
