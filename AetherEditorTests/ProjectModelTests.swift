@@ -1326,10 +1326,12 @@ final class TimelineAudioMixerIntegrationTests: XCTestCase {
             kind: .audio
         )]
         var composition = try XCTUnwrap(project.compositions.first)
-        composition.durationFrames = 30
+        composition.durationFrames = 45
         composition.layers = [
-            TimelineLayer(name: "Music", trackIndex: 0, source: .media,
-                sourceMediaID: mediaID, durationFrames: 30)
+            TimelineLayer(name: "Music A", trackIndex: 0, source: .media,
+                sourceMediaID: mediaID, startFrame: 0, durationFrames: 30),
+            TimelineLayer(name: "Music B", trackIndex: 1, source: .media,
+                sourceMediaID: mediaID, startFrame: 15, durationFrames: 30)
         ]
         project.compositions = [composition]
 
@@ -1339,8 +1341,8 @@ final class TimelineAudioMixerIntegrationTests: XCTestCase {
             repository: repository
         )
         let playerItem = try XCTUnwrap(item)
-        XCTAssertEqual(playerItem.audioMix?.inputParameters.count, 1)
-        XCTAssertGreaterThan(playerItem.duration.seconds, 0.9)
+        XCTAssertEqual(playerItem.audioMix?.inputParameters.count, 2)
+        XCTAssertGreaterThan(playerItem.duration.seconds, 1.4)
     }
 }
 
