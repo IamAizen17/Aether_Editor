@@ -1263,7 +1263,7 @@ final class TimelineFrameSchedulerTests: XCTestCase {
             frameRate: 30, durationFrames: 20, layers: [low, high])
 
         let active = TimelineFrameScheduler.activeLayers(in: composition, at: 5, soloLayerID: high.id)
-        XCTAssertEqual(active.map(\\.id), [high.id])
+        XCTAssertEqual(active.map(\.id), [high.id])
     }
 
     func testActiveLayersRespectVisibilityMatteExclusionAndTrackOrder() {
