@@ -16,8 +16,9 @@ final class PreviewFrameCache: ObservableObject {
     private let fileManager = FileManager.default
 
     init() {
-        memory.countLimit = 36
-        memory.totalCostLimit = 72 * 1024 * 1024
+        let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
+        memory.countLimit = lowMemoryDevice ? 18 : 32
+        memory.totalCostLimit = lowMemoryDevice ? 40 * 1_024 * 1_024 : 72 * 1_024 * 1_024
         memoryWarningObserver = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.memory.removeAllObjects()
