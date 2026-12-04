@@ -89,6 +89,7 @@ struct EditorWorkspaceView: View {
     @State private var showingVectorDrawing = false
     @State private var showingEffectsPanel = false
     @State private var showingAudioSettings = false
+    @State private var showingSpeedSettings = false
     @State private var showingBlendSettings = false
     @State private var mediaInformationAsset: MediaAsset?
     @State private var showingExportSheet = false
@@ -242,6 +243,14 @@ struct EditorWorkspaceView: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingSpeedSettings) {
+            if let clip = selectedTimelineClips.first(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
+                ?? selectedTimelineClips.first {
+                TimelineClipSpeedPanel(initialRate: clip.playbackRate, onChange: updateSelectedClipSpeed)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
         }
         .sheet(isPresented: $showingBlendSettings) {
             LayerBlendSettingsPanel(
@@ -2170,7 +2179,7 @@ struct EditorWorkspaceView: View {
     private func handleLayerAction(_ action: String) {
         switch action {
         case "Speed":
-            showNotice("Speed controls will adjust clip playback rate once editable clip timing is implemented.")
+            showingSpeedSettings = true
         case "Volume":
             showingAudioSettings = true
         case "Cut From Left", "Split From Center", "Cut From Right":
@@ -2296,6 +2305,50 @@ struct EditorWorkspaceView: View {
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
+    }
+
+    private func updateSelectedClipSpeed(_ requestedRate: Double) {
+        let rate = min(max(requestedRate.isFinite ? requestedRate : 1, 0.25), 4)
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerID = selectedAssetID,
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }) else { return }
+        var layer = project.compositions[compositionIndex].layers[layerIndex]
+        guard let clipIndex = layer.clips.firstIndex(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
+                ?? layer.clips.indices.first else { return }
+        var clip = layer.clips[clipIndex]
+        let oldSourceFrameSpan = max(
+            Int((Double(max(clip.durationFrames - 1, 0)) * clip.playbackRate).rounded()) + 1,
+            1
+        )
+        let destinationDuration = max(
+            Int(ceil((Double(oldSourceFrameSpan) - 0.5) / rate)),
+            1
+        )
+        clip.playbackRate = rate
+        clip.durationFrames = destinationDuration
+        clip.durationFrames = min(clip.durationFrames, clip.maximumPlayableDurationFrames)
+        guard clip.durationFrames > 0 else { return }
+        layer.clips[clipIndex] = clip
+        let firstFrame = layer.clips.map(\.startFrame).min() ?? clip.startFrame
+        let lastFrame = layer.clips.map(\.endFrame).max() ?? clip.endFrame
+        layer.startFrame = firstFrame
+        layer.durationFrames = max(lastFrame - firstFrame, 1)
+        project.compositions[compositionIndex].layers[layerIndex] = layer
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+
+        if compositionID == project.rootCompositionID, let mediaID = layer.sourceMediaID {
+            let updatedByID = Dictionary(uniqueKeysWithValues: layer.clips.map { ($0.id, $0) })
+            project.clips.removeAll { $0.mediaID == mediaID && !updatedByID.keys.contains($0.id) }
+            project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
+            project.clips.append(contentsOf: layer.clips.filter { clip in !project.clips.contains(where: { $0.id == clip.id }) })
+        }
+        store.save(project)
+        refreshAudioMix()
+        refreshCompositionPreview(idle: false)
+        if playbackDriver.isPlaying {
+            player?.playImmediately(atRate: Float(rate))
+        }
     }
 
     private func updateSelectedLayerAudioSettings(_ settings: TimelineAudioSettings) {
