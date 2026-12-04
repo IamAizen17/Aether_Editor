@@ -9,6 +9,7 @@ enum AetherTheme {
     static var background: Color {
         switch theme {
         case "White Theme": return Color(hex: "#F3F5F4")
+        case "Dark Theme (OLED)": return .black
         case "Eye Protection": return Color(hex: "#DCE6D2")
         case "Custom": return storedColor("aether.theme.background", fallback: "#080B0C")
         default: return Color(hex: "#080B0C")
@@ -17,6 +18,7 @@ enum AetherTheme {
     static var surface: Color {
         switch theme {
         case "White Theme": return Color(hex: "#FFFFFF")
+        case "Dark Theme (OLED)": return Color(hex: "#050505")
         case "Eye Protection": return Color(hex: "#E8EEDF")
         case "Custom": return storedColor("aether.theme.surface", fallback: "#131719")
         default: return Color(hex: "#131719")
@@ -25,6 +27,7 @@ enum AetherTheme {
     static var elevated: Color {
         switch theme {
         case "White Theme": return Color(hex: "#E8ECEA")
+        case "Dark Theme (OLED)": return Color(hex: "#111111")
         case "Eye Protection": return Color(hex: "#D0DAC5")
         case "Custom": return storedColor("aether.theme.elevated", fallback: "#1B2022")
         default: return Color(hex: "#1B2022")
