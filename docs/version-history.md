@@ -133,3 +133,5 @@
 - Added persisted layer blend modes and selected-layer blend/opacity controls; composition rendering now applies the supported Core Graphics blend operations.
 - Added reverse and held-frame clip source mapping, reverse-aware trim/split behavior, and nested-composition prefetch conversion in both frame-rate directions.
 - Connected selected-layer hide/solo preview filtering to render-request and cache identities.
+
+- Added measured source-duration persistence and source-bounded frame mapping, including slow-motion-aware clip duration, trim/split limits and audio segment clamping.
