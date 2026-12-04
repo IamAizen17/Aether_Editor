@@ -72,8 +72,9 @@ struct ProjectLibraryView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingNewProject) {
                 NewProjectSheet(projectName: $projectName) { name in
-                    _ = store.createProject(name: name)
+                    guard store.createProject(name: name) != nil else { return false }
                     projectName = ""
+                    return true
                 }
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
@@ -227,7 +228,7 @@ private struct ProjectCard: View {
 private struct NewProjectSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var projectName: String
-    let onCreate: (String) -> Void
+    let onCreate: (String) -> Bool
 
     var body: some View {
         NavigationStack {
@@ -243,8 +244,9 @@ private struct NewProjectSheet: View {
                     .foregroundStyle(AetherTheme.secondaryText)
                 Spacer()
                 Button {
-                    onCreate(projectName)
-                    dismiss()
+                    if onCreate(projectName) {
+                        dismiss()
+                    }
                 } label: {
                     Text("Create project")
                         .font(.system(size: 15, weight: .semibold))

@@ -39,7 +39,7 @@ struct EditorWorkspaceView: View {
                         VStack(spacing: 0) {
                             previewArea
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            transportBar
+                            transportBar(showTimelineControl: true)(showTimelineControl: false)
                         }
                         Rectangle().fill(AetherTheme.separator).frame(width: 1)
                         timelineColumn(isWide: true)
@@ -166,7 +166,7 @@ struct EditorWorkspaceView: View {
         .background(AetherTheme.background)
     }
 
-    private var transportBar: some View {
+    private func transportBar(showTimelineControl: Bool) -> some View {
         HStack(spacing: 24) {
             Button { player?.seek(to: .zero) } label: { Image(systemName: "backward.end.fill") }
                 .disabled(player == nil)
@@ -200,11 +200,13 @@ struct EditorWorkspaceView: View {
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(AetherTheme.secondaryText)
                 .lineLimit(1)
-            Button { timelineExpanded.toggle() } label: {
-                Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 13, weight: .semibold))
+            if showTimelineControl {
+                Button { timelineExpanded.toggle() } label: {
+                    Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .accessibilityLabel(timelineExpanded ? "Collapse timeline" : "Expand timeline")
             }
-            .accessibilityLabel(timelineExpanded ? "Collapse timeline" : "Expand timeline")
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 20)

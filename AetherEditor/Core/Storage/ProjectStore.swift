@@ -21,16 +21,17 @@ final class ProjectStore: ObservableObject {
         }
     }
 
-    func createProject(name: String) -> EditorProject {
+    func createProject(name: String) -> EditorProject? {
         let project = EditorProject.make(name: name)
         do {
             try repository.save(project)
             projects.insert(project, at: 0)
             lastError = nil
+            return project
         } catch {
             lastError = "Unable to create project: \(error.localizedDescription)"
+            return nil
         }
-        return project
     }
 
     func save(_ project: EditorProject) {
@@ -52,14 +53,38 @@ final class ProjectStore: ObservableObject {
 
     func importMedia(from urls: [URL], into project: EditorProject) -> EditorProject {
         var updated = project
+        var importedAssets: [MediaAsset] = []
+        var failures: [String] = []
+
         for url in urls {
             do {
-                updated.media.append(try repository.importFile(from: url, into: project.id))
+                let asset = try repository.importFile(from: url, into: project.id)
+                updated.media.append(asset)
+                importedAssets.append(asset)
             } catch {
-                lastError = "Could not import \(url.lastPathComponent): \(error.localizedDescription)"
+                failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
-        save(updated)
-        return updated
+
+        updated.modifiedAt = Date()
+        do {
+            try repository.save(updated)
+            if let index = projects.firstIndex(where: { $0.id == updated.id }) {
+                projects[index] = updated
+            } else {
+                projects.insert(updated, at: 0)
+            }
+            projects.sort { $0.modifiedAt > $1.modifiedAt }
+            lastError = failures.isEmpty
+                ? nil
+                : "Some files could not be imported: \(failures.joined(separator: "; "))"
+            return updated
+        } catch {
+            for asset in importedAssets {
+                try? repository.deleteMedia(asset, from: project.id)
+            }
+            lastError = "Unable to save imported media: \(error.localizedDescription)"
+            return project
+        }
     }
 }

@@ -89,19 +89,23 @@ struct ProjectRepository {
         return mediaURL
     }
 
+    func deleteMedia(_ asset: MediaAsset, from projectID: UUID) throws {
+        let url = try mediaURL(for: asset, projectID: projectID)
+        try fileManager.removeItem(at: url)
+    }
+
     func importFile(from source: URL, into projectID: UUID) throws -> MediaAsset {
         let hasAccess = source.startAccessingSecurityScopedResource()
         defer {
             if hasAccess { source.stopAccessingSecurityScopedResource() }
         }
 
+        let type = try source.resourceValues(forKeys: [.contentTypeKey]).contentType
         let destinationDirectory = try mediaDirectory(for: projectID)
         let fileExtension = source.pathExtension
         let filename = UUID().uuidString + (fileExtension.isEmpty ? "" : ".\(fileExtension)")
         let destination = destinationDirectory.appendingPathComponent(filename)
         try fileManager.copyItem(at: source, to: destination)
-
-        let type = try source.resourceValues(forKeys: [.contentTypeKey]).contentType
         let kind: MediaKind
         if type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true {
             kind = .video
