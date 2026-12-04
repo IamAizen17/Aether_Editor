@@ -10,6 +10,7 @@ final class ProjectStore: ObservableObject {
     private let importer = MediaImporter()
 
     init() {
+        try? repository.clearCache()
         refresh()
     }
 

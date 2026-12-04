@@ -19,6 +19,18 @@ final class TimelineFrameCompositor {
         let start = min(max(startFrame, 0), max(composition.durationFrames - 1, 0))
         let end = min(start + max(frameCount, 1), composition.durationFrames)
         guard start < end else { return }
+        cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 3, 0)...min(end + 3, max(composition.durationFrames - 1, 0)))
+        for layer in composition.layers where layer.source == .media {
+            guard let mediaID = layer.sourceMediaID,
+                  let asset = project.media.first(where: { $0.id == mediaID }),
+                  asset.kind == .video else { continue }
+            let compositionFrame = start
+            let activeClip = layer.clips.first { compositionFrame >= $0.startFrame && compositionFrame < $0.endFrame }
+            let localOffset = max(compositionFrame - (activeClip?.startFrame ?? layer.startFrame), 0)
+            let sourceFrame = (activeClip?.sourceStartFrame ?? 0) + Int((Double(localOffset) * (activeClip?.playbackRate ?? 1)).rounded())
+            let endSource = sourceFrame + Int((Double(end - start) * (activeClip?.playbackRate ?? 1)).rounded())
+            cache.retainMediaFrames(projectID: project.id, mediaID: mediaID, keeping: max(sourceFrame - 3, 0)...max(endSource + 3, sourceFrame + 3))
+        }
 
         for frame in start..<end {
             if Task.isCancelled { return }
@@ -134,6 +146,7 @@ final class TimelineFrameCompositor {
                 } else {
                     sourceFrame = localFrame
                 }
+                if let cached = cache.image(projectID: project.id, mediaID: mediaID, sourceFrame: sourceFrame) { return cached }
                 let key = url.path
                 let generator: AVAssetImageGenerator
                 if let existing = generators[key] {
@@ -150,7 +163,9 @@ final class TimelineFrameCompositor {
                 do {
                     let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(TimelineTimebase.normalizedFrameRate(composition.frameRate)))
                     let result = try await generator.image(at: time)
-                    return UIImage(cgImage: result.image)
+                    let decoded = UIImage(cgImage: result.image)
+                    cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame)
+                    return decoded
                 } catch {
                     return nil
                 }

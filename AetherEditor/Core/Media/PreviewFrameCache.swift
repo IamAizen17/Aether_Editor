@@ -44,6 +44,39 @@ final class PreviewFrameCache: ObservableObject {
         return image
     }
 
+
+    func cacheMediaFrame(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int) {
+        store(image, projectID: projectID, mediaID: mediaID, frame: frame)
+    }
+
+    func retainMediaFrames(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) {
+        prune(projectID: projectID, mediaID: mediaID, keeping: range)
+    }
+
+    func retainPrecompositionFrames(
+        projectID: UUID,
+        compositionID: UUID,
+        revision: Int,
+        keeping range: ClosedRange<Int>
+    ) {
+        let staleKeys = precompositionFrameKeys.compactMap { key, metadata in
+            metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision == revision ? key : nil
+        }
+        for key in staleKeys {
+            let frameText = key.components(separatedBy: "-f").last ?? ""
+            if let frame = Int(frameText), !range.contains(frame) {
+                memory.removeObject(forKey: key as NSString)
+                precompositionFrameKeys.removeValue(forKey: key)
+            }
+        }
+        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision),
+              let files = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        for file in files where file.pathExtension.lowercased() == "jpg" {
+            guard let frame = Int(file.deletingPathExtension().lastPathComponent), !range.contains(frame) else { continue }
+            try? fileManager.removeItem(at: file)
+        }
+    }
+
     func prefetchAhead(
         url: URL,
         projectID: UUID,
