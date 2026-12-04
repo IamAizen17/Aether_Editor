@@ -50,6 +50,7 @@ struct EditorWorkspaceView: View {
     @State private var audioMixPlayer: AVPlayer?
     @State private var audioMixTask: Task<Void, Never>?
     @State private var audioExtractionTask: Task<Void, Never>?
+    @State private var audioExtractionGeneration = UUID()
     @State private var audioMixGeneration = UUID()
     @State private var audioMixSignature: String?
     @State private var audioMixPendingSignature: String?
@@ -483,6 +484,7 @@ struct EditorWorkspaceView: View {
         audioMixTask = nil
         audioExtractionTask?.cancel()
         audioExtractionTask = nil
+        audioExtractionGeneration = UUID()
         audioMixGeneration = UUID()
         audioMixSignature = nil
         audioMixPendingSignature = nil
@@ -2384,10 +2386,13 @@ struct EditorWorkspaceView: View {
         let fileName = UUID().uuidString + ".m4a"
         let outputURL = mediaDirectory.appendingPathComponent(fileName)
         audioExtractionTask?.cancel()
+        audioExtractionGeneration = UUID()
+        let extractionGeneration = audioExtractionGeneration
         audioExtractionTask = Task { @MainActor in
             do {
                 try await AudioExtractionService().extractAudio(from: sourceURL, to: outputURL)
                 guard !Task.isCancelled,
+                      extractionGeneration == audioExtractionGeneration,
                       let currentCompositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
                       let currentVideoLayerIndex = project.compositions[currentCompositionIndex].layers.firstIndex(where: { $0.id == videoLayer.id }) else {
                     try? FileManager.default.removeItem(at: outputURL)
@@ -2446,9 +2451,13 @@ struct EditorWorkspaceView: View {
                 showNotice("Audio extracted to a new track. The original video layer's audio has been muted to prevent duplicate playback.")
             } catch {
                 try? FileManager.default.removeItem(at: outputURL)
-                showNotice(error.localizedDescription)
+                if extractionGeneration == audioExtractionGeneration, !Task.isCancelled {
+                    showNotice(error.localizedDescription)
+                }
             }
-            audioExtractionTask = nil
+            if extractionGeneration == audioExtractionGeneration {
+                audioExtractionTask = nil
+            }
         }
     }
 
