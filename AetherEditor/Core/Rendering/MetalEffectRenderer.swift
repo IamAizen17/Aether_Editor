@@ -62,10 +62,10 @@ final class MetalEffectRenderer {
         packageEffects: [PackageEffectNode] = [],
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview
-    ) throws -> CIImage {
+    ) async throws -> CIImage {
         let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
         let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context)
-        return try renderEngine.renderImageThrowing(input: image, graph: graph, context: context)
+        return try await renderEngine.renderImageThrowing(input: image, graph: graph, context: context)
     }
 
     private func makeGraph(

@@ -35,14 +35,36 @@ struct RenderGraph {
         }
         return output
     }
+    func executeThrowingAsync(input: CIImage, context: RenderContext,
+                              packageExecutor: MetalPackageEffectExecutor) async throws -> CIImage {
+        var output = input
+        var index = 0
+        while index < nodes.count {
+            switch nodes[index] {
+            case .operation(let operation):
+                output = operation(output, context)
+                index += 1
+            case .package:
+                var batch: [PackageEffectNode] = []
+                while index < nodes.count {
+                    guard case .package(let effect) = nodes[index] else { break }
+                    batch.append(effect)
+                    index += 1
+                }
+                output = try await packageExecutor.applyAsync(output, packages: batch, context: context)
+            }
+        }
+        return output
+    }
+
 }
 final class AetherRenderEngine {
     private let packageExecutor = MetalPackageEffectExecutor()
     func render(input: CIImage, graph: RenderGraph, context: RenderContext) -> CGImage? {
         try? renderThrowing(input: input, graph: graph, context: context)
     }
-    func renderImageThrowing(input: CIImage, graph: RenderGraph, context: RenderContext) throws -> CIImage {
-        try graph.executeThrowing(input: input, context: context, packageExecutor: packageExecutor)
+    func renderImageThrowing(input: CIImage, graph: RenderGraph, context: RenderContext) async throws -> CIImage {
+        try await graph.executeThrowingAsync(input: input, context: context, packageExecutor: packageExecutor)
     }
 
     func renderThrowing(input: CIImage, graph: RenderGraph, context: RenderContext) throws -> CGImage? {

@@ -205,7 +205,7 @@ final class TimelineFrameCompositor {
                 let packageEffects: [PackageEffectNode]
                 do { packageEffects = try packageEffectNodes(for: layer, atFrame: frame) } catch { return nil }
                 do {
-                    composite = try effectRenderer.renderImageThrowing(
+                    composite = try await effectRenderer.renderImageThrowing(
                         image: composite,
                         effects: layer.effects ?? [],
                         packageEffects: packageEffects,
@@ -239,7 +239,7 @@ final class TimelineFrameCompositor {
             let effected: CIImage
             do {
                 guard let cgImage = rendered.cgImage else { continue }
-                effected = try effectRenderer.renderImageThrowing(
+                effected = try await effectRenderer.renderImageThrowing(
                     image: CIImage(image: rendered) ?? CIImage(cgImage: cgImage),
                     effects: layer.effects ?? [],
                     packageEffects: packageEffects,
