@@ -414,6 +414,8 @@ enum TimelineTextAlignment: String, Codable, CaseIterable, Hashable {
 
 struct TimelineTextStyle: Codable, Equatable {
     var fontSize: Double = 72
+    var fontFamilyName: String? = nil
+    var fontPostScriptName: String? = nil
     var colorHex: String = "#FFFFFF"
     var isBold = true
     var isItalic = false
