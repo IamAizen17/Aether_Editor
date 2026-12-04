@@ -21,6 +21,7 @@ struct LayerActionPanel: View {
         var values: [LayerPanelAction] = []
         if asset.kind == .precomposition { values.append(.init(title: "Open", symbol: "arrow.up.forward.app", identifier: "Open Precomposition")) }
         if supportsSpeed { values.append(.init(title: "Speed", symbol: "speedometer", identifier: "Speed")) }
+        if asset.kind == .text { values.append(.init(title: "Text", symbol: "textformat", identifier: "Edit Text")) }
         values += [
             .init(title: "Trim", symbol: "scissors", identifier: "Cut From Left"),
             .init(title: "Split", symbol: "arrow.triangle.branch", identifier: "Split From Center"),
