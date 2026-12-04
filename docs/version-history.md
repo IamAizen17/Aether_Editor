@@ -1,18 +1,23 @@
 # Version History
 
-This file records meaningful project milestones. Dates use ISO 8601.
+Dates use ISO 8601.
 
-## Unreleased
+## 2026-12-04
 
-### Documentation foundation
+### Native application foundation
 
-- Added project overview and documentation index.
-- Added durable task ledger and mandatory agent operating contract.
-- Recorded the approved UI direction: bottom contextual dock, layer-selection bottom sheet, dual-mode transform, expandable timeline, and precision ruler controls.
-- Added architecture discovery, development workflow, research, testing, deployment, and bug/limitation documentation.
-- Added repository ignore rules.
+- Added the native SwiftUI iOS/iPadOS Xcode project with iOS 16.0 deployment target.
+- Added project library and project creation flow.
+- Added initial Codable project and media asset models.
+- Added JSON project manifest persistence in Application Support.
+- Added document-picker import for video, image, and audio assets.
+- Added project-owned media file storage.
+- Added an initial editor workspace shell with preview placeholder, playback controls, media list, and contextual dock.
+- Added a GitHub Actions iOS Simulator build workflow.
+- Recorded the independent Aether implementation boundary and explicit Vanta Studio no-port decision.
 
-### Not included
+### Verification status
 
-- No application feature implementation is claimed.
-- No application build, test suite, device run, or deployment was performed as part of this documentation milestone.
+- Repository tree and feature-branch diff inspected.
+- Xcode build not run: the current execution environment does not include Xcode or an Apple SDK. GitHub Actions has been configured to perform the simulator build when a workflow run is triggered.
+- No runtime/device tests have been performed.

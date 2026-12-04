@@ -1,20 +1,106 @@
-# Xcode
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.mobileprovision
+*.provisionprofile
+
+# Logs and temporary files
+*.log
+logs/
+tmp/
+temp/
+.cache/
+.cache-*/
 .DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+
+# Editors and IDEs
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+*.iml
+
+# Node.js
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/cache/
+.yarn/unplugged/
+coverage/
+.nyc_output/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.venv/
+venv/
+ENV/
+env/
+.python-version.local
+
+# Flutter and Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
 build/
+.flutter_build/
+coverage/
+
+# Android / Gradle
+.gradle/
+local.properties
+.cxx/
+.externalNativeBuild/
+captures/
+*.hprof
+*.apk
+*.aab
+
+# Apple platforms
 DerivedData/
+.build/
+.swiftpm/
+.swiftmodule/
 *.xcuserstate
 xcuserdata/
 *.moved-aside
 *.xccheckout
 *.xcscmblueprint
+Pods/
+Carthage/Build/
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/
+fastlane/test_output/
 
-# Swift Package Manager
-.build/
-.swiftpm/
+# Generated media and exports
+exports/
+rendered/
+thumbnails/
+media-cache/
+preview-cache/
 
-# Local signing and environment files
-*.mobileprovision
-*.p12
-.env
-.env.*
-!.env.example
+# Local test and profiling output
+.prof/
+*.prof
+*.trace
+*.dSYM/

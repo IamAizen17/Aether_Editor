@@ -1,67 +1,90 @@
 # Architecture and Technical Decisions
 
-## Current status
+## Current implementation
 
-The repository's application stack and implementation architecture have not yet been verified. This document deliberately records unknowns instead of assuming a framework or platform.
+Aether is a native SwiftUI iOS/iPadOS application.
 
-## Required discovery
+- Xcode project: `AetherEditor.xcodeproj`
+- App entry point: `AetherEditor/AetherEditorApp.swift`
+- Minimum deployment target: iOS/iPadOS 16.0
+- Device family: iPhone and iPad
+- Language: Swift, using SwiftUI and Foundation
+- Project persistence: versioned Codable JSON manifests in Application Support
+- Imported media: copied into project-owned storage
+- CI: GitHub Actions macOS simulator build
 
-Before implementing application features, inspect and record:
+The first implementation is an application shell and media/project foundation. It is not yet a functioning non-linear editor. Rendering, playback, timeline editing, effects, animation, and export are not implemented.
 
-- Languages, frameworks, SDKs, and minimum platform versions.
-- App entry points and build configurations.
-- Navigation and UI composition patterns.
-- State management and dependency injection.
-- Composition preview and rendering pipeline.
-- Timeline and animation data model.
-- Media import, decoding, and asset lifecycle.
-- Project serialization, migrations, autosave, and recovery.
-- Existing FFmpeg/compression implementation and integration boundaries.
-- GPU/shader APIs and effect execution model.
-- Background tasks, concurrency, and cancellation.
-- Tests, CI, formatting, linting, and static analysis.
-- Signing, packaging, and deployment targets.
+## Source layout
 
-## Proposed logical boundaries
+```
+AetherEditor/
+├── AetherEditorApp.swift
+├── Models/
+│   ├── EditorProject.swift
+│   └── MediaAsset.swift
+├── Services/
+│   ├── MediaImporter.swift
+│   └── ProjectStore.swift
+└── Views/
+    ├── ProjectLibraryView.swift
+    └── EditorWorkspaceView.swift
+```
 
-These are architectural targets, not claims about existing code:
+## Ownership boundaries
 
-1. **Application shell:** navigation, lifecycle, settings, account, and workspace routing.
+Aether owns its complete implementation: application shell, project format, media pipeline, editor model, rendering, effects, and export.
+
+Vanta Studio is a technical reference only. Its implementation code, compressor, compression UI, and unrelated code must not be ported. Its workflows may be studied for media import, metadata inspection, thumbnail generation, asset lifecycle, project persistence, storage, caching, and background processing. Implement those capabilities independently using Aether's own models and services.
+
+## Planned logical boundaries
+
+1. **Application shell:** navigation, lifecycle, settings, and workspace routing.
 2. **Editor UI:** preview, dock, contextual sheet, timeline, inspectors, and gestures.
 3. **Project domain:** composition, layers, tracks, media references, effects, keyframes, and project operations.
-4. **Animation engine:** timebase, interpolation, keyframe evaluation, and transform math.
-5. **Media pipeline:** import, metadata, decode, thumbnail, audio, and cache.
+4. **Animation engine:** deterministic timebase, interpolation, keyframe evaluation, and transform math.
+5. **Media pipeline:** import, metadata, decode, thumbnail generation, audio, and bounded cache.
 6. **Rendering engine:** composition evaluation, effect graph, GPU/CPU execution, and preview.
 7. **Interchange:** FFX/AEP parsing, semantic mapping, intermediate representation, and conversion diagnostics.
 8. **Export engine:** frame production, audio muxing, encoding, progress, cancellation, and recovery.
-9. **Persistence:** project format, migrations, autosave, recovery, and asset management.
+9. **Persistence:** project schema, migrations, autosave, recovery, and asset management.
 
 Keep parsing, semantic conversion, effect evaluation, preview rendering, and final export separate so each can be tested independently.
 
-## Core domain concepts to evaluate
+## Current domain models
 
-- Project and composition.
-- Media asset and asset reference.
-- Layer and track.
-- Transform and anchor point.
-- Property and typed value.
-- Keyframe and interpolation metadata.
-- Effect definition, effect instance, and effect parameters.
-- Mask, shape, text, audio, and camera data.
-- Work area, marker, and export profile.
+- `EditorProject`: project identity, name, timestamps, schema version, and media references.
+- `MediaAsset`: identity, display name, project-relative filename, media kind, file size, and import timestamp.
 
-Do not finalize these models until the existing codebase and project requirements have been inspected.
+These models are deliberately minimal. Composition, layer, track, transform, keyframe, effect, and export models have not yet been implemented.
+
+## Important implementation gaps
+
+- Project manifest migration and corruption recovery.
+- Atomic/robust media import with cancellation and partial-failure cleanup.
+- Media metadata extraction and validation.
+- Thumbnail generation and cache eviction.
+- Media relinking and duplicate detection.
+- Autosave and recovery.
+- Playback and preview rendering.
+- Composition and timeline domain models.
+- Rendering and export backends.
+- Automated unit, integration, and UI tests.
 
 ## Decision record
 
 | Decision | Status | Notes |
 |---|---|---|
+| SwiftUI native application | Implemented | iOS/iPadOS project target |
+| iOS/iPadOS 16.0 minimum | Configured | Requires Xcode build/device verification |
+| Universal iPhone/iPad | Configured | Adaptive layouts remain to be verified |
+| JSON project manifests | Implemented | Schema version field; migrations pending |
+| Project-owned media storage | Implemented | File copying and basic asset records |
 | Bottom contextual dock | Accepted | Product UI decision |
-| Layer-tap contextual bottom sheet | Accepted | Based on supplied reference |
-| Compact + dedicated transform | Accepted | Both modes required |
-| Expandable timeline | Accepted | Compact, expanded, full-screen |
-| Precision ruler controls | Accepted | Fixed indicator and tick marks |
-| App framework | Unknown | Inspect repository |
-| Rendering backend | Unknown | Inspect repository and platform |
-| Project file format | Unknown | Must be designed and versioned |
-| Export backend | Unknown | Inspect existing compression code |
+| Layer-tap contextual bottom sheet | Accepted | Not implemented |
+| Compact + dedicated transform | Accepted | Not implemented |
+| Expandable timeline | Accepted | Not implemented |
+| Precision ruler controls | Accepted | Not implemented |
+| Preview/rendering backend | Unknown | Requires design and implementation |
+| Project interchange format | Planned | Versioned schema and migration strategy required |
+| Export backend | Unknown | Must be designed independently |
