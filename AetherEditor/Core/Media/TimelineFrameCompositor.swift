@@ -151,6 +151,7 @@ final class TimelineFrameCompositor {
         defer {
             os_signpost(.end, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID)
         }
+
         let renderStartedAt = ProcessInfo.processInfo.systemUptime
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
         let previewDimension = previewDimension(for: project.previewSettings.quality)
@@ -176,33 +177,47 @@ final class TimelineFrameCompositor {
             width: max(compositionSize.width * renderScale, 1),
             height: max(compositionSize.height * renderScale, 1)
         )
-        let activeRequestID = requestID ?? beginRequest(projectID: project.id, composition: composition, frame: frame, width: Int(rendererSize.width), height: Int(rendererSize.height), soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
+        let bounds = CGRect(origin: .zero, size: rendererSize).integral
+        let activeRequestID = requestID ?? beginRequest(
+            projectID: project.id,
+            composition: composition,
+            frame: frame,
+            width: Int(rendererSize.width),
+            height: Int(rendererSize.height),
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID
+        )
         let ownsRequest = requestID == nil
         defer { if ownsRequest { requestCoordinator.finish(activeRequestID) } }
         guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
-        let renderer = makeRenderer(size: rendererSize)
-        var composite = transparentCanvas(using: renderer, size: rendererSize)
-        let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
-        for layer in TimelineFrameScheduler.activeLayers(in: composition, at: frame, excluding: matteLayerIDs, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID) {
 
+        var composite = CIImage(color: .clear).cropped(to: bounds)
+        let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
+        for layer in TimelineFrameScheduler.activeLayers(
+            in: composition,
+            at: frame,
+            excluding: matteLayerIDs,
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID
+        ) {
             if layer.source == .adjustment {
                 let packageEffects: [PackageEffectNode]
                 do { packageEffects = try packageEffectNodes(for: layer, atFrame: frame) } catch { return nil }
-                if packageEffects.isEmpty {
-                    composite = effectRenderer.render(image: composite, effects: layer.effects ?? [], textureQuality: textureQuality) ?? composite
-                } else {
-                    do {
-                        guard let effected = try effectRenderer.renderThrowing(image: composite, effects: layer.effects ?? [], packageEffects: packageEffects, textureQuality: textureQuality) else { return nil }
-                        composite = effected
-                    } catch {
-                        return nil
-                    }
+                do {
+                    composite = try effectRenderer.renderImageThrowing(
+                        image: composite,
+                        effects: layer.effects ?? [],
+                        packageEffects: packageEffects,
+                        textureQuality: textureQuality
+                    ).cropped(to: bounds)
+                } catch {
+                    return nil
                 }
                 continue
             }
 
             let localFrame = frame - layer.startFrame
-            guard var rendered = await image(
+            guard let rendered = await image(
                 for: layer,
                 localFrame: localFrame,
                 composition: composition,
@@ -220,27 +235,32 @@ final class TimelineFrameCompositor {
 
             let packageEffects: [PackageEffectNode]
             do { packageEffects = try packageEffectNodes(for: layer, atFrame: frame) } catch { return nil }
-            if packageEffects.isEmpty {
-                rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? [], textureQuality: textureQuality) ?? rendered
-            } else {
-                do {
-                    guard let effected = try effectRenderer.renderThrowing(image: rendered, effects: layer.effects ?? [], packageEffects: packageEffects, textureQuality: textureQuality) else { return nil }
-                    rendered = effected
-                } catch {
-                    return nil
-                }
+            let effected: CIImage
+            do {
+                guard let cgImage = rendered.cgImage else { continue }
+                effected = try effectRenderer.renderImageThrowing(
+                    image: CIImage(cgImage: cgImage),
+                    effects: layer.effects ?? [],
+                    packageEffects: packageEffects,
+                    textureQuality: textureQuality
+                )
+            } catch {
+                return nil
             }
-            var layerCanvas = renderer.image { output in
-                output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
-                output.cgContext.scaleBy(x: renderScale, y: renderScale)
-                draw(rendered, for: layer, composition: composition, frame: frame, in: output.cgContext, canvas: compositionSize)
-            }
+            guard var layerImage = makeCompositionLayerImage(
+                effected,
+                for: layer,
+                composition: composition,
+                frame: frame,
+                renderScale: renderScale,
+                outputBounds: bounds
+            ) else { continue }
 
             if let matteID = layer.matteSourceLayerID {
                 guard let matteLayer = composition.layers.first(where: { $0.id == matteID }),
                       frame >= matteLayer.startFrame,
                       frame < matteLayer.endFrame,
-                      let matte = await image(
+                      let matteImage = await image(
                         for: matteLayer,
                         localFrame: frame - matteLayer.startFrame,
                         composition: composition,
@@ -253,23 +273,29 @@ final class TimelineFrameCompositor {
                         usePrecompositionCache: usePrecompositionCache,
                         isRealTimePlayback: isRealTimePlayback,
                         textureQuality: textureQuality
-                      ) else { continue }
+                      ),
+                      let matteCGImage = matteImage.cgImage else { continue }
                 guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
-                let matteCanvas = renderer.image { output in
-                    output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
-                    output.cgContext.scaleBy(x: renderScale, y: renderScale)
-                    draw(matte, for: matteLayer, composition: composition, frame: frame, in: output.cgContext, canvas: compositionSize)
-                }
-                layerCanvas = applyMatte(layerCanvas, matte: matteCanvas, mode: layer.matteMode ?? .alpha)
+                let matteLayerImage = makeCompositionLayerImage(
+                    CIImage(cgImage: matteCGImage),
+                    for: matteLayer,
+                    composition: composition,
+                    frame: frame,
+                    renderScale: renderScale,
+                    outputBounds: bounds
+                )
+                guard let matteLayerImage else { continue }
+                layerImage = applyMatte(layerImage, matte: matteLayerImage, mode: layer.matteMode ?? .alpha, bounds: bounds)
             }
 
-            let previous = composite
-            composite = renderer.image { output in
-                previous.draw(in: CGRect(origin: .zero, size: rendererSize))
-                output.cgContext.setBlendMode(Self.cgBlendMode(for: layer.blendMode ?? .normal))
-                layerCanvas.draw(in: CGRect(origin: .zero, size: rendererSize))
-            }
+            composite = blendLayer(
+                layerImage,
+                over: composite,
+                mode: layer.blendMode ?? .normal,
+                bounds: bounds
+            )
         }
+
         guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
         if project.previewSettings.quality == "Auto", outputSize == nil, renderScaleOverride == nil {
             previewQualityController.record(
@@ -277,7 +303,8 @@ final class TimelineFrameCompositor {
                 frameRate: composition.frameRate
             )
         }
-        return composite
+        guard let cgImage = context.createCGImage(composite.cropped(to: bounds), from: bounds) else { return nil }
+        return UIImage(cgImage: cgImage)
     }
 
     func reloadInstalledEffectPackages() {
@@ -521,34 +548,177 @@ final class TimelineFrameCompositor {
     }
 
 
-    private func applyMatte(_ image: UIImage, matte: UIImage, mode: TimelineMatteMode) -> UIImage {
-        guard let foreground = CIImage(image: image),
-              let sourceMask = CIImage(image: matte) else { return image }
-        var mask = sourceMask
+    private func makeCompositionLayerImage(
+        _ source: CIImage,
+        for layer: TimelineLayer,
+        composition: TimelineComposition,
+        frame: Int,
+        renderScale: CGFloat,
+        outputBounds: CGRect
+    ) -> CIImage? {
+        let canvas = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
+        let transform = resolvedTransform(for: layer, composition: composition, frame: frame)
+        let drawRect: CGRect
+        if layer.source == .shape, let shape = layer.shape {
+            drawRect = CGRect(
+                x: canvas.width * CGFloat(transform.anchorX) - CGFloat(shape.width) / 2,
+                y: canvas.height * CGFloat(transform.anchorY) - CGFloat(shape.height) / 2,
+                width: CGFloat(shape.width),
+                height: CGFloat(shape.height)
+            )
+        } else {
+            drawRect = CGRect(origin: .zero, size: canvas)
+        }
+        let pixelRect = CGRect(
+            x: drawRect.minX * renderScale,
+            y: (canvas.height - drawRect.maxY) * renderScale,
+            width: drawRect.width * renderScale,
+            height: drawRect.height * renderScale
+        )
+        guard pixelRect.width > 0, pixelRect.height > 0,
+              source.extent.width > 0, source.extent.height > 0 else { return nil }
+
+        let resized = source.transformed(by: CGAffineTransform(
+            scaleX: pixelRect.width / source.extent.width,
+            y: pixelRect.height / source.extent.height
+        ))
+        var layerImage = resized.transformed(by: CGAffineTransform(
+            translationX: pixelRect.minX - resized.extent.minX,
+            y: pixelRect.minY - resized.extent.minY
+        ))
+
+        if let shadow = layer.shadow, shadow.isEnabled, shadow.opacity > 0 {
+            let alphaMask = layerImage.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+                "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1)
+            ])
+            let blurred = alphaMask
+                .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: max(shadow.blurRadius * Double(renderScale), 0)])
+                .cropped(to: outputBounds)
+            let shadowColor = CIColor(color: color(shadow.colorHex))
+            let opacity = CGFloat(min(max(shadow.opacity, 0), 1))
+            let coloredShadow = blurred.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: shadowColor.red, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: shadowColor.green, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: shadowColor.blue, w: 0),
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity),
+                "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 0)
+            ]).transformed(by: CGAffineTransform(
+                translationX: shadow.offsetX * renderScale,
+                y: -shadow.offsetY * renderScale
+            )).cropped(to: outputBounds)
+            layerImage = layerImage.composited(over: coloredShadow)
+        }
+
+        if let border = layer.border, border.width > 0 {
+            let borderRenderer = UIGraphicsImageRenderer(size: pixelRect.size)
+            let borderImage = borderRenderer.image { output in
+                let rect = CGRect(origin: .zero, size: pixelRect.size).insetBy(
+                    dx: CGFloat(border.width) * renderScale / 2,
+                    dy: CGFloat(border.width) * renderScale / 2
+                )
+                let path = UIBezierPath(
+                    roundedRect: rect,
+                    cornerRadius: CGFloat(border.cornerRadius) * renderScale
+                )
+                output.cgContext.setStrokeColor(color(border.colorHex).cgColor)
+                output.cgContext.setLineWidth(CGFloat(border.width) * renderScale)
+                output.cgContext.addPath(path.cgPath)
+                output.cgContext.strokePath()
+            }
+            if let cgImage = borderImage.cgImage {
+                let borderCI = CIImage(cgImage: cgImage).transformed(by: CGAffineTransform(
+                    translationX: pixelRect.minX,
+                    y: pixelRect.minY
+                ))
+                layerImage = borderCI.composited(over: layerImage)
+            }
+        }
+
+        let anchorX = canvas.width * CGFloat(transform.anchorX) * renderScale
+        let anchorY = canvas.height * CGFloat(transform.anchorY) * renderScale
+        let positionX = CGFloat(transform.positionX) * renderScale
+        let positionY = CGFloat(transform.positionY) * renderScale
+        let radians = CGFloat(transform.rotation * .pi / 180)
+        let scaleX = CGFloat(transform.scaleX / 100)
+        let scaleY = CGFloat(transform.scaleY / 100)
+        let a = cos(radians) * scaleX
+        let b = sin(radians) * scaleX
+        let c = -sin(radians) * scaleY
+        let d = cos(radians) * scaleY
+        let tx = anchorX + positionX - a * anchorX - c * anchorY
+        let ty = anchorY + positionY - b * anchorX - d * anchorY
+        let height = outputBounds.height
+        let ciTransform = CGAffineTransform(
+            a: a,
+            b: -b,
+            c: -c,
+            d: d,
+            tx: tx + c * height,
+            ty: (1 - d) * height - ty
+        )
+        layerImage = layerImage.transformed(by: ciTransform).cropped(to: outputBounds)
+
+        let opacity = CGFloat(min(max(transform.opacity / 100, 0), 1))
+        if opacity < 1 {
+            layerImage = layerImage.applyingFilter("CIColorMatrix", parameters: [
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity)
+            ]).cropped(to: outputBounds)
+        }
+        return layerImage
+    }
+
+    private func applyMatte(
+        _ image: CIImage,
+        matte: CIImage,
+        mode: TimelineMatteMode,
+        bounds: CGRect
+    ) -> CIImage {
+        var mask = matte
         if mode == .alpha || mode == .alphaInverted {
-            let alphaMatrix = CIFilter(name: "CIColorMatrix")
-            alphaMatrix?.setValue(sourceMask, forKey: kCIInputImageKey)
-            let alphaVector = CIVector(x: 0, y: 0, z: 0, w: 1)
-            alphaMatrix?.setValue(alphaVector, forKey: "inputRVector")
-            alphaMatrix?.setValue(alphaVector, forKey: "inputGVector")
-            alphaMatrix?.setValue(alphaVector, forKey: "inputBVector")
-            alphaMatrix?.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputAVector")
-            alphaMatrix?.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputBiasVector")
-            if let output = alphaMatrix?.outputImage { mask = output }
+            mask = mask.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+                "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1)
+            ])
         }
         if mode == .alphaInverted || mode == .lumaInverted {
-            let invert = CIFilter(name: "CIColorInvert")
-            invert?.setValue(mask, forKey: kCIInputImageKey)
-            if let output = invert?.outputImage { mask = output }
+            mask = mask.applyingFilter("CIColorInvert")
         }
-        let blend = CIFilter(name: "CIBlendWithMask")
-        blend?.setValue(foreground, forKey: kCIInputImageKey)
-        blend?.setValue(CIImage(color: .clear).cropped(to: foreground.extent), forKey: kCIInputBackgroundImageKey)
-        blend?.setValue(mask, forKey: kCIInputMaskImageKey)
-        guard let output = blend?.outputImage,
-              let cgImage = context.createCGImage(output, from: foreground.extent) else { return image }
-        return UIImage(cgImage: cgImage)
+        return image.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: bounds),
+            kCIInputMaskImageKey: mask
+        ]).cropped(to: bounds)
     }
+
+    private func blendLayer(
+        _ foreground: CIImage,
+        over background: CIImage,
+        mode: TimelineBlendMode,
+        bounds: CGRect
+    ) -> CIImage {
+        let filterName: String?
+        switch mode {
+        case .normal: filterName = nil
+        case .multiply: filterName = "CIMultiplyBlendMode"
+        case .screen: filterName = "CIScreenBlendMode"
+        case .overlay: filterName = "CIOverlayBlendMode"
+        case .darken: filterName = "CIDarkenBlendMode"
+        case .lighten: filterName = "CILightenBlendMode"
+        case .difference: filterName = "CIDifferenceBlendMode"
+        case .add: filterName = "CIAdditionCompositing"
+        }
+        guard let filterName else { return foreground.composited(over: background).cropped(to: bounds) }
+        return foreground.applyingFilter(filterName, parameters: [
+            kCIInputBackgroundImageKey: background
+        ]).cropped(to: bounds)
+    }
+
 
     private func evaluatedTransform(for layer: TimelineLayer, frame: Int) -> TimelineTransform {
         var transform = layer.transform
