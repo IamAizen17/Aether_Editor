@@ -235,7 +235,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: selectedAsset, mediaURL: selectedURL, player: player, showGrid: showGrid, scaleMode: compositionScale, scaleLocked: project.previewSettings.lockCompositionScale)
+            EditorPreviewCanvas(project: project, selectedAsset: selectedAsset, mediaURL: selectedURL, player: player, showGrid: showGrid, scaleMode: $compositionScale, scaleLocked: project.previewSettings.lockCompositionScale)
                 .frame(maxWidth: 500, maxHeight: .infinity).padding(.horizontal, 18)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
