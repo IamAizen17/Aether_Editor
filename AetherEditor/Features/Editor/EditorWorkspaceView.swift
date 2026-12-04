@@ -10,6 +10,19 @@ import UniformTypeIdentifiers
 
 private enum ImportMode { case media, audio }
 
+@MainActor
+private struct CompositionPlaybackObserver: ViewModifier {
+    @ObservedObject var driver: CompositionPlaybackDriver
+    let onFrame: (Int) -> Void
+    let onStateChange: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: driver.frame, perform: onFrame)
+            .onChange(of: driver.isPlaying, perform: onStateChange)
+    }
+}
+
 private struct ImportedPhotoVideo: Transferable {
     let url: URL
 
@@ -237,8 +250,7 @@ struct EditorWorkspaceView: View {
         .onAppear(perform: prepareWorkspace)
         .onChange(of: selectedAssetID, perform: handleSelectionChange)
         .onChange(of: project.previewSettings.quality) { previewQuality = $0 }
-        .onChange(of: playbackDriver.frame, perform: handlePlaybackFrameChange)
-        .onChange(of: playbackDriver.isPlaying, perform: handlePlaybackStateChange)
+         .modifier(CompositionPlaybackObserver(driver: playbackDriver, onFrame: handlePlaybackFrameChange, onStateChange: handlePlaybackStateChange))
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
         .onChange(of: project.media) { media in
             handleMediaChange(media)
