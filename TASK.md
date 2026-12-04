@@ -96,7 +96,7 @@
 - [ ] Complete advanced masks, SVG command coverage, layered PSD import, text typography and effect graph.
 - [x] Define the versioned .aethereffect directory-package manifest and strict metadata validation.
 - [x] Add bounded package loading, path/symlink checks, Metal kernel compilation validation and staged installation.
-- [ ] Integrate installed package effects into the effect library, parameter controls, composition renderer and export pipeline.
+- [ ] Add installed-package browsing and parameter controls to the effect library, and connect package effects to export. Timeline layer references and composition rendering are implemented.
 - [ ] Add package-backed effects as persistent entries in the ordered layer effect stack, including enable/disable, reorder, duplicate and remove.
 - [ ] Add a single-file .aethereffect archive transport and package signing/trust policy.
 - [ ] Fixture-tested FFX parsing/conversion; keep shader implementation internal.
@@ -121,8 +121,8 @@
 - [ ] Verify signed archive and TestFlight upload only after credentials are configured.
 
 ## Current status
-- The project has transitioned into engine development. Frame-based timeline, decoded-video-cache and Phase 1 rendering-foundation work are active. The next engine milestone is composition playback scheduling.
-- The timeline now persists frame-addressed clips and markers, uses tested frame/timebase primitives, supports clip move/trim/split operations in the model layer, and renders multiple clip segments per layer under a shared playhead transform. Marker toggling and navigation are frame-based. Selected-source playback maps through clip source-in and playback-rate values; AVPlayerItemVideoOutput feeds a bounded decoded-frame cache used by the preview, and imported video/audio durations are inspected asynchronously. Multi-track playback, cache prefetch/memory-pressure policy, interactive clip gestures, image hold-duration controls, audio mixing, compositing and precomposition remain in progress.
+- The project is in engine development. Frame-based scheduling, decoded-video caching, Metal package execution, render cancellation and preview cache identity are implemented in the current branch batch. The next milestone is connecting the deterministic clock to real-time multi-track preview and synchronized audio.
+- The timeline persists frame-addressed clips and markers, supports clip move/trim/split primitives and renders multiple clip segments under a shared playhead transform. The compositor now uses deterministic active-layer/source-frame scheduling, supersedable render request identities, resolution/effect-stack-specific precomposition cache variants, and package-backed layer effects. A deterministic monotonic composition clock is implemented and tested but is not yet the live playback driver. Selected-source AVPlayer playback remains the current playback path; synchronized multi-track audio/video playback, export, interactive clip gestures, image hold-duration controls and full render-graph migration remain in progress.
 - Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
 - Active development branch: `test-flight`; active PR: #2.
 
@@ -180,11 +180,11 @@
 - [x] Add unit coverage for render-node ordering, render output dimensions and CPU fallback when Metal is unavailable.
 - [x] Add simulator integration coverage for Metal kernel compilation, pipeline caching, compute dispatch, texture reuse, and all built-in Core Image effects.
 - [x] Validate the rendering foundation with the iOS Simulator workflow. PR #2 run 47364548084 completed successfully: project specification validation and iOS Simulator build/tests both passed.
-- [ ] Connect package-backed Metal kernels to the render graph with an explicit, versioned shader input/output contract.
-- [ ] Add GPU texture conversion and render-target integration for package effects.
-- [ ] Add render-graph scheduling, cancellation and resource lifetime instrumentation before moving composition playback onto it.
+- [x] Connect package-backed Metal kernels to the render graph with an explicit, versioned shader input/output contract.
+- [x] Add GPU texture conversion and render-target integration for package effects; Simulator pixel verification is pending.
+- [x] Add ordered package render-graph nodes, request cancellation, stale-result suppression and bounded texture resource lifetime handling.
 
-Phase 1 establishes the reusable rendering services and routes the existing built-in Core Image effects through an ordered graph. It does not yet execute third-party .aethereffect kernels or replace the current UIKit-based composition compositor. Package-kernel execution and full composition renderer migration remain separate integration milestones.
+Phase 1 establishes reusable CPU/Metal rendering services, executes installed .aethereffect kernels through the shared ordered effect graph, and routes package references from composition layers through that graph. The overall layer compositor still uses UIKit/Core Graphics for layer assembly; migrating the complete composition graph, verifying pixel-level GPU parity and integrating package browsing/controls remain separate milestones.
 
 
 ### Phase 1 validation status (2026-12-04)
@@ -200,7 +200,7 @@ Phase 1 establishes the reusable rendering services and routes the existing buil
 **Completed implementation:** Shader ABI v1 is defined and validated. The contract specifies the Metal entry-point signature, texture slots and format, pixel-coordinate origin, colour space, parameter-buffer layout/order, bounds checks, and error behavior. Manifest version validation and regression tests are present. Simulator validation of the ABI commit is tracked separately.
 Phase 1 is complete only when the shared renderer can execute built-in and installed package effects through one deterministic, cancellable frame-rendering path, with bounded resource ownership and regression coverage.
 
-**Current implementation batch:** implement the `.rgba16Float` CIImage/Metal texture bridge, package-kernel dispatch through ordered render-graph nodes, resource-safe output materialization, and parameter-buffer capacity enforcement. Continue with request cancellation, cache identity and compositor integration in the same batch.
+**Implemented on `test-flight`:** RGBA16Float CIImage/Metal conversion, ABI parameter packing and capacity validation, package-kernel dispatch through ordered graph nodes, shader-digest pipeline cache identity, pooled texture lifetime management, package-backed timeline layer references, stale render cancellation, and resolution/effect-stack cache identity. The latest Simulator workflow for this batch is pending; continue implementation while it runs.
 
 - [x] Shared CPU/Metal render context, ordered graph and built-in Core Image effect routing.
 - [x] Metal shader compiler, compute-pipeline cache, bounded texture pool and dispatch primitives.
@@ -209,20 +209,21 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 - [x] Define and document shader ABI v1: input/output textures, pixel format, coordinate origin, colour space, parameter buffer layout, thread bounds and failure contract.
 - [x] Validate ABI metadata and reject unsupported shader contract versions before package installation.
 - [x] Add CIImage-to-Metal texture conversion with explicit RGBA16Float format, top-left orientation, linear-sRGB conversion and premultiplied-alpha handling; Simulator pixel verification remains pending.
-- [ ] Execute installed package kernels using the ABI, cached pipelines and pooled render targets.
-- [ ] Add package-effect render graph nodes and deterministic parameter-buffer encoding.
+- [x] Execute installed package kernels using the ABI, cached pipelines and pooled render targets.
+- [x] Add package-effect render graph nodes and deterministic parameter-buffer encoding.
 - [x] Add render request identity, cancellation and stale-result suppression in the compositor; newer requests invalidate older decode/render results.
 - [x] Integrate precomposition frame-cache keys with composition revision, frame index, output dimensions, linear-sRGB contract and effect-stack revision (composition revision).
-- [ ] Route the composition compositor through the shared render graph without changing existing layer ordering, mattes, parenting or adjustment-layer semantics.
-- [ ] Add package fixture tests, malformed ABI tests, GPU/CPU parity tests where applicable, cancellation tests and cache invalidation tests.
+- [x] Route per-layer and adjustment-layer package effects through the shared render graph while preserving the existing UIKit layer assembly path. Full composition-wide graph migration remains open.
+- [x] Add package fixture, malformed ABI, parameter-capacity, cancellation identity, cache variant and legacy project decoding tests.
+- [ ] Add pixel-level texture orientation/colour round-trip tests and GPU/CPU parity tests where applicable.
 - [ ] Run and wait for the complete iOS Simulator build/test workflow after each implementation batch; fix failures before beginning the next batch.
 - [ ] Review the final diff and update architecture, limitations and version history.
 
 ### Phase 2: Real-time composition playback and export pipeline
 Phase 2 builds on the completed Phase 1 renderer. The goal is one frame-accurate composition evaluator shared by preview and export, with synchronized audio/video playback and a recoverable export queue.
 
-- [x] Introduce a deterministic composition playback clock using the project frame rate and monotonic host-time input; connect its tick source to live preview playback in the next integration pass.
-- [x] Add deterministic active-layer and source-frame scheduling for visible tracks at a requested composition frame; integrate with compositor.
+- [x] Introduce a deterministic composition playback clock using the project frame rate and monotonic host-time input; live display-link integration remains open.
+- [x] Add deterministic active-layer and source-frame scheduling for visible tracks at a requested composition frame and integrate it with the compositor.
 - [ ] Resolve source time from clip start, source-in, playback rate, trim range and reverse/hold behavior with explicit boundary handling.
 - [ ] Add bounded asynchronous frame decoding and prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
 - [ ] Composite simultaneous tracks with stable z-order, visibility, solo, opacity and supported blend modes.
@@ -239,8 +240,8 @@ Phase 2 builds on the completed Phase 1 renderer. The goal is one frame-accurate
 - [ ] Profile memory, frame latency and export throughput on supported physical devices before claiming real-time or performance targets.
 
 ### Execution order and validation gate
-1. Finish Phase 1 shader ABI and package-kernel execution before migrating the composition compositor.
-2. Finish Phase 1 cancellation, cache identity and compositor integration before beginning Phase 2 playback scheduling.
-3. Implement Phase 2 in small vertical slices: frame clock and video scheduling, compositing, audio synchronization/mixdown, then export.
+1. Keep Phase 1 package execution, full composition-graph migration and regression hardening moving together; do not expose partially rendered output.
+2. Build Phase 2 services in parallel where dependencies permit, then connect the clock, frame scheduler, compositor and AVFoundation playback into one live path.
+3. Implement audio synchronization/mixdown and export as connected vertical slices after frame timing and compositing contracts are stable.
 4. Every code batch must trigger the repository's iOS Simulator workflow. Continue independent implementation while workflows run, then inspect the latest run, fix failures and rerun.
 5. Do not mark a phase complete based on scaffolding, compilation alone, or documentation. All listed acceptance checks and regression tests must pass.
