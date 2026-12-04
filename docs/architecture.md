@@ -93,3 +93,7 @@ CompositionExportService renders every output frame through TimelineFrameComposi
 
 
 The editor's export sheet exposes Original, 480p, 720p, 1080p, 1440p and 2160p long-edge presets, 24/30/60/120 FPS plus the composition's current rate, and four bitrate quality levels. Completed MP4 files can be shared or saved through Photos add-only authorization. The sheet cancels an active export when dismissed.
+
+
+## Animated package parameters
+Each TimelinePackageEffect stores its own parameter keyframes. Manifest parameters are animatable by default and can opt out with `animatable: false`. The host evaluates the matching parameter track at the current composition frame, clamps it to the manifest range and passes the evaluated values into EffectShaderABI. Effect keyframes are also exposed through the selected layer's timeline markers. Legacy TimelineEffect entries are migrated into their matching bundled package references when the Effects panel loads, preserving their IDs, enabled state and parameter values; their old serialized form remains decodable for projects that have not opened the panel yet.
