@@ -78,6 +78,7 @@ enum CompositionExportError: LocalizedError {
 final class CompositionExportService: ObservableObject {
     private let compositor = TimelineFrameCompositor()
     private var activeWriter: AVAssetWriter?
+    private var activeAudioExportSession: AVAssetExportSession?
     private var cancellationRequested = false
     @Published private(set) var isExporting = false
     @Published private(set) var progress: Double = 0
@@ -85,6 +86,7 @@ final class CompositionExportService: ObservableObject {
     func cancel() {
         cancellationRequested = true
         activeWriter?.cancelWriting()
+        activeAudioExportSession?.cancelExport()
         compositor.cancelActiveRender()
     }
 
@@ -124,9 +126,12 @@ final class CompositionExportService: ObservableObject {
         defer {
             isExporting = false
             activeWriter = nil
+            activeAudioExportSession = nil
             cancellationRequested = false
         }
 
+        let hasAudioSegments = !TimelineAudioScheduler.segments(in: composition, project: project).isEmpty
+        let videoProgressWeight = hasAudioSegments ? 0.9 : 1.0
         let frameDuration = Double(composition.durationFrames) / Double(composition.frameRate)
         let frameCount = max(Int(ceil(frameDuration * Double(exportSettings.frameRate))), 1)
         let outputSize = CGSize(width: exportSettings.width, height: exportSettings.height)
@@ -222,7 +227,7 @@ final class CompositionExportService: ObservableObject {
                     throw CompositionExportError.writerAppendFailed(writer.error?.localizedDescription ?? "Unknown append error.")
                 }
 
-                progress = Double(outputFrame + 1) / Double(frameCount)
+                progress = Double(outputFrame + 1) / Double(frameCount) * videoProgressWeight
                 onProgress?(progress)
             }
 
@@ -235,6 +240,17 @@ final class CompositionExportService: ObservableObject {
             guard writer.status == .completed else {
                 throw CompositionExportError.writerSetupFailed(writer.error?.localizedDescription ?? "The writer did not complete.")
             }
+            if hasAudioSegments {
+                try checkCancellation()
+                try await muxTimelineAudio(
+                    project: project,
+                    composition: composition,
+                    repository: repository,
+                    videoURL: outputURL
+                )
+            }
+            progress = 1
+            onProgress?(progress)
             return outputURL
         } catch {
             writer.cancelWriting()
@@ -244,6 +260,121 @@ final class CompositionExportService: ObservableObject {
                 throw CompositionExportError.exportCancelled
             }
             throw error
+        }
+    }
+
+    private func muxTimelineAudio(
+        project: EditorProject,
+        composition: TimelineComposition,
+        repository: ProjectRepository,
+        videoURL: URL
+    ) async throws {
+        let mixer = TimelineAudioMixer()
+        guard let audioComposition = try await mixer.makeAudioComposition(
+            project: project,
+            composition: composition,
+            repository: repository
+        ) else { return }
+        try checkCancellation()
+
+        let directory = videoURL.deletingLastPathComponent()
+        let token = UUID().uuidString
+        let mixedAudioURL = directory.appendingPathComponent("Aether-Audio-\\(token).m4a")
+        let muxedVideoURL = directory.appendingPathComponent("Aether-Muxed-\\(token).mp4")
+        defer {
+            try? FileManager.default.removeItem(at: mixedAudioURL)
+            try? FileManager.default.removeItem(at: muxedVideoURL)
+        }
+
+        guard let audioExport = AVAssetExportSession(asset: audioComposition.asset, presetName: AVAssetExportPresetAppleM4A),
+              audioExport.supportedFileTypes.contains(.m4a) else {
+            throw CompositionExportError.writerSetupFailed("The audio mixer could not prepare an M4A export.")
+        }
+        audioExport.outputURL = mixedAudioURL
+        audioExport.outputFileType = .m4a
+        audioExport.audioMix = audioComposition.audioMix
+        activeAudioExportSession = audioExport
+        try await runAudioExport(audioExport)
+        activeAudioExportSession = nil
+        try checkCancellation()
+
+        let videoAsset = AVURLAsset(url: videoURL)
+        let audioAsset = AVURLAsset(url: mixedAudioURL)
+        let videoTracks = try await videoAsset.loadTracks(withMediaType: .video)
+        let audioTracks = try await audioAsset.loadTracks(withMediaType: .audio)
+        guard let sourceVideoTrack = videoTracks.first, !audioTracks.isEmpty else { return }
+
+        let mergedAsset = AVMutableComposition()
+        guard let destinationVideoTrack = mergedAsset.addMutableTrack(
+            withMediaType: .video,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        ) else {
+            throw CompositionExportError.writerSetupFailed("The muxer could not allocate a video track.")
+        }
+        try destinationVideoTrack.insertTimeRange(
+            CMTimeRange(start: .zero, duration: videoAsset.duration),
+            of: sourceVideoTrack,
+            at: .zero
+        )
+        let audioDuration = CMTimeMinimum(videoAsset.duration, audioAsset.duration)
+        for sourceAudioTrack in audioTracks {
+            guard let destinationAudioTrack = mergedAsset.addMutableTrack(
+                withMediaType: .audio,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+            ) else {
+                throw CompositionExportError.writerSetupFailed("The muxer could not allocate an audio track.")
+            }
+            try destinationAudioTrack.insertTimeRange(
+                CMTimeRange(start: .zero, duration: audioDuration),
+                of: sourceAudioTrack,
+                at: .zero
+            )
+        }
+
+        guard let muxSession = AVAssetExportSession(asset: mergedAsset, presetName: AVAssetExportPresetPassthrough),
+              muxSession.supportedFileTypes.contains(.mp4) else {
+            throw CompositionExportError.writerSetupFailed("The muxer cannot create an MP4 containing the mixed audio.")
+        }
+        muxSession.outputURL = muxedVideoURL
+        muxSession.outputFileType = .mp4
+        activeAudioExportSession = muxSession
+        try await runAudioExport(muxSession)
+        activeAudioExportSession = nil
+        try checkCancellation()
+
+        let backupURL = directory.appendingPathComponent("Aether-VideoOnly-\\(token).mp4")
+        try FileManager.default.moveItem(at: videoURL, to: backupURL)
+        do {
+            try FileManager.default.moveItem(at: muxedVideoURL, to: videoURL)
+            try? FileManager.default.removeItem(at: backupURL)
+        } catch {
+            try? FileManager.default.moveItem(at: backupURL, to: videoURL)
+            throw error
+        }
+    }
+
+    private func runAudioExport(_ session: AVAssetExportSession) async throws {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                session.exportAsynchronously {
+                    switch session.status {
+                    case .completed:
+                        continuation.resume()
+                    case .cancelled:
+                        continuation.resume(throwing: CompositionExportError.exportCancelled)
+                    case .failed:
+                        continuation.resume(throwing: CompositionExportError.writerSetupFailed(
+                            session.error?.localizedDescription ?? "The audio export failed."
+                        ))
+                    default:
+                        continuation.resume(throwing: CompositionExportError.writerSetupFailed(
+                            session.error?.localizedDescription ?? "The audio export ended unexpectedly."
+                        ))
+                    }
+                }
+            }
+        } onCancel: {
+            session.cancelExport()
         }
     }
 
