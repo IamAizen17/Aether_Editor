@@ -1,0 +1,139 @@
+import SwiftUI
+
+struct LayerPresetPanel: View {
+    let layer: TimelineLayer
+    let onApply: (TimelineLayerPreset) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var presets: [TimelineLayerPreset] = []
+    @State private var presetName = ""
+    @State private var errorMessage: String?
+    private let store = LayerPresetStore()
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text("SAVE CURRENT LAYER")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .tracking(1)
+                            .foregroundStyle(AetherTheme.secondaryText)
+                        HStack(spacing: 8) {
+                            TextField("Preset name", text: $presetName)
+                                .font(.system(size: 12, weight: .medium))
+                                .padding(11)
+                                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+                            Button(action: saveCurrent) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(AetherTheme.background)
+                                    .frame(width: 40, height: 40)
+                                    .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                    .padding(13)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 13))
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("SAVED PRESETS")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .tracking(1)
+                            .foregroundStyle(AetherTheme.secondaryText)
+                        if presets.isEmpty {
+                            ContentUnavailableView("No Presets Yet", systemImage: "square.stack.3d.up", description: Text("Save a layer's transform, appearance and effect settings to reuse them later."))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 20)
+                        } else {
+                            ForEach(presets) { preset in
+                                HStack(spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(preset.name)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(AetherTheme.primaryText)
+                                        Text(preset.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                            .font(.system(size: 9))
+                                            .foregroundStyle(AetherTheme.secondaryText)
+                                    }
+                                    Spacer(minLength: 4)
+                                    Button {
+                                        onApply(preset)
+                                        dismiss()
+                                    } label: {
+                                        Text("Apply")
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundStyle(AetherTheme.background)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 8)
+                                            .background(AetherTheme.accent, in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    Button {
+                                        delete(preset)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(AetherTheme.secondaryText)
+                                            .frame(width: 30, height: 30)
+                                            .background(AetherTheme.elevated, in: Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(12)
+                                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 11))
+                            }
+                        }
+                    }
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.red)
+                    }
+                }
+                .padding(16)
+            }
+            .background(AetherTheme.background)
+            .navigationTitle("Layer Presets")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .task { loadPresets() }
+        .preferredColorScheme(.dark)
+    }
+
+    private func loadPresets() {
+        do {
+            presets = try store.load()
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func saveCurrent() {
+        let name = presetName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        do {
+            try store.save(TimelineLayerPreset(name: name, from: layer))
+            presetName = ""
+            loadPresets()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func delete(_ preset: TimelineLayerPreset) {
+        do {
+            try store.delete(preset.id)
+            loadPresets()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
