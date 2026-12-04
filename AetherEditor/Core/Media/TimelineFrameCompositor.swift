@@ -39,12 +39,17 @@ final class TimelineFrameCompositor {
             guard let mediaID = layer.sourceMediaID,
                   let asset = project.media.first(where: { $0.id == mediaID }),
                   asset.kind == .video else { continue }
-            let compositionFrame = start
-            let activeClip = layer.clips.first { compositionFrame >= $0.startFrame && compositionFrame < $0.endFrame }
-            let localOffset = max(compositionFrame - (activeClip?.startFrame ?? layer.startFrame), 0)
-            let sourceFrame = (activeClip?.sourceStartFrame ?? 0) + Int((Double(localOffset) * (activeClip?.playbackRate ?? 1)).rounded())
-            let endSource = sourceFrame + Int((Double(end - start) * (activeClip?.playbackRate ?? 1)).rounded())
-            await cache.retainMediaFrames(projectID: project.id, mediaID: mediaID, keeping: max(sourceFrame - 3, 0)...max(endSource + 3, sourceFrame + 3))
+            guard let sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: start) else { continue }
+            let activeClip = layer.clips.first { start >= $0.startFrame && start < $0.endFrame }
+            let playbackRate = activeClip?.playbackRate ?? 1
+            let sourceDelta = Int((Double(end - start) * playbackRate).rounded())
+            let (endSource, overflow) = sourceFrame.addingReportingOverflow(max(sourceDelta, 0))
+            let upperBound = overflow ? Int.max : endSource
+            await cache.retainMediaFrames(
+                projectID: project.id,
+                mediaID: mediaID,
+                keeping: max(sourceFrame - 3, 0)...max(upperBound > Int.max - 3 ? Int.max : upperBound + 3, sourceFrame)
+            )
         }
 
         for frame in start..<end {
@@ -114,9 +119,12 @@ final class TimelineFrameCompositor {
                 if packageEffects.isEmpty {
                     composite = effectRenderer.render(image: composite, effects: layer.effects ?? []) ?? composite
                 } else {
-                    guard let effected = try? effectRenderer.renderThrowing(image: composite, effects: layer.effects ?? [], packageEffects: packageEffects),
-                          let effected else { return nil }
-                    composite = effected
+                    do {
+                        guard let effected = try effectRenderer.renderThrowing(image: composite, effects: layer.effects ?? [], packageEffects: packageEffects) else { return nil }
+                        composite = effected
+                    } catch {
+                        return nil
+                    }
                 }
                 continue
             }
@@ -139,9 +147,12 @@ final class TimelineFrameCompositor {
             if packageEffects.isEmpty {
                 rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
             } else {
-                guard let effected = try? effectRenderer.renderThrowing(image: rendered, effects: layer.effects ?? [], packageEffects: packageEffects),
-                      let effected else { return nil }
-                rendered = effected
+                do {
+                    guard let effected = try effectRenderer.renderThrowing(image: rendered, effects: layer.effects ?? [], packageEffects: packageEffects) else { return nil }
+                    rendered = effected
+                } catch {
+                    return nil
+                }
             }
             var layerCanvas = renderer.image { output in
                 output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
