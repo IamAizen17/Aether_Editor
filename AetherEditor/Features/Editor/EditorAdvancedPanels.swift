@@ -1,6 +1,105 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct AudioLayerSettingsPanel: View {
+    let settings: TimelineAudioSettings
+    let frameRate: Int
+    let onChange: (TimelineAudioSettings) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var volume: Double
+    @State private var isMuted: Bool
+    @State private var fadeInFrames: Double
+    @State private var fadeOutFrames: Double
+
+    init(settings: TimelineAudioSettings, frameRate: Int, onChange: @escaping (TimelineAudioSettings) -> Void) {
+        self.settings = settings
+        self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
+        self.onChange = onChange
+        _volume = State(initialValue: settings.volume)
+        _isMuted = State(initialValue: settings.isMuted)
+        _fadeInFrames = State(initialValue: Double(settings.fadeInFrames))
+        _fadeOutFrames = State(initialValue: Double(settings.fadeOutFrames))
+    }
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "waveform").font(.system(size: 18)).foregroundStyle(AetherTheme.accent)
+                            .frame(width: 42, height: 42).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("AUDIO MIX").font(.system(size: 10, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(AetherTheme.accent)
+                            Text("Layer gain and timing").font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                        }
+                        Spacer()
+                        Text(isMuted ? "MUTED" : "ACTIVE")
+                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                            .foregroundStyle(isMuted ? .red : AetherTheme.accent)
+                    }
+                    .padding(14)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+
+                    EffectParameterControl(
+                        parameter: EffectParameterDefinition(key: "volume", title: "Volume", range: 0...4, step: 0.01, suffix: "×"),
+                        value: volume
+                    ) { value in
+                        volume = value
+                        commit()
+                    }
+
+                    Toggle(isOn: $isMuted) {
+                        Label("Mute Layer", systemImage: "speaker.slash")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                    }
+                    .tint(AetherTheme.accent)
+                    .padding(14)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .onChange(of: isMuted) { _ in commit() }
+
+                    EffectParameterControl(
+                        parameter: EffectParameterDefinition(key: "fadeIn", title: "Fade In", range: 0...300, step: 1, suffix: " f"),
+                        value: fadeInFrames
+                    ) { value in
+                        fadeInFrames = value
+                        commit()
+                    }
+                    EffectParameterControl(
+                        parameter: EffectParameterDefinition(key: "fadeOut", title: "Fade Out", range: 0...300, step: 1, suffix: " f"),
+                        value: fadeOutFrames
+                    ) { value in
+                        fadeOutFrames = value
+                        commit()
+                    }
+                    Text("Fade in: \(TimelineTimebase.seconds(for: Int(fadeInFrames), frameRate: frameRate), specifier: "%.2f") s  ·  Fade out: \(TimelineTimebase.seconds(for: Int(fadeOutFrames), frameRate: frameRate), specifier: "%.2f") s")
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                }
+                .padding(16)
+            }
+            .background(AetherTheme.background)
+            .navigationTitle("Audio Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }.foregroundStyle(AetherTheme.accent)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func commit() {
+        onChange(TimelineAudioSettings(
+            volume: volume,
+            isMuted: isMuted,
+            fadeInFrames: Int(fadeInFrames.rounded()),
+            fadeOutFrames: Int(fadeOutFrames.rounded())
+        ))
+    }
+}
+
 struct ElementsPanel: View {
     let currentProjectID: UUID
     let onAdd: (TimelineLayerSource, String) -> Void

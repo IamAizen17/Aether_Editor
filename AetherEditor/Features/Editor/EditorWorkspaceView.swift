@@ -86,6 +86,7 @@ struct EditorWorkspaceView: View {
     @State private var showingElementsPanel = false
     @State private var showingVectorDrawing = false
     @State private var showingEffectsPanel = false
+    @State private var showingAudioSettings = false
     @State private var notice = ""
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
@@ -216,6 +217,15 @@ struct EditorWorkspaceView: View {
         }
         .sheet(isPresented: $showingEffectsPanel) {
             effectsSheet
+        }
+        .sheet(isPresented: $showingAudioSettings) {
+            AudioLayerSettingsPanel(
+                settings: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.audioSettings ?? TimelineAudioSettings(),
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                onChange: updateSelectedLayerAudioSettings
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingMore) {
             moreToolsSheet
@@ -2014,7 +2024,7 @@ struct EditorWorkspaceView: View {
         case "Speed":
             showNotice("Speed controls will adjust clip playback rate once editable clip timing is implemented.")
         case "Volume":
-            showNotice("Volume controls will be connected to the audio mixing engine.")
+            showingAudioSettings = true
         case "Cut From Left", "Split From Center", "Cut From Right":
             editSelectedClip(action)
         case "Open Precomposition":
@@ -2130,6 +2140,16 @@ struct EditorWorkspaceView: View {
         case .effects:
             showingMore = true
         }
+    }
+
+    private func updateSelectedLayerAudioSettings(_ settings: TimelineAudioSettings) {
+        guard let id = selectedAssetID else { return }
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+        project.compositions[index].layers[layerIndex].audioSettings = settings
+        store.save(project)
+        refreshAudioMix()
     }
 
     private func updateSelectedLayerPackageEffects(_ effects: [TimelinePackageEffect]) {
