@@ -37,6 +37,11 @@ final class TimelineFrameCompositor {
         hiddenLayerID: UUID? = nil,
         isRealTimePlayback: Bool = true
     ) async {
+        let signpostID = OSSignpostID(log: Self.performanceLog)
+        os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.preRender", signpostID: signpostID, "startFrame=%d mainThread=%d", startFrame, Thread.isMainThread ? 1 : 0)
+        defer {
+            os_signpost(.end, log: Self.performanceLog, name: "TimelineFrameCompositor.preRender", signpostID: signpostID)
+        }
         let start = min(max(startFrame, 0), max(composition.durationFrames - 1, 0))
         let end = min(start + max(frameCount, 1), composition.durationFrames)
         guard start < end else { return }
@@ -148,7 +153,7 @@ final class TimelineFrameCompositor {
         textureQuality: MetalTextureQuality = .preview
     ) async -> UIImage? {
         let signpostID = OSSignpostID(log: Self.performanceLog)
-        os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID, "frame=%d depth=%d", frame, depth)
+        os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID, "frame=%d depth=%d mainThread=%d", frame, depth, Thread.isMainThread ? 1 : 0)
         defer {
             os_signpost(.end, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID)
         }

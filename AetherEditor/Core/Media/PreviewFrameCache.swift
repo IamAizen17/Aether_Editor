@@ -213,7 +213,7 @@ final class PreviewFrameCache: ObservableObject {
         cacheVariant: String = "default"
     ) async -> UIImage? {
         let signpostID = OSSignpostID(log: Self.performanceLog)
-        os_signpost(.begin, log: Self.performanceLog, name: "PreviewCache.precompositionFrame", signpostID: signpostID, "frame=%d", frame)
+        os_signpost(.begin, log: Self.performanceLog, name: "PreviewCache.precompositionFrame", signpostID: signpostID, "frame=%d mainThread=%d", frame, Thread.isMainThread ? 1 : 0)
         defer {
             os_signpost(.end, log: Self.performanceLog, name: "PreviewCache.precompositionFrame", signpostID: signpostID)
         }
@@ -250,7 +250,7 @@ final class PreviewFrameCache: ObservableObject {
         cacheVariant: String = "default"
     ) async -> (frame: Int, image: UIImage)? {
         let signpostID = OSSignpostID(log: Self.performanceLog)
-        os_signpost(.begin, log: Self.performanceLog, name: "PreviewCache.nearestPrecompositionFrame", signpostID: signpostID, "frame=%d", frame)
+        os_signpost(.begin, log: Self.performanceLog, name: "PreviewCache.nearestPrecompositionFrame", signpostID: signpostID, "frame=%d mainThread=%d", frame, Thread.isMainThread ? 1 : 0)
         defer {
             os_signpost(.end, log: Self.performanceLog, name: "PreviewCache.nearestPrecompositionFrame", signpostID: signpostID)
         }
