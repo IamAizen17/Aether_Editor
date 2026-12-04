@@ -2,11 +2,15 @@ import Foundation
 
 struct LayerPresetStore {
     private let fileManager = FileManager.default
+    private let rootDirectory: URL
+
+    init(rootDirectory: URL? = nil) {
+        self.rootDirectory = rootDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Aether/LayerPresets", isDirectory: true)
+    }
 
     private var fileURL: URL {
-        let directory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Aether/LayerPresets", isDirectory: true)
-        return directory.appendingPathComponent("presets.json")
+        rootDirectory.appendingPathComponent("presets.json")
     }
 
     func load() throws -> [TimelineLayerPreset] {
