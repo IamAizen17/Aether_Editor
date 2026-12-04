@@ -1,4 +1,13 @@
 import SwiftUI
+import UIKit
+import Metal
+import Darwin
+
+private enum SupportTab: String, CaseIterable {
+    case help = "Help"
+    case device = "Device Info"
+    case donate = "Donate"
+}
 
 struct SettingsView: View {
     @EnvironmentObject private var store: ProjectStore
@@ -8,46 +17,44 @@ struct SettingsView: View {
     @AppStorage("aether.defaults.background") private var background = "#080B0C"
     @AppStorage("aether.app.language") private var language = "system"
     @State private var showingClearCache = false
-    @State private var isStressTesting = false
-    @State private var stressResult: String?
+    @State private var showingSupport = false
+    @State private var isRunningCPU = false
+    @State private var isRunningGPU = false
+    @State private var cpuResult: String?
+    @State private var gpuResult: String?
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 23) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Settings").font(.system(size: 27, weight: .bold, design: .rounded))
-                    Text("Configure Aether Editor and your workspace.")
+                    Text("Settings").font(.system(size: 29, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                    Text("Preferences, storage, diagnostics and application information.")
                         .font(.system(size: 12)).foregroundStyle(AetherTheme.secondaryText)
                 }
 
-                settingsSection("PROJECT DEFAULTS", subtitle: "Applied to new projects. Existing projects keep their own settings.") {
+                section("WORKSPACE", "Defaults used when creating a new composition.") {
                     settingRow("Aspect Ratio", detail: "Default composition shape") {
                         Picker("Aspect Ratio", selection: $aspect) {
                             ForEach(["16:9", "9:16", "4:5", "1:1", "4:3", "Custom"], id: \.self) { Text($0).tag($0) }
-                        }
-                        .labelsHidden().tint(AetherTheme.accent)
+                        }.labelsHidden().tint(AetherTheme.accent)
                     }
                     divider
-                    settingRow("Resolution", detail: "Up to 4K") {
+                    settingRow("Resolution", detail: "Maximum default output size") {
                         Picker("Resolution", selection: $resolution) {
                             ForEach(["480p", "720p", "1080p", "1440p", "4K"], id: \.self) { Text($0).tag($0) }
-                        }
-                        .labelsHidden().tint(AetherTheme.accent)
+                        }.labelsHidden().tint(AetherTheme.accent)
                     }
                     divider
-                    settingRow("Frame Rate", detail: "Up to 120 FPS") {
+                    settingRow("Frame Rate", detail: "Default composition frame rate") {
                         Picker("Frame Rate", selection: $frameRate) {
                             ForEach([24, 25, 30, 48, 50, 60, 90, 120], id: \.self) { Text("\($0) FPS").tag($0) }
-                        }
-                        .labelsHidden().tint(AetherTheme.accent)
+                        }.labelsHidden().tint(AetherTheme.accent)
                     }
                     divider
                     settingRow("Background", detail: "Default composition background") {
                         Menu {
                             ForEach(["#080B0C", "#FFFFFF", "#000000", "#202B36", "#163A2B", "#382020"], id: \.self) { value in
-                                Button {
-                                    background = value
-                                } label: {
+                                Button { background = value } label: {
                                     Label(value, systemImage: background == value ? "checkmark.circle.fill" : "circle.fill")
                                 }
                             }
@@ -58,7 +65,7 @@ struct SettingsView: View {
                     }
                 }
 
-                settingsSection("LANGUAGE", subtitle: "Choose the app display language preference.") {
+                section("PREFERENCES", "Application-level display preferences.") {
                     Picker("App Language", selection: $language) {
                         Text("System Default").tag("system")
                         Text("English").tag("en")
@@ -67,104 +74,94 @@ struct SettingsView: View {
                         Text("Portuguese").tag("pt")
                         Text("Arabic").tag("ar")
                         Text("Japanese").tag("ja")
-                    }
-                    .tint(AetherTheme.accent)
+                    }.tint(AetherTheme.accent)
                 }
 
-                settingsSection("STORAGE MANAGEMENT", subtitle: "Project media is kept separate from disposable cache data.") {
+                section("STORAGE", "Project files and disposable cache are stored separately.") {
                     settingRow("Project Storage", detail: "Manifests and imported media") {
                         Text(formattedSize(store.storageSize()))
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(AetherTheme.accent)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.accent)
                     }
                     divider
                     Button { showingClearCache = true } label: {
-                        HStack {
-                            Label("Clear Cache", systemImage: "trash")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.white)
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AetherTheme.secondaryText)
-                        }
-                        .padding(.vertical, 5)
+                        actionRow("Clear Cache", detail: "Remove temporary cached data", symbol: "trash")
                     }
                     .confirmationDialog("Clear Aether cache?", isPresented: $showingClearCache, titleVisibility: .visible) {
                         Button("Clear Cache", role: .destructive) { store.clearCache() }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("This removes disposable cached data only. Your projects and imported media are preserved.")
+                        Text("Only disposable cache data is removed. Projects and imported media are preserved.")
                     }
                 }
 
-                settingsSection("DIAGNOSTICS", subtitle: "Run a short local CPU workload to check basic device responsiveness.") {
-                    Button {
-                        runStressTest()
-                    } label: {
-                        HStack {
-                            Label(isStressTesting ? "Running Stress Test…" : "Run Stress Test", systemImage: "speedometer")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.white)
-                            Spacer()
-                            if isStressTesting { ProgressView().tint(AetherTheme.accent) }
-                            else { Image(systemName: "play.fill").foregroundStyle(AetherTheme.accent) }
-                        }
-                        .padding(.vertical, 5)
-                    }
-                    .disabled(isStressTesting)
-                    if let stressResult {
-                        Text(stressResult).font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
-                    }
+                section("DEVICE DIAGNOSTICS", "Run separate CPU and Metal GPU workloads on this device.") {
+                    diagnosticRow("Run CPU Test", detail: "Measure a local processor workload", symbol: "cpu",
+                                  running: isRunningCPU, result: cpuResult) { runCPUTest() }
+                    divider
+                    diagnosticRow("Run GPU Test", detail: "Execute a Metal compute workload", symbol: "square.3.layers.3d",
+                                  running: isRunningGPU, result: gpuResult) { runGPUTest() }
+                    Text("These are lightweight diagnostics, not certified performance, thermal or stability benchmarks.")
+                        .font(.system(size: 10)).foregroundStyle(AetherTheme.subtleText)
                 }
 
-                settingsSection("ABOUT & SUPPORT", subtitle: "Release information and ways to get help.") {
+                section("ABOUT", "Application identity and project information.") {
                     settingRow("Version", detail: "Aether Editor") {
                         Text("0.1.0").font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.accent)
                     }
                     divider
-                    NavigationLink {
-                        PatchNotesView()
-                    } label: {
-                        Label("Patch Notes", systemImage: "doc.text")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                    NavigationLink { PatchNotesView() } label: {
+                        actionRow("Patch Notes", detail: "Recent changes and release notes", symbol: "doc.text")
                     }
-                    .padding(.vertical, 5)
                     divider
-                    Link(destination: URL(string: "https://github.com/IamAizen17/Aether_Editor/issues")!) {
-                        Label("Help & Support", systemImage: "questionmark.circle")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                    NavigationLink { DeviceInformationView() } label: {
+                        actionRow("Device Information", detail: "Hardware, operating system and runtime details", symbol: "iphone")
                     }
-                    .padding(.vertical, 5)
                     divider
                     Link(destination: URL(string: "https://github.com/IamAizen17/Aether_Editor")!) {
-                        Label("Project Repository", systemImage: "chevron.left.forwardslash.chevron.right")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                        actionRow("Project Repository", detail: "Official source repository", symbol: "chevron.left.forwardslash.chevron.right")
                     }
-                    .padding(.vertical, 5)
+                    divider
+                    settingRow("License", detail: "Proprietary software · All rights reserved") {
+                        Text("CLOSED SOURCE").font(.system(size: 9, weight: .bold)).tracking(0.7).foregroundStyle(AetherTheme.accent)
+                    }
+                    divider
+                    Button { showingSupport = true } label: {
+                        actionRow("Help & Support", detail: "Guides, troubleshooting and ways to support development", symbol: "questionmark.circle")
+                    }
                 }
+
+                Text("AETHER EDITOR  ·  BUILT FOR CREATORS")
+                    .font(.system(size: 9, weight: .semibold)).tracking(1.3)
+                    .foregroundStyle(AetherTheme.subtleText).frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 25)
-            .padding(.bottom, 30)
-            .frame(maxWidth: 760)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 18).padding(.top, 25).padding(.bottom, 30)
+            .frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
         .background(AetherTheme.background)
+        .sheet(isPresented: $showingSupport) {
+            NavigationStack {
+                HelpSupportView()
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") { showingSupport = false }.foregroundStyle(AetherTheme.accent)
+                        }
+                    }
+            }
+            .preferredColorScheme(.dark)
+        }
     }
 
-    private var divider: some View {
-        Rectangle().fill(AetherTheme.separator).frame(height: 1)
-    }
+    private var divider: some View { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
 
-    private func settingsSection<Content: View>(_ title: String, subtitle: String, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(_ title: String, _ subtitle: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(AetherTheme.accent)
                 Text(subtitle).font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
             }
             VStack(alignment: .leading, spacing: 11, content: content)
-                .padding(14)
-                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(AetherTheme.separator, lineWidth: 1))
+                .padding(14).background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 17))
+                .overlay(RoundedRectangle(cornerRadius: 17).stroke(AetherTheme.separator, lineWidth: 1))
         }
     }
 
@@ -179,14 +176,48 @@ struct SettingsView: View {
         }
     }
 
+    private func actionRow(_ title: String, detail: String, symbol: String) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(AetherTheme.accent)
+                .frame(width: 32, height: 32).background(AetherTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                Text(detail).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AetherTheme.subtleText)
+        }
+        .contentShape(Rectangle()).padding(.vertical, 2)
+    }
+
+    private func diagnosticRow(_ title: String, detail: String, symbol: String, running: Bool, result: String?, action: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: action) {
+                HStack(spacing: 11) {
+                    Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(AetherTheme.accent)
+                        .frame(width: 32, height: 32).background(AetherTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(running ? "Testing…" : title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                        Text(detail).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
+                    }
+                    Spacer()
+                    if running { ProgressView().tint(AetherTheme.accent) }
+                    else { Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(AetherTheme.accent) }
+                }
+            }
+            .buttonStyle(.plain).disabled(running || isRunningCPU || isRunningGPU)
+            if let result { Text(result).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText) }
+        }
+    }
+
     private func formattedSize(_ bytes: Int64) -> String {
         if bytes < 1_048_576 { return "\(bytes / 1_024) KB" }
         return String(format: "%.1f MB", Double(bytes) / 1_048_576)
     }
 
-    private func runStressTest() {
-        isStressTesting = true
-        stressResult = nil
+    private func runCPUTest() {
+        isRunningCPU = true
+        cpuResult = nil
         Task.detached(priority: .userInitiated) {
             let start = Date()
             var value = 0.123456789
@@ -198,10 +229,217 @@ struct SettingsView: View {
             }
             let elapsed = Date().timeIntervalSince(start)
             await MainActor.run {
-                stressResult = String(format: "Completed local CPU workload in %.2f seconds. This is a basic responsiveness check, not a hardware benchmark.", elapsed)
-                isStressTesting = false
+                cpuResult = String(format: "CPU workload completed in %.2f seconds.", elapsed)
+                isRunningCPU = false
             }
         }
+    }
+
+    private func runGPUTest() {
+        isRunningGPU = true
+        gpuResult = nil
+        Task.detached(priority: .userInitiated) {
+            let result = Self.performMetalTest()
+            await MainActor.run {
+                gpuResult = result
+                isRunningGPU = false
+            }
+        }
+    }
+
+    nonisolated private static func performMetalTest() -> String {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            return "GPU test unavailable: no Metal device is exposed by this hardware."
+        }
+        let shader = """
+        #include <metal_stdlib>
+        using namespace metal;
+        kernel void aetherCompute(device float *values [[buffer(0)]], uint index [[thread_position_in_grid]]) {
+            float value = values[index];
+            for (uint iteration = 0; iteration < 256; ++iteration) {
+                value = sqrt(abs(value) + 1.0001f);
+                value = fmod(value * 1.61803f + 0.1234f, 17.0f);
+            }
+            values[index] = value;
+        }
+        """
+        do {
+            let library = try device.makeLibrary(source: shader, options: nil)
+            guard let function = library.makeFunction(name: "aetherCompute") else { return "GPU test failed: compute kernel unavailable." }
+            let pipeline = try device.makeComputePipelineState(function: function)
+            let count = 65_536
+            guard let buffer = device.makeBuffer(length: count * MemoryLayout<Float>.size, options: .storageModeShared),
+                  let queue = device.makeCommandQueue(),
+                  let commandBuffer = queue.makeCommandBuffer(),
+                  let encoder = commandBuffer.makeComputeCommandEncoder() else {
+                return "GPU test failed: Metal resources could not be allocated."
+            }
+            let values = buffer.contents().bindMemory(to: Float.self, capacity: count)
+            for index in 0..<count { values[index] = Float(index % 97) * 0.01 + 0.5 }
+            encoder.setComputePipelineState(pipeline)
+            encoder.setBuffer(buffer, offset: 0, index: 0)
+            let threads = min(pipeline.maxTotalThreadsPerThreadgroup, 256)
+            encoder.dispatchThreads(MTLSize(width: count, height: 1, depth: 1),
+                                    threadsPerThreadgroup: MTLSize(width: threads, height: 1, depth: 1))
+            encoder.endEncoding()
+            let start = Date()
+            commandBuffer.commit()
+            commandBuffer.waitUntilCompleted()
+            let elapsed = Date().timeIntervalSince(start)
+            if let error = commandBuffer.error { return "GPU test failed: \(error.localizedDescription)" }
+            return String(format: "Metal compute completed in %.3f seconds on %@.", elapsed, device.name)
+        } catch {
+            return "GPU test unavailable: \(error.localizedDescription)"
+        }
+    }
+}
+
+private struct DeviceInformationView: View {
+    private let device = UIDevice.current
+    private let gpu = MTLCreateSystemDefaultDevice()
+
+    var body: some View {
+        List {
+            Section("DEVICE") {
+                row("Device Name", device.name)
+                row("Model", device.model)
+                row("Hardware Identifier", hardwareIdentifier)
+                row("Display", screenDescription)
+            }
+            Section("SYSTEM") {
+                row("Operating System", "iOS \(device.systemVersion)")
+                row("System Version", ProcessInfo.processInfo.operatingSystemVersionString)
+                row("CPU Architecture", "ARM64 / Apple Silicon")
+                row("Logical Cores", "\(ProcessInfo.processInfo.processorCount)")
+                row("Physical Memory", ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory))
+                row("Thermal State", thermalState)
+                row("Low Power Mode", ProcessInfo.processInfo.isLowPowerModeEnabled ? "Enabled" : "Disabled")
+            }
+            Section("GRAPHICS") {
+                row("GPU", gpu?.name ?? "Metal unavailable")
+                row("Metal", gpu == nil ? "Unavailable" : "Available")
+            }
+            Section("APPLICATION") {
+                row("Version", Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown")
+                row("Build", Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown")
+                row("Bundle ID", Bundle.main.bundleIdentifier ?? "Unknown")
+            }
+            Section {
+                Text("Information is read locally for troubleshooting. Aether does not transmit these details automatically.")
+                    .font(.footnote).foregroundStyle(AetherTheme.secondaryText)
+            }
+        }
+        .scrollContentBackground(.hidden).background(AetherTheme.background)
+        .navigationTitle("Device Information").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var hardwareIdentifier: String {
+        var size = 0
+        sysctlbyname("hw.machine", nil, &size, nil, 0)
+        guard size > 0 else { return "Unavailable" }
+        var value = [CChar](repeating: 0, count: size)
+        sysctlbyname("hw.machine", &value, &size, nil, 0)
+        return String(cString: value)
+    }
+
+    private var screenDescription: String {
+        let screen = UIScreen.main
+        return String(format: "%.0f × %.0f @ %.1fx", screen.bounds.width * screen.scale, screen.bounds.height * screen.scale, screen.scale)
+    }
+
+    private var thermalState: String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return "Nominal"
+        case .fair: return "Fair"
+        case .serious: return "Serious"
+        case .critical: return "Critical"
+        @unknown default: return "Unknown"
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack(spacing: 12) {
+            Text(title).foregroundStyle(AetherTheme.secondaryText)
+            Spacer()
+            Text(value).foregroundStyle(.white).multilineTextAlignment(.trailing).textSelection(.enabled)
+        }.font(.system(size: 12))
+    }
+}
+
+private struct HelpSupportView: View {
+    @State private var selectedTab: SupportTab = .help
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Support", selection: $selectedTab) {
+                ForEach(SupportTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).padding(16)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    switch selectedTab {
+                    case .help:
+                        supportLink("Documentation & Repository", detail: "Visit the official Aether Editor repository.", symbol: "book",
+                                    url: "https://github.com/IamAizen17/Aether_Editor")
+                        supportLink("Report a Bug", detail: "Open a GitHub issue with steps to reproduce.", symbol: "ladybug",
+                                    url: "https://github.com/IamAizen17/Aether_Editor/issues/new")
+                        supportLink("Browse Existing Issues", detail: "Check known issues and support discussions.", symbol: "bubble.left.and.bubble.right",
+                                    url: "https://github.com/IamAizen17/Aether_Editor/issues")
+                        NavigationLink {
+                            DeviceInformationView()
+                        } label: {
+                            supportCard("Device Information", detail: "Review diagnostics to include in a bug report.", symbol: "iphone")
+                        }
+                        Text("When reporting a problem, include your device model, iOS version, app version, reproduction steps and relevant screenshots.")
+                            .font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
+                    case .device:
+                        NavigationLink {
+                            DeviceInformationView()
+                        } label: {
+                            supportCard("Open Device Information", detail: "Hardware, OS, memory, graphics and application build details.", symbol: "iphone")
+                        }
+                        supportLink("Create Support Issue", detail: "Attach the relevant device details to a GitHub issue.", symbol: "ladybug",
+                                    url: "https://github.com/IamAizen17/Aether_Editor/issues/new")
+                    case .donate:
+                        VStack(alignment: .leading, spacing: 10) {
+                            Image(systemName: "heart").font(.system(size: 28, weight: .light)).foregroundStyle(AetherTheme.accent)
+                            Text("Support Aether").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+                            Text("Aether Editor is independently developed. Official donation options will appear here once a verified support channel is available.")
+                                .font(.system(size: 12)).foregroundStyle(AetherTheme.secondaryText)
+                            Text("DONATION LINK COMING SOON")
+                                .font(.system(size: 9, weight: .bold)).tracking(1.1).foregroundStyle(AetherTheme.accent)
+                                .padding(.horizontal, 11).padding(.vertical, 8)
+                                .background(AetherTheme.accent.opacity(0.1), in: Capsule())
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(17)
+                        .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                }.padding(.horizontal, 16).padding(.bottom, 24)
+            }
+        }
+        .background(AetherTheme.background)
+        .navigationTitle("Help & Support").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func supportLink(_ title: String, detail: String, symbol: String, url: String) -> some View {
+        Link(destination: URL(string: url)!) {
+            supportCard(title, detail: detail, symbol: symbol)
+        }
+    }
+
+    private func supportCard(_ title: String, detail: String, symbol: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(AetherTheme.accent)
+                .frame(width: 35, height: 35).background(AetherTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                Text(detail).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AetherTheme.subtleText)
+        }
+        .padding(14).background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AetherTheme.separator, lineWidth: 1))
     }
 }
 
@@ -216,13 +454,10 @@ private struct PatchNotesView: View {
             }
             Section {
                 Text("Editing tools, nonlinear timeline editing, effects, and export are still in development.")
-                    .font(.footnote)
-                    .foregroundStyle(AetherTheme.secondaryText)
+                    .font(.footnote).foregroundStyle(AetherTheme.secondaryText)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(AetherTheme.background)
-        .navigationTitle("Patch Notes")
-        .navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden).background(AetherTheme.background)
+        .navigationTitle("Patch Notes").navigationBarTitleDisplayMode(.inline)
     }
 }
