@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 struct ProjectRepository {
     private let fileManager = FileManager.default
@@ -68,8 +69,7 @@ struct ProjectRepository {
         let destination = destinationDirectory.appendingPathComponent(filename)
         try fileManager.copyItem(at: source, to: destination)
 
-        let values = try source.resourceValues(forKeys: [.contentTypeKey])
-        let type = values.contentType
+        let type = try source.resourceValues(forKeys: [.contentTypeKey]).contentType
         let kind: MediaKind
         if type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true {
             kind = .video

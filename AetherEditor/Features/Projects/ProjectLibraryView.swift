@@ -63,8 +63,14 @@ struct ProjectLibraryView: View {
                                 .buttonStyle(.plain)
                             }
                         } else {
-                            ContentUnavailableView("No projects yet", systemImage: "film", description: Text("Create a project to start editing."))
-                                .padding(.top, 30)
+                            VStack(spacing: 10) {
+                                Image(systemName: "film").font(.system(size: 30)).foregroundStyle(AetherTheme.secondaryText)
+                                Text("No projects yet").font(.headline)
+                                Text("Create a project to start editing.")
+                                    .font(.caption).foregroundStyle(AetherTheme.secondaryText)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 44)
                         }
                         if let error = store.lastError {
                             Text(error).font(.footnote).foregroundStyle(.red)
