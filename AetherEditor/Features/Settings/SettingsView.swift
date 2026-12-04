@@ -295,42 +295,83 @@ struct SettingsView: View {
 }
 
 private struct DeviceInformationView: View {
+    @State private var didCopy = false
     private let device = UIDevice.current
     private let gpu = MTLCreateSystemDefaultDevice()
 
     var body: some View {
-        List {
-            Section("DEVICE") {
-                row("Device Name", device.name)
-                row("Model", device.model)
-                row("Hardware Identifier", hardwareIdentifier)
-                row("Display", screenDescription)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 17) {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "iphone.gen3")
+                            .font(.system(size: 24, weight: .light))
+                            .foregroundStyle(AetherTheme.accent)
+                            .frame(width: 56, height: 56)
+                            .background(AetherTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(device.name.isEmpty ? device.model : device.name)
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text("DEVICE INFORMATION")
+                                .font(.system(size: 9, weight: .bold))
+                                .tracking(1.4)
+                                .foregroundStyle(AetherTheme.accent)
+                        }
+                        Spacer()
+                    }
+                    Text("Hardware and system details for troubleshooting and compatibility checks.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                }
+                .padding(17)
+                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(AetherTheme.separator, lineWidth: 1))
+
+                infoSection("DEVICE") {
+                    infoRow("Device", device.model)
+                    infoRow("Model", hardwareIdentifier)
+                    infoRow("OS", "iOS \(device.systemVersion)")
+                }
+                infoSection("HARDWARE") {
+                    infoRow("Processor", "Apple Silicon · \(ProcessInfo.processInfo.processorCount) cores")
+                    infoRow("Architecture", "ARM64")
+                    infoRow("RAM", ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory))
+                    infoRow("Storage", storageSummary)
+                    infoRow("Thermals", thermalState)
+                    infoRow("GPU", gpu?.name ?? "Metal unavailable")
+                    infoRow("Hardware Acceleration", gpu == nil ? "Metal unavailable" : "Metal compute available")
+                    infoRow("Display", screenDescription)
+                }
+                infoSection("APPLICATION") {
+                    infoRow("App", "Aether Editor")
+                    infoRow("Version", Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown")
+                    infoRow("Build", Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown")
+                    infoRow("Bundle ID", Bundle.main.bundleIdentifier ?? "Unknown")
+                }
+
+                Button(action: copyInformation) {
+                    Label(didCopy ? "Copied Device Information" : "Copy Device Information",
+                          systemImage: didCopy ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AetherTheme.background)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 13))
+                }
+                .buttonStyle(.plain)
+
+                Text("This information is read locally and copied only when you choose to use the copy action. Aether does not upload diagnostics automatically.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AetherTheme.subtleText)
             }
-            Section("SYSTEM") {
-                row("Operating System", "iOS \(device.systemVersion)")
-                row("System Version", ProcessInfo.processInfo.operatingSystemVersionString)
-                row("CPU Architecture", "ARM64 / Apple Silicon")
-                row("Logical Cores", "\(ProcessInfo.processInfo.processorCount)")
-                row("Physical Memory", ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory))
-                row("Thermal State", thermalState)
-                row("Low Power Mode", ProcessInfo.processInfo.isLowPowerModeEnabled ? "Enabled" : "Disabled")
-            }
-            Section("GRAPHICS") {
-                row("GPU", gpu?.name ?? "Metal unavailable")
-                row("Metal", gpu == nil ? "Unavailable" : "Available")
-            }
-            Section("APPLICATION") {
-                row("Version", Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown")
-                row("Build", Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown")
-                row("Bundle ID", Bundle.main.bundleIdentifier ?? "Unknown")
-            }
-            Section {
-                Text("Information is read locally for troubleshooting. Aether does not transmit these details automatically.")
-                    .font(.footnote).foregroundStyle(AetherTheme.secondaryText)
-            }
+            .padding(18)
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
         }
-        .scrollContentBackground(.hidden).background(AetherTheme.background)
-        .navigationTitle("Device Information").navigationBarTitleDisplayMode(.inline)
+        .background(AetherTheme.background)
+        .navigationTitle("Device Information")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var hardwareIdentifier: String {
@@ -340,6 +381,14 @@ private struct DeviceInformationView: View {
         var value = [CChar](repeating: 0, count: size)
         sysctlbyname("hw.machine", &value, &size, nil, 0)
         return String(cString: value)
+    }
+
+    private var storageSummary: String {
+        let attributes = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
+        let total = (attributes?[.systemSize] as? NSNumber)?.int64Value
+        let free = (attributes?[.systemFreeSize] as? NSNumber)?.int64Value
+        guard let total, let free else { return "Unavailable" }
+        return "\(ByteCountFormatter.string(fromByteCount: total, countStyle: .file)) total · \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) available"
     }
 
     private var screenDescription: String {
@@ -357,12 +406,57 @@ private struct DeviceInformationView: View {
         }
     }
 
-    private func row(_ title: String, _ value: String) -> some View {
-        HStack(spacing: 12) {
+    private var diagnosticReport: String {
+        """
+        Aether Editor Device Report
+        Device: \(device.model)
+        Model: \(hardwareIdentifier)
+        OS: iOS \(device.systemVersion)
+        Processor: Apple Silicon · \(ProcessInfo.processInfo.processorCount) cores
+        Architecture: ARM64
+        RAM: \(ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory))
+        Storage: \(storageSummary)
+        Thermals: \(thermalState)
+        GPU: \(gpu?.name ?? "Metal unavailable")
+        Hardware Acceleration: \(gpu == nil ? "Metal unavailable" : "Metal compute available")
+        Display: \(screenDescription)
+        App: Aether Editor
+        Version: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown")
+        Build: \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown")
+        Bundle ID: \(Bundle.main.bundleIdentifier ?? "Unknown")
+        """
+    }
+
+    private func copyInformation() {
+        UIPasteboard.general.string = diagnosticReport
+        didCopy = true
+    }
+
+    private func infoSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.system(size: 10, weight: .bold))
+                .tracking(1.4)
+                .foregroundStyle(AetherTheme.accent)
+            VStack(spacing: 0, content: content)
+                .padding(.horizontal, 14)
+                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(AetherTheme.separator, lineWidth: 1))
+        }
+    }
+
+    private func infoRow(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
             Text(title).foregroundStyle(AetherTheme.secondaryText)
-            Spacer()
-            Text(value).foregroundStyle(.white).multilineTextAlignment(.trailing).textSelection(.enabled)
-        }.font(.system(size: 12))
+            Spacer(minLength: 8)
+            Text(value)
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
+        }
+        .font(.system(size: 11))
+        .padding(.vertical, 11)
+        .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
     }
 }
 
