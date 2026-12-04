@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct TextLayerSettingsPanel: View {
@@ -135,6 +136,11 @@ struct TextLayerSettingsPanel: View {
                     style.fontPostScriptName = entry?.postScriptName
                     showingFontPicker = false
                 },
+                onSelectSystem: { family, postScriptName in
+                    style.fontFamilyName = family
+                    style.fontPostScriptName = postScriptName
+                    showingFontPicker = false
+                },
                 onImport: {
                     showingFontPicker = false
                     showingFontImporter = true
@@ -185,15 +191,16 @@ private struct FontPickerPanel: View {
     let fonts: [FontLibraryEntry]
     let selectedPostScriptName: String?
     let onSelect: (FontLibraryEntry?) -> Void
+    let onSelectSystem: (String?, String?) -> Void
     let onImport: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationView {
             List {
-                Section("Built-in") {
+                Section("System Fonts") {
                     Button {
-                        onSelect(nil)
+                        onSelectSystem(nil, nil)
                         dismiss()
                     } label: {
                         HStack {
@@ -201,6 +208,27 @@ private struct FontPickerPanel: View {
                             Spacer()
                             if selectedPostScriptName == nil {
                                 Image(systemName: "checkmark").foregroundStyle(AetherTheme.accent)
+                            }
+                        }
+                    }
+                    ForEach(UIFont.familyNames.sorted(), id: \.self) { family in
+                        let postScriptName = UIFont.fontNames(forFamilyName: family).first ?? family
+                        Button {
+                            onSelectSystem(family, postScriptName)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 10) {
+                                Text("Ag")
+                                    .font(.custom(postScriptName, size: 17))
+                                    .foregroundStyle(AetherTheme.accent)
+                                    .frame(width: 34)
+                                Text(family)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(AetherTheme.primaryText)
+                                Spacer()
+                                if selectedPostScriptName == postScriptName {
+                                    Image(systemName: "checkmark").foregroundStyle(AetherTheme.accent)
+                                }
                             }
                         }
                     }
