@@ -66,8 +66,8 @@ final class CompositionPlaybackDriver: NSObject {
         displayLink?.invalidate()
         displayLink = nil
         clock.stop()
-        frame = 0
-        isPlaying = false
+        state.frame = 0
+        state.isPlaying = false
     }
 
     @objc private func tick(_ link: CADisplayLink) {
