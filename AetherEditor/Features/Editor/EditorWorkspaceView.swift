@@ -152,9 +152,14 @@ struct EditorWorkspaceView: View {
     }
 
     private var selectedURL: URL? {
-        guard let selectedAsset, [.video, .image, .audio].contains(selectedAsset.kind),
-              let source = project.media.first(where: { $0.id == selectedAsset.id }) else { return nil }
-        return try? repository.mediaURL(for: source, projectID: project.id)
+        guard let selectedAsset else { return nil }
+        switch selectedAsset.kind {
+        case .video, .image, .audio:
+            guard let source = project.media.first(where: { $0.id == selectedAsset.id }) else { return nil }
+            return try? repository.mediaURL(for: source, projectID: project.id)
+        default:
+            return nil
+        }
     }
 
     var body: some View {
