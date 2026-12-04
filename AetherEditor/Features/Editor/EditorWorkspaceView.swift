@@ -88,7 +88,7 @@ struct EditorWorkspaceView: View {
                 switch result {
                 case .success(let urls):
                     project = store.importMedia(from: urls, into: project)
-                    if selectedAssetID == nil { selectedAssetID = project.media.first?.id }
+                    if selectedAssetID == nil { selectedAssetID = project.media.last?.id }
                 case .failure(let error):
                     store.lastError = "Import failed: \(error.localizedDescription)"
                 }
@@ -319,8 +319,9 @@ struct EditorWorkspaceView: View {
         player?.pause()
         let newPlayer = AVPlayer(url: url)
         player = newPlayer
+        let loopBinding = $loopEnabled
         loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { time in
-            guard loopEnabled, let duration = newPlayer.currentItem?.duration.seconds,
+            guard loopBinding.wrappedValue, let duration = newPlayer.currentItem?.duration.seconds,
                   duration.isFinite, duration > 0, time.seconds >= duration else { return }
             newPlayer.seek(to: .zero)
             newPlayer.play()
