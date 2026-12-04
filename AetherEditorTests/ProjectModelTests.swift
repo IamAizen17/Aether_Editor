@@ -1659,7 +1659,7 @@ final class CompositionExportTests: XCTestCase {
         let outputURL = root.appendingPathComponent("composition.mp4")
         let repository = ProjectRepository(rootDirectory: root.appendingPathComponent("Projects", isDirectory: true))
         let service = CompositionExportService()
-        let settings = CompositionExportSettings(width: 64, height: 64, frameRate: 2, averageBitRate: 200_000)
+        let settings = CompositionExportSettings(width: 128, height: 128, frameRate: 2, averageBitRate: 300_000)
 
         let result = try await service.export(
             project: project,
@@ -1672,7 +1672,9 @@ final class CompositionExportTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.path))
         XCTAssertGreaterThan((try FileManager.default.attributesOfItem(atPath: result.path)[.size] as? NSNumber)?.intValue ?? 0, 0)
         let asset = AVURLAsset(url: result)
-        XCTAssertFalse(asset.tracks(withMediaType: .video).isEmpty)
+        let videoTrack = try XCTUnwrap(asset.tracks(withMediaType: .video).first)
+        XCTAssertEqual(videoTrack.naturalSize.width, 128, accuracy: 1)
+        XCTAssertEqual(videoTrack.naturalSize.height, 128, accuracy: 1)
         XCTAssertEqual(CMTimeGetSeconds(asset.duration), 2, accuracy: 0.2)
     }
 
