@@ -508,7 +508,7 @@ extension ProjectModelTests {
             Bundle(for: ProjectModelTests.self).resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
         )
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AetherBundledEffects-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AetherBundledEffects-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
         let service = try EffectPackageService(rootDirectory: root, device: device)
