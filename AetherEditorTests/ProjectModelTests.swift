@@ -619,3 +619,50 @@ extension ProjectModelTests {
         ))
     }
 }
+
+
+final class RenderGraphTests: XCTestCase {
+    func testRenderGraphExecutesNodesInOrder() {
+        let context = RenderContext(
+            backend: .cpu,
+            imageContext: CIContext(options: [.cacheIntermediates: false])
+        )
+        var graph = RenderGraph()
+        graph.append { image, _ in
+            image.transformed(by: CGAffineTransform(translationX: 10, y: 0))
+        }
+        graph.append { image, _ in
+            image.transformed(by: CGAffineTransform(scaleX: 2, y: 2))
+        }
+
+        let input = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 20, height: 20))
+        let output = graph.execute(input: input, context: context)
+
+        XCTAssertEqual(graph.nodeCount, 2)
+        XCTAssertEqual(output.extent.origin.x, 20, accuracy: 0.001)
+        XCTAssertEqual(output.extent.width, 40, accuracy: 0.001)
+    }
+
+    func testRenderEngineCreatesOutputUsingSelectedContext() throws {
+        let context = RenderContext(
+            backend: .cpu,
+            imageContext: CIContext(options: [.cacheIntermediates: false])
+        )
+        let input = CIImage(color: .blue).cropped(to: CGRect(x: 0, y: 0, width: 16, height: 16))
+        let output = try XCTUnwrap(
+            AetherRenderEngine().render(input: input, graph: RenderGraph(), context: context)
+        )
+
+        XCTAssertEqual(output.width, 16)
+        XCTAssertEqual(output.height, 16)
+    }
+
+    func testRenderContextUsesSoftwareBackendWithoutMetalDevice() throws {
+        let manager = MetalDeviceManager(device: nil)
+        let context = try manager.makeRenderContext(backend: .automatic)
+
+        XCTAssertFalse(manager.isGPUAvailable)
+        XCTAssertNotNil(context.imageContext)
+        XCTAssertThrowsError(try manager.makeRenderContext(backend: .gpu))
+    }
+}
