@@ -89,6 +89,19 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertEqual(Set(TimelineShapeKind.allCases.map(\.title)).count, 22)
     }
 
+    func testLayerPresetRoundTripsTransformAndAppearance() throws {
+        var layer = TimelineLayer(name: "Preset Source", trackIndex: 2, source: .shape,
+            shape: TimelineShape(kind: .star, width: 240, height: 240),
+            transform: TimelineTransform(positionX: 24, positionY: -12, scaleX: 125, scaleY: 90, rotation: 18, opacity: 82),
+            border: TimelineLayerBorder(colorHex: "#FFAA00", width: 4, cornerRadius: 12),
+            shadow: TimelineLayerShadow(colorHex: "#000000", opacity: 0.4, blurRadius: 20, offsetX: 2, offsetY: 8))
+        layer.effects = [TimelineEffect(kind: .brightnessContrast, parameters: ["brightness": 0.2])]
+        let preset = TimelineLayerPreset(name: "Warm Shape", from: layer)
+        let data = try JSONEncoder().encode(preset)
+        let decoded = try JSONDecoder().decode(TimelineLayerPreset.self, from: data)
+        XCTAssertEqual(decoded, preset)
+    }
+
     func testTextStyleDecodesWithoutOptionalFontMetadata() throws {
         let legacy = try JSONEncoder().encode(TimelineTextStyle())
         let decoded = try JSONDecoder().decode(TimelineTextStyle.self, from: legacy)
