@@ -44,8 +44,13 @@ struct ProjectLibraryView: View {
                                 }
                             }
                             if filteredProjects.isEmpty {
-                                ContentUnavailableView("No matching projects", systemImage: "magnifyingglass", description: Text("Try another project name."))
-                                    .padding(.vertical, 28)
+                                VStack(spacing: 8) {
+                                    Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(AetherTheme.secondaryText)
+                                    Text("No matching projects").font(.headline)
+                                    Text("Try another project name.").font(.caption).foregroundStyle(AetherTheme.secondaryText)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 28)
                             }
                         } else {
                             emptyState
@@ -228,7 +233,7 @@ private struct NewProjectSheet: View {
             .padding(22)
             .background(AetherTheme.background.ignoresSafeArea())
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Cancel") { dismiss() }.foregroundStyle(AetherTheme.secondaryText)
                 }
             }

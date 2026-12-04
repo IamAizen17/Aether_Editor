@@ -21,17 +21,20 @@ struct EditorWorkspaceView: View {
                 editorHeader
                 if isWide {
                     HStack(spacing: 0) {
-                        previewArea
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VStack(spacing: 0) {
+                            previewArea
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            transportBar
+                        }
                         Rectangle().fill(AetherTheme.separator).frame(width: 1)
-                        timelineColumn
+                        timelineColumn(isWide: true)
                             .frame(width: min(geometry.size.width * 0.38, 430))
                     }
                 } else {
                     previewArea
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     transportBar
-                    timelineColumn
+                    timelineColumn(isWide: false)
                         .frame(height: timelineExpanded ? geometry.size.height * 0.58 : 245)
                     EditorToolDock(selection: $selectedTool, onImport: { showingImporter = true })
                 }
@@ -153,9 +156,10 @@ struct EditorWorkspaceView: View {
         .background(AetherTheme.surface)
     }
 
-    private var timelineColumn: some View {
+    @ViewBuilder
+    private func timelineColumn(isWide: Bool) -> some View {
         VStack(spacing: 0) {
-            if geometryIsWide {
+            if isWide {
                 HStack {
                     Text("TIMELINE").font(.system(size: 11, weight: .bold)).tracking(1.5)
                     Spacer()
@@ -169,13 +173,9 @@ struct EditorWorkspaceView: View {
                 .background(AetherTheme.surface)
             }
             TimelinePanel(media: project.media)
-            if geometryIsWide {
+            if isWide {
                 EditorToolDock(selection: $selectedTool, onImport: { showingImporter = true })
             }
         }
-    }
-
-    private var geometryIsWide: Bool {
-        UIScreen.main.bounds.width >= 760
     }
 }

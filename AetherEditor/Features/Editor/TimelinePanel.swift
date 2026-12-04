@@ -41,8 +41,8 @@ struct TimelinePanel: View {
             } else {
                 ScrollView {
                     VStack(spacing: 6) {
-                        ForEach(Array(media.enumerated()), id: \.element.id) { index, asset in
-                            trackRow(asset, index: index)
+                        ForEach(media.indices, id: \.self) { index in
+                            trackRow(media[index], index: index)
                         }
                     }
                     .padding(10)
