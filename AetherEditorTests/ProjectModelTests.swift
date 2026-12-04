@@ -37,6 +37,45 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertFalse(ProjectPackageService.requiresLegacyPassword(currentHeader))
     }
 
+    func testNewLayersStackAboveExistingLayersAfterRootSynchronization() throws {
+        var project = EditorProject.make(name: "Layer Order")
+        let oldShapeID = try XCTUnwrap(TimelineGraphEngine.addShape(
+            to: &project,
+            kind: .rectangle,
+            name: "Old Shape"
+        ))
+        let media = MediaAsset(originalName: "New Video.mov", relativePath: "Media/video.mov", kind: .video)
+        project.media = [media]
+        project.clips = [TimelineClip(mediaID: media.id, trackIndex: 0, durationFrames: 90)]
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+
+        let rootIndex = try XCTUnwrap(project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }))
+        let root = project.compositions[rootIndex]
+        let oldShape = try XCTUnwrap(root.layers.first(where: { $0.id == oldShapeID }))
+        let importedMedia = try XCTUnwrap(root.layers.first(where: { $0.id == media.id }))
+        XCTAssertGreaterThan(importedMedia.trackIndex, oldShape.trackIndex)
+
+        let newestShapeID = try XCTUnwrap(TimelineGraphEngine.addShape(
+            to: &project,
+            kind: .star,
+            name: "Newest Shape"
+        ))
+        let newestShape = try XCTUnwrap(project.compositions[rootIndex].layers.first(where: { $0.id == newestShapeID }))
+        XCTAssertGreaterThan(newestShape.trackIndex, importedMedia.trackIndex)
+    }
+
+    func testShapeLibraryContainsTwentyTwoRenderablePrimitives() {
+        XCTAssertEqual(TimelineShapeKind.allCases.count, 22)
+        XCTAssertEqual(Set(TimelineShapeKind.allCases.map(\.title)).count, 22)
+    }
+
+    func testTextStyleDecodesWithoutOptionalFontMetadata() throws {
+        let legacy = try JSONEncoder().encode(TimelineTextStyle())
+        let decoded = try JSONDecoder().decode(TimelineTextStyle.self, from: legacy)
+        XCTAssertNil(decoded.fontFamilyName)
+        XCTAssertNil(decoded.fontPostScriptName)
+    }
+
     func testMediaLayerLabelColorPersists() throws {
         var asset = MediaAsset(originalName: "clip.mov", relativePath: "Media/clip.mov", kind: .video)
         asset.labelColor = "Blue"
