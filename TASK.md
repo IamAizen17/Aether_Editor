@@ -121,7 +121,7 @@
 - [ ] Verify signed archive and TestFlight upload only after credentials are configured.
 
 ## Current status
-- The project has transitioned into engine development. Frame-based timeline and decoded-video-cache foundations are active; the next milestone is multi-track composition playback.
+- The project has transitioned into engine development. Frame-based timeline, decoded-video-cache and Phase 1 rendering-foundation work are active. The next engine milestone is composition playback scheduling.
 - The timeline now persists frame-addressed clips and markers, uses tested frame/timebase primitives, supports clip move/trim/split operations in the model layer, and renders multiple clip segments per layer under a shared playhead transform. Marker toggling and navigation are frame-based. Selected-source playback maps through clip source-in and playback-rate values; AVPlayerItemVideoOutput feeds a bounded decoded-frame cache used by the preview, and imported video/audio durations are inspected asynchronously. Multi-track playback, cache prefetch/memory-pressure policy, interactive clip gestures, image hold-duration controls, audio mixing, compositing and precomposition remain in progress.
 - Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
 - Active development branch: `test-flight`; active PR: #2.
@@ -168,3 +168,19 @@
 - [ ] Full export pipeline using the composition renderer, including audio mixdown.
 - [ ] Graph Editor with editable Bezier handles, keyframe selection/move/copy/paste and spatial motion paths.
 - [ ] Frame blending, motion blur, 3D camera projection, full vector path editing and expanded effect graph.
+
+
+## Rendering foundation: Phase 1
+
+- [x] Add a shared render context that selects the CPU or Metal-backed Core Image backend and carries frame and output-size metadata.
+- [x] Centralize Metal device, command queue, Core Image contexts, shader compiler, compute dispatcher, pipeline cache and texture pool ownership.
+- [x] Add an ordered render graph and a composition-independent render executor for CIImage processing.
+- [x] Route built-in layer effects through the render graph without changing their persisted effect models or parameter ranges.
+- [x] Add Metal shader compilation, compute-pipeline caching, bounded reusable texture allocation and compute dispatch primitives.
+- [x] Add unit coverage for render-node ordering, render output dimensions and CPU fallback when Metal is unavailable.
+- [ ] Validate the new rendering foundation with the iOS Simulator workflow and resolve all compiler/test failures.
+- [ ] Connect package-backed Metal kernels to the render graph with an explicit, versioned shader input/output contract.
+- [ ] Add GPU texture conversion and render-target integration for package effects.
+- [ ] Add render-graph scheduling, cancellation and resource lifetime instrumentation before moving composition playback onto it.
+
+Phase 1 establishes the reusable rendering services and routes the existing built-in Core Image effects through an ordered graph. It does not yet execute third-party .aethereffect kernels or replace the current UIKit-based composition compositor. Package-kernel execution and full composition renderer migration remain separate integration milestones.
