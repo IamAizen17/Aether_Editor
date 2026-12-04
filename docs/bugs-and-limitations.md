@@ -75,3 +75,5 @@
 ## Export
 - The initial CompositionExportService writes video-only H.264 MP4. TimelineAudioMixer is not yet muxed into the output; exported files currently have no audio track.
 - Export currently renders frames sequentially and has not been profiled on physical devices. Full-resolution 4K memory pressure, background export lifecycle and Photos save/share UI remain open.
+
+- Export controls and MP4 sharing/Photos save are connected. The first exporter remains video-only; audio muxing, export background execution and device-level performance validation are not complete.
