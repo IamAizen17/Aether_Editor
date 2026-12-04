@@ -195,7 +195,6 @@ struct EditorWorkspaceView: View {
                 ensureTimelineClips()
                 configurePlayer()
                 inspectMediaDurations(project.media)
-                scheduleSelectedFramePrefetch(idle: true)
                 schedulePrecompositionPrefetch()
             }
             .onChange(of: selectedAssetID) { _ in
@@ -234,10 +233,12 @@ struct EditorWorkspaceView: View {
                     compositionPrefetchTask = nil
                     frameCache.removeAll()
                     previewCache.clearAll()
+                } else if phase == .active {
+                    schedulePrecompositionPrefetch()
                 }
             }
             .onChange(of: cacheFramesWhenIdle) { enabled in
-                if enabled { scheduleSelectedFramePrefetch(idle: true); schedulePrecompositionPrefetch() }
+                if enabled { schedulePrecompositionPrefetch() }
                 else {
                     previewCache.cancelPrefetch()
                     compositionPrefetchTask?.cancel()
@@ -1210,11 +1211,9 @@ struct EditorWorkspaceView: View {
             let sourceFrame = clip.sourceStartFrame + Int((Double(localFrames) * clip.playbackRate).rounded())
             let sourceTime = TimelineTimebase.seconds(for: sourceFrame, frameRate: project.frameRate)
             player?.seek(to: CMTime(seconds: sourceTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            scheduleSelectedFramePrefetch(sourceFrame: sourceFrame, idle: true)
             schedulePrecompositionPrefetch()
         } else {
             player?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            scheduleSelectedFramePrefetch(sourceFrame: boundedFrame, idle: true)
             schedulePrecompositionPrefetch(idle: false)
         }
     }
@@ -1270,7 +1269,6 @@ struct EditorWorkspaceView: View {
                 currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate)
             }
             if cacheFramesWhenIdle, sourceFrame.isMultiple(of: 12) {
-                scheduleSelectedFramePrefetch(sourceFrame: sourceFrame, idle: false)
                 schedulePrecompositionPrefetch(idle: false)
             }
             if let output {
@@ -1294,10 +1292,8 @@ struct EditorWorkspaceView: View {
             currentTime = TimelineTimebase.seconds(for: selectedClip.startFrame, frameRate: frameRate)
             let sourceStart = TimelineTimebase.seconds(for: selectedClip.sourceStartFrame, frameRate: frameRate)
             newPlayer.seek(to: CMTime(seconds: sourceStart, preferredTimescale: 600))
-            scheduleSelectedFramePrefetch(sourceFrame: selectedClip.sourceStartFrame, idle: true)
         } else {
             currentTime = 0
-            scheduleSelectedFramePrefetch(sourceFrame: 0, idle: true)
         }
         isPlaying = false
         schedulePrecompositionPrefetch()
@@ -1402,26 +1398,6 @@ struct EditorWorkspaceView: View {
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: activeID)
         store.save(project)
         schedulePrecompositionPrefetch()
-    }
-
-    private func scheduleSelectedFramePrefetch(sourceFrame: Int? = nil, idle: Bool) {
-        guard cacheFramesWhenIdle,
-              let asset = selectedAsset,
-              asset.kind == .video,
-              let url = selectedURL else { return }
-        let clip = selectedTimelineClips.first
-        let currentCompositionFrame = TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate)
-        let local = max(currentCompositionFrame - (clip?.startFrame ?? 0), 0)
-        let resolvedSourceFrame = sourceFrame ?? ((clip?.sourceStartFrame ?? 0) + Int((Double(local) * (clip?.playbackRate ?? 1)).rounded()))
-        previewCache.prefetchAhead(
-            url: url,
-            projectID: project.id,
-            mediaID: asset.id,
-            sourceStartFrame: resolvedSourceFrame,
-            frameRate: project.frameRate,
-            frameCount: 48,
-            idleDelay: idle ? 900_000_000 : 0
-        )
     }
 
     private func schedulePrecompositionPrefetch(idle: Bool = true) {
