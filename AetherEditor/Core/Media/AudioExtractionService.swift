@@ -32,27 +32,29 @@ struct AudioExtractionService {
         session.outputFileType = .m4a
         session.shouldOptimizeForNetworkUse = false
 
+        let sessionBox = AssetExportSessionBox(session)
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                session.exportAsynchronously {
-                    switch session.status {
+                sessionBox.session.exportAsynchronously {
+                    let exportSession = sessionBox.session
+                    switch exportSession.status {
                     case .completed:
                         continuation.resume()
                     case .cancelled:
                         continuation.resume(throwing: CancellationError())
                     case .failed:
                         continuation.resume(throwing: AudioExtractionError.exportFailed(
-                            session.error?.localizedDescription ?? "Unknown export error."
+                            exportSession.error?.localizedDescription ?? "Unknown export error."
                         ))
                     default:
                         continuation.resume(throwing: AudioExtractionError.exportFailed(
-                            session.error?.localizedDescription ?? "Unexpected export state."
+                            exportSession.error?.localizedDescription ?? "Unexpected export state."
                         ))
                     }
                 }
             }
         } onCancel: {
-            session.cancelExport()
+            sessionBox.cancel()
         }
     }
 }
