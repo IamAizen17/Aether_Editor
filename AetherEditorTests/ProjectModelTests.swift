@@ -952,7 +952,7 @@ final class RenderRequestCoordinatorTests: XCTestCase {
         let coordinator = RenderRequestCoordinator()
         let identity = RenderRequestIdentity(projectID: UUID(), compositionID: UUID(),
             compositionRevision: 3, frame: 12, width: 540, height: 960,
-            colourSpace: "linear-srgb-premultiplied-v1")
+            colourSpace: "linear-srgb-premultiplied-v1", effectStackRevision: "stack-a")
         let first = coordinator.begin(identity)
         XCTAssertTrue(coordinator.isCurrent(first))
         XCTAssertEqual(coordinator.identity(for: first), identity)
