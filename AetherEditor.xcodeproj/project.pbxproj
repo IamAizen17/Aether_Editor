@@ -1,0 +1,59 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1500; };
+			buildConfigurationList = A10000000000000000000002;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base,);
+			mainGroup = A10000000000000000000003;
+			productRefGroup = A10000000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A10000000000000000000005,);
+		};
+		A10000000000000000000003 /* Main group */ = {
+			isa = PBXGroup;
+			children = (A10000000000000000000006, A10000000000000000000007, A10000000000000000000008, A10000000000000000000009, A1000000000000000000000A, A10000000000000000000004,);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000006 /* App */ = { isa = PBXGroup; path = AetherEditor; sourceTree = "<group>"; children = (A1000000000000000000000B,); };
+		A10000000000000000000007 /* Models */ = { isa = PBXGroup; path = Models; sourceTree = "<group>"; children = (A1000000000000000000000C, A1000000000000000000000D,); };
+		A10000000000000000000008 /* Services */ = { isa = PBXGroup; path = Services; sourceTree = "<group>"; children = (A1000000000000000000000E, A1000000000000000000000F,); };
+		A10000000000000000000009 /* Views */ = { isa = PBXGroup; path = Views; sourceTree = "<group>"; children = (A10000000000000000000010, A10000000000000000000011,); };
+		A1000000000000000000000A /* Products group */ = { isa = PBXGroup; children = (A10000000000000000000012,); name = Products; sourceTree = "<group>"; };
+		A10000000000000000000004 /* Product references */ = { isa = PBXGroup; children = (); name = "Product References"; sourceTree = "<group>"; };
+		A1000000000000000000000B /* AetherEditorApp.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AetherEditorApp.swift; sourceTree = "<group>"; };
+		A1000000000000000000000C /* MediaAsset.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaAsset.swift; sourceTree = "<group>"; };
+		A1000000000000000000000D /* EditorProject.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorProject.swift; sourceTree = "<group>"; };
+		A1000000000000000000000E /* ProjectStore.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectStore.swift; sourceTree = "<group>"; };
+		A1000000000000000000000F /* MediaImporter.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaImporter.swift; sourceTree = "<group>"; };
+		A10000000000000000000010 /* ProjectLibraryView.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectLibraryView.swift; sourceTree = "<group>"; };
+		A10000000000000000000011 /* EditorWorkspaceView.swift */ = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorWorkspaceView.swift; sourceTree = "<group>"; };
+		A10000000000000000000012 /* AetherEditor.app */ = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AetherEditor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000013 /* Sources */ = { isa = PBXBuildFile; fileRef = A1000000000000000000000B; };
+		A10000000000000000000014 /* MediaAsset.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1000000000000000000000C; };
+		A10000000000000000000015 /* EditorProject.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1000000000000000000000D; };
+		A10000000000000000000016 /* ProjectStore.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1000000000000000000000E; };
+		A10000000000000000000017 /* MediaImporter.swift in Sources */ = { isa = PBXBuildFile; fileRef = A1000000000000000000000F; };
+		A10000000000000000000018 /* ProjectLibraryView.swift in Sources */ = { isa = PBXBuildFile; fileRef = A10000000000000000000010; };
+		A10000000000000000000019 /* EditorWorkspaceView.swift in Sources */ = { isa = PBXBuildFile; fileRef = A10000000000000000000011; };
+		A1000000000000000000001A /* Sources phase */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000013, A10000000000000000000014, A10000000000000000000015, A10000000000000000000016, A10000000000000000000017, A10000000000000000000018, A10000000000000000000019,); runOnlyForDeploymentPostprocessing = 0; };
+		A1000000000000000000001B /* Frameworks phase */ = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A1000000000000000000001C /* Resources phase */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000005 /* AetherEditor target */ = { isa = PBXNativeTarget; buildConfigurationList = A1000000000000000000001D; buildPhases = (A1000000000000000000001A, A1000000000000000000001B, A1000000000000000000001C,); buildRules = (); dependencies = (); name = AetherEditor; productName = AetherEditor; productReference = A10000000000000000000012; productType = "com.apple.product-type.application"; };
+		A1000000000000000000001D /* Target configuration list */ = { isa = XCConfigurationList; buildConfigurations = (A1000000000000000000001E, A1000000000000000000001F,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000020 /* Project configuration list */ = { isa = XCConfigurationList; buildConfigurations = (A10000000000000000000021, A10000000000000000000022,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A1000000000000000000001E /* Debug target config */ = { isa = XCBuildConfiguration; buildSettings = { CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; PRODUCT_BUNDLE_IDENTIFIER = com.toxxic.aethereditor; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SUPPORTS_MACCATALYST = NO; }; name = Debug; };
+		A1000000000000000000001F /* Release target config */ = { isa = XCBuildConfiguration; buildSettings = { CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; PRODUCT_BUNDLE_IDENTIFIER = com.toxxic.aethereditor; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SUPPORTS_MACCATALYST = NO; }; name = Release; };
+		A10000000000000000000021 /* Debug project config */ = { isa = XCBuildConfiguration; buildSettings = { IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Debug; };
+		A10000000000000000000022 /* Release project config */ = { isa = XCBuildConfiguration; buildSettings = { IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Release; };
+	};
+	rootObject = A10000000000000000000001;
+}
