@@ -1193,3 +1193,70 @@ final class NestedCompositionFrameMappingTests: XCTestCase {
         ), 44)
     }
 }
+
+
+final class TimelineAudioSchedulerTests: XCTestCase {
+    func testAudioSegmentsRespectClipSourceInRateAndCompositionBounds() {
+        let mediaID = UUID()
+        let clip = TimelineClip(mediaID: mediaID, trackIndex: 1, startFrame: 20,
+            sourceStartFrame: 48, durationFrames: 40, playbackRate: 1.5)
+        let layer = TimelineLayer(name: "Music", trackIndex: 1, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 100,
+            audioSettings: TimelineAudioSettings(volume: 0.6, fadeInFrames: 8, fadeOutFrames: 10))
+        let asset = MediaAsset(id: mediaID, originalName: "Music.m4a", relativePath: "Music.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Audio Schedule")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 50
+        composition.layers = [layer]
+        project.compositions = [composition]
+
+        let segments = TimelineAudioScheduler.segments(in: composition, project: project)
+        XCTAssertEqual(segments.count, 1)
+        XCTAssertEqual(segments[0].sourceStartFrame, 48)
+        XCTAssertEqual(segments[0].destinationStartFrame, 20)
+        XCTAssertEqual(segments[0].durationFrames, 30)
+        XCTAssertEqual(segments[0].sourceDurationFrames, 45)
+        XCTAssertEqual(segments[0].volume, 0.6, accuracy: 0.0001)
+        XCTAssertEqual(segments[0].fadeInFrames, 8)
+        XCTAssertEqual(segments[0].fadeOutFrames, 10)
+    }
+
+    func testAudioSchedulerExcludesHiddenLayersAndNonAudioVisualAssets() {
+        let audioID = UUID()
+        let imageID = UUID()
+        let audioLayer = TimelineLayer(name: "Audio", trackIndex: 1, source: .media, sourceMediaID: audioID, durationFrames: 30)
+        let hiddenLayer = TimelineLayer(name: "Hidden", trackIndex: 2, source: .media, sourceMediaID: audioID, durationFrames: 30, isVisible: false)
+        let imageLayer = TimelineLayer(name: "Image", trackIndex: 3, source: .media, sourceMediaID: imageID, durationFrames: 30)
+        let audioAsset = MediaAsset(id: audioID, originalName: "Audio.m4a", relativePath: "Audio.m4a", kind: .audio)
+        let imageAsset = MediaAsset(id: imageID, originalName: "Still.png", relativePath: "Still.png", kind: .image)
+        var project = EditorProject.make(name: "Audio Schedule")
+        project.media = [audioAsset, imageAsset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 30
+        composition.layers = [audioLayer, hiddenLayer, imageLayer]
+        project.compositions = [composition]
+
+        let segments = TimelineAudioScheduler.segments(in: composition, project: project)
+        XCTAssertEqual(segments.map(\.layerID), [audioLayer.id])
+    }
+
+    func testMutedAudioAndOverlappingFadesAreNormalized() {
+        let mediaID = UUID()
+        let layer = TimelineLayer(name: "Muted", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, durationFrames: 12,
+            audioSettings: TimelineAudioSettings(volume: 9, isMuted: true, fadeInFrames: 10, fadeOutFrames: 10))
+        let asset = MediaAsset(id: mediaID, originalName: "Audio.m4a", relativePath: "Audio.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Audio Schedule")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 12
+        composition.layers = [layer]
+        project.compositions = [composition]
+        let segment = try! XCTUnwrap(TimelineAudioScheduler.segments(in: composition, project: project).first)
+        XCTAssertEqual(segment.volume, 4)
+        XCTAssertTrue(segment.isMuted)
+        XCTAssertEqual(segment.fadeInFrames, 10)
+        XCTAssertEqual(segment.fadeOutFrames, 2)
+    }
+}

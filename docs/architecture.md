@@ -42,3 +42,7 @@ Timeline layers persist package ID, required version, enabled state and paramete
 
 ## Live preview clock
 The workspace uses a CADisplayLink driver to sample the monotonic composition clock at display refresh, publish integer frame changes, and schedule bounded frame-preview work. Seeking resets the clock anchor and invalidates stale render requests. The currently selected AVPlayer source remains the audio source; simultaneous multi-track audio/video playback and export are not yet implemented.
+
+
+## Audio segment scheduling
+Timeline layers can persist bounded volume, mute, fade-in and fade-out settings. The audio scheduler expands media-layer clips into deterministic source/destination frame segments, clamps them to composition duration, accounts for playback rate, and orders simultaneous tracks consistently. AVFoundation track loading, audio-mix construction and live playback integration remain separate work.
