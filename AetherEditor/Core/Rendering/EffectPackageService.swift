@@ -184,6 +184,7 @@ enum EffectPackageValidator {
 }
 
 final class EffectPackageService {
+    private static let bundledInstallLock = NSLock()
     private let fileManager: FileManager
     private let device: MTLDevice?
     private let rootDirectory: URL
@@ -307,6 +308,8 @@ final class EffectPackageService {
     }
 
     func installBundledPackages(from bundledDirectory: URL? = nil) throws {
+        Self.bundledInstallLock.lock()
+        defer { Self.bundledInstallLock.unlock() }
         let directory = bundledDirectory ?? Bundle.main.resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
         guard let directory, fileManager.fileExists(atPath: directory.path) else { return }
 
