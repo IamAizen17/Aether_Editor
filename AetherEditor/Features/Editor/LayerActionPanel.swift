@@ -3,10 +3,11 @@ import SwiftUI
 struct LayerActionPanel: View {
     let asset: MediaAsset
     var isLocked: Bool = false
+    var hasAudio: Bool = false
     let onAction: (String) -> Void
 
     private var supportsSpeed: Bool { asset.kind == .video || asset.kind == .audio }
-    private var supportsVolume: Bool { asset.kind == .audio || asset.kind == .video }
+    private var supportsVolume: Bool { asset.kind == .audio || (asset.kind == .video && hasAudio) }
 
     var body: some View {
         VStack(spacing: 6) {

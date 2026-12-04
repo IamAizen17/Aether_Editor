@@ -53,6 +53,7 @@ struct EditorWorkspaceView: View {
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
     @State private var isPlaying = false
+    @State private var selectedAssetHasAudio = false
     @State private var loopEnabled = false
     @State private var beatMarkers: [Double] = []
     @State private var showGrid = false
@@ -345,7 +346,7 @@ struct EditorWorkspaceView: View {
     private var bottomDock: some View {
         Group {
             if let selectedAsset = selectedAsset {
-                LayerActionPanel(asset: selectedAsset, isLocked: layerLocked) { action in
+                LayerActionPanel(asset: selectedAsset, isLocked: layerLocked, hasAudio: selectedAssetHasAudio) { action in
                     handleLayerAction(action)
                 }
             } else {
@@ -620,10 +621,26 @@ struct EditorWorkspaceView: View {
         guard let selectedAsset,
               selectedAsset.kind == .video || selectedAsset.kind == .audio,
               let url = try? repository.mediaURL(for: selectedAsset, projectID: project.id) else {
+            selectedAssetHasAudio = false
             player?.pause()
             player = nil
             isPlaying = false
             return
+        }
+        selectedAssetHasAudio = selectedAsset.kind == .audio
+        if selectedAsset.kind == .video {
+            let source = AVURLAsset(url: url)
+            let inspectedAssetID = selectedAsset.id
+            Task { @MainActor in
+                do {
+                    let audioTracks = try await source.loadTracks(withMediaType: .audio)
+                    guard selectedAssetID == inspectedAssetID else { return }
+                    selectedAssetHasAudio = !audioTracks.isEmpty
+                } catch {
+                    guard selectedAssetID == inspectedAssetID else { return }
+                    selectedAssetHasAudio = false
+                }
+            }
         }
         player?.pause()
         let newPlayer = AVPlayer(url: url)
