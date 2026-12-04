@@ -90,6 +90,7 @@ struct EditorWorkspaceView: View {
     @State private var showingEffectsPanel = false
     @State private var showingAudioSettings = false
     @State private var showingBlendSettings = false
+    @State private var mediaInformationAsset: MediaAsset?
     @State private var showingExportSheet = false
     @State private var notice = ""
     @State private var renameValue = ""
@@ -229,6 +230,15 @@ struct EditorWorkspaceView: View {
                 settings: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.audioSettings ?? TimelineAudioSettings(),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
                 onChange: updateSelectedLayerAudioSettings
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $mediaInformationAsset) { asset in
+            MediaInformationPanel(
+                asset: asset,
+                url: project.media.first(where: { $0.id == asset.id })
+                    .flatMap { try? repository.mediaURL(for: $0, projectID: project.id) }
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -2257,13 +2267,7 @@ struct EditorWorkspaceView: View {
 
     private func showMediaInformation() {
         guard let asset = selectedAsset else { return }
-        let url = project.media.first(where: { $0.id == asset.id }).flatMap { try? repository.mediaURL(for: $0, projectID: project.id) }
-        let size = url.flatMap { fileURL -> NSNumber? in
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path) else { return nil }
-            return attributes[.size] as? NSNumber
-        }
-        let sizeText = size.map { ByteCountFormatter.string(fromByteCount: $0.int64Value, countStyle: .file) } ?? "Generated layer"
-        showNotice("Name: \(asset.originalName)\nType: \(asset.kind.rawValue.capitalized)\nFile size: \(sizeText)\nProject path: \(asset.relativePath)")
+        mediaInformationAsset = asset
     }
 
     private func chooseTool(_ tool: EditorTool) {
