@@ -500,6 +500,29 @@ final class TimelineEffectTests: XCTestCase {
 
 
 extension ProjectModelTests {
+    func testBundledEffectPackageInstallsAndCompiles() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("Metal is unavailable on this test device.")
+        }
+        let bundleDirectory = try XCTUnwrap(
+            Bundle(for: ProjectModelTests.self).resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
+        )
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherBundledEffects-\\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let service = try EffectPackageService(rootDirectory: root, device: device)
+        try service.installBundledPackages(from: bundleDirectory)
+        let packages = try service.installedPackages()
+
+        let glow = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.soft-glow" })
+        XCTAssertEqual(glow.manifest.name, "Soft Glow")
+        XCTAssertEqual(glow.kernel.functionType, .kernel)
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: root.appendingPathComponent("com.aether.soft-glow.aethereffect").path
+        ))
+    }
+
     func testEffectPackageManifestValidatesAndDecodes() throws {
         let manifest = EffectPackageManifest(
             schemaVersion: 1,
