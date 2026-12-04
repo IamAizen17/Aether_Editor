@@ -223,6 +223,7 @@ final class TimelineFrameCompositor {
         packageCacheLock.lock()
         compiledPackages = nil
         packageCacheLock.unlock()
+        effectRenderer.reloadBundledEffectPackages()
     }
 
     private func packageEffectNodes(for layer: TimelineLayer) throws -> [PackageEffectNode] {
