@@ -488,10 +488,11 @@ enum TimelineEngine {
 
     static func trimStart(_ clip: TimelineClip, to frame: Int) -> TimelineClip? {
         let delta = max(frame, clip.startFrame) - clip.startFrame
-        guard delta < clip.durationFrames else { return nil }
+        guard delta < clip.durationFrames,
+              let sourceStartFrame = clip.sourceFrame(atDestinationOffset: delta) else { return nil }
         var trimmed = clip
         trimmed.startFrame += delta
-        trimmed.sourceStartFrame += Int((Double(delta) * clip.playbackRate).rounded())
+        trimmed.sourceStartFrame = sourceStartFrame
         trimmed.durationFrames -= delta
         return trimmed
     }
@@ -510,9 +511,10 @@ enum TimelineEngine {
         var left = clip
         left.durationFrames = leftDuration
         var right = clip
+        guard let rightSourceStart = clip.sourceFrame(atDestinationOffset: leftDuration) else { return nil }
         right.id = UUID()
         right.startFrame = frame
-        right.sourceStartFrame += Int((Double(leftDuration) * clip.playbackRate).rounded())
+        right.sourceStartFrame = rightSourceStart
         right.durationFrames = clip.durationFrames - leftDuration
         return (left, right)
     }
