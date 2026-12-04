@@ -287,7 +287,7 @@ struct ProjectSettingsPanel: View {
     private func importButton(_ title: String, subtitle: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol == "fx" ? "fx" : symbol)
+                Image(systemName: symbol == "fx" ? "wand.and.stars" : symbol)
                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(AetherTheme.accent)
                     .frame(width: 38, height: 38).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 3) {
@@ -335,10 +335,7 @@ private struct NumericEntry: View {
             .onAppear { syncText() }
             .onChange(of: value) { _ in syncText() }
             .onSubmit { commit() }
-            .onChange(of: text) { newValue in
-                if let parsed = Double(newValue), range.contains(parsed) { value = parsed }
-            }
-    }
+                }
 
     private func syncText() {
         text = value.rounded() == value ? String(Int(value)) + suffix : String(format: "%.1f%@", value, suffix)
