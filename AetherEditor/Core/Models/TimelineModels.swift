@@ -887,7 +887,7 @@ enum TimelineGraphEngine {
         matteMode: TimelineMatteMode? = nil,
         excludeTopLayer: Bool = false
     ) -> TimelineComposition? {
-        let selected = parent.layers.filter { selectedLayerIDs.contains($0.id) }.sorted { $0.trackIndex < $1.trackIndex }
+        let selected = parent.layers.filter { selectedLayerIDs.contains($0.id) }.sorted { $0.trackIndex > $1.trackIndex }
         guard selected.count >= 2 else { return nil }
 
         let topLayer = selected.first
@@ -933,7 +933,7 @@ enum TimelineGraphEngine {
             layers: rebasedLayers
         )
 
-        let replacementTrack = (matteMode != nil || excludeTopLayer) ? (selected.dropFirst().first?.trackIndex ?? 0) : (selected.first?.trackIndex ?? 0)
+        let replacementTrack = nestedLayers.map(\.trackIndex).min() ?? selected.map(\.trackIndex).min() ?? 0
         var replacement = TimelineLayer(
             name: name,
             trackIndex: replacementTrack,
