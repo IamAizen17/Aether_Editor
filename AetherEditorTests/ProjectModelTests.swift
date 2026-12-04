@@ -1201,7 +1201,7 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         XCTAssertNotEqual(solo, hidden)
     }
 
-    func testNearestPrecompositionFrameKeepsTheLastRenderedFrameAvailable() {
+    func testNearestPrecompositionFrameKeepsTheLastRenderedFrameAvailable() async {
         let cache = PreviewFrameCache()
         let projectID = UUID()
         let compositionID = UUID()
@@ -1209,12 +1209,12 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
             UIColor.blue.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
         }
-        cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+        await cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 5, cacheVariant: "preview")
-        cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+        await cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 7, cacheVariant: "preview")
 
-        let nearest = cache.nearestPrecompositionFrame(
+        let nearest = await cache.nearestPrecompositionFrame(
             projectID: projectID,
             compositionID: compositionID,
             revision: 1,
@@ -1223,7 +1223,7 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
             cacheVariant: "preview"
         )
         XCTAssertEqual(nearest?.frame, 7)
-        XCTAssertNil(cache.nearestPrecompositionFrame(
+        XCTAssertNil(await cache.nearestPrecompositionFrame(
             projectID: projectID,
             compositionID: compositionID,
             revision: 1,
@@ -1234,7 +1234,7 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         cache.close(projectID: projectID)
     }
 
-    func testPrecompositionFramesAreIsolatedByOutputVariant() {
+    func testPrecompositionFramesAreIsolatedByOutputVariant() async {
         let cache = PreviewFrameCache()
         let projectID = UUID()
         let compositionID = UUID()
@@ -1242,11 +1242,11 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
             UIColor.red.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
         }
-        cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+        await cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1")
-        XCTAssertNotNil(cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+        XCTAssertNotNil(await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
-        XCTAssertNil(cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+        XCTAssertNil(await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w16-h16-linear-srgb-v1"))
         XCTAssertNotNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
