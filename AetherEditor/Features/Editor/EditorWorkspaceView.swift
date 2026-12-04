@@ -3,87 +3,92 @@ import AVKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+private enum ImportMode { case media, audio }
+
 struct EditorWorkspaceView: View {
     @EnvironmentObject private var store: ProjectStore
     @Environment(\.dismiss) private var dismiss
     @State private var project: EditorProject
-    @State private var showingImporter = false
-    @State private var isPlaying = false
-    @State private var selectedTool: EditorTool = .select
-    @State private var timelineExpanded = false
-    @State private var selectedAssetID: UUID?
     @State private var player: AVPlayer?
+    @State private var loopObserver: Any?
+    @State private var selectedAssetID: UUID?
+    @State private var selectedTool: EditorTool = .select
+    @State private var showingImporter = false
+    @State private var showingSettings = false
+    @State private var showingMore = false
+    @State private var showingRename = false
+    @State private var showingNotice = false
+    @State private var notice = ""
+    @State private var renameValue = ""
+    @State private var importMode: ImportMode = .media
+    @State private var isPlaying = false
+    @State private var loopEnabled = false
+    @State private var beatMarkers: [Double] = []
+    @State private var showGrid = false
+    @State private var showCameraFrame = false
+    @State private var compositionScale = "Fit"
+    @State private var timelineExpanded = false
+    @State private var previewQuality = "Auto"
 
     private let repository = ProjectRepository()
 
-    private var selectedAsset: MediaAsset? {
-        project.media.first { $0.id == selectedAssetID }
+    init(project: EditorProject) {
+        _project = State(initialValue: project)
+        _previewQuality = State(initialValue: project.previewSettings.quality)
     }
 
-    private var selectedMediaURL: URL? {
+    private var selectedAsset: MediaAsset? { project.media.first { $0.id == selectedAssetID } }
+    private var selectedURL: URL? {
         guard let selectedAsset else { return nil }
         return try? repository.mediaURL(for: selectedAsset, projectID: project.id)
     }
 
-    init(project: EditorProject) {
-        _project = State(initialValue: project)
-    }
-
     var body: some View {
         GeometryReader { geometry in
-            let isWide = geometry.size.width >= 760
+            let wide = geometry.size.width >= 760
             VStack(spacing: 0) {
-                editorHeader
-                if isWide {
+                header
+                if wide {
                     HStack(spacing: 0) {
                         VStack(spacing: 0) {
-                            previewArea
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            transportBar(showTimelineControl: false)
+                            preview.frame(maxWidth: .infinity, maxHeight: .infinity)
+                            transport
                         }
                         Rectangle().fill(AetherTheme.separator).frame(width: 1)
-                        timelineColumn(isWide: true)
-                            .frame(width: min(geometry.size.width * 0.38, 430))
+                        VStack(spacing: 0) {
+                            timelineHeader
+                            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID)
+                        }
+                        .frame(width: min(geometry.size.width * 0.4, 460))
                     }
+                    EditorToolDock(selection: $selectedTool, onImportMedia: { startImport(.media) }, onImportAudio: { startImport(.audio) }, onMore: { showingMore = true }, onSelectTool: chooseTool)
                 } else {
-                    previewArea
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    transportBar(showTimelineControl: true)
-                    timelineColumn(isWide: false)
-                        .frame(height: timelineExpanded ? geometry.size.height * 0.58 : 245)
-                    EditorToolDock(selection: $selectedTool, onImport: { showingImporter = true })
+                    preview.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    transport
+                    timelineHeader
+                    TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID)
+                        .frame(height: timelineExpanded ? geometry.size.height * 0.52 : 190)
+                    EditorToolDock(selection: $selectedTool, onImportMedia: { startImport(.media) }, onImportAudio: { startImport(.audio) }, onMore: { showingMore = true }, onSelectTool: chooseTool)
                 }
             }
             .background(AetherTheme.background)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onAppear {
-                if selectedAssetID == nil, let firstAsset = project.media.first {
-                    selectedAssetID = firstAsset.id
-                }
-                configurePreview(for: selectedAssetID)
+                if selectedAssetID == nil { selectedAssetID = project.media.first?.id }
+                configurePlayer()
             }
-            .onChange(of: selectedAssetID) { newValue in
-                configurePreview(for: newValue)
-            }
-            .onChange(of: project.media) { assets in
-                if selectedAssetID == nil, let firstAsset = assets.first {
-                    selectedAssetID = firstAsset.id
-                }
+            .onChange(of: selectedAssetID) { _ in configurePlayer() }
+            .onChange(of: project.media) { _ in
+                if selectedAssetID == nil { selectedAssetID = project.media.first?.id }
             }
             .onDisappear {
                 player?.pause()
+                removeLoopObserver()
             }
-            .fileImporter(
-                isPresented: $showingImporter,
-                allowedContentTypes: [.movie, .video, .image, .audio],
-                allowsMultipleSelection: true
-            ) { result in
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: importMode == .audio ? [.audio] : [.movie, .video, .image, .audio], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
                     project = store.importMedia(from: urls, into: project)
-                    if selectedAssetID == nil, let firstAsset = project.media.first {
-                        selectedAssetID = firstAsset.id
-                    }
+                    if selectedAssetID == nil { selectedAssetID = project.media.first?.id }
                 case .failure(let error):
                     store.lastError = "Import failed: \(error.localizedDescription)"
                 }
@@ -91,190 +96,296 @@ struct EditorWorkspaceView: View {
         }
         .background(AetherTheme.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .statusBarHidden(false)
+        .sheet(isPresented: $showingSettings, onDismiss: { store.save(project) }) {
+            ProjectSettingsPanel(project: $project, onImportFFX: { showNotice("FFX preset decoding is not connected yet.") }, onImportPreset: { showNotice("Aether Preset decoding is not connected yet.") })
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.hidden)
+        }
+        .sheet(isPresented: $showingMore) {
+            MoreEditorToolsPanel { title in
+                showingMore = false
+                showNotice("\(title) will be enabled as its editor engine is implemented.")
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .alert("Rename Project", isPresented: $showingRename) {
+            TextField("Project name", text: $renameValue)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let name = renameValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty { project.name = name; store.save(project) }
+            }
+        } message: { Text("Choose a name for this composition.") }
+        .alert("Aether Editor", isPresented: $showingNotice) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(notice) }
     }
 
-    private var editorHeader: some View {
-        HStack(spacing: 13) {
+    private var header: some View {
+        HStack(spacing: 10) {
             Button { dismiss() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 15, weight: .semibold))
+                Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
                     .frame(width: 38, height: 38)
-                    .background(AetherTheme.elevated, in: Circle())
+                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
             }
-            .accessibilityLabel("Back to projects")
-            VStack(alignment: .leading, spacing: 3) {
-                Text(project.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .accessibilityLabel("Back")
+            Button {
+                renameValue = project.name
+                showingRename = true
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(project.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
+                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                }
+                .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Rename project")
+            Button { showingSettings = true } label: {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .semibold))
+                    .frame(width: 38, height: 38).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .accessibilityLabel("Project settings")
+            Button { showNotice("Video rendering and export are not available yet. You can export the project file from Projects.") } label: {
+                Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(AetherTheme.background).frame(width: 40, height: 38)
+                    .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .accessibilityLabel("Export")
+        }
+        .foregroundStyle(.white).padding(.horizontal, 13).padding(.vertical, 8)
+        .background(AetherTheme.background)
+        .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+    }
+
+    private var preview: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Label("COMPOSITION", systemImage: "circle.fill")
+                    .font(.system(size: 9, weight: .bold)).tracking(1.1)
+                    .foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Text(previewQuality.uppercased()).font(.system(size: 8, weight: .bold))
                     .foregroundStyle(AetherTheme.secondaryText)
             }
-            Spacer(minLength: 4)
-            Button { } label: {
-                Image(systemName: "arrow.uturn.backward")
-                    .font(.system(size: 14, weight: .medium))
-                    .frame(width: 36, height: 36)
-            }
-            .disabled(true)
-            .accessibilityLabel("Undo unavailable")
-            Button { } label: {
-                Image(systemName: "arrow.uturn.forward")
-                    .font(.system(size: 14, weight: .medium))
-                    .frame(width: 36, height: 36)
-            }
-            .disabled(true)
-            .accessibilityLabel("Redo unavailable")
-            Button { showingImporter = true } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(AetherTheme.background)
-                    .frame(width: 38, height: 38)
-                    .background(AetherTheme.accent, in: Circle())
-            }
-            .accessibilityLabel("Import media")
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(AetherTheme.background)
-    }
-
-    private var previewArea: some View {
-        VStack(spacing: 12) {
-            Spacer(minLength: 4)
-            EditorPreviewCanvas(
-                project: project,
-                selectedAsset: selectedAsset,
-                mediaURL: selectedMediaURL,
-                player: player
-            )
-                .frame(maxWidth: 430, maxHeight: .infinity)
-                .padding(.horizontal, 22)
+            .padding(.horizontal, 16).padding(.top, 9)
+            EditorPreviewCanvas(project: project, selectedAsset: selectedAsset, mediaURL: selectedURL, player: player, showGrid: showGrid, showCameraFrame: showCameraFrame, scaleMode: compositionScale)
+                .frame(maxWidth: 500, maxHeight: .infinity).padding(.horizontal, 18)
             if let error = store.lastError {
-                Text(error)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.red.opacity(0.9))
-                    .lineLimit(2)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                Text(error).font(.system(size: 9)).foregroundStyle(.red)
+                    .lineLimit(2).padding(.horizontal, 12).padding(.vertical, 6)
             }
             if selectedTool != .select {
                 HStack(spacing: 7) {
                     Image(systemName: selectedTool.symbol).foregroundStyle(AetherTheme.accent)
                     Text(selectedTool.title).font(.caption.weight(.semibold))
-                    Text("Workspace").font(.caption).foregroundStyle(AetherTheme.secondaryText)
+                    Text("Tool selected").font(.caption).foregroundStyle(AetherTheme.secondaryText)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 11).padding(.vertical, 7)
                 .background(AetherTheme.elevated, in: Capsule())
             }
-            Spacer(minLength: 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AetherTheme.background)
     }
 
-    private func transportBar(showTimelineControl: Bool) -> some View {
-        HStack(spacing: 24) {
-            Button { player?.seek(to: .zero) } label: { Image(systemName: "backward.end.fill") }
-                .disabled(player == nil)
-                .accessibilityLabel("Go to beginning")
-            Button {
-                if isPlaying {
-                    player?.pause()
-                } else {
-                    player?.play()
+    private var transport: some View {
+        HStack(spacing: 0) {
+            Button {} label: { Image(systemName: "arrow.uturn.backward") }
+                .disabled(true).accessibilityLabel("Undo")
+            Button {} label: { Image(systemName: "arrow.uturn.forward") }
+                .disabled(true).accessibilityLabel("Redo")
+            Menu {
+                ForEach(["Auto", "Full", "Half", "Quarter", "Eighth"], id: \.self) { quality in
+                    Button(quality) {
+                        previewQuality = quality
+                        project.previewSettings.quality = quality
+                        store.save(project)
+                    }
                 }
+            } label: { Image(systemName: "viewfinder").frame(width: 34, height: 38) }
+            .accessibilityLabel("Preview quality")
+            Spacer(minLength: 2)
+            Button { jumpToMarker(-1) } label: { Image(systemName: "backward.end.alt").frame(width: 30, height: 38) }
+                .accessibilityLabel("Previous beat marker")
+            Button {
+                if isPlaying { player?.pause() } else { player?.play() }
                 isPlaying.toggle()
             } label: {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(AetherTheme.background)
-                    .frame(width: 42, height: 42)
-                    .background(AetherTheme.accent, in: Circle())
+                    .font(.system(size: 15, weight: .bold)).foregroundStyle(AetherTheme.background)
+                    .frame(width: 39, height: 39).background(AetherTheme.accent, in: Circle())
             }
             .disabled(player == nil)
-            .accessibilityLabel(isPlaying ? "Pause preview" : "Play preview")
-            Button {
-                guard let player else { return }
-                let current = player.currentTime().seconds
-                let target = current.isFinite ? current + 5 : 5
-                player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
-            } label: { Image(systemName: "forward.end.fill") }
-                .disabled(player == nil)
-                .accessibilityLabel("Skip forward five seconds")
-            Spacer()
-            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-                Text(timecode(for: player?.currentTime().seconds ?? 0))
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(AetherTheme.secondaryText)
-                    .monospacedDigit()
+            .accessibilityLabel(isPlaying ? "Pause" : "Play")
+            .onLongPressGesture(minimumDuration: 0.45) {
+                loopEnabled.toggle()
+                if loopEnabled { player?.seek(to: .zero); player?.play(); isPlaying = true }
             }
-            if showTimelineControl {
-                Button { timelineExpanded.toggle() } label: {
-                    Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 13, weight: .semibold))
+            Button { addMarker() } label: {
+                Image(systemName: "waveform.path").frame(width: 34, height: 38)
+                    .foregroundStyle(beatMarkers.isEmpty ? AetherTheme.secondaryText : AetherTheme.accent)
+            }
+            .accessibilityLabel("Add beat marker")
+            Button { jumpToMarker(1) } label: { Image(systemName: "forward.end.alt").frame(width: 30, height: 38) }
+                .accessibilityLabel("Next beat marker")
+            Menu {
+                Button("Select All Layers", systemImage: "square.stack") { selectedAssetID = project.media.first?.id }
+                Divider()
+                Button("Duplicate Layer", systemImage: "plus.square.on.square") { showNotice("Layer duplication requires the clip model.") }.disabled(selectedAsset == nil)
+                Button("Save Preset", systemImage: "bookmark") { showNotice("Preset saving is not connected yet.") }.disabled(selectedAsset == nil)
+                Button("Copy Layer", systemImage: "doc.on.doc") { showNotice("Layer copying is not connected yet.") }.disabled(selectedAsset == nil)
+                Button("Paste Layer", systemImage: "doc.on.clipboard") { showNotice("There is no copied layer.") }
+                Button("Paste Style", systemImage: "paintbrush.pointed") { showNotice("Style clipboard is not connected yet.") }
+            } label: { Image(systemName: "square.stack.3d.up").frame(width: 34, height: 38) }
+            .accessibilityLabel("Layer actions")
+            Menu {
+                Picker("Composition Scale", selection: $compositionScale) {
+                    ForEach(["Fit", "Fill", "100%", "200%"], id: \.self) { Text($0).tag($0) }
                 }
-                .accessibilityLabel(timelineExpanded ? "Collapse timeline" : "Expand timeline")
-            }
+                Toggle("Camera Frame", isOn: $showCameraFrame)
+                Toggle("Grid", isOn: $showGrid)
+                Toggle("Loop Preview", isOn: $loopEnabled)
+            } label: { Image(systemName: "square.dashed").frame(width: 34, height: 38) }
+            .accessibilityLabel("Composition view")
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 20)
-        .frame(height: 54)
+        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+        .padding(.horizontal, 8).frame(height: 51)
         .background(AetherTheme.surface)
+        .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
     }
 
-    private func timecode(for seconds: Double) -> String {
-        let frameRate = max(project.frameRate, 1)
-        let safeSeconds = seconds.isFinite ? max(seconds, 0) : 0
-        let totalFrames = Int((safeSeconds * Double(frameRate)).rounded(.down))
-        let frames = totalFrames % frameRate
-        let totalSeconds = totalFrames / frameRate
-        let hours = totalSeconds / 3_600
-        let minutes = (totalSeconds % 3_600) / 60
-        let remainingSeconds = totalSeconds % 60
-        return String(format: "%02d:%02d:%02d:%02d", hours, minutes, remainingSeconds, frames)
+    private var timelineHeader: some View {
+        HStack(spacing: 8) {
+            Text("TIMELINE").font(.system(size: 9, weight: .bold)).tracking(1.3)
+                .foregroundStyle(AetherTheme.secondaryText)
+            Text("\(project.media.count) LAYERS").font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(AetherTheme.subtleText)
+            Spacer()
+            Text(timecode(player?.currentTime().seconds ?? 0))
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.75))
+            Button { startImport(.media) } label: {
+                Image(systemName: "plus").foregroundStyle(AetherTheme.accent).frame(width: 26, height: 26)
+            }
+            .accessibilityLabel("Add layer")
+            Button { timelineExpanded.toggle() } label: {
+                Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.secondaryText)
+                    .frame(width: 26, height: 26)
+            }
+            .accessibilityLabel("Resize timeline")
+        }
+        .padding(.horizontal, 13).padding(.vertical, 6)
+        .background(AetherTheme.surface)
+        .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
     }
 
-    private func configurePreview(for assetID: UUID?) {
-        guard
-            let assetID,
-            let asset = project.media.first(where: { $0.id == assetID }),
-            asset.kind == .video || asset.kind == .audio,
-            let url = try? repository.mediaURL(for: asset, projectID: project.id)
-        else {
+    private func timecode(_ seconds: Double) -> String {
+        let fps = max(project.frameRate, 1)
+        let safe = seconds.isFinite ? max(seconds, 0) : 0
+        let frames = Int((safe * Double(fps)).rounded(.down))
+        let totalSeconds = frames / fps
+        return String(format: "%02d:%02d:%02d:%02d", totalSeconds / 3600, (totalSeconds % 3600) / 60, totalSeconds % 60, frames % fps)
+    }
+
+    private func startImport(_ mode: ImportMode) {
+        importMode = mode
+        showingImporter = true
+    }
+
+    private func configurePlayer() {
+        removeLoopObserver()
+        guard let selectedAsset,
+              selectedAsset.kind == .video || selectedAsset.kind == .audio,
+              let url = try? repository.mediaURL(for: selectedAsset, projectID: project.id) else {
             player?.pause()
             player = nil
             isPlaying = false
             return
         }
-
         player?.pause()
-        player = AVPlayer(url: url)
+        let newPlayer = AVPlayer(url: url)
+        player = newPlayer
+        loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { time in
+            guard loopEnabled, let duration = newPlayer.currentItem?.duration.seconds,
+                  duration.isFinite, duration > 0, time.seconds >= duration else { return }
+            newPlayer.seek(to: .zero)
+            newPlayer.play()
+        }
         isPlaying = false
     }
 
-    @ViewBuilder
-    private func timelineColumn(isWide: Bool) -> some View {
-        VStack(spacing: 0) {
-            if isWide {
-                HStack {
-                    Text("TIMELINE").font(.system(size: 11, weight: .bold)).tracking(1.5)
-                    Spacer()
-                    Button { showingImporter = true } label: {
-                        Label("Media", systemImage: "plus").font(.caption.weight(.semibold))
-                    }
-                    .foregroundStyle(AetherTheme.accent)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(AetherTheme.surface)
-            }
-            TimelinePanel(media: project.media, selectedAssetID: $selectedAssetID)
-            if isWide {
-                EditorToolDock(selection: $selectedTool, onImport: { showingImporter = true })
-            }
+    private func removeLoopObserver() {
+        if let loopObserver, let player { player.removeTimeObserver(loopObserver) }
+        loopObserver = nil
+    }
+
+    private func addMarker() {
+        let time = player?.currentTime().seconds ?? 0
+        if time.isFinite { beatMarkers.append(max(0, time)); beatMarkers.sort() }
+    }
+
+    private func jumpToMarker(_ direction: Int) {
+        let current = player?.currentTime().seconds ?? 0
+        let target = direction < 0 ? beatMarkers.filter { $0 < current - 0.02 }.last : beatMarkers.first { $0 > current + 0.02 }
+        if let target { player?.seek(to: CMTime(seconds: target, preferredTimescale: 600)) }
+        else if direction < 0 { player?.seek(to: .zero) }
+    }
+
+    private func chooseTool(_ tool: EditorTool) {
+        selectedTool = tool
+        if tool != .media && tool != .audio && tool != .select {
+            showNotice("\(tool.title) tool UI is ready for its editing engine, which is not connected yet.")
         }
+    }
+
+    private func showNotice(_ message: String) {
+        notice = message
+        showingNotice = true
+    }
+}
+
+private struct MoreEditorToolsPanel: View {
+    let onSelect: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    private let tools: [(String, String)] = [
+        ("Drawing Tools", "pencil.tip.crop.circle"),
+        ("3D Workspace", "cube.transparent"),
+        ("Vector Drawing", "point.topleft.down.to.point.bottomright.curvepath"),
+        ("Presets", "square.grid.2x2"),
+        ("Masking", "circle.lefthalf.filled"),
+        ("Camera", "camera")
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Capsule().fill(Color.white.opacity(0.2)).frame(width: 38, height: 4).frame(maxWidth: .infinity).padding(.top, 10)
+            Text("More Tools").font(.system(size: 18, weight: .bold)).padding(.horizontal, 18)
+            Text("Additional creative workspaces").font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText).padding(.horizontal, 18)
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
+                    ForEach(tools, id: \.0) { item in
+                        Button { dismiss(); onSelect(item.0) } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: item.1).font(.system(size: 17)).foregroundStyle(AetherTheme.accent)
+                                Text(item.0).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(13).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 11))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+            Spacer(minLength: 0)
+        }
+        .background(AetherTheme.surface).preferredColorScheme(.dark)
     }
 }
