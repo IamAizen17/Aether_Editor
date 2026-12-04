@@ -147,6 +147,7 @@ struct EditorWorkspaceView: View {
     @State private var compositionPrefetchTask: Task<Void, Never>?
     @State private var pendingCompositionPrefetchFrame: Int?
     @State private var activeCompositionPreviewImage: UIImage?
+    @State private var activeCompositionPreviewFrameIndex: Int?
     @State private var activeCompositionPreviewIdentity: String?
     @State private var activeCompositionPreviewLoadTask: Task<Void, Never>?
     @State private var pendingActiveCompositionPreviewFrame: Int?
@@ -1208,7 +1209,11 @@ struct EditorWorkspaceView: View {
     }
 
     private var activeCompositionFrame: UIImage? {
-        activeCompositionPreviewIdentity == activeCompositionPreviewIdentityKey ? activeCompositionPreviewImage : nil
+        guard activeCompositionPreviewIdentity == activeCompositionPreviewIdentityKey,
+              let frame = activeCompositionPreviewFrameIndex,
+              currentFrame >= frame,
+              currentFrame - frame <= 6 else { return nil }
+        return activeCompositionPreviewImage
     }
 
     private func scheduleActiveCompositionPreviewFrameLoad() {
@@ -1265,9 +1270,12 @@ struct EditorWorkspaceView: View {
                       identityKey == activeCompositionPreviewIdentityKey else { break }
                 if let result, currentFrame >= result.frame, currentFrame - result.frame <= 6 {
                     activeCompositionPreviewImage = result.image
+                    activeCompositionPreviewFrameIndex = result.frame
                     activeCompositionPreviewIdentity = identityKey
-                } else if activeCompositionPreviewIdentity != activeCompositionPreviewIdentityKey {
+                } else if activeCompositionPreviewIdentity != identityKey ||
+                          activeCompositionPreviewFrameIndex.map({ currentFrame < $0 || currentFrame - $0 > 6 }) != false {
                     activeCompositionPreviewImage = nil
+                    activeCompositionPreviewFrameIndex = nil
                 }
                 guard let pending = pendingActiveCompositionPreviewFrame else { break }
                 frameToLoad = pending

@@ -639,7 +639,9 @@ final class TimelineFrameCompositor {
         }
 
         if let border = layer.border, border.width > 0 {
-            let borderRenderer = UIGraphicsImageRenderer(size: pixelRect.size)
+            let borderFormat = UIGraphicsImageRendererFormat()
+            borderFormat.scale = 1
+            let borderRenderer = UIGraphicsImageRenderer(size: pixelRect.size, format: borderFormat)
             let borderImage = borderRenderer.image { output in
                 let rect = CGRect(origin: .zero, size: pixelRect.size).insetBy(
                     dx: CGFloat(border.width) * renderScale / 2,
