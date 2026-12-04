@@ -110,6 +110,10 @@ For alpha-safe colour work, unpremultiply only when alpha is non-zero, operate o
 
 After Effects does not impose one universal parameter list for every effect. Each effect declares its own parameter definitions and types. The public SDK includes float sliders, angles, checkboxes, colours, points, pop-up menus, layer references, paths, buttons, parameter groups and 3D points. Parameter values are time-varying streams; the host manages interpolation and supplies values for the requested render time.
 
+The native plug-in lifecycle is selector-driven. Global setup declares capabilities; parameter setup declares the effect's controls; sequence setup/flattening manages per-instance state; render executes the frame; SmartFX uses separate pre-render and render selectors; parameter-change selectors update dependent UI. Aether does not load native AE plug-ins. It adopts the lifecycle boundaries as host concepts: validate package, install/version it, bind typed parameters, evaluate animation, plan required render inputs, dispatch, then publish the completed frame.
+
+AE parameter IDs are stable identifiers, not display labels. Adobe explicitly recommends keeping an ID stable when reordering parameters across plug-in versions. Its native parameter-name field is fixed-width; Aether should not inherit that legacy limit. Aether's manifest must use unrestricted display titles and stable machine keys. AE also distinguishes controls that cannot vary over time from values that cannot be interpolated; future Aether typed parameters need separate `animatable` and `interpolation` declarations rather than treating every value as a continuous slider.
+
 Alight Motion likewise exposes effect-specific properties rather than one shared parameter schema. Its official guides document the exact labels, ranges, defaults and usage of individual effects. Match those public values where Aether implements the same effect. Do not guess from a similarly named Core Image filter.
 
 Examples from the public Alight Motion guides:
