@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreImage
+import CoreVideo
 import Foundation
 import Metal
 import UIKit
@@ -879,6 +880,50 @@ final class MetalTextureBridgeTests: XCTestCase {
         XCTAssertEqual(roundTrip.extent.integral.width, 12)
         XCTAssertEqual(roundTrip.extent.integral.height, 7)
     }
+    func testTextureBridgePreservesPixelOrientationAndColour() throws {
+        let manager = MetalDeviceManager()
+        guard manager.isGPUAvailable else { throw XCTSkip("Metal is unavailable on this test device.") }
+        let context = try manager.makeRenderContext(backend: .gpu)
+        let bounds = CGRect(x: 0, y: 0, width: 8, height: 8)
+        let lower = CIImage(color: CIColor(red: 1, green: 0, blue: 0, alpha: 1))
+            .cropped(to: CGRect(x: 0, y: 0, width: 8, height: 4))
+        let upper = CIImage(color: CIColor(red: 0, green: 0, blue: 1, alpha: 1))
+            .cropped(to: CGRect(x: 0, y: 4, width: 8, height: 4))
+        let source = upper.composited(over: lower).cropped(to: bounds)
+        let bridge = MetalTextureBridge()
+        let texture = try bridge.makeInputTexture(from: source, context: context)
+        defer { manager.texturePool?.recycle(texture) }
+        let roundTrip = try bridge.makeImage(from: texture)
+
+        func renderedBytes(_ image: CIImage) throws -> [UInt8] {
+            var pixelBuffer: CVPixelBuffer?
+            let attributes = [
+                kCVPixelBufferCGImageCompatibilityKey as String: true,
+                kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+                kCVPixelBufferIOSurfacePropertiesKey as String: [:]
+            ] as CFDictionary
+            let status = CVPixelBufferCreate(kCFAllocatorDefault, 8, 8, kCVPixelFormatType_32BGRA, attributes, &pixelBuffer)
+            guard status == kCVReturnSuccess, let pixelBuffer else {
+                throw MetalTextureBridgeError.imageConversionFailed
+            }
+            context.imageContext.render(image, to: pixelBuffer)
+            CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+            guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+                throw MetalTextureBridgeError.imageConversionFailed
+            }
+            let count = CVPixelBufferGetBytesPerRow(pixelBuffer) * CVPixelBufferGetHeight(pixelBuffer)
+            return Array(UnsafeBufferPointer(start: baseAddress.assumingMemoryBound(to: UInt8.self), count: count))
+        }
+
+        let sourceBytes = try renderedBytes(source)
+        let roundTripBytes = try renderedBytes(roundTrip)
+        let maximumDifference = zip(sourceBytes, roundTripBytes)
+            .map { abs(Int($0) - Int($1)) }
+            .max() ?? 0
+        XCTAssertLessThanOrEqual(maximumDifference, 3)
+    }
+
     func testPackageParameterPackingRejectsMoreThanABICapacity() {
         let parameters = (0..<33).map { index in
             EffectPackageParameter(key: "p\(index)", title: "Parameter \(index)", defaultValue: 0.5, minimum: 0, maximum: 1, step: 0.01, unit: nil)

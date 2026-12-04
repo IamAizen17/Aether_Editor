@@ -215,7 +215,8 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 - [x] Integrate precomposition frame-cache keys with composition revision, frame index, output dimensions, linear-sRGB contract and effect-stack revision (composition revision).
 - [x] Route per-layer and adjustment-layer package effects through the shared render graph while preserving the existing UIKit layer assembly path. Full composition-wide graph migration remains open.
 - [x] Add package fixture, malformed ABI, parameter-capacity, cancellation identity, cache variant and legacy project decoding tests.
-- [ ] Add pixel-level texture orientation/colour round-trip tests and GPU/CPU parity tests where applicable.
+- [x] Add pixel-level texture orientation/colour round-trip test; Simulator verification is pending.
+- [ ] Add GPU/CPU parity tests where applicable.
 - [ ] Run and wait for the complete iOS Simulator build/test workflow after each implementation batch; fix failures before beginning the next batch.
 - [ ] Review the final diff and update architecture, limitations and version history.
 
