@@ -74,3 +74,7 @@ Timeline clips map composition frames through destination start, source start an
 
 ## Playback prefetch window
 During playback, the workspace schedules a bounded six-frame preview window at a cadence derived from the active composition frame rate. The compositor decodes and caches frames sequentially under one cancellable render request. Nested composition prefetch maps parent-local frames into each child frame rate and maps child frames back into ancestor frame rates; seeks and project changes cancel obsolete prefetch work. This is a cache-backed preview path, not a guarantee of real-time frame delivery. Physical-device profiling is still required.
+
+
+## Layer visibility, solo and opacity
+The composition scheduler filters hidden layers and can restrict a preview request to one solo layer. Solo and hide states are transient workspace preview modes; their layer IDs are included in both the render-request identity and precomposition cache variant so results cannot leak between visibility states. The compositor processes active layers in descending track order and applies evaluated transform opacity while drawing each layer. Blend modes are not implemented yet.
