@@ -23,7 +23,7 @@ struct HomeView: View {
                         }
                         Text("Make something\ngreat.")
                             .font(.system(size: 31, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AetherTheme.primaryText)
                         Text("Your creative space, ready when you are.")
                             .font(.system(size: 13))
                             .foregroundStyle(AetherTheme.secondaryText)
@@ -47,7 +47,7 @@ struct HomeView: View {
                         Spacer()
                         Image(systemName: "arrow.up.right").foregroundStyle(AetherTheme.accent)
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AetherTheme.primaryText)
                     .padding(17)
                     .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(AetherTheme.separator, lineWidth: 1))
@@ -72,7 +72,7 @@ struct HomeView: View {
                             .foregroundStyle(AetherTheme.accent)
                         Text("Make your first project")
                             .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AetherTheme.primaryText)
                         Text("Your latest work will show up here.")
                             .font(.system(size: 12))
                             .foregroundStyle(AetherTheme.secondaryText)
@@ -138,7 +138,7 @@ private struct HomeProjectRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(project.name)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AetherTheme.primaryText)
                     .lineLimit(1)
                 Text("\(project.aspectRatioLabel)  ·  \(project.width) × \(project.height)")
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
