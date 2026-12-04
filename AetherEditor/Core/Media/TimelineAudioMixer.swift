@@ -15,12 +15,30 @@ enum TimelineAudioMixerError: LocalizedError {
     }
 }
 
+struct TimelineAudioComposition {
+    let asset: AVMutableComposition
+    let audioMix: AVMutableAudioMix
+}
+
 final class TimelineAudioMixer {
     func makePlayerItem(
         project: EditorProject,
         composition: TimelineComposition,
         repository: ProjectRepository
     ) async throws -> AVPlayerItem? {
+        guard let mixed = try await makeAudioComposition(project: project, composition: composition, repository: repository) else {
+            return nil
+        }
+        let playerItem = AVPlayerItem(asset: mixed.asset)
+        playerItem.audioMix = mixed.audioMix
+        return playerItem
+    }
+
+    func makeAudioComposition(
+        project: EditorProject,
+        composition: TimelineComposition,
+        repository: ProjectRepository
+    ) async throws -> TimelineAudioComposition? {
         let segments = TimelineAudioScheduler.segments(in: composition, project: project)
         guard !segments.isEmpty else { return nil }
 
@@ -127,8 +145,6 @@ final class TimelineAudioMixer {
         guard !mixParameters.isEmpty else { return nil }
         let audioMix = AVMutableAudioMix()
         audioMix.inputParameters = mixParameters
-        let playerItem = AVPlayerItem(asset: output)
-        playerItem.audioMix = audioMix
-        return playerItem
+        return TimelineAudioComposition(asset: output, audioMix: audioMix)
     }
 }
