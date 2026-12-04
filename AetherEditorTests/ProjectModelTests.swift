@@ -922,3 +922,23 @@ final class MetalTextureBridgeTests: XCTestCase {
         XCTAssertEqual(output.height, 8)
     }
 }
+
+
+final class RenderRequestCoordinatorTests: XCTestCase {
+    func testNewRequestInvalidatesPreviousRequest() {
+        let coordinator = RenderRequestCoordinator()
+        let identity = RenderRequestIdentity(projectID: UUID(), compositionID: UUID(),
+            compositionRevision: 3, frame: 12, width: 540, height: 960,
+            colourSpace: "linear-srgb-premultiplied-v1")
+        let first = coordinator.begin(identity)
+        XCTAssertTrue(coordinator.isCurrent(first))
+        XCTAssertEqual(coordinator.identity(for: first), identity)
+        let second = coordinator.begin(identity)
+        XCTAssertFalse(coordinator.isCurrent(first))
+        XCTAssertTrue(coordinator.isCurrent(second))
+        coordinator.finish(first)
+        XCTAssertTrue(coordinator.isCurrent(second))
+        coordinator.cancel()
+        XCTAssertFalse(coordinator.isCurrent(second))
+    }
+}

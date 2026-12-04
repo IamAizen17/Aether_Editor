@@ -34,3 +34,9 @@
 - Added ordered package-effect render-graph nodes, cached pipeline lookup keyed by package shader digest, bounded pooled input/output textures, synchronous command failure propagation and output materialization before texture reuse.
 - Added ABI parameter-capacity guard and bridge failure/format/extent regression tests, including a package-kernel graph dispatch fixture.
 - Simulator verification is pending.
+
+
+## 2026-12-04: Render request cancellation
+- Added a thread-safe render request coordinator keyed by project, composition revision, frame, output dimensions and colour-space contract.
+- Integrated supersession checks through compositor pre-render, nested precomposition and video-frame decode paths; superseded AVAssetImageGenerator requests are cancelled and stale results are not published.
+- Added request identity/cancellation regression coverage. Simulator verification is pending.

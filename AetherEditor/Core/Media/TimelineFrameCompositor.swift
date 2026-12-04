@@ -7,6 +7,7 @@ final class TimelineFrameCompositor {
     private var generators: [String: AVAssetImageGenerator] = [:]
     private let effectRenderer = MetalEffectRenderer()
     private let context = CIContext(options: [.cacheIntermediates: true])
+    private let requestCoordinator = RenderRequestCoordinator()
 
     func preRender(
         composition: TimelineComposition,
@@ -19,6 +20,16 @@ final class TimelineFrameCompositor {
         let start = min(max(startFrame, 0), max(composition.durationFrames - 1, 0))
         let end = min(start + max(frameCount, 1), composition.durationFrames)
         guard start < end else { return }
+        let dimension = Self.previewDimension(for: project.previewSettings.quality)
+        let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+        let requestID = beginRequest(
+            projectID: project.id,
+            composition: composition,
+            frame: start,
+            width: Int(max(CGFloat(composition.width) * scale, 1)),
+            height: Int(max(CGFloat(composition.height) * scale, 1))
+        )
+        defer { requestCoordinator.finish(requestID) }
         await cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 3, 0)...min(end + 3, max(composition.durationFrames - 1, 0)))
         for layer in composition.layers where layer.source == .media {
             guard let mediaID = layer.sourceMediaID,
@@ -33,13 +44,14 @@ final class TimelineFrameCompositor {
         }
 
         for frame in start..<end {
-            if Task.isCancelled { return }
+            guard !Task.isCancelled, requestCoordinator.isCurrent(requestID) else { return }
             if await cache.precompositionFrame(
                 projectID: project.id,
                 compositionID: composition.id,
                 revision: composition.revision,
                 frame: frame
             ) != nil { continue }
+            guard requestCoordinator.isCurrent(requestID) else { return }
 
             guard let image = await render(
                 composition: composition,
@@ -47,8 +59,10 @@ final class TimelineFrameCompositor {
                 repository: repository,
                 cache: cache,
                 frame: frame,
-                depth: 0
+                depth: 0,
+                requestID: requestID
             ) else { continue }
+            guard requestCoordinator.isCurrent(requestID) else { return }
 
             await cache.cachePrecompositionFrame(
                 image,
@@ -66,13 +80,18 @@ final class TimelineFrameCompositor {
         repository: ProjectRepository,
         cache: PreviewFrameCache,
         frame: Int,
-        depth: Int
+        depth: Int,
+        requestID: UUID? = nil
     ) async -> UIImage? {
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
         let previewDimension = Self.previewDimension(for: project.previewSettings.quality)
         let renderScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
         let rendererSize = CGSize(width: max(compositionSize.width * renderScale, 1), height: max(compositionSize.height * renderScale, 1))
+        let activeRequestID = requestID ?? beginRequest(projectID: project.id, composition: composition, frame: frame, width: Int(rendererSize.width), height: Int(rendererSize.height))
+        let ownsRequest = requestID == nil
+        defer { if ownsRequest { requestCoordinator.finish(activeRequestID) } }
+        guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
@@ -100,8 +119,10 @@ final class TimelineFrameCompositor {
                 project: project,
                 repository: repository,
                 cache: cache,
-                depth: depth
+                depth: depth,
+                requestID: activeRequestID
             ) else { continue }
+            guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
             rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
             var layerCanvas = renderer.image { output in
@@ -121,8 +142,10 @@ final class TimelineFrameCompositor {
                         project: project,
                         repository: repository,
                         cache: cache,
-                        depth: depth
+                        depth: depth,
+                        requestID: activeRequestID
                       ) else { continue }
+                guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
                 let matteCanvas = renderer.image { output in
                     output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
                     output.cgContext.scaleBy(x: renderScale, y: renderScale)
@@ -137,7 +160,20 @@ final class TimelineFrameCompositor {
                 layerCanvas.draw(in: CGRect(origin: .zero, size: rendererSize))
             }
         }
+        guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
         return composite
+    }
+
+    func cancelActiveRender() {
+        requestCoordinator.cancel()
+        generators.values.forEach { $0.cancelAllCGImageGeneration() }
+    }
+
+    private func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int) -> UUID {
+        cancelActiveRender()
+        return requestCoordinator.begin(RenderRequestIdentity(projectID: projectID, compositionID: composition.id,
+            compositionRevision: composition.revision, frame: max(frame, 0), width: max(width, 1), height: max(height, 1),
+            colourSpace: "linear-srgb-premultiplied-v1"))
     }
 
     private static func previewDimension(for quality: String) -> CGFloat {
@@ -157,7 +193,8 @@ final class TimelineFrameCompositor {
         project: EditorProject,
         repository: ProjectRepository,
         cache: PreviewFrameCache,
-        depth: Int
+        depth: Int,
+        requestID: UUID
     ) async -> UIImage? {
         switch layer.source {
         case .media:
@@ -176,7 +213,9 @@ final class TimelineFrameCompositor {
                 } else {
                     sourceFrame = localFrame
                 }
-                if let cached = await cache.image(projectID: project.id, mediaID: mediaID, sourceFrame: sourceFrame) { return cached }
+                if let cached = await cache.image(projectID: project.id, mediaID: mediaID, sourceFrame: sourceFrame) {
+                    return requestCoordinator.isCurrent(requestID) ? cached : nil
+                }
                 let key = url.path
                 let generator: AVAssetImageGenerator
                 if let existing = generators[key] {
@@ -194,6 +233,7 @@ final class TimelineFrameCompositor {
                 do {
                     let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(TimelineTimebase.normalizedFrameRate(composition.frameRate)))
                     let result = try await generator.image(at: time)
+                    guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
                     let decoded = UIImage(cgImage: result.image)
                     await cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame)
                     return decoded
@@ -217,15 +257,17 @@ final class TimelineFrameCompositor {
                 compositionID: nested.id,
                 revision: nested.revision,
                 frame: nestedFrame
-            ) { return cached }
+            ) { return requestCoordinator.isCurrent(requestID) ? cached : nil }
             let rendered = await render(
                 composition: nested,
                 project: project,
                 repository: repository,
                 cache: cache,
                 frame: nestedFrame,
-                depth: depth + 1
+                depth: depth + 1,
+                requestID: requestID
             )
+            guard requestCoordinator.isCurrent(requestID) else { return nil }
             if let rendered {
                 await cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame)
             }
