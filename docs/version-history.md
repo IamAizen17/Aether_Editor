@@ -135,3 +135,5 @@
 - Connected selected-layer hide/solo preview filtering to render-request and cache identities.
 
 - Added measured source-duration persistence and source-bounded frame mapping, including slow-motion-aware clip duration, trim/split limits and audio segment clamping.
+
+- Migrated all seven built-in GPU effects to bundled manifest/Metal packages. Existing TimelineEffectKind project data now resolves to package IDs on Metal; Core Image remains only as CPU compatibility fallback.
