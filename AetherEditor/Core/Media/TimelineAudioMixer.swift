@@ -31,22 +31,23 @@ final class TimelineAudioMixer {
         var mixParameters: [AVAudioMixInputParameters] = []
 
         for segment in segments {
+            try Task.checkCancellation()
             guard let media = project.media.first(where: { $0.id == segment.mediaID }) else {
                 throw TimelineAudioMixerError.mediaUnavailable(segment.mediaID)
             }
             let tracks: [AVAssetTrack]
-            if let cached = sourceTracks[segment.mediaID] {
-                tracks = cached
+            if let cached = sourceAssets[segment.mediaID] {
+                tracks = cached.tracks
             } else {
                 let url = try repository.mediaURL(for: media, projectID: project.id)
                 let asset = AVURLAsset(url: url)
                 let loaded = try await asset.loadTracks(withMediaType: .audio)
-                assets[segment.mediaID] = asset
-                sourceTracks[segment.mediaID] = loaded
+                sourceAssets[segment.mediaID] = (asset, loaded)
                 tracks = loaded
             }
 
             for sourceTrack in tracks {
+                try Task.checkCancellation()
                 guard let destinationTrack = output.addMutableTrack(
                     withMediaType: .audio,
                     preferredTrackID: kCMPersistentTrackID_Invalid

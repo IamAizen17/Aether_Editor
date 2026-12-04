@@ -32,6 +32,9 @@ struct EditorWorkspaceView: View {
     @State private var project: EditorProject
     @State private var activeCompositionID: UUID?
     @State private var player: AVPlayer?
+    @State private var audioMixPlayer: AVPlayer?
+    @State private var audioMixTask: Task<Void, Never>?
+    @State private var audioMixGeneration = UUID()
     @State private var loopObserver: Any?
     @StateObject private var frameCache = DecodedFrameCache()
     @StateObject private var previewCache = PreviewFrameCache()
@@ -236,7 +239,15 @@ struct EditorWorkspaceView: View {
         .onChange(of: playbackDriver.frame, perform: handlePlaybackFrameChange)
         .onChange(of: playbackDriver.isPlaying, perform: handlePlaybackStateChange)
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
-        .onChange(of: project.media, perform: handleMediaChange)
+        .onChange(of: project.media) { media in
+            handleMediaChange(media)
+            refreshAudioMix()
+        }
+        .onChange(of: project.compositions) { _ in refreshAudioMix() }
+        .onChange(of: activeCompositionID) { _ in
+            configurePlaybackClock()
+            refreshAudioMix()
+        }
         .onChange(of: selectedPhotoItems, perform: handleSelectedPhotoItems)
         .onDisappear(perform: closeWorkspace)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
@@ -338,6 +349,10 @@ struct EditorWorkspaceView: View {
 
     private func closeWorkspace() {
         playbackDriver.stop()
+        audioMixTask?.cancel()
+        audioMixTask = nil
+        audioMixPlayer?.pause()
+        audioMixPlayer = nil
         frameCompositor.cancelActiveRender()
         player?.pause()
         removeLoopObserver()
@@ -350,6 +365,7 @@ struct EditorWorkspaceView: View {
     private func handleScenePhase(_ phase: ScenePhase) {
         if phase == .background {
             playbackDriver.pause()
+            audioMixPlayer?.pause()
             frameCompositor.cancelActiveRender()
             compositionPrefetchTask?.cancel()
             compositionPrefetchTask = nil
@@ -1384,6 +1400,51 @@ struct EditorWorkspaceView: View {
         }
     }
 
+    private func refreshAudioMix() {
+        audioMixTask?.cancel()
+        let generation = UUID()
+        audioMixGeneration = generation
+        guard let composition = activeComposition else {
+            audioMixPlayer?.pause()
+            audioMixPlayer = nil
+            player?.isMuted = false
+            return
+        }
+        let projectSnapshot = project
+        let repositorySnapshot = repository
+        audioMixTask = Task { @MainActor in
+            do {
+                let item = try await TimelineAudioMixer().makePlayerItem(
+                    project: projectSnapshot,
+                    composition: composition,
+                    repository: repositorySnapshot
+                )
+                guard !Task.isCancelled, audioMixGeneration == generation else { return }
+                audioMixPlayer?.pause()
+                guard let item else {
+                    audioMixPlayer = nil
+                    player?.isMuted = false
+                    return
+                }
+                let mixedPlayer = AVPlayer(playerItem: item)
+                mixedPlayer.actionAtItemEnd = .pause
+                mixedPlayer.seek(to: CMTime(seconds: currentTime, preferredTimescale: 600))
+                audioMixPlayer = mixedPlayer
+                player?.isMuted = true
+                if playbackDriver.isPlaying { mixedPlayer.play() }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard audioMixGeneration == generation else { return }
+                audioMixPlayer?.pause()
+                audioMixPlayer = nil
+                player?.isMuted = false
+                notice = "Audio mix could not be prepared: \(error.localizedDescription)"
+                showingNotice = true
+            }
+        }
+    }
+
     private func configurePlaybackClock() {
         guard let composition = activeComposition else { playbackDriver.stop(); return }
         playbackDriver.configure(frameRate: composition.frameRate, durationFrames: max(composition.durationFrames, 1), initialFrame: currentFrame, loopEnabled: loopEnabled)
@@ -1404,6 +1465,10 @@ struct EditorWorkspaceView: View {
         if activeClip?.id != playbackClipID {
             seekSelectedMedia(to: frame, resumePlayback: playbackDriver.isPlaying)
         }
+        if frame == 0 && loopEnabled && playbackDriver.isPlaying {
+            audioMixPlayer?.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+            audioMixPlayer?.play()
+        }
         if frame.isMultiple(of: 2) {
             schedulePrecompositionPrefetch(idle: false)
         }
@@ -1412,6 +1477,9 @@ struct EditorWorkspaceView: View {
     private func handlePlaybackStateChange(_ playing: Bool) {
         isPlaying = playing
         if playing {
+            audioMixPlayer?.seek(to: CMTime(seconds: currentTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            audioMixPlayer?.play()
+            player?.isMuted = audioMixPlayer != nil
             if let clip = selectedTimelineClips.first(where: { playbackDriver.frame >= $0.startFrame && playbackDriver.frame < $0.endFrame }) {
                 player?.playImmediately(atRate: Float(clip.playbackRate))
             } else if selectedTimelineClips.isEmpty {
@@ -1434,6 +1502,7 @@ struct EditorWorkspaceView: View {
         let boundedFrame = min(max(frame, 0), maxFrame)
         currentTime = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
         playbackDriver.seek(to: boundedFrame)
+        audioMixPlayer?.seek(to: CMTime(seconds: currentTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         seekSelectedMedia(to: boundedFrame, resumePlayback: false)
     }
 
