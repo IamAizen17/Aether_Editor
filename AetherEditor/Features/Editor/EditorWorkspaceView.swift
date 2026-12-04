@@ -1231,8 +1231,8 @@ struct EditorWorkspaceView: View {
             selectedAssetHasAudio = false
             player?.pause()
             player = nil
-            currentTime = 0
             isPlaying = false
+            schedulePrecompositionPrefetch()
             return
         }
         selectedAssetHasAudio = selectedAsset.kind == .audio
@@ -1270,7 +1270,7 @@ struct EditorWorkspaceView: View {
                 currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate)
             }
             if cacheFramesWhenIdle, sourceFrame.isMultiple(of: 12) {
-                scheduleSelectedFramePrefetch(sourceFrame: selectedClip.map { clip in clip.sourceStartFrame + max(sourceFrame - clip.startFrame, 0) } ?? sourceFrame, idle: false)
+                scheduleSelectedFramePrefetch(sourceFrame: sourceFrame, idle: false)
                 schedulePrecompositionPrefetch(idle: false)
             }
             if let output {
