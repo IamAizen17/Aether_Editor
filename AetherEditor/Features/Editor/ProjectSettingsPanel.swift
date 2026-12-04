@@ -86,14 +86,14 @@ struct ProjectSettingsPanel: View {
         VStack(alignment: .leading, spacing: 18) {
             sectionTitle("COMPOSITION FORMAT")
             HStack(spacing: 8) {
-                ForEach([("16:9", 16.0 / 9.0), ("9:16", 9.0 / 16.0), ("4:5", 4.0 / 5.0), ("1:1", 1.0), ("4:3", 4.0 / 3.0)], id: \.0) { item in
-                    let selected = abs(Double(project.width) / Double(max(project.height, 1)) - item.1) < 0.015
+                ForEach(["16:9", "9:16", "4:5", "1:1", "4:3"], id: \.self) { aspect in
+                    let ratio = aspectValue(aspect)
+                    let selected = abs(Double(project.width) / Double(max(project.height, 1)) - ratio) < 0.015
                     Button {
-                        applyAspect(item.0)
+                        applyAspect(aspect)
                     } label: {
                         VStack(spacing: 6) {
                             GeometryReader { proxy in
-                                let ratio = item.1
                                 let w = ratio > 1 ? proxy.size.width : proxy.size.height * ratio
                                 let h = ratio > 1 ? proxy.size.width / ratio : proxy.size.height
                                 RoundedRectangle(cornerRadius: 3)
@@ -103,7 +103,7 @@ struct ProjectSettingsPanel: View {
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             .frame(height: 38)
-                            Text(item.0).font(.system(size: 9, weight: .semibold))
+                            Text(aspect).font(.system(size: 9, weight: .semibold))
                         }
                         .foregroundStyle(selected ? AetherTheme.accent : AetherTheme.secondaryText)
                         .frame(maxWidth: .infinity)
@@ -211,6 +211,16 @@ struct ProjectSettingsPanel: View {
     private var durationLabel: String {
         let seconds = Int(project.duration)
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private func aspectValue(_ aspect: String) -> Double {
+        switch aspect {
+        case "16:9": return 16.0 / 9.0
+        case "9:16": return 9.0 / 16.0
+        case "4:5": return 4.0 / 5.0
+        case "4:3": return 4.0 / 3.0
+        default: return 1
+        }
     }
 
     private func applyAspect(_ aspect: String) {
