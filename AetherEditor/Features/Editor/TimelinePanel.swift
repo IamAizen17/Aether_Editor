@@ -16,6 +16,7 @@ struct TimelinePanel: View {
     var onMoveClip: (UUID, Int, Bool) -> Void
 
     @State private var panStartTime: Double?
+    @State private var rulerStartTime: Double?
     @State private var draggingClipID: UUID?
     @State private var clipDragStartFrame: Int?
 
@@ -49,18 +50,18 @@ struct TimelinePanel: View {
                         }
                         .padding(.bottom, 18)
                     }
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 8)
+                            .onChanged { value in
+                                guard draggingClipID == nil, abs(value.translation.width) > abs(value.translation.height) else { return }
+                                if panStartTime == nil { panStartTime = currentTime }
+                                let delta = value.translation.width / pointsPerSecond
+                                onSeek(snappedTime(max((panStartTime ?? currentTime) - delta, 0)))
+                            }
+                            .onEnded { _ in panStartTime = nil }
+                    )
                 }
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 8)
-                    .onChanged { value in
-                        guard draggingClipID == nil, abs(value.translation.width) > abs(value.translation.height) else { return }
-                        if panStartTime == nil { panStartTime = currentTime }
-                        let delta = value.translation.width / pointsPerSecond
-                        onSeek(snappedTime(max((panStartTime ?? currentTime) - delta, 0)))
-                    }
-                    .onEnded { _ in panStartTime = nil }
-            )
             .overlay(alignment: .topLeading) {
                 Rectangle()
                     .fill(AetherTheme.accent)
@@ -125,10 +126,17 @@ struct TimelinePanel: View {
                 .frame(width: proxy.size.width, height: 35, alignment: .topLeading)
                 .clipped()
                 .contentShape(Rectangle())
-                .onTapGesture { location in
-                    let delta = (location.x - laneWidth / 2) / pointsPerSecond
-                    onSeek(snappedTime(max(currentTime + delta, 0)))
-                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            if rulerStartTime == nil {
+                                rulerStartTime = currentTime + Double(value.startLocation.x - laneWidth / 2) / Double(pointsPerSecond)
+                            }
+                            let delta = Double(value.translation.width) / Double(pointsPerSecond)
+                            onSeek(snappedTime(max((rulerStartTime ?? currentTime) - delta, 0)))
+                        }
+                        .onEnded { _ in rulerStartTime = nil }
+                )
             }
             .frame(width: laneWidth, height: 35)
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
