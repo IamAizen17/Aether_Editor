@@ -46,43 +46,21 @@ enum TimelineAudioScheduler {
 
     static func segments(in composition: TimelineComposition, project: EditorProject) -> [TimelineAudioSegment] {
         var result: [TimelineAudioSegment] = []
-        for layer in composition.layers where layer.isVisible && layer.source == .media {
-            guard let mediaID = layer.sourceMediaID,
-                  let asset = project.media.first(where: { $0.id == mediaID }),
-                  asset.kind == .audio || asset.kind == .video else { continue }
-            let settings = layer.audioSettings ?? TimelineAudioSettings()
-            let clips = layer.clips.isEmpty
-                ? [TimelineClip(id: layer.id, mediaID: mediaID, trackIndex: layer.trackIndex,
-                    startFrame: layer.startFrame, sourceStartFrame: 0, durationFrames: layer.durationFrames)]
-                : layer.clips
-
-            for clip in clips {
-                guard !clip.reversesPlayback, !clip.holdsSourceFrame else { continue }
-                guard clip.startFrame < composition.durationFrames else { continue }
-                let duration = min(max(clip.maximumPlayableDurationFrames, 0), composition.durationFrames - clip.startFrame)
-                guard duration > 0 else { continue }
-                let rate = clip.playbackRate.isFinite ? min(max(clip.playbackRate, 0.05), 16) : 1
-                let sourceDurationValue = (Double(duration) * rate).rounded()
-                guard sourceDurationValue.isFinite, sourceDurationValue < Double(Int.max) else { continue }
-                let fadeIn = min(max(settings.fadeInFrames, 0), duration)
-                let fadeOut = min(max(settings.fadeOutFrames, 0), max(duration - fadeIn, 0))
-                result.append(TimelineAudioSegment(
-                    id: clip.id,
-                    layerID: layer.id,
-                    mediaID: mediaID,
-                    trackIndex: layer.trackIndex,
-                    sourceStartFrame: max(clip.sourceStartFrame, 0),
-                    destinationStartFrame: max(clip.startFrame, 0),
-                    durationFrames: duration,
-                    sourceDurationFrames: max(Int(sourceDurationValue), 1),
-                    playbackRate: rate,
-                    volume: settings.volume.isFinite ? min(max(settings.volume, 0), 4) : 1,
-                    isMuted: settings.isMuted,
-                    fadeInFrames: fadeIn,
-                    fadeOutFrames: fadeOut
-                ))
-            }
-        }
+        var visited = Set<UUID>()
+        appendSegments(
+            in: composition,
+            project: project,
+            rootFrameRate: composition.frameRate,
+            timeOffset: 0,
+            visibleStart: 0,
+            visibleEnd: Double(composition.durationFrames) / Double(composition.frameRate),
+            inheritedVolume: 1,
+            inheritedMute: false,
+            inheritedFadeInSeconds: 0,
+            inheritedFadeOutSeconds: 0,
+            ancestors: &visited,
+            into: &result
+        )
         return result.sorted {
             if $0.destinationStartFrame != $1.destinationStartFrame {
                 return $0.destinationStartFrame < $1.destinationStartFrame
@@ -91,4 +69,128 @@ enum TimelineAudioScheduler {
             return $0.id.uuidString < $1.id.uuidString
         }
     }
+
+    private static func appendSegments(
+        in composition: TimelineComposition,
+        project: EditorProject,
+        rootFrameRate: Int,
+        timeOffset: Double,
+        visibleStart: Double,
+        visibleEnd: Double,
+        inheritedVolume: Double,
+        inheritedMute: Bool,
+        inheritedFadeInSeconds: Double,
+        inheritedFadeOutSeconds: Double,
+        ancestors: inout Set<UUID>,
+        into result: inout [TimelineAudioSegment]
+    ) {
+        guard rootFrameRate > 0, composition.frameRate > 0,
+              !ancestors.contains(composition.id) else { return }
+        ancestors.insert(composition.id)
+        defer { ancestors.remove(composition.id) }
+
+        let frameRate = Double(composition.frameRate)
+        for layer in composition.layers where layer.isVisible {
+            let settings = layer.audioSettings ?? TimelineAudioSettings()
+            let volume = inheritedVolume * (settings.volume.isFinite ? min(max(settings.volume, 0), 4) : 1)
+            let isMuted = inheritedMute || settings.isMuted
+            let fadeInSeconds = max(
+                inheritedFadeInSeconds,
+                Double(max(settings.fadeInFrames, 0)) / frameRate
+            )
+            let fadeOutSeconds = max(
+                inheritedFadeOutSeconds,
+                Double(max(settings.fadeOutFrames, 0)) / frameRate
+            )
+
+            if layer.source == .precomposition, let nestedID = layer.precompositionID,
+               let nested = project.compositions.first(where: { $0.id == nestedID }) {
+                let nestedStart = timeOffset + Double(layer.startFrame) / frameRate
+                let nestedEnd = min(
+                    visibleEnd,
+                    nestedStart + Double(max(layer.durationFrames, 0)) / frameRate
+                )
+                guard nestedEnd > max(visibleStart, nestedStart) else { continue }
+                appendSegments(
+                    in: nested,
+                    project: project,
+                    rootFrameRate: rootFrameRate,
+                    timeOffset: nestedStart,
+                    visibleStart: max(visibleStart, nestedStart),
+                    visibleEnd: nestedEnd,
+                    inheritedVolume: volume,
+                    inheritedMute: isMuted,
+                    inheritedFadeInSeconds: fadeInSeconds,
+                    inheritedFadeOutSeconds: fadeOutSeconds,
+                    ancestors: &ancestors,
+                    into: &result
+                )
+                continue
+            }
+
+            guard layer.source == .media,
+                  let mediaID = layer.sourceMediaID,
+                  let asset = project.media.first(where: { $0.id == mediaID }),
+                  asset.kind == .audio || asset.kind == .video else { continue }
+
+            let clips = layer.clips.isEmpty
+                ? [TimelineClip(id: layer.id, mediaID: mediaID, trackIndex: layer.trackIndex,
+                    startFrame: layer.startFrame, sourceStartFrame: 0, durationFrames: layer.durationFrames)]
+                : layer.clips
+
+            for clip in clips {
+                guard !clip.reversesPlayback, !clip.holdsSourceFrame,
+                      clip.startFrame < composition.durationFrames else { continue }
+                let duration = min(
+                    max(clip.maximumPlayableDurationFrames, 0),
+                    composition.durationFrames - clip.startFrame
+                )
+                guard duration > 0 else { continue }
+                let rate = clip.playbackRate.isFinite ? min(max(clip.playbackRate, 0.05), 16) : 1
+                let localStart = Double(clip.startFrame) / frameRate
+                let localDuration = Double(duration) / frameRate
+                let destinationStartSeconds = timeOffset + localStart
+                let destinationEndSeconds = destinationStartSeconds + localDuration
+                let clippedStart = max(destinationStartSeconds, visibleStart)
+                let clippedEnd = min(destinationEndSeconds, visibleEnd)
+                guard clippedEnd > clippedStart else { continue }
+
+                let trimDeltaSeconds = clippedStart - destinationStartSeconds
+                let sourceStartSeconds = Double(max(clip.sourceStartFrame, 0)) / frameRate + trimDeltaSeconds * rate
+                let destinationStartFrame = max(Int((clippedStart * Double(rootFrameRate)).rounded()), 0)
+                let destinationDurationFrames = max(Int(((clippedEnd - clippedStart) * Double(rootFrameRate)).rounded()), 1)
+                let sourceStartFrame = max(Int((sourceStartSeconds * Double(rootFrameRate)).rounded()), 0)
+                let sourceDurationValue = (Double(destinationDurationFrames) * rate).rounded()
+                guard sourceDurationValue.isFinite, sourceDurationValue < Double(Int.max) else { continue }
+
+                let localFadeIn = Double(min(max(settings.fadeInFrames, 0), duration)) / frameRate
+                let localFadeOut = Double(min(max(settings.fadeOutFrames, 0), duration)) / frameRate
+                let fadeIn = min(
+                    max(Int((max(fadeInSeconds, localFadeIn) * Double(rootFrameRate)).rounded()), 0),
+                    destinationDurationFrames
+                )
+                let fadeOut = min(
+                    max(Int((max(fadeOutSeconds, localFadeOut) * Double(rootFrameRate)).rounded()), 0),
+                    max(destinationDurationFrames - fadeIn, 0)
+                )
+
+                result.append(TimelineAudioSegment(
+                    id: clip.id,
+                    layerID: layer.id,
+                    mediaID: mediaID,
+                    trackIndex: layer.trackIndex,
+                    sourceStartFrame: sourceStartFrame,
+                    destinationStartFrame: destinationStartFrame,
+                    durationFrames: destinationDurationFrames,
+                    sourceDurationFrames: max(Int(sourceDurationValue), 1),
+                    playbackRate: rate,
+                    volume: min(max(volume, 0), 4),
+                    isMuted: isMuted,
+                    fadeInFrames: fadeIn,
+                    fadeOutFrames: fadeOut
+                ))
+            }
+        }
+    }
+
 }
