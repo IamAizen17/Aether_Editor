@@ -48,3 +48,7 @@ The workspace uses a CADisplayLink driver to sample the monotonic composition cl
 Timeline layers can persist bounded volume, mute, fade-in and fade-out settings. The audio scheduler expands media-layer clips into deterministic source/destination frame segments, clamps them to composition duration, accounts for playback rate, and orders simultaneous tracks consistently. AVFoundation track loading, audio-mix construction and live playback integration remain separate work.
 
 Audio scheduling emits source/destination frame segments for visible audio-bearing media layers, including bounded gain, mute, fade and playback-rate metadata. This schedule is a pure model layer; AVFoundation composition building and audible multi-track playback are not yet connected.
+
+
+## AVFoundation audio mix construction
+`TimelineAudioMixer` turns the deterministic audio schedule into an `AVMutableComposition` with one destination audio track per scheduled source segment, clamps source ranges to the asset track, scales each segment to its destination playback rate, and applies gain/mute/fade automation through `AVMutableAudioMix`. The resulting `AVPlayerItem` is not yet connected to the workspace playback driver.
