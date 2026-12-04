@@ -56,7 +56,7 @@ struct ProjectsView: View {
                             Text(sort.rawValue).font(.system(size: 11, weight: .semibold))
                             Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                         }
-                        .foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 11)
+                        .foregroundStyle(AetherTheme.primaryText).padding(.horizontal, 12).padding(.vertical, 11)
                         .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
                     }
@@ -94,7 +94,7 @@ struct ProjectsView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "doc.badge.arrow.up").foregroundStyle(AetherTheme.accent)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Import project file").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                        Text("Import project file").font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
                         Text("Aether Project Files (.aetherpjf). After Effects (.aep) import is planned and not available yet.")
                             .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -167,7 +167,7 @@ struct ProjectsView: View {
                 HStack(spacing: 12) {
                     ProjectThumbnail(project: project, height: 86).frame(width: 94)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(project.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                        Text(project.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(AetherTheme.primaryText).lineLimit(1)
                         Text("\(project.aspectRatioLabel)  ·  \(project.width) × \(project.height)")
                             .font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
                         HStack(spacing: 9) {
