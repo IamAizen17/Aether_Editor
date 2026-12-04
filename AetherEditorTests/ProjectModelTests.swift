@@ -1601,6 +1601,59 @@ final class TimelineAudioSchedulerTests: XCTestCase {
         XCTAssertEqual(segments[0].fadeOutFrames, 10)
     }
 
+    func testAudioSchedulerFlattensNestedPrecompositionTimingAndGain() {
+        let mediaID = UUID()
+        let audioAsset = MediaAsset(originalName: "Nested.m4a", relativePath: "Media/Nested.m4a", kind: .audio)
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 24,
+            sourceStartFrame: 12,
+            durationFrames: 24,
+            sourceDurationFrames: 48
+        )
+        let nestedLayer = TimelineLayer(
+            name: "Nested Audio",
+            trackIndex: 1,
+            source: .media,
+            sourceMediaID: mediaID,
+            clips: [clip],
+            startFrame: 24,
+            durationFrames: 24,
+            audioSettings: TimelineAudioSettings(volume: 0.5)
+        )
+        let nested = TimelineComposition(
+            name: "Nested",
+            width: 100,
+            height: 100,
+            frameRate: 24,
+            durationFrames: 48,
+            layers: [nestedLayer]
+        )
+        let parentLayer = TimelineLayer(
+            name: "Precomp",
+            trackIndex: 4,
+            source: .precomposition,
+            precompositionID: nested.id,
+            startFrame: 30,
+            durationFrames: 60
+        )
+        var project = EditorProject.make(name: "Nested Audio")
+        var parent = project.compositions[0]
+        parent.frameRate = 30
+        parent.durationFrames = 120
+        parent.layers = [parentLayer]
+        project.media = [audioAsset]
+        project.compositions = [parent, nested]
+
+        let segment = TimelineAudioScheduler.segments(in: parent, project: project).first
+        XCTAssertEqual(segment?.destinationStartFrame, 60)
+        XCTAssertEqual(segment?.durationFrames, 30)
+        XCTAssertEqual(segment?.sourceStartFrame, 15)
+        XCTAssertEqual(segment?.sourceDurationFrames, 30)
+        XCTAssertEqual(segment?.volume, 0.5)
+    }
+
     func testAudioSchedulerClampsSegmentsToMeasuredSourceDuration() {
         let mediaID = UUID()
         let clip = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 0,
