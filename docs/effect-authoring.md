@@ -96,7 +96,7 @@ ABI v1 rules:
 
 - Texture 0 is the read-only input.
 - Texture 1 is the write-only output.
-- Both textures have matching dimensions and `.rgba16Float` format.
+- Both textures have matching dimensions. Preview uses `.bgra8Unorm`; final/export uses `.rgba16Float`.
 - Buffer 0 contains 32 Float32 values, in manifest parameter order. Unused slots are zero.
 - Coordinates start at the top-left and are integer pixel coordinates.
 - Pixels are linear-sRGB, premultiplied-alpha RGBA.

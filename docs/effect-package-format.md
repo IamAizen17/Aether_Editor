@@ -63,13 +63,13 @@ kernel void aether_main(
 )
 ```
 
-- **Textures:** slot 0 is read-only input; slot 1 is write-only output. Both are matching-size `.RGBA16Float` textures. In-place processing is not supported.
+- **Textures:** slot 0 is read-only input; slot 1 is write-only output. Dimensions match. Preview execution uses `.BGRA8Unorm` to reduce bandwidth; final/export execution uses `.RGBA16Float` for higher precision. In-place processing is not supported. Both formats retain the same linear-sRGB, premultiplied-alpha channel contract.
 - **Pixels:** coordinates are integer pixel coordinates with the top-left pixel at (0, 0). The host dispatches the output dimensions. Every kernel must bounds-check the output coordinates before reading or writing.
 - **Colour and alpha:** texture values are linear-sRGB, premultiplied-alpha RGBA values. Shaders must preserve that representation unless the effect's documented output semantics explicitly state otherwise.
 - **Parameters:** buffer 0 is exactly 32 contiguous IEEE-754 float32 values. Entries follow the manifest's `parameters` order; unused entries are zero. Parameter indices are stable only within a package version. Values must be finite and within each declared range.
 - **Failure behavior:** invalid ABI metadata or a mismatched function signature rejects the package. Compilation, pipeline creation or command execution failures fail the render request; no partially written output is published.
 
-A package is not considered renderable merely because its metadata validates or its source compiles. The current runtime converts Core Image frames to matching RGBA16Float Metal textures, dispatches package kernels as ordered render-graph nodes, materializes output before pooled texture reuse, and rejects failed package execution without publishing a partial frame.
+A package is not considered renderable merely because its metadata validates or its source compiles. The runtime converts Core Image frames to matching-size Metal textures using the preview or final format, batches each layer's package-effect stack into one command buffer, and awaits GPU completion asynchronously. Intermediate textures are recycled only after completion; the final output texture remains retained by its CIImage until the composition frame is materialized. Failed package execution rejects the frame instead of publishing a partial result.
 
 ## Validation and limits
 
