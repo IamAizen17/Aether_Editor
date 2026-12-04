@@ -71,6 +71,8 @@ struct EditorWorkspaceView: View {
     @State private var audioMixTask: Task<Void, Never>?
     @State private var audioExtractionTask: Task<Void, Never>?
     @State private var audioExtractionGeneration = UUID()
+    @State private var audioWaveforms: [UUID: AudioWaveformData] = [:]
+    @State private var waveformTasks: [UUID: Task<Void, Never>] = [:]
     @State private var audioMixGeneration = UUID()
     @State private var audioMixSignature: String?
     @State private var audioMixPendingSignature: String?
@@ -418,6 +420,9 @@ struct EditorWorkspaceView: View {
             frameCache.removeAll()
             frameCompositor.releaseResources()
         }
+        .onAppear { loadAudioWaveforms() }
+        .onChange(of: project.media.map(\.id)) { _ in loadAudioWaveforms() }
+        .onChange(of: activeCompositionID) { _ in loadAudioWaveforms() }
         .onChange(of: scenePhase, perform: handleScenePhase)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification), perform: handleAudioSessionInterruption)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification), perform: handleAudioRouteChange)
@@ -514,6 +519,9 @@ struct EditorWorkspaceView: View {
         audioExtractionTask?.cancel()
         audioExtractionTask = nil
         audioExtractionGeneration = UUID()
+        for task in waveformTasks.values { task.cancel() }
+        waveformTasks.removeAll()
+        audioWaveforms.removeAll()
         audioMixGeneration = UUID()
         audioMixSignature = nil
         audioMixPendingSignature = nil
@@ -1072,6 +1080,7 @@ struct EditorWorkspaceView: View {
             showKeyframeTracks: showKeyframeTracks,
             markers: project.markers,
             keyframes: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.displayKeyframes ?? [],
+            waveforms: audioWaveforms,
             currentTime: $currentTime,
             duration: timelineDuration,
             frameRate: project.frameRate,
@@ -2403,6 +2412,38 @@ struct EditorWorkspaceView: View {
         showingImportSourceDialog = true
     }
 
+    private func loadAudioWaveforms() {
+        let activeAudioIDs = Set((activeComposition?.layers ?? []).compactMap { layer -> UUID? in
+            guard layer.source == .media,
+                  let mediaID = layer.sourceMediaID,
+                  project.media.first(where: { $0.id == mediaID })?.kind == .audio else { return nil }
+            return mediaID
+        })
+
+        for id in Array(waveformTasks.keys) where !activeAudioIDs.contains(id) {
+            waveformTasks[id]?.cancel()
+            waveformTasks[id] = nil
+            audioWaveforms[id] = nil
+        }
+
+        for mediaID in activeAudioIDs where audioWaveforms[mediaID] == nil && waveformTasks[mediaID] == nil {
+            guard let asset = project.media.first(where: { $0.id == mediaID }),
+                  let url = try? repository.mediaURL(for: asset, projectID: project.id) else { continue }
+            waveformTasks[mediaID] = Task { @MainActor in
+                do {
+                    let waveform = try await AudioWaveformService().waveform(for: url)
+                    guard !Task.isCancelled else { return }
+                    audioWaveforms[mediaID] = waveform
+                } catch {
+                    if !Task.isCancelled {
+                        audioWaveforms[mediaID] = nil
+                    }
+                }
+                waveformTasks[mediaID] = nil
+            }
+        }
+    }
+
     private func extractAudioFromSelectedVideo() {
         guard let videoAsset = selectedAsset, videoAsset.kind == .video,
               let mediaRecord = project.media.first(where: { $0.id == videoAsset.id }),
@@ -2487,6 +2528,7 @@ struct EditorWorkspaceView: View {
                 isSelectionMode = false
                 store.save(project)
                 refreshAudioMix()
+                loadAudioWaveforms()
                 refreshCompositionPreview(idle: false)
                 showNotice("Audio extracted to a new track. The original video layer's audio has been muted to prevent duplicate playback.")
             } catch {
