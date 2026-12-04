@@ -252,7 +252,11 @@ final class EffectPackageService {
         guard let shaderSource = String(data: shaderData, encoding: .utf8) else {
             throw EffectPackageError.invalidPackage("shader.metal must be UTF-8 text.")
         }
-        return try EffectPackageValidator.decodeAndValidate(manifestData: manifestData, shaderSource: shaderSource)
+        let manifest = try EffectPackageValidator.decodeAndValidate(manifestData: manifestData, shaderSource: shaderSource)
+        if let previewFile = manifest.previewFile, !names.contains(previewFile) {
+            throw EffectPackageError.invalidPackage("The manifest declares a preview image that is missing from the package.")
+        }
+        return manifest
     }
 
     func compile(at packageURL: URL) throws -> CompiledEffectPackage {
