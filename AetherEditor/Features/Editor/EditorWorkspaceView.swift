@@ -170,6 +170,7 @@ struct EditorWorkspaceView: View {
     private var selectedAsset: MediaAsset? { timelineMedia.first { $0.id == selectedAssetID } }
     private var selectedAssets: [MediaAsset] { timelineMedia.filter { selectedAssetIDs.contains($0.id) } }
     private var currentFrame: Int { TimelineTimebase.frame(for: currentTime, frameRate: activeComposition?.frameRate ?? project.frameRate) }
+    private var soloLayerID: UUID? { layerSolo ? selectedAssetID : nil }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
     private var timelineDuration: Double {
         let frames = activeComposition?.durationFrames ?? project.clips.map(\.endFrame).max() ?? 0
@@ -952,7 +953,13 @@ struct EditorWorkspaceView: View {
 
     private var activeCompositionFrame: UIImage? {
         guard let composition = activeComposition else { return nil }
-        return previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: composition.id, revision: composition.revision, frame: currentFrame, cacheVariant: TimelineFrameCompositor.cacheVariant(for: composition, project: project))
+        return previewCache.cachedPrecompositionFrame(
+            projectID: project.id,
+            compositionID: composition.id,
+            revision: composition.revision,
+            frame: currentFrame,
+            cacheVariant: TimelineFrameCompositor.cacheVariant(for: composition, project: project, soloLayerID: soloLayerID)
+        )
     }
 
     private var preview: some View {
@@ -1911,8 +1918,11 @@ struct EditorWorkspaceView: View {
                 return
             }
 
-            var targets: [UUID: (TimelineComposition, Int)] = [active.id: (active, activeFrame)]
-            for layer in active.layers {
+            let soloLayerID = self.soloLayerID
+            var targets: [UUID: (TimelineComposition, Int, UUID?)] = [
+                active.id: (active, activeFrame, soloLayerID)
+            ]
+            for layer in active.layers where soloLayerID == nil || layer.id == soloLayerID {
                 guard let childID = layer.precompositionID,
                       let child = snapshot.compositions.first(where: { $0.id == childID }) else { continue }
                 let parentLocalFrame = max(activeFrame - layer.startFrame, 0)
@@ -1922,7 +1932,7 @@ struct EditorWorkspaceView: View {
                     nestedFrameRate: child.frameRate,
                     nestedDurationFrames: child.durationFrames
                 )
-                targets[childID] = (child, childFrame)
+                targets[childID] = (child, childFrame, nil)
             }
 
             var childID = activeID
@@ -1939,15 +1949,20 @@ struct EditorWorkspaceView: View {
                 )
                 let frameInParent = parentLayer.startFrame + parentLocalFrame
                 if parent.id != rootID {
-                    targets[parent.id] = (parent, frameInParent)
+                    targets[parent.id] = (parent, frameInParent, nil)
                 }
                 frameInChild = frameInParent
                 childComposition = parent
                 childID = parent.id
             }
 
+            let orderedTargets = targets.values.sorted {
+                if $0.0.id == active.id { return true }
+                if $1.0.id == active.id { return false }
+                return $0.0.id.uuidString < $1.0.id.uuidString
+            }
             let compositor = frameCompositor
-            for (_, target) in targets {
+            for target in orderedTargets {
                 if Task.isCancelled { break }
                 let composition = target.0
                 let startFrame = min(max(target.1, 0), max(composition.durationFrames - 1, 0))
@@ -1960,7 +1975,8 @@ struct EditorWorkspaceView: View {
                     startFrame: startFrame,
                     frameCount: composition.id == active.id
                         ? (playbackDriver.isPlaying ? 6 : 1)
-                        : (cacheEnabled ? (idle ? 8 : (playbackDriver.isPlaying ? 6 : 2)) : 1)
+                        : (cacheEnabled ? (idle ? 8 : (playbackDriver.isPlaying ? 6 : 2)) : 1),
+                    soloLayerID: target.2
                 )
             }
             compositionPrefetchTask = nil
