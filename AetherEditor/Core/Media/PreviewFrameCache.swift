@@ -19,9 +19,11 @@ final class PreviewFrameCache: ObservableObject {
         memory.countLimit = 36
         memory.totalCostLimit = 96 * 1024 * 1024
         memoryWarningObserver = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.memory.removeAllObjects()
-            self?.mediaFrameKeys.removeAll()
-            self?.precompositionFrameKeys.removeAll()
+            Task { @MainActor [weak self] in
+                self?.memory.removeAllObjects()
+                self?.mediaFrameKeys.removeAll()
+                self?.precompositionFrameKeys.removeAll()
+            }
         }
     }
 
@@ -63,8 +65,7 @@ final class PreviewFrameCache: ObservableObject {
             metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision == revision && !range.contains(metadata.frame) ? key : nil
         }
         for key in staleKeys {
-            let frameText = key.components(separatedBy: "-f").last ?? ""
-            if let frame = Int(frameText), !range.contains(frame) {
+            if !range.contains(metadata.frame) {
                 memory.removeObject(forKey: key as NSString)
                 precompositionFrameKeys.removeValue(forKey: key)
             }
@@ -157,7 +158,7 @@ final class PreviewFrameCache: ObservableObject {
         let url = directory.appendingPathComponent("\(max(frame, 0)).jpg")
         guard let image = UIImage(contentsOfFile: url.path) else { return nil }
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
-        precompositionFrameKeys[key] = (projectID, compositionID, revision)
+        precompositionFrameKeys[key] = (projectID, compositionID, revision, max(frame, 0))
         return image
     }
 

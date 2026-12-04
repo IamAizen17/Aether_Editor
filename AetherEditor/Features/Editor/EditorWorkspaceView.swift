@@ -1320,8 +1320,8 @@ struct EditorWorkspaceView: View {
         let frameRate = project.frameRate
         loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / Double(max(frameRate, 1)), preferredTimescale: 600), queue: .main) { time in
             let seconds = time.seconds
+            let sourceFrame = seconds.isFinite ? TimelineTimebase.frame(for: seconds, frameRate: frameRate) : 0
             if seconds.isFinite {
-                let sourceFrame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
                 let localFrames = max(sourceFrame - (selectedClip?.sourceStartFrame ?? 0), 0)
                 let compositionFrame = (selectedClip?.startFrame ?? 0) + Int((Double(localFrames) / (selectedClip?.playbackRate ?? 1)).rounded())
                 currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate)
@@ -1768,10 +1768,11 @@ struct EditorWorkspaceView: View {
 
     private func updateSelectedLayerEffects(_ effects: [TimelineEffect]) {
         guard let id = selectedAssetID,
-              let index = project.compositions.firstIndex(where: { $0.id == activeCompositionID }),
+              let compositionID = activeCompositionID ?? project.rootCompositionID,
+              let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
         project.compositions[index].layers[layerIndex].effects = effects
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: activeCompositionID)
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         schedulePrecompositionPrefetch()
     }
