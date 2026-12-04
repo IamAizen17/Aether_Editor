@@ -139,3 +139,5 @@
 - Migrated all seven built-in GPU effects to bundled manifest/Metal packages. Existing TimelineEffectKind project data now resolves to package IDs on Metal; Core Image remains only as CPU compatibility fallback.
 
 - Added a frame-by-frame H.264 MP4 composition export service with progress, cancellation, resolution-aware nested rendering and source-frame cache isolation.
+
+- Connected the composition export sheet with resolution/frame-rate/quality selection, live progress, cancellation, MP4 sharing and Photos save.
