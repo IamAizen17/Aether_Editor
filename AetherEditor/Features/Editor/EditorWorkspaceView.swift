@@ -237,7 +237,7 @@ struct EditorWorkspaceView: View {
                 }
             }
             .onChange(of: cacheFramesWhenIdle) { enabled in
-                if enabled { scheduleSelectedFramePrefetch(idle: true) }
+                if enabled { scheduleSelectedFramePrefetch(idle: true); schedulePrecompositionPrefetch() }
                 else {
                     previewCache.cancelPrefetch()
                     compositionPrefetchTask?.cancel()
@@ -391,7 +391,8 @@ struct EditorWorkspaceView: View {
                     textContent: selectedLayerTextBinding,
                     currentFrame: currentFrame,
                     frameRate: activeComposition?.frameRate ?? project.frameRate,
-                    onAddKeyframe: { addCurrentKeyframe(interpolation: $0) }
+                    onAddKeyframe: { addCurrentKeyframe(interpolation: $0) },
+                    onCommitChanges: commitSelectedLayerChanges
                 )
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
@@ -1406,7 +1407,8 @@ struct EditorWorkspaceView: View {
     }
 
     private func schedulePrecompositionPrefetch(idle: Bool = true) {
-        guard cacheFramesWhenIdle, compositionPrefetchTask == nil, let active = activeComposition else { return }
+        guard compositionPrefetchTask == nil, let active = activeComposition else { return }
+        let cacheEnabled = cacheFramesWhenIdle
         let snapshot = project
         let projectID = project.id
         let rootID = project.rootCompositionID
@@ -1414,8 +1416,8 @@ struct EditorWorkspaceView: View {
         let activeFrame = currentFrame
 
         compositionPrefetchTask = Task { @MainActor in
-            if idle { try? await Task.sleep(nanoseconds: 900_000_000) }
-            guard !Task.isCancelled, cacheFramesWhenIdle, project.id == projectID else {
+            if idle && cacheEnabled { try? await Task.sleep(nanoseconds: 900_000_000) }
+            guard !Task.isCancelled, project.id == projectID else {
                 compositionPrefetchTask = nil
                 return
             }
@@ -1452,7 +1454,7 @@ struct EditorWorkspaceView: View {
                     repository: repository,
                     cache: previewCache,
                     startFrame: startFrame,
-                    frameCount: idle ? 48 : 24
+                    frameCount: cacheEnabled ? (idle ? 48 : 24) : 1
                 )
             }
             compositionPrefetchTask = nil
@@ -1541,6 +1543,12 @@ struct EditorWorkspaceView: View {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         update(&project.compositions[compositionIndex].layers[layerIndex])
+    }
+
+    private func commitSelectedLayerChanges() {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        compositionPrefetchTask?.cancel()
+        compositionPrefetchTask = nil
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         schedulePrecompositionPrefetch()

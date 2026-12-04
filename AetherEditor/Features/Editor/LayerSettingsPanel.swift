@@ -8,6 +8,7 @@ struct LayerSettingsPanel: View {
     let currentFrame: Int
     let frameRate: Int
     let onAddKeyframe: (TimelineInterpolation) -> Void
+    let onCommitChanges: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var interpolation: TimelineInterpolation = .easeInOut
 
@@ -20,7 +21,7 @@ struct LayerSettingsPanel: View {
                     Text(asset.originalName).font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText).lineLimit(1)
                 }
                 Spacer()
-                Button("Done") { dismiss() }.font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.accent)
+                Button("Done") { onCommitChanges(); dismiss() }.font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.accent)
             }
             .padding(.horizontal, 18)
             ScrollView {
@@ -37,14 +38,15 @@ struct LayerSettingsPanel: View {
 
                     sectionTitle("TRANSFORM")
                     VStack(spacing: 13) {
-                        TransformValueControl(title: "Position X", value: $transform.positionX, range: -2000...2000, step: 1, suffix: "px")
-                        TransformValueControl(title: "Position Y", value: $transform.positionY, range: -2000...2000, step: 1, suffix: "px")
-                        TransformValueControl(title: "Scale X", value: $transform.scaleX, range: 0...400, step: 1, suffix: "%")
-                        TransformValueControl(title: "Scale Y", value: $transform.scaleY, range: 0...400, step: 1, suffix: "%")
-                        TransformValueControl(title: "Rotation", value: $transform.rotation, range: -360...360, step: 0.1, suffix: "°")
-                        TransformValueControl(title: "Opacity", value: $transform.opacity, range: 0...100, step: 1, suffix: "%")
+                        TransformValueControl(title: "Position X", value: $transform.positionX, range: -2000...2000, step: 1, suffix: "px", onCommit: onCommitChanges)
+                        TransformValueControl(title: "Position Y", value: $transform.positionY, range: -2000...2000, step: 1, suffix: "px", onCommit: onCommitChanges)
+                        TransformValueControl(title: "Scale X", value: $transform.scaleX, range: 0...400, step: 1, suffix: "%", onCommit: onCommitChanges)
+                        TransformValueControl(title: "Scale Y", value: $transform.scaleY, range: 0...400, step: 1, suffix: "%", onCommit: onCommitChanges)
+                        TransformValueControl(title: "Rotation", value: $transform.rotation, range: -360...360, step: 0.1, suffix: "°", onCommit: onCommitChanges)
+                        TransformValueControl(title: "Opacity", value: $transform.opacity, range: 0...100, step: 1, suffix: "%", onCommit: onCommitChanges)
                         Button {
                             transform = .identity
+                            onCommitChanges()
                         } label: {
                             Label("Reset Transform", systemImage: "arrow.counterclockwise")
                                 .font(.system(size: 10, weight: .semibold))
@@ -93,12 +95,13 @@ struct LayerSettingsPanel: View {
                     if shape != nil {
                         sectionTitle("SHAPE")
                         VStack(spacing: 12) {
-                            TransformValueControl(title: "Width", value: shapeWidth, range: 1...3840, step: 1, suffix: "px")
-                            TransformValueControl(title: "Height", value: shapeHeight, range: 1...3840, step: 1, suffix: "px")
+                            TransformValueControl(title: "Width", value: shapeWidth, range: 1...3840, step: 1, suffix: "px", onCommit: onCommitChanges)
+                            TransformValueControl(title: "Height", value: shapeHeight, range: 1...3840, step: 1, suffix: "px", onCommit: onCommitChanges)
                             Menu {
                                 ForEach(["#57E99A", "#FFFFFF", "#FF5B5B", "#5C9DFF", "#FFD166", "#111111"], id: \.self) { color in
                                     Button {
                                         shape?.fillHex = color
+                                        onCommitChanges()
                                     } label: {
                                         Label(color, systemImage: shape?.fillHex == color ? "checkmark.circle.fill" : "circle.fill")
                                     }
@@ -124,6 +127,7 @@ struct LayerSettingsPanel: View {
                             .font(.system(size: 13))
                             .padding(12)
                             .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                            .onSubmit(onCommitChanges)
                     }
                 }
                 .padding(18)
@@ -131,6 +135,7 @@ struct LayerSettingsPanel: View {
         }
         .background(AetherTheme.background)
         .preferredColorScheme(.dark)
+        .onDisappear(perform: onCommitChanges)
     }
 
     private var shapeWidth: Binding<Double> {
@@ -164,6 +169,7 @@ private struct TransformValueControl: View {
     let range: ClosedRange<Double>
     let step: Double
     let suffix: String
+    var onCommit: () -> Void = {}
 
     private var progress: CGFloat {
         CGFloat((value - range.lowerBound) / max(range.upperBound - range.lowerBound, 0.0001))
@@ -177,7 +183,6 @@ private struct TransformValueControl: View {
                 Text("\(value, specifier: "%.1f")\(suffix)")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(AetherTheme.primaryText)
-                    .contentTransition(.numericText())
             }
             GeometryReader { geometry in
                 let width = max(geometry.size.width - 14, 1)
@@ -197,6 +202,7 @@ private struct TransformValueControl: View {
                             let raw = range.lowerBound + Double(fraction) * (range.upperBound - range.lowerBound)
                             value = min(max((raw / step).rounded() * step, range.lowerBound), range.upperBound)
                         }
+                        .onEnded { _ in onCommit() }
                 )
             }
             .frame(height: 18)
