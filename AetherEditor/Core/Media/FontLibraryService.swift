@@ -35,7 +35,7 @@ final class FontLibraryService: ObservableObject {
             for font in fonts {
                 let url = rootDirectory.appendingPathComponent(font.fileName)
                 guard fileManager.fileExists(atPath: url.path) else { continue }
-                register(url)
+                _ = register(url)
             }
         } catch {
             fonts = []
