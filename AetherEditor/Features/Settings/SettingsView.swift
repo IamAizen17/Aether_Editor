@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage("aether.defaults.fps") private var frameRate = 30
     @AppStorage("aether.defaults.background") private var background = "#080B0C"
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
+    @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
     @AppStorage("aether.app.language") private var language = "system"
     @AppStorage("aether.theme") private var theme = "Aether Default"
     @AppStorage("aether.theme.background") private var customThemeBackground = "#080B0C"
@@ -113,6 +114,22 @@ struct SettingsView: View {
                             AetherColorPicker(title: "Accent", hex: $customThemeAccent)
                         }
                     }
+                }
+
+                section("EDITING", "Choose how the timeline behaves when a layer is selected.") {
+                    Toggle(isOn: $showAllLayersWhenSelected) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Show All Layers")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AetherTheme.primaryText)
+                            Text("Keep every layer visible and highlight the active layer. Turn this off to focus the timeline on the active layer only.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AetherTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(AetherTheme.accent)
+                    .accessibilityLabel("Show all timeline layers when a layer is selected")
                 }
 
                 section("PREFERENCES", "Application-level display preferences.") {
