@@ -942,3 +942,24 @@ final class RenderRequestCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.isCurrent(second))
     }
 }
+
+
+@MainActor
+final class PreviewFrameCacheVariantTests: XCTestCase {
+    func testPrecompositionFramesAreIsolatedByOutputVariant() {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1")
+        XCTAssertNotNil(cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
+        XCTAssertNil(cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w16-h16-linear-srgb-v1"))
+        cache.close(projectID: projectID)
+    }
+}

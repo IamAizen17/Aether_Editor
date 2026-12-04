@@ -70,16 +70,21 @@ final class PreviewFrameCache: ObservableObject {
             memory.removeObject(forKey: key as NSString)
             precompositionFrameKeys.removeValue(forKey: key)
         }
-        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant),
-              let files = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return }
+        let files = (try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         for file in files where file.pathExtension.lowercased() == "jpg" {
             guard let frame = Int(file.deletingPathExtension().lastPathComponent), !range.contains(frame) else { continue }
             try? fileManager.removeItem(at: file)
         }
-        if let revisionDirectory = directory.deletingLastPathComponent() as URL? {
-            let legacyFiles = (try? fileManager.contentsOfDirectory(at: revisionDirectory, includingPropertiesForKeys: nil)) ?? []
-            for file in legacyFiles where file.pathExtension.lowercased() == "jpg" { try? fileManager.removeItem(at: file) }
-            for child in legacyFiles where child.hasDirectoryPath && child.lastPathComponent != variant { try? fileManager.removeItem(at: child) }
+        let revisionDirectory = directory.deletingLastPathComponent()
+        let revisionFiles = (try? fileManager.contentsOfDirectory(at: revisionDirectory, includingPropertiesForKeys: nil)) ?? []
+        for child in revisionFiles {
+            if child.pathExtension.lowercased() == "jpg" {
+                try? fileManager.removeItem(at: child)
+            } else if child.lastPathComponent != variant,
+                      (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                try? fileManager.removeItem(at: child)
+            }
         }
     }
 
