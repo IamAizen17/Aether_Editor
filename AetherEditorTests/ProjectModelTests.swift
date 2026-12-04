@@ -1142,6 +1142,7 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         let clip = try JSONDecoder().decode(TimelineClip.self, from: json)
         XCTAssertFalse(clip.reversesPlayback)
         XCTAssertFalse(clip.holdsSourceFrame)
+        XCTAssertNil(clip.sourceDurationFrames)
     }
 
     func testTimelineClipPersistsReverseAndHoldFlags() throws {
@@ -1176,6 +1177,25 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 12), 16)
         XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 15), 10)
         XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 16))
+    }
+
+    func testSourceFrameStopsAtMeasuredSourceDuration() {
+        let mediaID = UUID()
+        let clip = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 0,
+            sourceStartFrame: 8, durationFrames: 6, sourceDurationFrames: 10)
+        let layer = TimelineLayer(name: "Trimmed Source", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 6)
+
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 0), 8)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 1), 9)
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 2))
+    }
+
+    func testTrimEndClampsToMeasuredSourceDuration() {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 4,
+            sourceStartFrame: 8, durationFrames: 10, sourceDurationFrames: 10)
+        let trimmed = try! XCTUnwrap(TimelineEngine.trimEnd(clip, to: 30))
+        XCTAssertEqual(trimmed.durationFrames, 2)
     }
 
     func testReverseClipTrimAndSplitAdvanceSourceBackward() {
@@ -1427,6 +1447,25 @@ final class TimelineAudioSchedulerTests: XCTestCase {
         XCTAssertEqual(segments[0].volume, 0.6, accuracy: 0.0001)
         XCTAssertEqual(segments[0].fadeInFrames, 8)
         XCTAssertEqual(segments[0].fadeOutFrames, 10)
+    }
+
+    func testAudioSchedulerClampsSegmentsToMeasuredSourceDuration() {
+        let mediaID = UUID()
+        let clip = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 0,
+            sourceStartFrame: 8, durationFrames: 10, sourceDurationFrames: 10)
+        let layer = TimelineLayer(name: "Bounded Audio", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 10)
+        let asset = MediaAsset(id: mediaID, originalName: "Audio.m4a", relativePath: "Audio.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Bounded Audio")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 10
+        composition.layers = [layer]
+        project.compositions = [composition]
+
+        let segment = try! XCTUnwrap(TimelineAudioScheduler.segments(in: composition, project: project).first)
+        XCTAssertEqual(segment.durationFrames, 2)
+        XCTAssertEqual(segment.sourceDurationFrames, 2)
     }
 
     func testAudioSchedulerOmitsReverseAndHeldClipsUntilTimeStretchSupportExists() {
