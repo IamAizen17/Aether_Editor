@@ -15,12 +15,13 @@ struct ShapePickerPanel: View {
                             dismiss()
                         } label: {
                             VStack(spacing: 9) {
-                                Image(systemName: kind.symbol)
-                                    .font(.system(size: 23, weight: .medium))
-                                    .symbolRenderingMode(.hierarchical)
-                                    .foregroundStyle(AetherTheme.accent)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 46)
+                                TimelineShapePreview(
+                                    shape: TimelineShape(kind: kind, width: 80, height: 80),
+                                    width: 34,
+                                    height: 34
+                                )
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
                                 Text(kind.title)
                                     .font(.system(size: 9, weight: .semibold))
                                     .foregroundStyle(AetherTheme.primaryText)
