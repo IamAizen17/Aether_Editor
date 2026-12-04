@@ -81,9 +81,10 @@ final class MetalPackageEffectExecutor {
               let pool = context.texturePool else { throw MetalExecutionError.deviceUnavailable }
 
         let input = try bridge.makeInputTexture(from: image, context: context)
-        var ownedTextures: [MTLTexture] = [input]
+        var recyclableTextures: [MTLTexture] = [input]
+        var outputTextures: [MTLTexture] = []
         var parameterBuffers: [MTLBuffer] = []
-        defer { ownedTextures.forEach { pool.recycle($0) } }
+        defer { recyclableTextures.forEach { pool.recycle($0) } }
 
         let commandBuffer = try dispatcher.makeCommandBuffer()
         var current = input
@@ -105,7 +106,7 @@ final class MetalPackageEffectExecutor {
                 usage: [.shaderRead, .shaderWrite],
                 storageMode: .private
             ) else { throw MetalTextureBridgeError.textureAllocationFailed }
-            ownedTextures.append(output)
+            outputTextures.append(output)
             let buffer: MTLBuffer? = parameters.withUnsafeBytes { bytes in
                 guard let address = bytes.baseAddress else { return nil }
                 return device.makeBuffer(bytes: address, length: bytes.count, options: .storageModeShared)
@@ -126,11 +127,7 @@ final class MetalPackageEffectExecutor {
 
         commandBuffer.commit()
         try dispatcher.waitForCompletion(commandBuffer)
-        let outputImage = try bridge.makeImage(from: current)
-        let bounds = CGRect(x: 0, y: 0, width: current.width, height: current.height)
-        guard let cgImage = context.metalImageContext?.createCGImage(outputImage, from: bounds) else {
-            throw MetalTextureBridgeError.imageConversionFailed
-        }
-        return CIImage(cgImage: cgImage)
+        recyclableTextures.append(contentsOf: outputTextures.dropLast())
+        return try bridge.makeImage(from: current)
     }
 }

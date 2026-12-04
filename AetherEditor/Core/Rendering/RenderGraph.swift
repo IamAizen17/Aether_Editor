@@ -41,8 +41,12 @@ final class AetherRenderEngine {
     func render(input: CIImage, graph: RenderGraph, context: RenderContext) -> CGImage? {
         try? renderThrowing(input: input, graph: graph, context: context)
     }
+    func renderImageThrowing(input: CIImage, graph: RenderGraph, context: RenderContext) throws -> CIImage {
+        try graph.executeThrowing(input: input, context: context, packageExecutor: packageExecutor)
+    }
+
     func renderThrowing(input: CIImage, graph: RenderGraph, context: RenderContext) throws -> CGImage? {
-        let output = try graph.executeThrowing(input: input, context: context, packageExecutor: packageExecutor)
+        let output = try renderImageThrowing(input: input, graph: graph, context: context)
         let extent = output.extent.integral
         guard !extent.isNull, !extent.isInfinite, extent.width > 0, extent.height > 0 else { return nil }
         return context.imageContext.createCGImage(output, from: extent)

@@ -47,11 +47,36 @@ final class MetalEffectRenderer {
     ) throws -> UIImage? {
         guard let cgImage = image.cgImage else { return nil }
         let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
-        let useMetalPackages = backend != .cpu && deviceManager.isGPUAvailable
+        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context)
+        guard let rendered = try renderEngine.renderThrowing(
+            input: CIImage(cgImage: cgImage),
+            graph: graph,
+            context: context
+        ) else { return nil }
+        return UIImage(cgImage: rendered, scale: image.scale, orientation: image.imageOrientation)
+    }
+
+    func renderImageThrowing(
+        image: CIImage,
+        effects: [TimelineEffect],
+        packageEffects: [PackageEffectNode] = [],
+        backend: RenderingBackend = .automatic,
+        textureQuality: MetalTextureQuality = .preview
+    ) throws -> CIImage {
+        let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
+        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context)
+        return try renderEngine.renderImageThrowing(input: image, graph: graph, context: context)
+    }
+
+    private func makeGraph(
+        effects: [TimelineEffect],
+        packageEffects: [PackageEffectNode],
+        context: RenderContext
+    ) throws -> RenderGraph {
+        let useMetalPackages = context.backend != .cpu && deviceManager.isGPUAvailable
         if !packageEffects.isEmpty && !useMetalPackages {
             throw EffectPackageError.missingMetalDevice
         }
-
         var graph = RenderGraph()
         if useMetalPackages {
             let packages = try builtInEffectPackages()
@@ -68,19 +93,10 @@ final class MetalEffectRenderer {
         } else {
             appendLegacyCoreImageEffects(effects, to: &graph)
         }
-
         for packageEffect in packageEffects {
             graph.appendPackageEffect(packageEffect.package, overrides: packageEffect.parameterOverrides)
         }
-
-        guard let rendered = try renderEngine.renderThrowing(
-            input: CIImage(cgImage: cgImage),
-            graph: graph,
-            context: context
-        ) else {
-            return nil
-        }
-        return UIImage(cgImage: rendered, scale: image.scale, orientation: image.imageOrientation)
+        return graph
     }
 
     private func builtInEffectPackages() throws -> [String: CompiledEffectPackage] {
