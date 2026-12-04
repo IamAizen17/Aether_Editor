@@ -20,7 +20,7 @@ This file is the durable project task tracker. Keep it current whenever work sta
 - [x] Confirm the repository had no application source before this feature branch.
 - [x] Create isolated implementation branch: `feature/aether-ios-foundation`.
 - [x] Establish a native SwiftUI iOS/iPadOS app target with iOS 16.0 deployment target.
-- [ ] Build and run the app with Xcode on a supported Apple development environment. The first CI run failed on commit `a732cde`; the project configuration-list reference was corrected in the following commit. A fresh CI result is still required.
+- [ ] Build and run the app with Xcode on a supported Apple development environment. The first compile exposed an invalid SwiftUI dismiss environment declaration in `EditorWorkspaceView`; this was corrected in commit `4d8f489`. A fresh CI result is still required.
 
 ## Product and platform decisions
 

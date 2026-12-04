@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 struct EditorWorkspaceView: View {
     @EnvironmentObject private var store: ProjectStore
-    @Environment(.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State var project: EditorProject
     @State private var showingImporter = false
     @State private var importError: String?
