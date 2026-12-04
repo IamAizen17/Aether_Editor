@@ -13,8 +13,11 @@ struct TimelinePanel: View {
     var duration: Double
     var frameRate: Int
     var onSeek: (Double) -> Void
+    var onMoveClip: (UUID, Int, Bool) -> Void
 
-    @State private var scrubStartTime: Double?
+    @State private var panStartTime: Double?
+    @State private var draggingClipID: UUID?
+    @State private var clipDragStartFrame: Int?
 
     private let labelWidth: CGFloat = 112
     private let pointsPerSecond: CGFloat = 68.0 / 30.0
@@ -48,6 +51,16 @@ struct TimelinePanel: View {
                     }
                 }
             }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        guard draggingClipID == nil, abs(value.translation.width) > abs(value.translation.height) else { return }
+                        if panStartTime == nil { panStartTime = currentTime }
+                        let delta = value.translation.width / pointsPerSecond
+                        onSeek(snappedTime(max((panStartTime ?? currentTime) - delta, 0)))
+                    }
+                    .onEnded { _ in panStartTime = nil }
+            )
             .overlay(alignment: .topLeading) {
                 Rectangle()
                     .fill(AetherTheme.accent)
@@ -112,16 +125,10 @@ struct TimelinePanel: View {
                 .frame(width: proxy.size.width, height: 35, alignment: .topLeading)
                 .clipped()
                 .contentShape(Rectangle())
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            if scrubStartTime == nil { scrubStartTime = currentTime }
-                            let delta = (value.location.x - laneWidth / 2) / pointsPerSecond
-                            let raw = max((scrubStartTime ?? currentTime) + delta, 0)
-                            onSeek(snappedTime(raw))
-                        }
-                        .onEnded { _ in scrubStartTime = nil }
-                )
+                .onTapGesture { location in
+                    let delta = (location.x - laneWidth / 2) / pointsPerSecond
+                    onSeek(snappedTime(max(currentTime + delta, 0)))
+                }
             }
             .frame(width: laneWidth, height: 35)
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
@@ -193,9 +200,35 @@ struct TimelinePanel: View {
                                 .padding(.horizontal, 8)
                             }
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.32), lineWidth: selected ? 1.4 : 0.8))
+                            .overlay(alignment: .leading) { Capsule().fill(tint).frame(width: 4, height: 19).padding(.leading, 1) }
+                            .overlay(alignment: .trailing) { Capsule().fill(tint).frame(width: 4, height: 19).padding(.trailing, 1) }
                             .offset(x: clipOffset)
                             .contentShape(Rectangle())
                             .onTapGesture { selectLayer(asset.id) }
+                            .gesture(
+                                DragGesture(minimumDistance: 5)
+                                    .onChanged { value in
+                                        guard !isSelectedLayerLocked else { return }
+                                        if draggingClipID != clip.id {
+                                            draggingClipID = clip.id
+                                            clipDragStartFrame = clip.startFrame
+                                        }
+                                        guard draggingClipID == clip.id, let origin = clipDragStartFrame else { return }
+                                        let delta = Int((value.translation.width / pointsPerSecond * CGFloat(TimelineTimebase.normalizedFrameRate(frameRate))).rounded())
+                                        let candidates = markers.map(\.frame) + self.clips.filter { $0.id != clip.id }.flatMap { [$0.startFrame, $0.endFrame] }
+                                        let target = TimelineEngine.snappedFrame(max(origin + delta, 0), candidates: candidates, tolerance: max(frameRate / 8, 1))
+                                        onMoveClip(clip.id, target, false)
+                                    }
+                                    .onEnded { value in
+                                        guard let origin = clipDragStartFrame else { return }
+                                        let delta = Int((value.translation.width / pointsPerSecond * CGFloat(TimelineTimebase.normalizedFrameRate(frameRate))).rounded())
+                                        let candidates = markers.map(\.frame) + self.clips.filter { $0.id != clip.id }.flatMap { [$0.startFrame, $0.endFrame] }
+                                        let target = TimelineEngine.snappedFrame(max(origin + delta, 0), candidates: candidates, tolerance: max(frameRate / 8, 1))
+                                        onMoveClip(clip.id, target, true)
+                                        draggingClipID = nil
+                                        clipDragStartFrame = nil
+                                    }
+                            )
                     }
                 }
                 .frame(width: proxy.size.width, height: 46, alignment: .leading)
@@ -277,6 +310,9 @@ struct TimelinePanel: View {
         case .image: return "photo.fill"
         case .audio: return "waveform"
         case .unknown: return "doc.fill"
+        case .precomposition: return "square.stack.3d.up.fill"
+        case .shape: return "shapes"
+        case .text: return "textformat"
         }
     }
 }

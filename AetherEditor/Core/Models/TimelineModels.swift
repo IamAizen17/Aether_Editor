@@ -502,10 +502,13 @@ enum TimelineGraphEngine {
         let existing = Dictionary(uniqueKeysWithValues: root.layers.filter { $0.source == .media }.compactMap { layer in
             layer.sourceMediaID.map { ($0, layer) }
         })
+        let nestedMediaIDs = Set(project.compositions.filter { $0.id != project.rootCompositionID }.flatMap { composition in
+            composition.layers.compactMap(\.sourceMediaID)
+        })
         let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
         var mediaLayers: [TimelineLayer] = []
 
-        for (index, asset) in project.media.enumerated() {
+        for (index, asset) in project.media.enumerated() where !nestedMediaIDs.contains(asset.id) {
             let assetClips = (groupedClips[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
             let start = assetClips.map(\.startFrame).min() ?? 0
             let end = assetClips.map(\.endFrame).max() ?? max(root.durationFrames, 1)

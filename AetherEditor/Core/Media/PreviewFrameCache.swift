@@ -140,9 +140,13 @@ final class PreviewFrameCache: ObservableObject {
         activeProjectID = nil
     }
 
-    func clearAll() {
+    func cancelPrefetch() {
         prefetchTask?.cancel()
         prefetchTask = nil
+    }
+
+    func clearAll() {
+        cancelPrefetch()
         memory.removeAllObjects()
         cachedFrameCount = 0
         if let root = try? fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
