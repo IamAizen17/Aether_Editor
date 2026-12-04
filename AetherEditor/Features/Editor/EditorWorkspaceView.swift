@@ -1725,7 +1725,7 @@ struct EditorWorkspaceView: View {
             audioMixPlayer?.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             audioMixPlayer?.play()
         }
-        let prefetchStride = max(composition.frameRate / 6, 1)
+        let prefetchStride = max(composition.frameRate / 10, 1)
         if frame.isMultiple(of: prefetchStride) {
             schedulePrecompositionPrefetch(idle: false)
         }
@@ -2080,8 +2080,8 @@ struct EditorWorkspaceView: View {
                     cache: previewCache,
                     startFrame: startFrame,
                     frameCount: composition.id == active.id
-                        ? (playbackDriver.isPlaying ? 6 : 1)
-                        : (cacheEnabled ? (idle ? 8 : (playbackDriver.isPlaying ? 6 : 2)) : 1),
+                        ? (playbackDriver.isPlaying ? 3 : 1)
+                        : (cacheEnabled ? (idle ? 8 : (playbackDriver.isPlaying ? 3 : 2)) : 1),
                     soloLayerID: target.2,
                     hiddenLayerID: target.3
                 )
