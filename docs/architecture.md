@@ -78,3 +78,7 @@ During playback, the workspace schedules a bounded six-frame preview window at a
 
 ## Layer visibility, solo and opacity
 The composition scheduler filters hidden layers and can restrict a preview request to one solo layer. Solo and hide states are transient workspace preview modes; their layer IDs are included in both the render-request identity and precomposition cache variant so results cannot leak between visibility states. The compositor processes active layers in descending track order and applies evaluated transform opacity while drawing each layer. Blend modes are not implemented yet.
+
+
+## Source-duration bounds
+Media inspection persists the measured source duration on every clip referencing that asset. Existing clips retain shorter user trims; default or overlong clips are clamped to the source's available destination duration, accounting for playback rate, reverse direction and held frames. Source-frame lookup returns nil outside the measured source range. Trim-in, trim-out and split use the same source-frame mapper, and audio segments are clamped to available source frames. Slow-motion duration calculation accounts for repeated source frames rather than assuming one destination frame per source frame.
