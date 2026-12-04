@@ -115,7 +115,8 @@
 ## Media pipeline backlog
 - [ ] Import progress, cancellation and duplicate detection.
 - [x] Asynchronously inspect video/audio source durations and populate imported clip lengths in composition frames.
-- [ ] Add asynchronous thumbnail generation and image duration/hold controls.
+- [x] Add asynchronous cached image/video project thumbnail generation for Home and Projects cards.
+- [ ] Add image duration/hold controls.
 - [x] Add a bounded decoded CVPixelBuffer cache fed by AVPlayerItemVideoOutput for video preview frames.
 - [x] Add idle frame prefetch, bounded cache pruning, memory-pressure cleanup and precomposition disk caching.
 - [x] Add cached PCM waveform generation and source-trim-aware timeline waveform display.
