@@ -101,20 +101,24 @@ final class TimelineFrameCompositor {
                 depth: depth
             ) else { continue }
 
-            if let matteID = layer.matteSourceLayerID,
-               let matteLayer = composition.layers.first(where: { $0.id == matteID }),
-               frame >= matteLayer.startFrame,
-               frame < matteLayer.endFrame,
-               let matte = await image(
-                    for: matteLayer,
-                    localFrame: frame - matteLayer.startFrame,
-                    composition: composition,
-                    project: project,
-                    repository: repository,
-                    cache: cache,
-                    depth: depth
-               ) {
-                rendered = applyMatte(rendered, matte: matte, mode: layer.matteMode ?? .alpha)
+            if let matteID = layer.matteSourceLayerID {
+                guard let matteLayer = composition.layers.first(where: { $0.id == matteID }),
+                      frame >= matteLayer.startFrame,
+                      frame < matteLayer.endFrame,
+                      let matte = await image(
+                        for: matteLayer,
+                        localFrame: frame - matteLayer.startFrame,
+                        composition: composition,
+                        project: project,
+                        repository: repository,
+                        cache: cache,
+                        depth: depth
+                      ) else { continue }
+                let matteCanvas = renderer.image { output in
+                    output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
+                    draw(matte, for: matteLayer, composition: composition, frame: frame, in: output.cgContext, canvas: rendererSize)
+                }
+                rendered = applyMatte(rendered, matte: matteCanvas, mode: layer.matteMode ?? .alpha)
             }
             rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
             let previous = composite
