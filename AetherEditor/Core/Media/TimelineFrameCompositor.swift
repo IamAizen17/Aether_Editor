@@ -342,7 +342,7 @@ final class TimelineFrameCompositor {
                     return requestCoordinator.isCurrent(requestID) ? cached : nil
                 }
                 let maximumSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
-                let key = url.path + "#\\(Int(maximumSize.width))x\\(Int(maximumSize.height))"
+                let key = url.path + "#\(Int(maximumSize.width))x\(Int(maximumSize.height))"
                 let generator: AVAssetImageGenerator
                 if let existing = generators[key] {
                     generator = existing
