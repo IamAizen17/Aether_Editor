@@ -114,3 +114,11 @@ Extract Audio exports the selected video's audio to an app-owned M4A file, creat
 
 ## Timeline stacking order
 Layer track indices increase toward the top of the visual stack. The timeline UI lists higher indices first so newly added layers appear above older ones. The compositor intentionally processes active layers in ascending track-index order (bottom-to-top), drawing higher indices last so they visually cover lower layers. Matte-only layers are excluded from the main pass and sampled separately. Adjustment layers execute at their position in this same ordered stack.
+
+
+## Adaptive preview quality
+Auto preview resolution starts from a memory-aware device baseline and is capped by thermal state. The compositor records successful preview-frame render duration against the composition frame budget. A smoothed render-time estimate lowers resolution quickly when frame cost exceeds budget and raises it gradually after sustained headroom. Explicit Full/Half/Quarter/Eighth choices bypass adaptation. Preview cache variants include the chosen resolution; each prefetch batch freezes its scale so one batch cannot write mixed-size frames under one cache identity. This is a heuristic and still requires physical-device measurement.
+
+
+## Nested audio flattening
+Audio scheduling recursively walks nested precompositions while tracking absolute timeline time in seconds. Child frame rates are converted to the root composition timebase for destination and source positions. Parent precomposition visibility, mute, gain and fade boundaries are propagated to child media segments. A visited-composition set prevents cyclic references from recursing indefinitely.
