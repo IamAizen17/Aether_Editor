@@ -48,6 +48,8 @@ struct EditorWorkspaceView: View {
     @State private var audioMixPlayer: AVPlayer?
     @State private var audioMixTask: Task<Void, Never>?
     @State private var audioMixGeneration = UUID()
+    @State private var audioMixSignature: String?
+    @State private var audioMixPendingSignature: String?
     @State private var shouldResumeAfterAudioInterruption = false
     @State private var loopObserver: Any?
     @StateObject private var frameCache = DecodedFrameCache()
@@ -373,6 +375,8 @@ struct EditorWorkspaceView: View {
         playbackDriver.stop()
         audioMixTask?.cancel()
         audioMixTask = nil
+        audioMixGeneration = UUID()
+        audioMixPendingSignature = nil
         audioMixPlayer?.pause()
         audioMixPlayer = nil
         frameCompositor.cancelActiveRender()
@@ -1452,15 +1456,22 @@ struct EditorWorkspaceView: View {
     }
 
     private func refreshAudioMix() {
-        audioMixTask?.cancel()
-        let generation = UUID()
-        audioMixGeneration = generation
         guard let composition = activeComposition else {
+            audioMixTask?.cancel()
+            audioMixGeneration = UUID()
+            audioMixPendingSignature = nil
+            audioMixSignature = nil
             audioMixPlayer?.pause()
             audioMixPlayer = nil
             player?.isMuted = false
             return
         }
+        let signature = TimelineAudioScheduler.signature(in: composition, project: project)
+        guard signature != audioMixSignature, signature != audioMixPendingSignature else { return }
+        audioMixTask?.cancel()
+        let generation = UUID()
+        audioMixGeneration = generation
+        audioMixPendingSignature = signature
         let projectSnapshot = project
         let repositorySnapshot = repository
         audioMixTask = Task { @MainActor in
@@ -1471,6 +1482,8 @@ struct EditorWorkspaceView: View {
                     repository: repositorySnapshot
                 )
                 guard !Task.isCancelled, audioMixGeneration == generation else { return }
+                audioMixSignature = signature
+                audioMixPendingSignature = nil
                 audioMixPlayer?.pause()
                 guard let item else {
                     audioMixPlayer = nil
@@ -1484,9 +1497,11 @@ struct EditorWorkspaceView: View {
                 player?.isMuted = true
                 if playbackDriver.isPlaying { mixedPlayer.play() }
             } catch is CancellationError {
-                return
+                if audioMixGeneration == generation { audioMixPendingSignature = nil }
             } catch {
                 guard audioMixGeneration == generation else { return }
+                audioMixPendingSignature = nil
+                audioMixSignature = nil
                 audioMixPlayer?.pause()
                 audioMixPlayer = nil
                 player?.isMuted = false

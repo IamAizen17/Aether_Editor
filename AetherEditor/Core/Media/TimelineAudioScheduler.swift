@@ -19,6 +19,31 @@ struct TimelineAudioSegment: Identifiable, Equatable {
 }
 
 enum TimelineAudioScheduler {
+    static func signature(in composition: TimelineComposition, project: EditorProject) -> String {
+        let segments = segments(in: composition, project: project)
+        let mediaIDs = Set(segments.map(\.mediaID))
+        let mediaIdentity = project.media
+            .filter { mediaIDs.contains($0.id) }
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+            .map { "\($0.id.uuidString):\($0.relativePath):\($0.kind.rawValue)" }
+            .joined(separator: "|")
+        let segmentIdentity = segments.map {
+            [
+                $0.id.uuidString, $0.layerID.uuidString, $0.mediaID.uuidString,
+                String($0.trackIndex), String($0.sourceStartFrame), String($0.destinationStartFrame),
+                String($0.durationFrames), String($0.sourceDurationFrames), String($0.playbackRate),
+                String($0.volume), String($0.isMuted), String($0.fadeInFrames), String($0.fadeOutFrames)
+            ].joined(separator: ":")
+        }.joined(separator: "|")
+        let payload = "\(project.id.uuidString):\(composition.id.uuidString):\(composition.frameRate):\(composition.durationFrames):\(mediaIdentity):\(segmentIdentity)"
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in payload.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 1_099_511_628_211
+        }
+        return String(hash, radix: 16)
+    }
+
     static func segments(in composition: TimelineComposition, project: EditorProject) -> [TimelineAudioSegment] {
         var result: [TimelineAudioSegment] = []
         for layer in composition.layers where layer.isVisible && layer.source == .media {

@@ -43,3 +43,5 @@
 - Audio layer settings and a deterministic audio segment scheduler are implemented, but no AVMutableComposition/AVAudioMix is connected yet. Multi-track audible playback is connected through AVMutableComposition/AVAudioMix; selected-source AVPlayer remains the video decode fallback.
 
 - The audio segment scheduler and persisted layer audio settings are implemented, but an AVMutableComposition/AVAudioMix builder is connected to a dedicated workspace AVPlayer and composition clock. App background and AVAudioSession interruption/route-change handling are implemented; export audio muxing remains open.
+
+- Audio mix rebuilding is intentionally skipped for visual-only edits by comparing a deterministic audio schedule signature; media replacement or audio schedule changes rebuild the mix.

@@ -1261,3 +1261,38 @@ final class TimelineAudioSchedulerTests: XCTestCase {
         XCTAssertEqual(segment.fadeOutFrames, 2)
     }
 }
+
+
+final class TimelineAudioMixSignatureTests: XCTestCase {
+    func testAudioMixSignatureChangesWhenAudioParametersChange() {
+        let mediaID = UUID()
+        let layer = TimelineLayer(name: "Music", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, durationFrames: 60)
+        let asset = MediaAsset(id: mediaID, originalName: "Music.m4a", relativePath: "Music.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Audio Signature")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 60
+        composition.layers = [layer]
+        project.compositions = [composition]
+        let original = TimelineAudioScheduler.signature(in: composition, project: project)
+
+        composition.layers[0].audioSettings = TimelineAudioSettings(volume: 0.4, isMuted: true)
+        XCTAssertNotEqual(original, TimelineAudioScheduler.signature(in: composition, project: project))
+    }
+
+    func testAudioMixSignatureIgnoresVisualOnlyTransformChanges() {
+        let mediaID = UUID()
+        let layer = TimelineLayer(name: "Music", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, durationFrames: 60)
+        let asset = MediaAsset(id: mediaID, originalName: "Music.m4a", relativePath: "Music.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Audio Signature")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 60
+        composition.layers = [layer]
+        let original = TimelineAudioScheduler.signature(in: composition, project: project)
+        composition.layers[0].transform.scaleX = 140
+        XCTAssertEqual(original, TimelineAudioScheduler.signature(in: composition, project: project))
+    }
+}
