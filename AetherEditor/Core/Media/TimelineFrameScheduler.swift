@@ -16,13 +16,15 @@ enum TimelineFrameScheduler {
         in composition: TimelineComposition,
         at frame: Int,
         excluding excludedLayerIDs: Set<UUID> = [],
-        soloLayerID: UUID? = nil
+        soloLayerID: UUID? = nil,
+        hiddenLayerID: UUID? = nil
     ) -> [TimelineLayer] {
         composition.layers
             .filter {
                 $0.isVisible &&
                 !excludedLayerIDs.contains($0.id) &&
                 (soloLayerID == nil || $0.id == soloLayerID) &&
+                $0.id != hiddenLayerID &&
                 frame >= $0.startFrame &&
                 frame < $0.endFrame
             }
