@@ -86,9 +86,9 @@ struct ProjectSettingsPanel: View {
         VStack(alignment: .leading, spacing: 18) {
             sectionTitle("COMPOSITION FORMAT")
             HStack(spacing: 8) {
-                ForEach(["16:9", "9:16", "4:5", "1:1", "4:3"], id: \.self) { aspect in
+                ForEach(["16:9", "9:16", "4:5", "1:1", "4:3", "Custom"], id: \.self) { aspect in
                     let ratio = aspectValue(aspect)
-                    let selected = abs(Double(project.width) / Double(max(project.height, 1)) - ratio) < 0.015
+                    let selected = aspect == "Custom" ? !["16:9", "9:16", "4:5", "1:1", "4:3"].contains(where: { abs(Double(project.width) / Double(max(project.height, 1)) - aspectValue($0)) < 0.015 }) : abs(Double(project.width) / Double(max(project.height, 1)) - ratio) < 0.015
                     Button {
                         applyAspect(aspect)
                     } label: {
@@ -224,6 +224,7 @@ struct ProjectSettingsPanel: View {
     }
 
     private func applyAspect(_ aspect: String) {
+        guard aspect != "Custom" else { return }
         let dimensions: (Int, Int)
         switch aspect {
         case "16:9": dimensions = (16, 9)
