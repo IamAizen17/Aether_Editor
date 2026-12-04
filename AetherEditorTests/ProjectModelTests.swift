@@ -1040,6 +1040,14 @@ final class RenderRequestCoordinatorTests: XCTestCase {
 
 @MainActor
 final class PreviewFrameCacheVariantTests: XCTestCase {
+    func testSoloPreviewUsesAnIndependentCacheVariant() {
+        let project = EditorProject.make(name: "Solo Cache")
+        let composition = try! XCTUnwrap(project.compositions.first)
+        let normal = TimelineFrameCompositor.cacheVariant(for: composition, project: project)
+        let solo = TimelineFrameCompositor.cacheVariant(for: composition, project: project, soloLayerID: UUID())
+        XCTAssertNotEqual(normal, solo)
+    }
+
     func testPrecompositionFramesAreIsolatedByOutputVariant() {
         let cache = PreviewFrameCache()
         let projectID = UUID()
@@ -1246,6 +1254,16 @@ final class TimelineFrameSchedulerTests: XCTestCase {
             startFrame: 5, durationFrames: 20)
         XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 12), 7)
         XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 4))
+    }
+
+    func testActiveLayersCanRenderOnlyTheSoloLayer() {
+        let low = TimelineLayer(name: "Low", trackIndex: 0, source: .shape, durationFrames: 20)
+        let high = TimelineLayer(name: "High", trackIndex: 2, source: .shape, durationFrames: 20)
+        let composition = TimelineComposition(name: "Solo", width: 100, height: 100,
+            frameRate: 30, durationFrames: 20, layers: [low, high])
+
+        let active = TimelineFrameScheduler.activeLayers(in: composition, at: 5, soloLayerID: high.id)
+        XCTAssertEqual(active.map(\\.id), [high.id])
     }
 
     func testActiveLayersRespectVisibilityMatteExclusionAndTrackOrder() {
