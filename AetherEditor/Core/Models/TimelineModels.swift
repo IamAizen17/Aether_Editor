@@ -51,8 +51,22 @@ struct TimelineClip: Codable, Identifiable, Equatable {
 
     var maximumSourceBoundedDurationFrames: Int {
         guard let sourceDurationFrames else { return max(durationFrames, 0) }
+        if holdsSourceFrame {
+            return sourceFrame(atDestinationOffset: 0) == nil ? 0 : max(durationFrames, 0)
+        }
+        let availableSourceFrames: Int
+        if reversesPlayback {
+            let (available, overflow) = sourceStartFrame.addingReportingOverflow(1)
+            guard !overflow else { return max(durationFrames, 0) }
+            availableSourceFrames = available
+        } else {
+            availableSourceFrames = sourceDurationFrames - sourceStartFrame
+        }
+        guard availableSourceFrames > 0 else { return 0 }
+        let estimate = ceil(Double(availableSourceFrames) / playbackRate) + 2
+        guard estimate.isFinite, estimate < Double(Int.max) else { return max(durationFrames, 0) }
         var boundedClip = self
-        boundedClip.durationFrames = max(sourceDurationFrames, 1)
+        boundedClip.durationFrames = max(Int(estimate), 1)
         return boundedClip.maximumPlayableDurationFrames
     }
 
