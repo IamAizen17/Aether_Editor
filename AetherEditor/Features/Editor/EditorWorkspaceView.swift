@@ -429,7 +429,7 @@ struct EditorWorkspaceView: View {
                 selectedAssetID = id
                 selectedAssetIDs = [id]
                 isSelectionMode = false
-                schedulePrecompositionPrefetch()
+                refreshCompositionPreview()
             }, onImportProject: { source, includeMedia in
                 project = store.mergeProject(source, into: project, includeMedia: includeMedia, compositionID: activeCompositionID)
                 selectedAssetID = nil
@@ -1030,7 +1030,7 @@ struct EditorWorkspaceView: View {
         selectedAssetIDs = Set(duplicatedIDs)
         selectedAssetID = duplicatedIDs.first
         isSelectionMode = duplicatedIDs.count > 1
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
     }
 
     private func applySelectedTimelineClips(_ operation: ([TimelineClip]) -> [TimelineClip]) {
@@ -1069,7 +1069,7 @@ struct EditorWorkspaceView: View {
         }
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
     }
 
     private func pullSelectedClipsToPlayhead(preserveSpacing: Bool) {
@@ -1399,7 +1399,7 @@ struct EditorWorkspaceView: View {
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         if commit {
             store.save(project)
-            schedulePrecompositionPrefetch()
+            refreshCompositionPreview()
         }
     }
 
@@ -1432,7 +1432,7 @@ struct EditorWorkspaceView: View {
             return
         }
         store.save(project)
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
     }
 
     private func createNullParentForSelectedLayer() {
@@ -1442,14 +1442,14 @@ struct EditorWorkspaceView: View {
         store.save(project)
         selectedAssetID = nullID
         selectedAssetIDs = [nullID]
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
     }
 
     private func unparentSelectedLayers() {
         guard !selectedAssetIDs.isEmpty else { return }
         TimelineGraphEngine.unparentLayers(in: &project, layerIDs: selectedAssetIDs, compositionID: activeCompositionID)
         store.save(project)
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
     }
 
     private func groupSelectedLayers() {
@@ -1461,7 +1461,7 @@ struct EditorWorkspaceView: View {
         selectedAssetID = groupID
         selectedAssetIDs = [groupID]
         isSelectionMode = false
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
     }
 
     private func precomposeSelected(matteMode: TimelineMatteMode?, excludeTopLayer: Bool) {
@@ -1488,7 +1488,7 @@ struct EditorWorkspaceView: View {
         selectedAssetIDs = Set(project.compositions.first(where: { $0.id == parentID })?.layers.filter { $0.precompositionID == compositionID }.map(\.id) ?? [])
         selectedAssetID = selectedAssetIDs.first
         isSelectionMode = false
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
     }
 
     private func removeGraphLayer(_ id: UUID) {
@@ -1505,7 +1505,13 @@ struct EditorWorkspaceView: View {
         }
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: activeID)
         store.save(project)
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
+    }
+
+    private func refreshCompositionPreview(idle: Bool = true) {
+        compositionPrefetchTask?.cancel()
+        compositionPrefetchTask = nil
+        schedulePrecompositionPrefetch(idle: idle)
     }
 
     private func schedulePrecompositionPrefetch(idle: Bool = true) {
@@ -1615,7 +1621,7 @@ struct EditorWorkspaceView: View {
         }
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
     }
 
 
@@ -1678,7 +1684,7 @@ struct EditorWorkspaceView: View {
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: project.compositions[compositionIndex].id)
         store.save(project)
         showKeyframeTracks = true
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
     }
 
     private func addMarker() {
@@ -1825,7 +1831,7 @@ struct EditorWorkspaceView: View {
         project.compositions[index].layers[layerIndex].effects = effects
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
     }
 
     private func addShapeLayer(_ kind: TimelineShapeKind) {
@@ -1834,7 +1840,7 @@ struct EditorWorkspaceView: View {
         selectedAssetID = id
         selectedAssetIDs = [id]
         isSelectionMode = false
-        schedulePrecompositionPrefetch()
+        refreshCompositionPreview()
         layerHidden = false
         layerSolo = false
     }
