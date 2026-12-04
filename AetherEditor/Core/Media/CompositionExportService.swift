@@ -300,6 +300,8 @@ final class CompositionExportService: ObservableObject {
 
         let videoAsset = AVURLAsset(url: videoURL)
         let audioAsset = AVURLAsset(url: mixedAudioURL)
+        let videoDuration = try await videoAsset.load(.duration)
+        let audioDuration = try await audioAsset.load(.duration)
         let videoTracks = try await videoAsset.loadTracks(withMediaType: .video)
         let audioTracks = try await audioAsset.loadTracks(withMediaType: .audio)
         guard let sourceVideoTrack = videoTracks.first, !audioTracks.isEmpty else { return }
@@ -312,11 +314,11 @@ final class CompositionExportService: ObservableObject {
             throw CompositionExportError.writerSetupFailed("The muxer could not allocate a video track.")
         }
         try destinationVideoTrack.insertTimeRange(
-            CMTimeRange(start: .zero, duration: videoAsset.duration),
+            CMTimeRange(start: .zero, duration: videoDuration),
             of: sourceVideoTrack,
             at: .zero
         )
-        let audioDuration = CMTimeMinimum(videoAsset.duration, audioAsset.duration)
+        let audioDuration = CMTimeMinimum(videoDuration, audioDuration)
         for sourceAudioTrack in audioTracks {
             guard let destinationAudioTrack = mergedAsset.addMutableTrack(
                 withMediaType: .audio,
@@ -354,27 +356,29 @@ final class CompositionExportService: ObservableObject {
     }
 
     private func runAudioExport(_ session: AVAssetExportSession) async throws {
+        let sessionBox = AssetExportSessionBox(session)
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                session.exportAsynchronously {
-                    switch session.status {
+                sessionBox.session.exportAsynchronously {
+                    let exportSession = sessionBox.session
+                    switch exportSession.status {
                     case .completed:
                         continuation.resume()
                     case .cancelled:
                         continuation.resume(throwing: CompositionExportError.exportCancelled)
                     case .failed:
                         continuation.resume(throwing: CompositionExportError.writerSetupFailed(
-                            session.error?.localizedDescription ?? "The audio export failed."
+                            exportSession.error?.localizedDescription ?? "The audio export failed."
                         ))
                     default:
                         continuation.resume(throwing: CompositionExportError.writerSetupFailed(
-                            session.error?.localizedDescription ?? "The audio export ended unexpectedly."
+                            exportSession.error?.localizedDescription ?? "The audio export ended unexpectedly."
                         ))
                     }
                 }
             }
         } onCancel: {
-            session.cancelExport()
+            sessionBox.cancel()
         }
     }
 
