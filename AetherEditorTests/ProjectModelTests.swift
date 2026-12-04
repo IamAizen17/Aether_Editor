@@ -1648,6 +1648,31 @@ final class TimelineAudioSchedulerTests: XCTestCase {
         XCTAssertEqual(segments[0].fadeOutFrames, 10)
     }
 
+    func testAudioWaveformServiceDecodesAndCachesPCMPeaks() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherWaveform-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("tone.caf")
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+        buffer.frameLength = 44_100
+        let samples = try XCTUnwrap(buffer.floatChannelData).pointee
+        for frame in 0..<44_100 {
+            samples[frame] = Float(sin(2 * Double.pi * 440 * Double(frame) / 44_100) * 0.35)
+        }
+        try file.write(from: buffer)
+
+        let service = AudioWaveformService()
+        let first = try await service.waveform(for: url, sampleCount: 64)
+        let second = try await service.waveform(for: url, sampleCount: 64)
+        XCTAssertEqual(first.samples.count, 64)
+        XCTAssertEqual(first.durationSeconds, 1, accuracy: 0.02)
+        XCTAssertGreaterThan(first.samples.max() ?? 0, 0.2)
+        XCTAssertEqual(second, first)
+    }
+
     func testAudioSchedulerFlattensNestedPrecompositionTimingAndGain() {
         let mediaID = UUID()
         let audioAsset = MediaAsset(originalName: "Nested.m4a", relativePath: "Media/Nested.m4a", kind: .audio)
