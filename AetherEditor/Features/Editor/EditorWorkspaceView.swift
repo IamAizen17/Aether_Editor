@@ -384,7 +384,15 @@ struct EditorWorkspaceView: View {
         }
         .sheet(isPresented: $showingLayerSettings) {
             if let selectedAsset = selectedAsset {
-                LayerSettingsPanel(asset: selectedAsset)
+                LayerSettingsPanel(
+                    asset: selectedAsset,
+                    transform: selectedLayerTransformBinding,
+                    shape: selectedLayerShapeBinding,
+                    textContent: selectedLayerTextBinding,
+                    currentFrame: currentFrame,
+                    frameRate: activeComposition?.frameRate ?? project.frameRate,
+                    onAddKeyframe: { addCurrentKeyframe(interpolation: $0) }
+                )
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
@@ -1506,17 +1514,49 @@ struct EditorWorkspaceView: View {
         schedulePrecompositionPrefetch()
     }
 
-    private func addCurrentKeyframe() {
+
+    private var selectedLayerTransformBinding: Binding<TimelineTransform> {
+        Binding(
+            get: { activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.transform ?? .identity },
+            set: { value in updateSelectedLayer { $0.transform = value } }
+        )
+    }
+
+    private var selectedLayerShapeBinding: Binding<TimelineShape?> {
+        Binding(
+            get: { activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.shape },
+            set: { value in updateSelectedLayer { $0.shape = value } }
+        )
+    }
+
+    private var selectedLayerTextBinding: Binding<String> {
+        Binding(
+            get: { activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.text ?? "" },
+            set: { value in updateSelectedLayer { $0.text = value; $0.name = value.isEmpty ? "Text" : value } }
+        )
+    }
+
+    private func updateSelectedLayer(_ update: (inout TimelineLayer) -> Void) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        update(&project.compositions[compositionIndex].layers[layerIndex])
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        schedulePrecompositionPrefetch()
+    }
+
+    private func addCurrentKeyframe(interpolation: TimelineInterpolation = .easeInOut) {
         guard let layerID = selectedAssetID,
               let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }) else { return }
         let frame = TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate)
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         let transform = layer.transform
-        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "position", frame: frame, values: [transform.positionX, transform.positionY])
-        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "scale", frame: frame, values: [transform.scaleX, transform.scaleY])
-        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "rotation", frame: frame, values: [transform.rotation])
-        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "opacity", frame: frame, values: [transform.opacity])
+        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "position", frame: frame, values: [transform.positionX, transform.positionY], interpolation: interpolation)
+        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "scale", frame: frame, values: [transform.scaleX, transform.scaleY], interpolation: interpolation)
+        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "rotation", frame: frame, values: [transform.rotation], interpolation: interpolation)
+        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "opacity", frame: frame, values: [transform.opacity], interpolation: interpolation)
         project.compositions[compositionIndex].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: project.compositions[compositionIndex].id)
         store.save(project)
