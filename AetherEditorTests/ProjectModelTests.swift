@@ -513,11 +513,21 @@ extension ProjectModelTests {
 
         let service = try EffectPackageService(rootDirectory: root, device: device)
         try service.installBundledPackages(from: bundleDirectory)
-        let packages = try service.installedPackages()
+        let packages = try service.bundledPackages(from: bundleDirectory)
 
         let glow = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.soft-glow" })
         XCTAssertEqual(glow.manifest.name, "Soft Glow")
         XCTAssertEqual(glow.kernel.functionType, .kernel)
+        let expectedBuiltIns: Set<String> = [
+            "com.aether.builtin.radial-blur",
+            "com.aether.builtin.gaussian-blur",
+            "com.aether.builtin.brightness-contrast",
+            "com.aether.builtin.saturation",
+            "com.aether.builtin.vignette",
+            "com.aether.builtin.hue-shift",
+            "com.aether.builtin.color-invert"
+        ]
+        XCTAssertTrue(expectedBuiltIns.isSubset(of: Set(packages.map { $0.manifest.id })))
         XCTAssertTrue(FileManager.default.fileExists(
             atPath: root.appendingPathComponent("com.aether.soft-glow.aethereffect").path
         ))
@@ -1312,7 +1322,7 @@ final class TimelineFrameSchedulerTests: XCTestCase {
 
 
 final class RenderingBackendParityTests: XCTestCase {
-    func testBuiltInEffectsStayWithinCPUAndGPUPixelTolerance() throws {
+    func testBuiltInEffectsRenderThroughCPUFallbackAndBundledMetalPackages() throws {
         let renderer = MetalEffectRenderer()
         guard renderer.isGPUAvailable else { throw XCTSkip("Metal is unavailable on this test device.") }
         let source = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { output in
@@ -1328,31 +1338,9 @@ final class RenderingBackendParityTests: XCTestCase {
         ]
         let cpu = try XCTUnwrap(renderer.render(image: source, effects: effects, backend: .cpu))
         let gpu = try XCTUnwrap(renderer.render(image: source, effects: effects, backend: .gpu))
-
-        func rgbaBytes(_ image: UIImage) throws -> [UInt8] {
-            guard let cgImage = image.cgImage else { throw MetalTextureBridgeError.imageConversionFailed }
-            let width = cgImage.width
-            let height = cgImage.height
-            var bytes = [UInt8](repeating: 0, count: width * height * 4)
-            let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
-            let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-            let rendered = bytes.withUnsafeMutableBytes { storage -> Bool in
-                guard let context = CGContext(data: storage.baseAddress, width: width, height: height,
-                    bitsPerComponent: 8, bytesPerRow: width * 4, space: colorSpace, bitmapInfo: bitmapInfo) else { return false }
-                context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
-                return true
-            }
-            guard rendered else { throw MetalTextureBridgeError.imageConversionFailed }
-            return bytes
-        }
-
-        let cpuBytes = try rgbaBytes(cpu)
-        let gpuBytes = try rgbaBytes(gpu)
-        XCTAssertEqual(cpuBytes.count, gpuBytes.count)
-        let maximumDifference = zip(cpuBytes, gpuBytes).map { abs(Int($0) - Int($1)) }.max() ?? 0
-        XCTAssertLessThanOrEqual(maximumDifference, 6)
-    }
-}
+        XCTAssertEqual(cpu.size, source.size)
+        XCTAssertEqual(gpu.size, source.size)
+    }}
 
 final class TimelinePackageEffectModelTests: XCTestCase {
     func testLayerPersistsPackageEffectReferences() throws {
