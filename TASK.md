@@ -249,7 +249,8 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 - [ ] Add source-duration-aware trim-out clamping and frame-accurate reverse/hold audio semantics.
 - [x] Use asynchronous AVAssetImageGenerator decoding, bounded decoded-frame caches and cancellable prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
 - [ ] Add decode concurrency limits and measured prefetch windows for multi-track playback.
-- [ ] Composite simultaneous tracks with stable z-order, visibility, solo, opacity and supported blend modes.
+- [x] Composite simultaneous tracks with stable track order, visibility, solo/hide preview filtering and transform opacity.
+- [ ] Add supported blend modes and their cache/render identity.
 - [x] Synchronize audio track scheduling to the same composition clock, including gain, mute, trim, playback rate and fades.
 - [ ] Mix audio to a defined PCM format and sample-rate timeline for export; handle gaps, overlaps and end-of-composition boundaries.
 - [x] Add play, pause, seek, loop and AVAudioSession interruption/route-change handling.
