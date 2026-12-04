@@ -88,67 +88,446 @@ struct EffectsPanel: View {
     let effects: [TimelineEffect]
     let onChange: ([TimelineEffect]) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var radialBlurEnabled = false
-    @State private var radius = 18.0
+    @State private var stack: [TimelineEffect] = []
+    @State private var selectedEffectID: UUID?
+    @State private var showingLibrary = false
+    @State private var showingSavedEffects = false
+    @State private var showingSavePrompt = false
+    @State private var presetName = ""
+    @State private var savedPresets: [SavedEffectStack] = []
+    @State private var copiedEffects: [TimelineEffect]?
+
+    private var selectedEffect: TimelineEffect? {
+        stack.first { $0.id == selectedEffectID }
+    }
 
     var body: some View {
-        NavigationView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("EFFECTS").font(.system(size: 10, weight: .bold, design: .monospaced)).tracking(1.5).foregroundStyle(AetherTheme.accent)
-                        Text("Layer effect stack").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(AetherTheme.primaryText)
-                    }
-                    Spacer()
-                    Text("METAL").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(AetherTheme.accent)
-                        .padding(8).background(AetherTheme.accent.opacity(0.1), in: Capsule())
-                }
-                HStack(spacing: 12) {
-                    Image(systemName: "camera.filters").font(.system(size: 22)).foregroundStyle(AetherTheme.accent)
-                        .frame(width: 42, height: 42).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Radial Blur").font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                        Text("GPU-accelerated effect").font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
-                    }
-                    Spacer()
-                    Toggle("Radial Blur", isOn: $radialBlurEnabled).labelsHidden().tint(AetherTheme.accent)
-                }
-                .padding(12).background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("BLUR RADIUS").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
-                        Spacer()
-                        Text("\(Int(radius))").font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.accent)
-                    }
-                    Slider(value: $radius, in: 0...100, step: 1).tint(AetherTheme.accent).disabled(!radialBlurEnabled)
-                }
-                .padding(13).background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 13))
-                Text("Effect parameters are saved in the layer stack. Composition pre-rendering applies the same effect settings.")
-                    .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
-                Spacer()
+        HStack(spacing: 0) {
+            VStack(spacing: 12) {
                 Button {
-                    var updated = effects.filter { $0.kind != .radialBlur }
-                    if radialBlurEnabled { updated.append(TimelineEffect(kind: .radialBlur, parameters: ["radius": radius])) }
-                    onChange(updated)
-                    dismiss()
+                    if selectedEffectID != nil {
+                        selectedEffectID = nil
+                    } else {
+                        dismiss()
+                    }
                 } label: {
-                    Text("Apply Effects").font(.system(size: 12, weight: .bold)).foregroundStyle(AetherTheme.background)
-                        .frame(maxWidth: .infinity).padding(14).background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 12))
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .frame(width: 40, height: 42)
+                }
+                Spacer()
+                Menu {
+                    Button("Copy Effects", systemImage: "doc.on.doc") { copiedEffects = stack }
+                    Button("Paste Effects", systemImage: "doc.on.clipboard") {
+                        guard let copiedEffects else { return }
+                        stack = copiedEffects.map { var item = $0; item.id = UUID(); return item }
+                        commit()
+                    }
+                    .disabled(copiedEffects == nil)
+                    Button("Save Effects", systemImage: "square.and.arrow.down") {
+                        presetName = "My Effect Stack"
+                        showingSavePrompt = true
+                    }
+                    Button("My Effects", systemImage: "square.grid.2x2") { showingSavedEffects = true }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                        .frame(width: 40, height: 42)
+                }
+            }
+            .frame(width: 52)
+            .padding(.vertical, 12)
+            .background(AetherTheme.surface.opacity(0.72))
+
+            Rectangle().fill(AetherTheme.separator).frame(width: 1)
+
+            VStack(spacing: 0) {
+                if let effect = selectedEffect {
+                    effectDetails(effect)
+                } else {
+                    effectStack
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(AetherTheme.background)
+        .onAppear {
+            stack = effects
+            savedPresets = loadPresets()
+        }
+        .sheet(isPresented: $showingLibrary) {
+            EffectLibraryPanel { kind in
+                let effect = TimelineEffect(kind: kind)
+                stack.append(effect)
+                selectedEffectID = effect.id
+                commit()
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingSavedEffects) {
+            SavedEffectStacksPanel(presets: savedPresets) { preset in
+                stack = preset.effects.map { var effect = $0; effect.id = UUID(); return effect }
+                selectedEffectID = nil
+                commit()
+                showingSavedEffects = false
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .alert("Save Effect Stack", isPresented: $showingSavePrompt) {
+            TextField("Preset name", text: $presetName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { savePreset() }
+        } message: {
+            Text("Save the current effects and their parameter values to My Effects.")
+        }
+    }
+
+    private var effectStack: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("EFFECTS").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.4).foregroundStyle(AetherTheme.accent)
+                    Text("Effect stack").font(.system(size: 20, weight: .bold)).foregroundStyle(AetherTheme.primaryText)
+                }
+                Spacer()
+                Button { showingLibrary = true } label: {
+                    Label("Add Effect", systemImage: "plus")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(AetherTheme.background)
+                        .padding(.horizontal, 12).padding(.vertical, 10)
+                        .background(AetherTheme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(18).background(AetherTheme.background)
-            .navigationTitle("Effects").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .onAppear {
-                if let effect = effects.first(where: { $0.kind == .radialBlur }) {
-                    radialBlurEnabled = effect.isEnabled
-                    radius = effect.parameters["radius"] ?? 18
+            .padding(.horizontal, 16)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
+
+            EffectComparisonPreview(effects: stack.filter(\.isEnabled))
+                .frame(height: 156)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 14)
+
+            HStack {
+                Text("APPLIED EFFECTS").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1).foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Text("\(stack.count) EFFECTS").font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.subtleText)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+
+            if stack.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "camera.filters").font(.system(size: 25, weight: .light)).foregroundStyle(AetherTheme.secondaryText)
+                    Text("No effects applied").font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                    Text("Add an effect to build this layer's processing stack.")
+                        .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List {
+                    ForEach(stack) { effect in
+                        HStack(spacing: 10) {
+                            Button {
+                                update(effect.id) { $0.isEnabled.toggle() }
+                            } label: {
+                                Image(systemName: effect.isEnabled ? "eye" : "eye.slash")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(effect.isEnabled ? AetherTheme.accent : AetherTheme.subtleText)
+                                    .frame(width: 28, height: 34)
+                            }
+                            .buttonStyle(.plain)
+                            Button { selectedEffectID = effect.id } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: effect.kind.symbol).font(.system(size: 14)).foregroundStyle(AetherTheme.accent)
+                                        .frame(width: 30, height: 30).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(effect.kind.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                                        Text(effect.kind.category.uppercased()).font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.subtleText)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .listRowBackground(AetherTheme.surface)
+                        .listRowSeparatorTint(AetherTheme.separator)
+                    }
+                    .onMove { source, destination in stack.move(fromOffsets: source, toOffset: destination); commit() }
+                    .onDelete { offsets in
+                        let removed = offsets.map { stack[$0].id }
+                        stack.remove(atOffsets: offsets)
+                        if let selectedEffectID, removed.contains(selectedEffectID) { self.selectedEffectID = nil }
+                        commit()
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
     }
+
+    private func effectDetails(_ effect: TimelineEffect) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: effect.kind.symbol).font(.system(size: 15)).foregroundStyle(AetherTheme.accent)
+                Text(effect.kind.title).font(.system(size: 15, weight: .bold)).foregroundStyle(AetherTheme.primaryText).lineLimit(1)
+                Spacer()
+                Menu {
+                    Button("Effect Details", systemImage: "info.circle") {}
+                    Button("Reset to Defaults", systemImage: "arrow.counterclockwise") {
+                        update(effect.id) { $0.parameters = $0.kind.defaultParameters }
+                    }
+                    Button("Duplicate", systemImage: "plus.square.on.square") {
+                        var duplicate = effect
+                        duplicate.id = UUID()
+                        stack.append(duplicate)
+                        selectedEffectID = duplicate.id
+                        commit()
+                    }
+                    Button("Copy Effect", systemImage: "doc.on.doc") { copiedEffects = [effect] }
+                    Button("Save as Effect Preset", systemImage: "square.and.arrow.down") {
+                        presetName = effect.kind.title
+                        showingSavePrompt = true
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.system(size: 18)).foregroundStyle(AetherTheme.secondaryText).frame(width: 34, height: 34)
+                }
+            }
+            .padding(.horizontal, 15).padding(.vertical, 14)
+            .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+
+            EffectComparisonPreview(effects: [effect].filter(\.isEnabled))
+                .frame(height: 156)
+                .padding(14)
+
+            ScrollView {
+                VStack(spacing: 16) {
+                    ForEach(effect.kind.parameterDefinitions) { parameter in
+                        let value = effect.parameters[parameter.key] ?? effect.kind.defaultParameters[parameter.key] ?? 0
+                        EffectParameterControl(parameter: parameter, value: value) { newValue in
+                            update(effect.id) { $0.parameters[parameter.key] = newValue }
+                        }
+                    }
+                    if effect.kind.parameterDefinitions.isEmpty {
+                        Text("This effect has no adjustable parameters.")
+                            .font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(16)
+            }
+        }
+    }
+
+    private func update(_ id: UUID, _ mutation: (inout TimelineEffect) -> Void) {
+        guard let index = stack.firstIndex(where: { $0.id == id }) else { return }
+        mutation(&stack[index])
+        commit()
+    }
+
+    private func commit() {
+        onChange(stack)
+    }
+
+    private func loadPresets() -> [SavedEffectStack] {
+        guard let data = UserDefaults.standard.data(forKey: "aether.effects.savedStacks"),
+              let values = try? JSONDecoder().decode([SavedEffectStack].self, from: data) else { return [] }
+        return values
+    }
+
+    private func savePreset() {
+        let name = presetName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !stack.isEmpty else { return }
+        savedPresets.append(SavedEffectStack(id: UUID(), name: name, effects: stack))
+        if let data = try? JSONEncoder().encode(savedPresets) {
+            UserDefaults.standard.set(data, forKey: "aether.effects.savedStacks")
+        }
+    }
 }
+
+private struct SavedEffectStack: Codable, Identifiable {
+    var id: UUID
+    var name: String
+    var effects: [TimelineEffect]
+}
+
+private struct EffectLibraryPanel: View {
+    let onAdd: (TimelineEffectKind) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+
+    private var filtered: [TimelineEffectKind] {
+        TimelineEffectKind.allCases.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.category.localizedCaseInsensitiveContains(search) }
+    }
+
+    var body: some View {
+        NavigationView {
+            List {
+                ForEach(filtered) { kind in
+                    Button {
+                        onAdd(kind)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: kind.symbol).font(.system(size: 17)).foregroundStyle(AetherTheme.accent)
+                                .frame(width: 38, height: 38).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(kind.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                                Text(kind.category).font(.system(size: 9)).foregroundStyle(AetherTheme.secondaryText)
+                            }
+                            Spacer()
+                            Image(systemName: "plus.circle.fill").foregroundStyle(AetherTheme.accent)
+                        }
+                    }
+                    .listRowBackground(AetherTheme.surface)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(AetherTheme.background)
+            .searchable(text: $search, prompt: "Search effects")
+            .navigationTitle("Effect Library")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct SavedEffectStacksPanel: View {
+    let presets: [SavedEffectStack]
+    let onSelect: (SavedEffectStack) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            List {
+                ForEach(presets) { preset in
+                    Button { onSelect(preset) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(preset.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                            Text(preset.effects.map { $0.kind.title }.joined(separator: "  ·  "))
+                                .font(.system(size: 9)).foregroundStyle(AetherTheme.secondaryText).lineLimit(2)
+                        }
+                    }
+                    .listRowBackground(AetherTheme.surface)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(AetherTheme.background)
+            .navigationTitle("My Effects")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct EffectParameterControl: View {
+    let parameter: EffectParameterDefinition
+    let value: Double
+    let onChange: (Double) -> Void
+    @State private var editingValue: Double = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(parameter.title.uppercased()).font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(0.7).foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Text("\(value, specifier: "%.2f")\(parameter.suffix)")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.accent)
+            }
+            Slider(value: Binding(get: { value }, set: { editingValue = $0 }), in: parameter.range, step: parameter.step) { editing in
+                if !editing { onChange(editingValue) }
+            }
+            .tint(AetherTheme.accent)
+        }
+        .onAppear { editingValue = value }
+        .onChange(of: value) { editingValue = $0 }
+        .padding(12)
+        .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+private final class EffectPreviewModel: ObservableObject {
+    @Published var processed: UIImage?
+    private var revision = 0
+
+    func render(_ effects: [TimelineEffect]) {
+        revision += 1
+        let currentRevision = revision
+        let source = EffectPreviewModel.sample
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let result = MetalEffectRenderer().render(image: source, effects: effects)
+            DispatchQueue.main.async {
+                guard let self, self.revision == currentRevision else { return }
+                self.processed = result
+            }
+        }
+    }
+
+    static let sample: UIImage = {
+        let size = CGSize(width: 480, height: 270)
+        return UIGraphicsImageRenderer(size: size).image { output in
+            let rect = CGRect(origin: .zero, size: size)
+            let colors = [UIColor(red: 0.08, green: 0.18, blue: 0.24, alpha: 1).cgColor,
+                          UIColor(red: 0.10, green: 0.52, blue: 0.42, alpha: 1).cgColor,
+                          UIColor(red: 0.78, green: 0.42, blue: 0.22, alpha: 1).cgColor]
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 0.52, 1])!
+            output.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+            output.cgContext.setFillColor(UIColor.white.withAlphaComponent(0.78).cgColor)
+            output.cgContext.fillEllipse(in: CGRect(x: 270, y: 24, width: 130, height: 130))
+            output.cgContext.setFillColor(UIColor.black.withAlphaComponent(0.22).cgColor)
+            output.cgContext.fillEllipse(in: CGRect(x: 52, y: 108, width: 130, height: 130))
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: 0, y: 220))
+            path.addCurve(to: CGPoint(x: 480, y: 170), controlPoint1: CGPoint(x: 160, y: 40), controlPoint2: CGPoint(x: 320, y: 300))
+            output.cgContext.setStrokeColor(UIColor.white.cgColor)
+            output.cgContext.setLineWidth(7)
+            output.cgContext.addPath(path.cgPath)
+            output.cgContext.strokePath()
+        }
+    }()
+}
+
+private struct EffectComparisonPreview: View {
+    let effects: [TimelineEffect]
+    @StateObject private var model = EffectPreviewModel()
+
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: 0) {
+                previewImage(EffectPreviewModel.sample)
+                    .overlay(alignment: .topLeading) { previewLabel("ORIGINAL") }
+                previewImage(model.processed ?? EffectPreviewModel.sample)
+                    .overlay(alignment: .topLeading) { previewLabel("EFFECT") }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
+        }
+        .onAppear { model.render(effects) }
+        .onChange(of: effects) { model.render($0) }
+    }
+
+    private func previewImage(_ image: UIImage) -> some View {
+        Image(uiImage: image).resizable().scaledToFill().frame(maxWidth: .infinity).clipped()
+    }
+
+    private func previewLabel(_ title: String) -> some View {
+        Text(title).font(.system(size: 7, weight: .heavy, design: .monospaced)).tracking(0.8)
+            .foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 5)
+            .background(.black.opacity(0.55), in: Capsule()).padding(7)
+    }
+}
+
 
 struct VectorDrawingPanel: View {
     let onCommit: ([[Double]]) -> Void

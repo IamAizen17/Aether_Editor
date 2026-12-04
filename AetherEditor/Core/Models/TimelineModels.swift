@@ -168,8 +168,82 @@ enum TimelineLayerSource: String, Codable {
 
 enum TimelineEffectKind: String, Codable, CaseIterable, Identifiable {
     case radialBlur
+    case gaussianBlur
+    case brightnessContrast
+    case saturation
+    case vignette
+    case hueShift
+    case colorInvert
+
     var id: String { rawValue }
-    var title: String { "Radial Blur" }
+
+    var title: String {
+        switch self {
+        case .radialBlur: return "Radial Blur"
+        case .gaussianBlur: return "Gaussian Blur"
+        case .brightnessContrast: return "Brightness / Contrast"
+        case .saturation: return "Saturation"
+        case .vignette: return "Vignette"
+        case .hueShift: return "Hue Shift"
+        case .colorInvert: return "Color Invert"
+        }
+    }
+
+    var category: String {
+        switch self {
+        case .radialBlur, .gaussianBlur: return "Blur & Sharpen"
+        case .brightnessContrast, .saturation, .vignette, .hueShift, .colorInvert: return "Color & Light"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .radialBlur: return "camera.filters"
+        case .gaussianBlur: return "drop.halffull"
+        case .brightnessContrast: return "sun.max"
+        case .saturation: return "slider.horizontal.3"
+        case .vignette: return "circle.dashed"
+        case .hueShift: return "paintpalette"
+        case .colorInvert: return "circle.lefthalf.filled"
+        }
+    }
+
+    var defaultParameters: [String: Double] {
+        switch self {
+        case .radialBlur: return ["radius": 18]
+        case .gaussianBlur: return ["radius": 8]
+        case .brightnessContrast: return ["brightness": 0, "contrast": 1]
+        case .saturation: return ["saturation": 1]
+        case .vignette: return ["intensity": 0.7, "radius": 1.2]
+        case .hueShift: return ["angle": 0]
+        case .colorInvert: return [:]
+        }
+    }
+
+    var parameterDefinitions: [EffectParameterDefinition] {
+        switch self {
+        case .radialBlur: return [.init(key: "radius", title: "Amount", range: 0...100, step: 1, suffix: "")]
+        case .gaussianBlur: return [.init(key: "radius", title: "Blur Radius", range: 0...80, step: 0.5, suffix: " px")]
+        case .brightnessContrast:
+            return [.init(key: "brightness", title: "Brightness", range: -1...1, step: 0.01, suffix: ""),
+                    .init(key: "contrast", title: "Contrast", range: 0...3, step: 0.01, suffix: "")]
+        case .saturation: return [.init(key: "saturation", title: "Saturation", range: 0...2, step: 0.01, suffix: "")]
+        case .vignette:
+            return [.init(key: "intensity", title: "Intensity", range: 0...2, step: 0.01, suffix: ""),
+                    .init(key: "radius", title: "Radius", range: 0...3, step: 0.01, suffix: "")]
+        case .hueShift: return [.init(key: "angle", title: "Angle", range: -180...180, step: 1, suffix: "°")]
+        case .colorInvert: return []
+        }
+    }
+}
+
+struct EffectParameterDefinition: Identifiable {
+    let key: String
+    let title: String
+    let range: ClosedRange<Double>
+    let step: Double
+    let suffix: String
+    var id: String { key }
 }
 
 struct TimelineEffect: Codable, Identifiable, Equatable {
@@ -177,11 +251,12 @@ struct TimelineEffect: Codable, Identifiable, Equatable {
     var kind: TimelineEffectKind
     var isEnabled: Bool
     var parameters: [String: Double]
-    init(id: UUID = UUID(), kind: TimelineEffectKind, isEnabled: Bool = true, parameters: [String: Double] = ["radius": 18]) {
+
+    init(id: UUID = UUID(), kind: TimelineEffectKind, isEnabled: Bool = true, parameters: [String: Double]? = nil) {
         self.id = id
         self.kind = kind
         self.isEnabled = isEnabled
-        self.parameters = parameters
+        self.parameters = parameters ?? kind.defaultParameters
     }
 }
 

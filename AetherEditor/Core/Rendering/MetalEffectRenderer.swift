@@ -12,7 +12,7 @@ enum RenderingBackend {
 final class MetalEffectRenderer {
     private let device: MTLDevice?
     private let gpuContext: CIContext?
-    private let cpuContext = CIContext(options: [.useSoftwareRenderer: true])
+    private let cpuContext = CIContext(options: [.cacheIntermediates: false])
 
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         self.device = device
@@ -42,6 +42,43 @@ final class MetalEffectRenderer {
                 filter.inputImage = output
                 filter.amount = Float(min(max(effect.parameters["radius"] ?? 18, 0), 100))
                 filter.center = CGPoint(x: output.extent.midX, y: output.extent.midY)
+                guard let result = filter.outputImage?.cropped(to: output.extent) else { continue }
+                output = result
+            case .gaussianBlur:
+                let filter = CIFilter.gaussianBlur()
+                filter.inputImage = output
+                filter.radius = Float(min(max(effect.parameters["radius"] ?? 8, 0), 80))
+                guard let result = filter.outputImage?.cropped(to: output.extent) else { continue }
+                output = result
+            case .brightnessContrast:
+                let filter = CIFilter.colorControls()
+                filter.inputImage = output
+                filter.brightness = Float(min(max(effect.parameters["brightness"] ?? 0, -1), 1))
+                filter.contrast = Float(min(max(effect.parameters["contrast"] ?? 1, 0), 3))
+                guard let result = filter.outputImage?.cropped(to: output.extent) else { continue }
+                output = result
+            case .saturation:
+                let filter = CIFilter.colorControls()
+                filter.inputImage = output
+                filter.saturation = Float(min(max(effect.parameters["saturation"] ?? 1, 0), 2))
+                guard let result = filter.outputImage?.cropped(to: output.extent) else { continue }
+                output = result
+            case .vignette:
+                let filter = CIFilter.vignette()
+                filter.inputImage = output
+                filter.intensity = Float(min(max(effect.parameters["intensity"] ?? 0.7, 0), 2))
+                filter.radius = Float(min(max(effect.parameters["radius"] ?? 1.2, 0), 3))
+                guard let result = filter.outputImage?.cropped(to: output.extent) else { continue }
+                output = result
+            case .hueShift:
+                let filter = CIFilter.hueAdjust()
+                filter.inputImage = output
+                filter.angle = Float((effect.parameters["angle"] ?? 0) * .pi / 180)
+                guard let result = filter.outputImage?.cropped(to: output.extent) else { continue }
+                output = result
+            case .colorInvert:
+                let filter = CIFilter.colorInvert()
+                filter.inputImage = output
                 guard let result = filter.outputImage?.cropped(to: output.extent) else { continue }
                 output = result
             }

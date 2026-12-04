@@ -11,6 +11,7 @@ struct LayerActionPanel: View {
     let asset: MediaAsset
     var isLocked: Bool = false
     var hasAudio: Bool = false
+    @Binding var isExpanded: Bool
     let onAction: (String) -> Void
 
     private var supportsSpeed: Bool { asset.kind == .video || asset.kind == .audio }
@@ -18,60 +19,117 @@ struct LayerActionPanel: View {
 
     private var actions: [LayerPanelAction] {
         var values: [LayerPanelAction] = []
-        if asset.kind == .precomposition { values.append(LayerPanelAction(title: "Open", symbol: "arrow.up.forward.app", identifier: "Open Precomposition")) }
-        if supportsSpeed { values.append(LayerPanelAction(title: "Speed", symbol: "speedometer", identifier: "Speed")) }
+        if asset.kind == .precomposition { values.append(.init(title: "Open", symbol: "arrow.up.forward.app", identifier: "Open Precomposition")) }
+        if supportsSpeed { values.append(.init(title: "Speed", symbol: "speedometer", identifier: "Speed")) }
         values += [
-            LayerPanelAction(title: "Trim", symbol: "scissors", identifier: "Cut From Left"),
-            LayerPanelAction(title: "Split", symbol: "arrow.triangle.branch", identifier: "Split From Center"),
-            LayerPanelAction(title: "Volume", symbol: "speaker.wave.2", identifier: "Volume"),
-            LayerPanelAction(title: "Keyframe", symbol: "diamond.fill", identifier: "Add Keyframe"),
-            LayerPanelAction(title: "Transform", symbol: "move.3d", identifier: "Move and Transform"),
-            LayerPanelAction(title: "Effects", symbol: "slider.horizontal.3", identifier: "Effects"),
-            LayerPanelAction(title: "Blend", symbol: "circle.lefthalf.filled", identifier: "Blending and Opacity"),
-            LayerPanelAction(title: "Shadow", symbol: "square.on.square", identifier: "Border and Shadow"),
-            LayerPanelAction(title: "Presets", symbol: "square.grid.2x2", identifier: "Presets")
+            .init(title: "Trim", symbol: "scissors", identifier: "Cut From Left"),
+            .init(title: "Split", symbol: "arrow.triangle.branch", identifier: "Split From Center"),
+            .init(title: "Volume", symbol: "speaker.wave.2", identifier: "Volume"),
+            .init(title: "Keyframe", symbol: "diamond.fill", identifier: "Add Keyframe"),
+            .init(title: "Transform", symbol: "move.3d", identifier: "Move and Transform"),
+            .init(title: "Effects", symbol: "slider.horizontal.3", identifier: "Effects"),
+            .init(title: "Blend", symbol: "circle.lefthalf.filled", identifier: "Blending and Opacity"),
+            .init(title: "Shadow", symbol: "square.on.square", identifier: "Border and Shadow"),
+            .init(title: "Presets", symbol: "square.grid.2x2", identifier: "Presets")
         ]
         return values.filter { $0.identifier != "Volume" || supportsVolume }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 7) {
-                Capsule().fill(AetherTheme.secondaryText.opacity(0.42)).frame(width: 22, height: 3)
-                Text("LAYER CONTROLS")
-                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                    .tracking(1.1)
-                    .foregroundStyle(AetherTheme.secondaryText)
-                Spacer()
-                Text(asset.originalName)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(AetherTheme.primaryText)
-                    .lineLimit(1)
+        VStack(spacing: 9) {
+            Capsule()
+                .fill(AetherTheme.secondaryText.opacity(0.5))
+                .frame(width: 34, height: 4)
+                .padding(.top, 8)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isExpanded.toggle() }
+                }
+
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isExpanded.toggle() }
+                } label: {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.up")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                        .frame(width: 28, height: 28)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("ALL LAYERS")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .tracking(1)
+                        .foregroundStyle(AetherTheme.secondaryText)
+                    Text(asset.originalName)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Text(isExpanded ? "TOOLS" : "LAYER")
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundStyle(AetherTheme.accent)
             }
+            .padding(.horizontal, 12)
+
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
+                HStack(spacing: 8) {
                     ForEach(actions) { action in
                         Button { onAction(action.identifier) } label: {
-                            VStack(spacing: 5) {
-                                Image(systemName: action.symbol).font(.system(size: 14, weight: .semibold))
-                                Text(action.title).font(.system(size: 8, weight: .semibold))
+                            VStack(spacing: 6) {
+                                Image(systemName: action.symbol).font(.system(size: 17, weight: .medium))
+                                Text(action.title).font(.system(size: 9, weight: .medium))
                             }
-                            .foregroundStyle(isLocked ? AetherTheme.secondaryText : AetherTheme.primaryText)
-                            .frame(width: 56, height: 48)
-                            .background(AetherTheme.elevated.opacity(0.9), in: RoundedRectangle(cornerRadius: 11))
-                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(AetherTheme.separator, lineWidth: 1))
+                            .foregroundStyle(isLocked ? AetherTheme.subtleText : AetherTheme.primaryText)
+                            .frame(width: 64, height: 58)
+                            .background(AetherTheme.elevated.opacity(0.82), in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .disabled(isLocked)
-                        .accessibilityLabel(action.title)
                     }
                 }
+                .padding(.horizontal, 12)
+            }
+            if isExpanded {
+                HStack(spacing: 8) {
+                    quickAction("Transform", symbol: "move.3d", action: "Move and Transform")
+                    quickAction("Effects", symbol: "camera.filters", action: "Effects")
+                    quickAction("Keyframes", symbol: "diamond", action: "Add Keyframe")
+                    quickAction("More", symbol: "ellipsis", action: "More Layer Actions")
+                }
+                .padding(.horizontal, 12)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.bottom, 10)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AetherTheme.separator.opacity(0.9), lineWidth: 1))
-        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+        .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .gesture(
+            DragGesture(minimumDistance: 12)
+                .onEnded { value in
+                    if value.translation.height < -24 {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isExpanded = true }
+                    } else if value.translation.height > 24 {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isExpanded = false }
+                    }
+                }
+        )
+    }
+
+    private func quickAction(_ title: String, symbol: String, action: String) -> some View {
+        Button { onAction(action) } label: {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(AetherTheme.primaryText)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .disabled(isLocked)
     }
 }

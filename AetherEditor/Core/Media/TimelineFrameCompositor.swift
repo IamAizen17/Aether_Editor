@@ -3,7 +3,6 @@ import CoreImage
 import Foundation
 import UIKit
 
-@MainActor
 final class TimelineFrameCompositor {
     private var generators: [String: AVAssetImageGenerator] = [:]
     private let effectRenderer = MetalEffectRenderer()
@@ -70,7 +69,9 @@ final class TimelineFrameCompositor {
         depth: Int
     ) async -> UIImage? {
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
-        let rendererSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
+        let renderScale = min(1, 1280 / max(CGFloat(composition.width), CGFloat(composition.height)))
+        let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
+        let rendererSize = CGSize(width: max(compositionSize.width * renderScale, 1), height: max(compositionSize.height * renderScale, 1))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
@@ -104,7 +105,8 @@ final class TimelineFrameCompositor {
             rendered = effectRenderer.render(image: rendered, effects: layer.effects ?? []) ?? rendered
             var layerCanvas = renderer.image { output in
                 output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
-                draw(rendered, for: layer, composition: composition, frame: frame, in: output.cgContext, canvas: rendererSize)
+                output.cgContext.scaleBy(x: renderScale, y: renderScale)
+                draw(rendered, for: layer, composition: composition, frame: frame, in: output.cgContext, canvas: compositionSize)
             }
 
             if let matteID = layer.matteSourceLayerID {
@@ -122,7 +124,8 @@ final class TimelineFrameCompositor {
                       ) else { continue }
                 let matteCanvas = renderer.image { output in
                     output.cgContext.clear(CGRect(origin: .zero, size: rendererSize))
-                    draw(matte, for: matteLayer, composition: composition, frame: frame, in: output.cgContext, canvas: rendererSize)
+                    output.cgContext.scaleBy(x: renderScale, y: renderScale)
+                    draw(matte, for: matteLayer, composition: composition, frame: frame, in: output.cgContext, canvas: compositionSize)
                 }
                 layerCanvas = applyMatte(layerCanvas, matte: matteCanvas, mode: layer.matteMode ?? .alpha)
             }

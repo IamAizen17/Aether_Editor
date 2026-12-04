@@ -29,6 +29,7 @@ struct TimelinePanel: View {
             let laneWidth = max(geometry.size.width - labelWidth, 1)
             let safeDuration = max(duration.isFinite ? duration : 60, 1)
             let contentWidth = max(laneWidth * 2, CGFloat(safeDuration) * pointsPerSecond + laneWidth)
+            let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
             let offset = laneWidth / 2 - CGFloat(max(currentTime, 0)) * pointsPerSecond
 
             VStack(spacing: 0) {
@@ -40,7 +41,7 @@ struct TimelinePanel: View {
                         VStack(spacing: 0) {
                             ForEach(media.indices, id: \.self) { index in
                                 let asset = media[index]
-                                let assetClips = clips.filter { $0.mediaID == asset.id }.sorted { $0.startFrame < $1.startFrame }
+                                let assetClips = (clipsByMediaID[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
                                 if !assetClips.isEmpty {
                                     trackRow(asset, clips: assetClips, index: index, laneWidth: laneWidth, offset: offset)
                                 }
