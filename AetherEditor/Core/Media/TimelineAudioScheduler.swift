@@ -59,7 +59,7 @@ enum TimelineAudioScheduler {
             for clip in clips {
                 guard !clip.reversesPlayback, !clip.holdsSourceFrame else { continue }
                 guard clip.startFrame < composition.durationFrames else { continue }
-                let duration = min(max(clip.durationFrames, 0), composition.durationFrames - clip.startFrame)
+                let duration = min(max(clip.maximumPlayableDurationFrames, 0), composition.durationFrames - clip.startFrame)
                 guard duration > 0 else { continue }
                 let rate = clip.playbackRate.isFinite ? min(max(clip.playbackRate, 0.05), 16) : 1
                 let sourceDurationValue = (Double(duration) * rate).rounded()
