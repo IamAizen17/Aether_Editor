@@ -4,7 +4,7 @@
 	classes = {};
 	objectVersion = 56;
 	objects = {
-		A10000000000000000000001 = { isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1500; }; buildConfigurationList = A10000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A10000000000000000000003; productRefGroup = A1000000000000000000000A; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000005,); };
+		A10000000000000000000001 = { isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1500; }; buildConfigurationList = A10000000000000000000020; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A10000000000000000000003; productRefGroup = A1000000000000000000000A; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000005,); };
 		A10000000000000000000003 = { isa = PBXGroup; children = (A10000000000000000000006, A1000000000000000000000A,); sourceTree = "<group>"; };
 		A10000000000000000000006 = { isa = PBXGroup; path = AetherEditor; sourceTree = "<group>"; children = (A1000000000000000000000B, A10000000000000000000007, A10000000000000000000008, A10000000000000000000009,); };
 		A10000000000000000000007 = { isa = PBXGroup; path = Models; sourceTree = "<group>"; children = (A1000000000000000000000C, A1000000000000000000000D,); };
