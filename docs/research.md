@@ -233,7 +233,7 @@ Sources:
 ### Aether decisions
 
 - Keep each effect implementation isolated in its own .aethereffect package with effects.json metadata and a Metal shader.
-- Bundle built-in packages under AetherEditor/AetherEffects; XcodeGen copies them into the app bundle. The app validates and installs changed versions into Application Support and compiles each package into an isolated MTLLibrary on first load.
+- Bundle built-in packages under AetherEffects; XcodeGen copies them into the app bundle. The app validates and installs changed versions into Application Support and compiles each package into an isolated MTLLibrary on first load.
 - Keep parameter metadata, UI generation, package resolution and shader execution separate. Adding a package must not require a new Swift enum case, catalogue switch, renderer switch or custom SwiftUI control.
 - Preserve stable effect IDs and package versions in projects. Parameter IDs/order must be treated as schema compatibility data; parameter reordering requires a migration or a new package version.
 - Continue to use Aether's timeline frame as the render-time input. Keyframe evaluation should happen in the host before parameter packing, not inside a stateless spatial shader.
