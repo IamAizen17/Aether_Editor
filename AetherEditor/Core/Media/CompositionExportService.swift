@@ -209,7 +209,8 @@ final class CompositionExportService: ObservableObject {
                     frame: compositionFrame,
                     depth: 0,
                     outputSize: outputSize,
-                    renderScaleOverride: renderScale
+                    renderScaleOverride: renderScale,
+                    usePrecompositionCache: false
                 ), let cgImage = rendered.cgImage else {
                     try checkCancellation()
                     throw CompositionExportError.frameRenderFailed(outputFrame)
