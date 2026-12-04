@@ -49,6 +49,13 @@ struct TimelineClip: Codable, Identifiable, Equatable {
         return lower
     }
 
+    var maximumSourceBoundedDurationFrames: Int {
+        guard let sourceDurationFrames else { return max(durationFrames, 0) }
+        var boundedClip = self
+        boundedClip.durationFrames = max(sourceDurationFrames, 1)
+        return boundedClip.maximumPlayableDurationFrames
+    }
+
     init(
         id: UUID = UUID(),
         mediaID: UUID,
