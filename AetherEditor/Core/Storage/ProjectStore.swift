@@ -165,6 +165,7 @@ final class ProjectStore: ObservableObject {
                     copiedAssets.append(copied)
                 }
             } catch {
+                for copied in copiedAssets { try? repository.deleteMedia(copied, from: target.id) }
                 lastError = "Project media import failed: \(error.localizedDescription)"
                 return target
             }
@@ -220,6 +221,7 @@ final class ProjectStore: ObservableObject {
             lastError = nil
             return updated
         } catch {
+            for copied in copiedAssets { try? repository.deleteMedia(copied, from: target.id) }
             lastError = "Project layers were not imported: \(error.localizedDescription)"
             return target
         }

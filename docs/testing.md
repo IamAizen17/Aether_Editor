@@ -17,7 +17,7 @@ The GitHub Actions Test Run workflow:
 - Rejection of media paths that escape the project directory.
 - Media import copy behavior and project-relative asset paths.
 
-Latest verified run: 7 tests passed, 0 failures.
+Latest baseline Simulator run executed 114 tests and exposed 10 assertion failures. The eight nested-audio failures were caused by a fixture UUID mismatch; the two matte-precomposition failures exposed an implementation regression. Both defects have been patched. The Simulator workflow triggered by the regression-fix commit and the subsequent import/persistence commits must complete successfully before this batch is considered verified.
 
 ## Manual validation still required
 

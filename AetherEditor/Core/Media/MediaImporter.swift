@@ -107,7 +107,8 @@ struct MediaImporter {
 
             let capacity = try? mediaDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
             let available = capacity?.volumeAvailableCapacityForImportantUsage ?? Int64(capacity?.volumeAvailableCapacity ?? 0)
-            if available > 0 && available < fileSize + 16 * 1_024 * 1_024 {
+            let (requiredCapacity, overflow) = fileSize.addingReportingOverflow(16 * 1_024 * 1_024)
+            if overflow || (available > 0 && available < requiredCapacity) {
                 throw MediaImporterError.insufficientDiskSpace
             }
 

@@ -158,3 +158,12 @@
 - Added chunked PCM waveform extraction, disk caching, source-trim-aware timeline rendering and lifecycle cancellation.
 
 - Replaced placeholder project cards with cached media-derived thumbnails for imported images and video.
+
+
+## 2026-12-04: Media and persistence pipeline
+- Added utility-task media copying with security-scoped resource lifetime, explicit iCloud download coordination, supported-type/zero-byte/storage-capacity validation and per-file progress.
+- Added size plus partial-SHA256 duplicate matching with explicit reuse or import-as-new decisions and structured per-file outcomes.
+- Connected cached image/video project thumbnails to project cards.
+- Added coalesced project edit saves, background flush hooks, off-main manifest encoding/writes and a rotating `.json.bak` recovery copy.
+- Made package media entries file-backed so each source is read during its own property-list encode operation while preserving the v2 payload schema and compression/checksum pipeline.
+- Added rollback cleanup for partially copied project-merge media. Simulator verification is pending.

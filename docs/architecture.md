@@ -134,3 +134,12 @@ Layer presets are stored as versioned Codable model records in app-owned Applica
 
 ## Project thumbnail generation
 Home and Projects cards request a thumbnail from the first image/video asset in a project. Image thumbnails are orientation-corrected and downsampled through ImageIO; video thumbnails use AVAssetImageGenerator with preferred track transform. JPEG thumbnails are cached under Caches using asset identity, path, file size and modification time. Generation runs at utility priority and returns a small data payload to the UI.
+
+
+## Media import and project persistence
+
+The media importer runs file inspection, iCloud download coordination, partial-content fingerprinting and file copies on utility tasks. It holds security-scoped access for the duration of the download/copy operation. Import validation checks supported image/video/audio types, nonzero file size and available volume capacity. The project store reports per-file progress, failures, duplicate candidates and explicit reuse/import-as-new decisions. Existing path-safety checks and the `Media/` path contract remain unchanged.
+
+Project edit saves are coalesced with a short idle delay. Backgrounding and editor close request a flush of pending snapshots. The asynchronous repository write path performs JSON encoding and atomic file replacement away from the main actor, retaining a single `.json.bak` copy. Some infrequent store operations still use the synchronous compatibility save path and should be migrated.
+
+Package media sources are file-backed. The property-list encoder loads each media entry as it encodes it rather than retaining a separate Data buffer for every source file. The final encoded payload and compressed package remain aggregate Data values because package v2's payload and compression contract are unchanged.

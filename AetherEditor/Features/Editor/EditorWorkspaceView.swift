@@ -676,7 +676,7 @@ struct EditorWorkspaceView: View {
     private func importMediaURLs(_ urls: [URL], decisions: [URL: MediaImportDuplicateChoice] = [:], replacing oldAsset: MediaAsset? = nil, temporaryDirectories: [URL] = []) {
         guard !urls.isEmpty else { return }
         isImportingMedia = true
-        failedImportURLs.removeAll()
+        failedImportURLs.removeAll(where: { urls.contains($0) })
         temporaryImportDirectories.append(contentsOf: temporaryDirectories)
         Task { @MainActor in
             let previousIDs = Set(project.media.map(\.id))
@@ -685,7 +685,7 @@ struct EditorWorkspaceView: View {
             }
             project = result.project
             attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
-            if let oldAsset, let replacement = result.importedAssets.first {
+            if let oldAsset, let replacement = result.importedAssets.first ?? result.reusedAssets.first {
                 if copiedAsset?.relativePath == oldAsset.relativePath { copiedAsset = nil }
                 project = store.removeMedia(oldAsset, from: project)
                 selectedAssetID = replacement.id
