@@ -1638,3 +1638,53 @@ final class TimelineAudioMixerIntegrationTests: XCTestCase {
     }
 }
 
+
+
+@MainActor
+final class CompositionExportTests: XCTestCase {
+    func testCompositionExportWritesH264MP4() async throws {
+        var project = EditorProject.make(name: "Export Test")
+        var composition = try XCTUnwrap(project.compositions.first)
+        composition.width = 64
+        composition.height = 64
+        composition.frameRate = 2
+        composition.durationFrames = 4
+        composition.layers = []
+        project.compositions = [composition]
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherExportTest-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let outputURL = root.appendingPathComponent("composition.mp4")
+        let repository = ProjectRepository(rootDirectory: root.appendingPathComponent("Projects", isDirectory: true))
+        let service = CompositionExportService()
+        let settings = CompositionExportSettings(width: 64, height: 64, frameRate: 2, averageBitRate: 200_000)
+
+        let result = try await service.export(
+            project: project,
+            compositionID: composition.id,
+            repository: repository,
+            outputURL: outputURL,
+            settings: settings
+        )
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.path))
+        XCTAssertGreaterThan((try FileManager.default.attributesOfItem(atPath: result.path)[.size] as? NSNumber)?.intValue ?? 0, 0)
+        let asset = AVURLAsset(url: result)
+        XCTAssertFalse(asset.tracks(withMediaType: .video).isEmpty)
+        XCTAssertEqual(CMTimeGetSeconds(asset.duration), 2, accuracy: 0.2)
+    }
+
+    func testRecommendedExportSettingsUseEvenDimensionsAndResolutionBitrate() {
+        var composition = EditorProject.make(name: "Settings").compositions[0]
+        composition.width = 1921
+        composition.height = 1081
+        let settings = CompositionExportSettings.recommended(for: composition)
+
+        XCTAssertEqual(settings.width, 1920)
+        XCTAssertEqual(settings.height, 1080)
+        XCTAssertEqual(settings.averageBitRate, 12_000_000)
+        XCTAssertTrue(settings.isValid)
+    }
+}
