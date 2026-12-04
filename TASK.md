@@ -300,7 +300,7 @@ User-requested acceptance criteria, in priority order:
 
 ### Playback and preview performance
 - [x] Connect the composition compositor to the live preview through exact-frame cache lookup, nearest-frame fallback, coalesced prefetch targets and stale-request rejection.
-- [ ] Add direction-aware prefetch and measured render/decode-latency adaptation; current prefetch coalesces to the newest frame but remains forward-oriented.
+- [ ] Add direction-aware prefetch; current prefetch coalesces to the newest requested frame and Auto preview resolution adapts to measured render latency.
 - [x] Bound decoded-frame and image caches for 4 GB devices, cap decoder generators, adapt Auto preview size to memory/thermal state, and release resources on close and memory warning.
 - [x] Adapt Auto preview dimensions to device memory and thermal state while preserving explicit Full/Half/Quarter/Eighth choices.
 - [ ] Validate frame pacing, memory and thermal behavior on the iPhone 11; simulator success is not physical-device evidence.
