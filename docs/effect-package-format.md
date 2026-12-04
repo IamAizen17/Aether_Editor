@@ -84,4 +84,10 @@ A package is not considered renderable merely because its metadata validates or 
 - Only the declared files at the package root are accepted.
 - The Metal entry point is fixed to `aether_main`.
 
-Packages are compiled before installation. Installation stages a copy and swaps it into the app-managed Effects directory, restoring the previous package if the replacement move fails. Compiled Metal objects are process-memory objects and are rebuilt from source when packages are loaded in a later app session. Timeline layers can persist package ID, required version, enabled state and parameter overrides. The composition renderer resolves these references against installed packages; the effects panel does not yet provide package discovery or package-specific controls.
+Packages are compiled before installation. Installation stages a copy and swaps it into the app-managed Effects directory, restoring the previous package if the replacement move fails. Compiled Metal objects are process-memory objects and are rebuilt from source when packages are loaded in a later app session. Timeline layers persist package ID, required version, enabled state and parameter overrides. The composition renderer resolves these references against installed packages. The Effects panel discovers installed and bundled packages dynamically and generates parameter controls from the manifest.
+
+## Build-time bundled effects
+
+Place each built-in package under `AetherEditor/AetherEffects/<package-name>.aethereffect/`. The folder must contain `effects.json` and `shader.metal`, with optional `preview.png`. `project.yml` copies the entire `AetherEffects` directory into both the app and test bundles. At runtime, `EffectPackageService` discovers these folders, validates them, installs new or changed versions into the app-managed Effects directory, and compiles the Metal source. A package update is detected by its version and shader digest. No Swift catalogue entry or renderer switch is required to add a new package.
+
+Metal source is compiled at runtime on first package load, not by Xcode's default `.metal` compilation phase. This keeps each package's `aether_main` entry point isolated in its own `MTLLibrary` and avoids symbol collisions between independent effects.
