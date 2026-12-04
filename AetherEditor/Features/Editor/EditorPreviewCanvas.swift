@@ -157,7 +157,7 @@ struct EditorPreviewCanvas: View {
 }
 
 
-private struct TimelineShapePreview: View {
+struct TimelineShapePreview: View {
     let shape: TimelineShape
 
     var body: some View {
