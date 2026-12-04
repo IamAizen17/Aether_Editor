@@ -1,11 +1,11 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct ProjectLibraryView: View {
     @EnvironmentObject private var store: ProjectStore
     @State private var showingCreateProject = false
     @State private var projectName = "Untitled Project"
-    @State private var selectedProject: EditorProject?
+    @State private var activeProject: EditorProject?
+    @State private var openingCreatedProject = false
 
     var body: some View {
         NavigationStack {
@@ -27,18 +27,22 @@ struct ProjectLibraryView: View {
                     .buttonStyle(.plain)
 
                     if store.projects.isEmpty {
-                        ContentUnavailableView(
-                            "No Projects Yet",
-                            systemImage: "film.stack",
-                            description: Text("Create a project to start building your edit.")
-                        )
+                        VStack(spacing: 12) {
+                            Image(systemName: "film.stack")
+                                .font(.system(size: 36))
+                                .foregroundStyle(.secondary)
+                            Text("No Projects Yet").font(.headline)
+                            Text("Create a project to start building your edit.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 12) {
                                 ForEach(store.projects) { project in
-                                    Button {
-                                        selectedProject = project
+                                    NavigationLink {
+                                        EditorWorkspaceView(project: project)
                                     } label: {
                                         projectRow(project)
                                     }
@@ -56,8 +60,10 @@ struct ProjectLibraryView: View {
                     .presentationDetents([.medium])
                     .presentationDragIndicator(.visible)
             }
-            .navigationDestination(item: $selectedProject) { project in
-                EditorWorkspaceView(project: project)
+            .navigationDestination(isPresented: $openingCreatedProject) {
+                if let activeProject {
+                    EditorWorkspaceView(project: activeProject)
+                }
             }
             .alert("Aether Editor", isPresented: Binding(
                 get: { store.errorMessage != nil },
@@ -132,8 +138,9 @@ struct ProjectLibraryView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
                         if let project = store.createProject(name: projectName) {
+                            activeProject = project
                             showingCreateProject = false
-                            selectedProject = project
+                            openingCreatedProject = true
                         }
                     }
                     .disabled(projectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

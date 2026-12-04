@@ -11,14 +11,27 @@ This file is the durable project task tracker. Keep it current whenever work sta
 - **Verified:** implementation and relevant checks passed; evidence is recorded.
 - **Deferred:** intentionally postponed with a reason.
 
-## Current repository baseline
+## Repository baseline
 
-- [x] Confirm the target repository: `IamAizen17/Aether_Editor`.
-- [x] Confirm the default branch is `main`.
+- [x] Confirm target repository: `IamAizen17/Aether_Editor`.
+- [x] Confirm default branch: `main`.
 - [x] Establish project documentation and agent workflow.
-- [ ] Inspect the full repository tree and all existing branches before application implementation.
-- [ ] Identify the actual language, framework, platform targets, build tooling, and current runnable entry point.
-- [ ] Record the verified baseline build/test commands.
+- [x] Inspect all existing branches and tracked files before app implementation.
+- [x] Confirm the repository had no application source before this feature branch.
+- [x] Create isolated implementation branch: `feature/aether-ios-foundation`.
+- [x] Establish a native SwiftUI iOS/iPadOS app target with iOS 16.0 deployment target.
+- [ ] Build and run the app with Xcode on a supported Apple development environment.
+
+## Product and platform decisions
+
+- Minimum OS: iOS 16.0 and iPadOS 16.0.
+- Device floor: iPhone X and newer, subject to the device's supported iOS version; iPad support is required.
+- One native app/codebase with adaptive phone and tablet layouts.
+- Newer OS features are progressive enhancements only. Core editing must remain usable on iOS/iPadOS 16.
+- Aether owns its architecture, UI, project format, editor, and rendering implementation.
+- Vanta Studio is a technical reference only. Do not port its source code, compressor, compression UI, or unrelated implementation.
+- Vanta may inform independently implemented media import, metadata inspection, thumbnails, asset lifecycle, project persistence, storage, caching, and background-processing design.
+- UI inspiration: Alight Motion and After Effects workflows, implemented with Aether's own visual identity.
 
 ## Phase 1: Product and UI specification
 
@@ -27,82 +40,90 @@ This file is the durable project task tracker. Keep it current whenever work sta
 - [x] Record compact and dedicated transform modes.
 - [x] Record expandable timeline modes.
 - [x] Record precision ruler-style property controls.
-- [ ] Specify the complete main editor layout and responsive behavior.
-- [ ] Specify contextual sheet states, gestures, dismissal, and accessibility.
-- [ ] Specify transform trackpad gesture mapping, precision, snapping, and numeric entry.
-- [ ] Specify ruler slider scale, tick density, precision, keyboard entry, and keyframe integration.
-- [ ] Specify layer model, selection rules, grouping, precompositions, and timeline interactions.
-- [ ] Specify effect browser, effect stack, inspector, and preset-import UX.
-- [ ] Specify graph editor and keyframe manipulation.
-- [ ] Specify media, text, shape, mask, audio, project, export, and settings screens.
-- [ ] Review the design against supported device sizes and orientation behavior.
+- [ ] Complete responsive editor layout, gesture, accessibility, and panel specifications.
 
-## Phase 2: Repository and technical discovery
+## Phase 2: Native application foundation
 
-- [ ] Inspect every tracked source/configuration file.
-- [ ] Map app entry points, navigation, state management, rendering, storage, and export paths.
-- [ ] Identify existing compression/FFmpeg implementation and its public interfaces.
-- [ ] Identify current persistence model and project format.
-- [ ] Identify platform constraints and minimum supported OS/device.
-- [ ] Identify CI, lint, formatting, static analysis, and test commands.
-- [ ] Record architectural findings in `docs/architecture.md`.
+**Status: Implemented, not yet build-verified.**
 
-## Phase 3: Editing foundation
+- [x] Create Xcode project and SwiftUI app entry point.
+- [x] Add iOS/iPadOS 16.0 deployment target and universal device family.
+- [x] Add project library and create-project flow.
+- [x] Define versioned project and media asset models.
+- [x] Add JSON project persistence in Application Support.
+- [x] Add document-picker media import for video, image, and audio.
+- [x] Copy imported media into project-owned storage and persist asset metadata.
+- [ ] Add unit tests for project serialization, storage, and media classification.
+- [ ] Verify build and runtime on iOS 16 and a current iOS release.
+- [ ] Verify adaptive iPad layout and orientation behavior.
 
-- [ ] Define composition, media asset, layer, track, keyframe, effect, and project domain models.
-- [ ] Define a deterministic timeline timebase and frame/time conversion rules.
-- [ ] Implement project lifecycle and safe persistence.
-- [ ] Implement preview/render coordination and cancellation.
+## Phase 3: Media and project foundation
+
+- [ ] Add metadata extraction, duration, dimensions, frame rate, and audio details.
+- [ ] Add thumbnail generation and bounded thumbnail cache.
+- [ ] Add media library filtering, sorting, relinking, and duplicate handling.
+- [ ] Add project schema migrations, autosave, and recovery.
+- [ ] Add import cancellation, progress, and robust partial-failure cleanup.
+- [ ] Add media preview playback.
+
+## Phase 4: Editing foundation
+
+- [ ] Define composition, layer, track, keyframe, transform, and effect models.
+- [ ] Define deterministic timeline timebase and frame/time conversion.
+- [ ] Implement composition preview and rendering coordination.
 - [ ] Implement layer selection and contextual bottom sheet.
 - [ ] Implement bottom contextual dock and panel routing.
 - [ ] Implement expandable timeline and playhead.
-- [ ] Implement undo/redo command history.
-- [ ] Implement selection, snapping, and touch gesture arbitration.
+- [ ] Implement undo/redo command history and gesture arbitration.
 
-## Phase 4: Transform and animation
+## Phase 5: Transform and animation
 
-- [ ] Implement compact transform inspector.
-- [ ] Implement dedicated transform workspace.
-- [ ] Implement continuous position trackpad input.
-- [ ] Implement scale linking and independent dimensions.
-- [ ] Implement rotation and anchor-point editing.
-- [ ] Implement precision ruler controls and exact numeric input.
-- [ ] Implement property keyframes.
-- [ ] Implement value graph and velocity graph.
-- [ ] Implement temporal and spatial interpolation where supported.
-- [ ] Add deterministic tests for coordinate, interpolation, and time conversion math.
+- [ ] Implement compact transform inspector and dedicated workspace.
+- [ ] Implement continuous position trackpad.
+- [ ] Implement linked/independent scale, rotation, and anchor point.
+- [ ] Implement precision ruler controls and exact numeric entry.
+- [ ] Implement keyframes, value graph, velocity graph, and interpolation.
+- [ ] Add deterministic math and UI interaction tests.
 
-## Phase 5: Effects and interchange research
+## Phase 6: Effects and interchange
 
 - [ ] Build a sample corpus with provenance and hashes.
-- [ ] Document observed FFX container variants and record boundaries.
-- [ ] Implement/validate parser fixtures for each supported FFX variant.
-- [ ] Preserve unknown records and raw bytes during parsing.
-- [ ] Document keyframe, interpolation, expression, and effect parameter mapping.
-- [ ] Investigate AEP container structure without assuming it is equivalent to FFX.
-- [ ] Define an intermediate representation independent of source format.
-- [ ] Define conversion capability levels and explicit unsupported-feature reporting.
-- [ ] Implement round-trip and differential tests where safe and meaningful.
-- [ ] Separate parsing, semantic conversion, effect evaluation, and rendering.
+- [ ] Validate FFX variants, records, keyframes, and property mappings.
+- [ ] Investigate AEP independently from FFX.
+- [ ] Define a versioned Aether intermediate representation.
+- [ ] Separate parsing, conversion, effect evaluation, and rendering.
+- [ ] Report unsupported and approximated features explicitly.
+- [ ] Implement and validate effect implementations individually.
 
-## Phase 6: Export and release
+## Phase 7: Export and release
 
-- [ ] Define export profiles and codec/container support based on platform capabilities.
-- [ ] Integrate the existing compression/encoding engine only after compatibility review.
-- [ ] Implement export queue, progress, cancellation, recovery, and error reporting.
-- [ ] Define resource limits and performance profiling targets.
-- [ ] Add CI validation and release checks.
-- [ ] Document signed/reproducible release artifacts and deployment targets.
-- [ ] Complete a release-readiness review.
+- [ ] Define export profiles based on verified platform capabilities.
+- [ ] Design Aether's own rendering/export pipeline.
+- [ ] Evaluate existing encoding/compression work only as an optional integration after architecture and compatibility review. No Vanta compressor port.
+- [ ] Implement queue, progress, cancellation, recovery, and diagnostics.
+- [ ] Add CI validation and release-readiness checks.
 
 ## Active task
 
-**Documentation foundation**
+**Native app and media/project foundation**
 
-- Status: Verified
-- Scope: README, task ledger, agent instructions, design overview, docs index, workflow, research plan, known limitations, architecture, testing, deployment, version history, and ignore rules.
-- Verification: Confirm all created paths and review the resulting commit/tree after writing.
+- Status: Implemented, not build-verified.
+- Branch: `feature/aether-ios-foundation`
+- Commit: `4c7ae9d6b60951c8b3360f9303e9f0603f7a432c`
+- Scope: SwiftUI app shell, project library, project model, JSON persistence, document-picker media import, project-owned media storage, and initial editor workspace.
+- Next action: correct and validate the Xcode project/source build on an Apple toolchain, then add unit tests and media metadata extraction.
 
 ## Decision log
 
-Record decisions with date, context, decision, alternatives, and consequences in the relevant document. Do not silently reverse an accepted decision. If new evidence requires a change, explain it and update affected documents and tasks together.
+### 2026-12-04: Vanta Studio is a reference, not a code source
+
+- **Decision:** Do not copy or port Vanta Studio implementation code. Build Aether independently.
+- **Allowed reference areas:** media importing, metadata inspection, thumbnail generation, asset management, project persistence, storage, caching, and background-processing patterns.
+- **Explicit exclusions:** Vanta compressor, compression UI, and unrelated Vanta code.
+- **Reason:** Aether requires its own editing architecture and engine; Vanta is only a technical guide.
+
+### 2026-12-04: Native Apple platform foundation
+
+- **Decision:** Start with SwiftUI and an iOS/iPadOS 16.0 deployment target.
+- **Reason:** The product is a native mobile editor and must retain compatibility with iPhone X-class devices where iOS 16 is the practical floor.
+- **Consequence:** Newer system UI APIs require availability checks and older-system fallbacks. iPad layouts must be adaptive.
