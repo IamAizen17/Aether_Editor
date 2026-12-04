@@ -56,7 +56,6 @@ struct EditorWorkspaceView: View {
     @State private var replaceTargetID: UUID?
     @State private var showingImportSourceDialog = false
     @State private var showingSettings = false
-    @State private var showingLayerSettings = false
     @State private var showingMore = false
     @State private var showingRename = false
     @State private var showingNotice = false
@@ -178,9 +177,6 @@ struct EditorWorkspaceView: View {
         }
         .sheet(isPresented: $showingSettings, onDismiss: { store.save(project) }) {
             projectSettingsSheet
-        }
-        .sheet(isPresented: $showingLayerSettings) {
-            layerSettingsSheet
         }
         .sheet(isPresented: $showingElementsPanel) {
             elementsSheet
@@ -498,25 +494,6 @@ struct EditorWorkspaceView: View {
         .presentationDragIndicator(.hidden)
     }
 
-    @ViewBuilder
-    private var layerSettingsSheet: some View {
-        if let selectedAsset {
-            LayerSettingsPanel(
-                asset: selectedAsset,
-                transform: selectedLayerTransformBinding,
-                shape: selectedLayerShapeBinding,
-                textContent: selectedLayerTextBinding,
-                textStyle: selectedLayerTextStyleBinding,
-                currentFrame: currentFrame,
-                frameRate: activeComposition?.frameRate ?? project.frameRate,
-                onAddKeyframe: { addCurrentKeyframe(interpolation: $0) },
-                onCommitChanges: commitSelectedLayerChanges
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
-    }
-
     private var elementsSheet: some View {
         ElementsPanel(currentProjectID: project.id, onAdd: { source, name in
             guard let id = TimelineGraphEngine.addElement(to: &project, source: source, name: name, compositionID: activeCompositionID) else { return }
@@ -782,7 +759,6 @@ struct EditorWorkspaceView: View {
                 Button { showNotice("Extract Audio will create a separate audio layer from this video's source. The media-processing pipeline is not connected yet.") } label: { Label("Extract Audio", systemImage: "waveform.badge.plus") }.disabled(selectedAsset?.kind != .video)
                 Button { showNotice("Pull to playhead requires clip start-time data, which is part of the deferred timeline engine.") } label: { Label("Pull Layer to Playhead", systemImage: "arrow.down.to.line") }
                 Divider()
-                Button { showingLayerSettings = true } label: { Label("Layer Settings", systemImage: "slider.horizontal.3") }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .bold))
@@ -846,7 +822,8 @@ struct EditorWorkspaceView: View {
             currentTime: $currentTime,
             duration: timelineDuration,
             frameRate: project.frameRate,
-            onSeek: seekTimeline,
+            onSeek: { seekTimeline(to: $0) },
+            onScrub: scrubTimeline,
             onMoveClip: moveTimelineClip
         )
     }
@@ -1359,6 +1336,13 @@ struct EditorWorkspaceView: View {
         showingImporter = true
     }
 
+    private func scrubTimeline(to seconds: Double) {
+        let frameRate = activeComposition?.frameRate ?? project.frameRate
+        let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
+        let maxFrame = TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate)
+        currentTime = TimelineTimebase.seconds(for: min(max(frame, 0), maxFrame), frameRate: frameRate)
+    }
+
     private func seekTimeline(to seconds: Double) {
         let frame = TimelineTimebase.frame(for: seconds, frameRate: project.frameRate)
         let boundedFrame = min(frame, TimelineTimebase.frame(for: timelineDuration, frameRate: project.frameRate))
@@ -1496,8 +1480,8 @@ struct EditorWorkspaceView: View {
             project.compositions[compositionIndex].layers[layerIndex].startFrame = first
             project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
         }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         if commit {
+            TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
             store.save(project)
             refreshCompositionPreview()
         }
@@ -1724,50 +1708,6 @@ struct EditorWorkspaceView: View {
         refreshCompositionPreview()
     }
 
-
-    private var selectedLayerTransformBinding: Binding<TimelineTransform> {
-        Binding(
-            get: { activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.transform ?? .identity },
-            set: { value in updateSelectedLayer { $0.transform = value } }
-        )
-    }
-
-    private var selectedLayerShapeBinding: Binding<TimelineShape?> {
-        Binding(
-            get: { activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.shape },
-            set: { value in updateSelectedLayer { $0.shape = value } }
-        )
-    }
-
-    private var selectedLayerTextBinding: Binding<String> {
-        Binding(
-            get: { activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.text ?? "" },
-            set: { value in updateSelectedLayer { $0.text = value; $0.name = value.isEmpty ? "Text" : value } }
-        )
-    }
-
-    private var selectedLayerTextStyleBinding: Binding<TimelineTextStyle> {
-        Binding(
-            get: { activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle ?? TimelineTextStyle() },
-            set: { value in updateSelectedLayer { $0.textStyle = value } }
-        )
-    }
-
-    private func updateSelectedLayer(_ update: (inout TimelineLayer) -> Void) {
-        let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
-        update(&project.compositions[compositionIndex].layers[layerIndex])
-    }
-
-    private func commitSelectedLayerChanges() {
-        let compositionID = activeCompositionID ?? project.rootCompositionID
-        compositionPrefetchTask?.cancel()
-        compositionPrefetchTask = nil
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
-        schedulePrecompositionPrefetch()
-    }
 
     private func addCurrentKeyframe(interpolation: TimelineInterpolation = .easeInOut) {
         guard let layerID = selectedAssetID,

@@ -14,26 +14,30 @@ struct TimelinePanel: View {
     var duration: Double
     var frameRate: Int
     var onSeek: (Double) -> Void
+    var onScrub: (Double) -> Void
     var onMoveClip: (UUID, Int, Bool) -> Void
 
     @State private var panStartTime: Double?
     @State private var rulerStartTime: Double?
     @State private var draggingClipID: UUID?
     @State private var clipDragStartFrame: Int?
+    @State private var clipDragTranslation: CGFloat = 0
+    @State private var zoomStartScale: CGFloat?
+    @State private var zoomScale: CGFloat = 1
 
     private let labelWidth: CGFloat = 112
-    private let pointsPerSecond: CGFloat = 68.0 / 30.0
+    private let basePointsPerSecond: CGFloat = 68.0 / 30.0
+    private var pointsPerSecond: CGFloat { basePointsPerSecond * zoomScale }
 
     var body: some View {
         GeometryReader { geometry in
             let laneWidth = max(geometry.size.width - labelWidth, 1)
             let safeDuration = max(duration.isFinite ? duration : 60, 1)
-            let contentWidth = max(laneWidth * 2, CGFloat(safeDuration) * pointsPerSecond + laneWidth)
             let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
             let offset = laneWidth / 2 - CGFloat(max(currentTime, 0)) * pointsPerSecond
 
             VStack(spacing: 0) {
-                ruler(laneWidth: laneWidth, contentWidth: contentWidth, offset: offset)
+                ruler(laneWidth: laneWidth, offset: offset, duration: safeDuration)
                 if media.isEmpty {
                     emptyState
                 } else {
@@ -58,9 +62,12 @@ struct TimelinePanel: View {
                                 guard draggingClipID == nil, abs(value.translation.width) > abs(value.translation.height) else { return }
                                 if panStartTime == nil { panStartTime = currentTime }
                                 let delta = value.translation.width / pointsPerSecond
-                                onSeek(snappedTime(max((panStartTime ?? currentTime) - delta, 0)))
+                                onScrub(frameAlignedTime(max((panStartTime ?? currentTime) - Double(delta), 0)))
                             }
-                            .onEnded { _ in panStartTime = nil }
+                            .onEnded { _ in
+                                panStartTime = nil
+                                onSeek(currentTime)
+                            }
                     )
                 }
             }
@@ -73,10 +80,19 @@ struct TimelinePanel: View {
                     .allowsHitTesting(false)
             }
         }
+        .simultaneousGesture(
+            MagnificationGesture()
+                .onChanged { magnification in
+                    if zoomStartScale == nil { zoomStartScale = zoomScale }
+                    let start = zoomStartScale ?? zoomScale
+                    zoomScale = min(max(start / max(CGFloat(magnification), 0.01), 0.25), 8)
+                }
+                .onEnded { _ in zoomStartScale = nil }
+        )
         .background(AetherTheme.background)
     }
 
-    private func ruler(laneWidth: CGFloat, contentWidth: CGFloat, offset: CGFloat) -> some View {
+    private func ruler(laneWidth: CGFloat, offset: CGFloat, duration: Double) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "square.stack.3d.up").font(.system(size: 10, weight: .semibold))
@@ -87,19 +103,19 @@ struct TimelinePanel: View {
             .padding(.leading, 12)
 
             GeometryReader { proxy in
+                let tickInterval = rulerTickInterval
+                let tickCount = max(Int(ceil(duration / tickInterval)) + 1, 2)
                 ZStack(alignment: .topLeading) {
-                    HStack(spacing: 0) {
-                        ForEach(0..<max(Int(ceil(contentWidth / 68)) + 1, 2), id: \.self) { tick in
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(tick == 0 ? "00:00" : String(format: "%02d:%02d", tick / 2, tick.isMultiple(of: 2) ? 0 : 30))
-                                    .font(.system(size: 8, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(AetherTheme.secondaryText)
-                                Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 8)
-                            }
-                            .frame(width: 68, alignment: .leading)
+                    ForEach(0..<tickCount, id: \.self) { tick in
+                        let tickTime = Double(tick) * tickInterval
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(rulerLabel(tickTime))
+                                .font(.system(size: 8, weight: .medium, design: .monospaced))
+                                .foregroundStyle(AetherTheme.secondaryText)
+                            Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 8)
                         }
+                        .offset(x: offset + CGFloat(tickTime) * pointsPerSecond)
                     }
-                    .offset(x: offset + 9)
 
                     ForEach(markers) { marker in
                         let markerColor: Color = marker.color == "Orange" ? .orange : AetherTheme.accent
@@ -122,7 +138,7 @@ struct TimelinePanel: View {
                             Text("Time \(TimelineTimebase.timecode(for: marker.frame, frameRate: frameRate))")
                             Text("Timeline position \(marker.positionInFrames) frames")
                         }
-                        .offset(x: offset + CGFloat(TimelineTimebase.seconds(for: marker.frame, frameRate: frameRate)) * pointsPerSecond + 1)
+                        .offset(x: offset + CGFloat(TimelineTimebase.seconds(for: marker.frame, frameRate: frameRate)) * pointsPerSecond)
                     }
                 }
                 .frame(width: proxy.size.width, height: 35, alignment: .topLeading)
@@ -135,9 +151,12 @@ struct TimelinePanel: View {
                                 rulerStartTime = currentTime + Double(value.startLocation.x - laneWidth / 2) / Double(pointsPerSecond)
                             }
                             let delta = Double(value.translation.width) / Double(pointsPerSecond)
-                            onSeek(snappedTime(max((rulerStartTime ?? currentTime) - delta, 0)))
+                            onScrub(frameAlignedTime(max((rulerStartTime ?? currentTime) - delta, 0)))
                         }
-                        .onEnded { _ in rulerStartTime = nil }
+                        .onEnded { _ in
+                            rulerStartTime = nil
+                            onSeek(currentTime)
+                        }
                 )
             }
             .frame(width: laneWidth, height: 35)
@@ -195,7 +214,7 @@ struct TimelinePanel: View {
                         let startSeconds = TimelineTimebase.seconds(for: clip.startFrame, frameRate: frameRate)
                         let durationSeconds = Double(clip.durationFrames) / Double(TimelineTimebase.normalizedFrameRate(frameRate))
                         let clipWidth = max(CGFloat(durationSeconds) * pointsPerSecond, 18)
-                        let clipOffset = offset + CGFloat(startSeconds) * pointsPerSecond + 9
+                        let clipOffset = offset + CGFloat(startSeconds) * pointsPerSecond + (draggingClipID == clip.id ? clipDragTranslation : 0)
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(selected ? tint.opacity(0.25) : tint.opacity(0.13))
                             .frame(width: clipWidth, height: 30)
@@ -224,19 +243,21 @@ struct TimelinePanel: View {
                                             clipDragStartFrame = clip.startFrame
                                         }
                                         guard draggingClipID == clip.id, let origin = clipDragStartFrame else { return }
-                                        let delta = Int((value.translation.width / pointsPerSecond * CGFloat(TimelineTimebase.normalizedFrameRate(frameRate))).rounded())
-                                        let candidates = markers.map(\.frame) + self.clips.filter { $0.id != clip.id }.flatMap { [$0.startFrame, $0.endFrame] }
-                                        let target = TimelineEngine.snappedFrame(max(origin + delta, 0), candidates: candidates, tolerance: max(frameRate / 8, 1))
-                                        onMoveClip(clip.id, target, false)
+                                        clipDragTranslation = value.translation.width
                                     }
                                     .onEnded { value in
-                                        guard let origin = clipDragStartFrame else { return }
+                                        guard let origin = clipDragStartFrame else {
+                                            draggingClipID = nil
+                                            clipDragTranslation = 0
+                                            return
+                                        }
                                         let delta = Int((value.translation.width / pointsPerSecond * CGFloat(TimelineTimebase.normalizedFrameRate(frameRate))).rounded())
                                         let candidates = markers.map(\.frame) + self.clips.filter { $0.id != clip.id }.flatMap { [$0.startFrame, $0.endFrame] }
                                         let target = TimelineEngine.snappedFrame(max(origin + delta, 0), candidates: candidates, tolerance: max(frameRate / 8, 1))
                                         onMoveClip(clip.id, target, true)
                                         draggingClipID = nil
                                         clipDragStartFrame = nil
+                                        clipDragTranslation = 0
                                     }
                             )
                     }
@@ -309,11 +330,22 @@ struct TimelinePanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func snappedTime(_ seconds: Double) -> Double {
+    private var rulerTickInterval: Double {
+        if pointsPerSecond >= 12 { return 1 }
+        if pointsPerSecond >= 6 { return 5 }
+        if pointsPerSecond >= 3 { return 10 }
+        if pointsPerSecond >= 1.5 { return 30 }
+        return 60
+    }
+
+    private func rulerLabel(_ seconds: Double) -> String {
         let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
-        let candidates = markers.map(\.frame) + clips.flatMap { [$0.startFrame, $0.endFrame] }
-        let snapped = TimelineEngine.snappedFrame(frame, candidates: candidates, tolerance: max(Int(Double(frameRate) * 0.08), 1))
-        return TimelineTimebase.seconds(for: snapped, frameRate: frameRate)
+        return TimelineTimebase.timecode(for: frame, frameRate: frameRate)
+    }
+
+    private func frameAlignedTime(_ seconds: Double) -> Double {
+        let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
+        return TimelineTimebase.seconds(for: max(frame, 0), frameRate: frameRate)
     }
 
     private func color(for name: String) -> Color {
