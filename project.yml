@@ -18,6 +18,8 @@ targets:
     platform: iOS
     sources:
       - path: AetherEditor
+    resources:
+      - path: AetherEditor/AetherEffects
     info:
       path: build/AetherEditor-Info.plist
       properties:
