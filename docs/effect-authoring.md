@@ -20,7 +20,7 @@ AetherEffects/
 - The directory must not contain nested folders, symbolic links or undeclared files.
 - Keep one effect per package. Do not put an entire effect suite into one shader package.
 
-For a built-in effect, place the package under `AetherEditor/AetherEffects/`. The XcodeGen project copies the directory into the app and test bundles. Runtime discovery validates, stages, installs and compiles bundled packages automatically. A new built-in effect should not require a new Swift enum case or renderer switch.
+For a built-in effect, place the package under `AetherEffects/`. The XcodeGen project copies the directory into the app and test bundles. Runtime discovery validates, stages, installs and compiles bundled packages automatically. A new built-in effect should not require a new Swift enum case or renderer switch.
 
 For an external effect, import the `.aethereffect` directory from the Effects library.
 
@@ -187,7 +187,7 @@ Alight Motion's public iOS performance guidance recommends avoiding unnecessary 
 
 For a bundled effect:
 
-1. Create the package directory under `AetherEditor/AetherEffects/`.
+1. Create the package directory under `AetherEffects/`.
 2. Add `effects.json` and `shader.metal`.
 3. Add a static `preview.png` if the library needs a thumbnail.
 4. Validate the manifest and shader ABI.
