@@ -13,12 +13,12 @@
 
 - [x] Establish XcodeGen project and SwiftUI app entry point.
 - [x] Add shared dark/green design tokens.
-- [ ] Replace the starter project list with a polished project library, search, empty state, and project creation flow.
-- [ ] Build the editor top bar with project context, undo/redo affordances, and media import entry point.
-- [ ] Build a responsive preview workspace for phone portrait, phone landscape, and iPad layouts.
-- [ ] Add transport controls and a contextual bottom tool dock with real selection state.
-- [ ] Build a compact multi-track timeline shell with playhead, ruler, track rows, and expandable height.
-- [ ] Ensure controls have accessibility labels and usable touch targets.
+- [x] Replace the starter project list with a polished project library, search, empty state, and project creation flow.
+- [x] Build the editor top bar with project context, undo/redo affordances, and media import entry point.
+- [x] Build a responsive preview workspace for phone portrait, phone landscape, and iPad layouts.
+- [x] Add transport controls and a contextual bottom tool dock with real selection state.
+- [x] Build a compact multi-track timeline shell with playhead, ruler, track rows, and expandable height.
+- [x] Ensure controls have accessibility labels and usable touch targets.
 - [ ] Validate the iOS 16 deployment target and run simulator build/tests in GitHub Actions.
 - [ ] Review screenshots/runtime behavior on a physical iPhone and iPad before marking Phase 0 fully accepted.
 
@@ -75,5 +75,6 @@
 
 ## Current status
 - Active phase: Phase 0, working application UI.
-- Next action: finish project library/editor UI shell, then run the existing GitHub Actions simulator workflow and fix any compile/test failures.
+- Implemented: project library/search/create sheet, responsive editor shell, preview canvas, transport UI, contextual dock, media import entry point, and timeline shell.
+- Next action: complete the current GitHub Actions simulator build/test, fix any compile failures, then validate on an iPhone and iPad.
 - Branch: `test-flight`; active PR: #2.
