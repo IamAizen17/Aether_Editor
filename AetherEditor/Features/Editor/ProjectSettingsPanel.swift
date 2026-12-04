@@ -33,6 +33,7 @@ struct ProjectSettingsPanel: View {
     @State private var selectedTab: ProjectSettingsTab = .format
     @State private var customWidth = ""
     @State private var customHeight = ""
+    @State private var selectedAspect = "1:1"
 
     private let backgrounds = ["#080B0C", "#000000", "#FFFFFF", "#202B36", "#163A2B", "#382020"]
 
@@ -89,6 +90,9 @@ struct ProjectSettingsPanel: View {
         .onAppear {
             customWidth = String(project.width)
             customHeight = String(project.height)
+            selectedAspect = ["16:9", "9:16", "4:5", "1:1", "4:3"].first {
+                abs(Double(project.width) / Double(max(project.height, 1)) - aspectValue($0)) < 0.015
+            } ?? "Custom"
         }
     }
 
@@ -97,8 +101,8 @@ struct ProjectSettingsPanel: View {
             sectionTitle("COMPOSITION FORMAT")
             HStack(spacing: 8) {
                 ForEach(["16:9", "9:16", "4:5", "1:1", "4:3", "Custom"], id: \.self) { aspect in
-                    let ratio = aspectValue(aspect)
-                    let selected = aspect == "Custom" ? !["16:9", "9:16", "4:5", "1:1", "4:3"].contains(where: { abs(Double(project.width) / Double(max(project.height, 1)) - aspectValue($0)) < 0.015 }) : abs(Double(project.width) / Double(max(project.height, 1)) - ratio) < 0.015
+                    let ratio = aspect == "Custom" ? Double(project.width) / Double(max(project.height, 1)) : aspectValue(aspect)
+                    let selected = selectedAspect == aspect
                     Button {
                         applyAspect(aspect)
                     } label: {
@@ -241,11 +245,7 @@ struct ProjectSettingsPanel: View {
         }
     }
 
-    private var isCustomAspect: Bool {
-        !["16:9", "9:16", "4:5", "1:1", "4:3"].contains {
-            abs(Double(project.width) / Double(max(project.height, 1)) - aspectValue($0)) < 0.015
-        }
-    }
+    private var isCustomAspect: Bool { selectedAspect == "Custom" }
 
     private var previewQualityOptions: [PreviewQualityOption] {
         [
@@ -284,6 +284,7 @@ struct ProjectSettingsPanel: View {
     }
 
     private func applyAspect(_ aspect: String) {
+        selectedAspect = aspect
         guard aspect != "Custom" else { return }
         let dimensions: (Int, Int)
         switch aspect {
@@ -331,6 +332,7 @@ struct ProjectSettingsPanel: View {
               (16...3840).contains(width), (16...3840).contains(height) else { return }
         project.width = width
         project.height = height
+        selectedAspect = "Custom"
     }
 
     private func numericSetting(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double, suffix: String) -> some View {
