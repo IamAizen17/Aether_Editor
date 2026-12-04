@@ -154,3 +154,5 @@
 
 - Added recursive nested-precomposition audio flattening with frame-rate conversion and inherited gain/mute/fade handling.
 - Added persistent layer presets and measured render-latency/thermal-aware Auto preview quality.
+
+- Added chunked PCM waveform extraction, disk caching, source-trim-aware timeline rendering and lifecycle cancellation.
