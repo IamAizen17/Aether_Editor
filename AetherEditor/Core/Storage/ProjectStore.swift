@@ -137,6 +137,92 @@ final class ProjectStore: ObservableObject {
         }
     }
 
+    func mergeProject(
+        _ source: EditorProject,
+        into target: EditorProject,
+        includeMedia: Bool,
+        compositionID: UUID? = nil
+    ) -> EditorProject {
+        var updated = target
+        let targetCompositionID = compositionID ?? target.rootCompositionID
+        guard let targetIndex = updated.compositions.firstIndex(where: { $0.id == targetCompositionID }),
+              let sourceRoot = source.compositions.first(where: { $0.id == source.rootCompositionID }) else {
+            lastError = "The selected project has no valid root composition."
+            return target
+        }
+
+        var mediaMap: [UUID: UUID] = [:]
+        var copiedAssets: [MediaAsset] = []
+        if includeMedia {
+            do {
+                for asset in source.media {
+                    let filename = URL(fileURLWithPath: asset.relativePath).lastPathComponent
+                    let path = "Media/Imported-\(UUID().uuidString)/\(filename)"
+                    let copied = try repository.copyMediaAsset(asset, from: source.id, to: target.id, relativePath: path)
+                    mediaMap[asset.id] = copied.id
+                    copiedAssets.append(copied)
+                }
+            } catch {
+                lastError = "Project media import failed: \(error.localizedDescription)"
+                return target
+            }
+        }
+
+        let compositionMap = Dictionary(uniqueKeysWithValues: source.compositions.map { ($0.id, UUID()) })
+        let layerMap = Dictionary(uniqueKeysWithValues: source.compositions.flatMap(\.layers).map { ($0.id, UUID()) })
+        var importedCompositions: [TimelineComposition] = []
+
+        for original in source.compositions {
+            var composition = original
+            composition.id = compositionMap[original.id] ?? UUID()
+            composition.name = "\(source.name) · \(original.name)"
+            composition.layers = original.layers.compactMap { originalLayer in
+                if originalLayer.source == .media && !includeMedia { return nil }
+                var layer = originalLayer
+                layer.id = layerMap[originalLayer.id] ?? UUID()
+                layer.sourceMediaID = originalLayer.sourceMediaID.flatMap { mediaMap[$0] }
+                layer.precompositionID = originalLayer.precompositionID.flatMap { compositionMap[$0] }
+                layer.parentLayerID = originalLayer.parentLayerID.flatMap { layerMap[$0] }
+                layer.matteSourceLayerID = originalLayer.matteSourceLayerID.flatMap { layerMap[$0] }
+                layer.clips = originalLayer.clips.compactMap { clip in
+                    guard let mediaID = mediaMap[clip.mediaID] else { return nil }
+                    var imported = clip
+                    imported.id = UUID()
+                    imported.mediaID = mediaID
+                    return imported
+                }
+                return layer
+            }
+            importedCompositions.append(composition)
+        }
+
+        guard let importedRootID = compositionMap[source.rootCompositionID] else { return target }
+        let rootLayer = TimelineLayer(
+            name: source.name,
+            trackIndex: (updated.compositions[targetIndex].layers.map(\.trackIndex).max() ?? -1) + 1,
+            source: .precomposition,
+            precompositionID: importedRootID,
+            durationFrames: sourceRoot.durationFrames
+        )
+        updated.compositions[targetIndex].layers.append(rootLayer)
+        updated.compositions[targetIndex].revision += 1
+        updated.compositions.append(contentsOf: importedCompositions)
+        updated.media.append(contentsOf: copiedAssets)
+        updated.modifiedAt = Date()
+
+        do {
+            try repository.save(updated)
+            if let index = projects.firstIndex(where: { $0.id == updated.id }) { projects[index] = updated }
+            else { projects.insert(updated, at: 0) }
+            projects.sort { $0.modifiedAt > $1.modifiedAt }
+            lastError = nil
+            return updated
+        } catch {
+            lastError = "Project layers were not imported: \(error.localizedDescription)"
+            return target
+        }
+    }
+
     func storageSize() -> Int64 {
         repository.storageSize()
     }

@@ -160,6 +160,10 @@ enum TimelineLayerSource: String, Codable {
     case shape
     case text
     case precomposition
+    case null
+    case adjustment
+    case group
+    case camera
 }
 
 enum TimelineMatteMode: String, Codable {

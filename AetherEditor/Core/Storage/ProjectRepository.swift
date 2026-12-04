@@ -80,6 +80,28 @@ struct ProjectRepository {
         }
     }
 
+    func copyMediaAsset(
+        _ asset: MediaAsset,
+        from sourceProjectID: UUID,
+        to destinationProjectID: UUID,
+        relativePath: String
+    ) throws -> MediaAsset {
+        let source = try mediaURL(for: asset, projectID: sourceProjectID)
+        let root = try projectsDirectory()
+        let destinationRoot = root.appendingPathComponent(destinationProjectID.uuidString, isDirectory: true)
+        let destination = destinationRoot.appendingPathComponent(relativePath).standardizedFileURL
+        guard relativePath.hasPrefix("Media/"),
+              destination.path.hasPrefix(destinationRoot.standardizedFileURL.path + "/") else {
+            throw ProjectPackageError.invalidMediaPath
+        }
+        try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fileManager.copyItem(at: source, to: destination)
+        var copied = asset
+        copied.id = UUID()
+        copied.relativePath = relativePath
+        return copied
+    }
+
     func importPackagedProject(_ project: EditorProject, mediaFiles: [ProjectPackageMedia]) throws {
         let root = try projectsDirectory()
         let destination = root.appendingPathComponent(project.id.uuidString, isDirectory: true)

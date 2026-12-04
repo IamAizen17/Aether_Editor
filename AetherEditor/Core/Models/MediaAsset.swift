@@ -8,6 +8,10 @@ enum MediaKind: String, Codable {
     case precomposition
     case shape
     case text
+    case null
+    case adjustment
+    case group
+    case camera
 }
 
 struct MediaAsset: Codable, Identifiable, Equatable {
