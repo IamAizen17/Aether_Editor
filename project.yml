@@ -48,6 +48,8 @@ targets:
     platform: iOS
     sources:
       - path: AetherEditorTests
+    resources:
+      - path: AetherEditor/AetherEffects
     dependencies:
       - target: AetherEditor
 schemes:
