@@ -1346,6 +1346,15 @@ final class NestedCompositionFrameMappingTests: XCTestCase {
         ), 60)
     }
 
+    func testNestedFrameMapsBackToParentFrameRate() {
+        XCTAssertEqual(TimelineFrameScheduler.parentCompositionFrame(
+            nestedFrame: 30, parentFrameRate: 30, nestedFrameRate: 60
+        ), 15)
+        XCTAssertEqual(TimelineFrameScheduler.parentCompositionFrame(
+            nestedFrame: 24, parentFrameRate: 60, nestedFrameRate: 24
+        ), 60)
+    }
+
     func testNestedCompositionFrameClampsToDuration() {
         XCTAssertEqual(TimelineFrameScheduler.nestedCompositionFrame(
             parentLocalFrame: 120, parentFrameRate: 30, nestedFrameRate: 60, nestedDurationFrames: 45
