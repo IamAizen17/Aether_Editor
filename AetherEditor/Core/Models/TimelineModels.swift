@@ -340,6 +340,32 @@ struct TimelinePackageEffect: Codable, Identifiable, Equatable {
     }
 }
 
+enum TimelineBlendMode: String, Codable, CaseIterable, Identifiable {
+    case normal
+    case multiply
+    case screen
+    case overlay
+    case darken
+    case lighten
+    case difference
+    case add
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .normal: return "Normal"
+        case .multiply: return "Multiply"
+        case .screen: return "Screen"
+        case .overlay: return "Overlay"
+        case .darken: return "Darken"
+        case .lighten: return "Lighten"
+        case .difference: return "Difference"
+        case .add: return "Add"
+        }
+    }
+}
+
 struct TimelineLayer: Codable, Identifiable, Equatable {
     var id: UUID
     var name: String
@@ -363,6 +389,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     var packageEffects: [TimelinePackageEffect]?
     var audioSettings: TimelineAudioSettings?
     var textStyle: TimelineTextStyle?
+    var blendMode: TimelineBlendMode?
 
     init(
         id: UUID = UUID(),
@@ -386,7 +413,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         effects: [TimelineEffect]? = [],
         packageEffects: [TimelinePackageEffect]? = [],
         audioSettings: TimelineAudioSettings? = nil,
-        textStyle: TimelineTextStyle? = nil
+        textStyle: TimelineTextStyle? = nil,
+        blendMode: TimelineBlendMode? = nil
     ) {
         self.id = id
         self.name = name
@@ -410,6 +438,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         self.packageEffects = packageEffects
         self.audioSettings = audioSettings
         self.textStyle = textStyle
+        self.blendMode = blendMode
     }
 
     var endFrame: Int { startFrame + durationFrames }
