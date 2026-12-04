@@ -277,7 +277,7 @@ struct EditorWorkspaceView: View {
                let composition = activeComposition {
                 LayerTransformPanel(
                     transform: layer.transform,
-                    compositionSize: CGSize(width: composition.width, height: composition.height),
+                    compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
                     onApply: updateSelectedLayerTransform
                 )
                 .presentationDetents([.medium, .large])
