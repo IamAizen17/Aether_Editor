@@ -198,6 +198,8 @@ struct ProjectSettingsPanel: View {
             Toggle("Lock Composition Scale", isOn: $project.previewSettings.lockCompositionScale).tint(AetherTheme.accent)
             Text("Prevents pinch gestures and scale controls from changing the preview size.")
                 .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
+            Text("Preview quality is saved with this project. The resolution controls will take effect when the composition renderer is connected.")
+                .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
             Toggle("Composition Motion Blur", isOn: $project.previewSettings.motionBlurEnabled).tint(AetherTheme.accent)
             sectionTitle("MOTION BLUR")
             numericSetting("Shutter Angle", value: $project.previewSettings.shutterAngle, range: 0...360, step: 1, suffix: "°")
@@ -239,11 +241,11 @@ struct ProjectSettingsPanel: View {
 
     private var previewQualityOptions: [(name: String, symbol: String, detail: String, performance: String)] {
         [
-            ("Auto", "sparkles", "Chooses a preview resolution based on available performance.", "Balanced quality and responsiveness"),
-            ("Full", "viewfinder", "Displays the composition at its full working resolution.", "Highest detail · Most GPU and memory use"),
-            ("Half", "circle.lefthalf.filled", "Renders each dimension at 50%, using one quarter of the pixels.", "Good balance for everyday editing"),
-            ("Quarter", "square.inset.filled", "Renders each dimension at 25%, using one sixteenth of the pixels.", "Faster interaction on demanding projects"),
-            ("Eighth", "square.dashed", "Renders each dimension at 12.5%, using one sixty-fourth of the pixels.", "Fastest response · Lowest preview detail")
+            ("Auto", "sparkles", "Automatically chooses a preview resolution when adaptive rendering is available.", "Designed to balance detail and responsiveness"),
+            ("Full", "viewfinder", "Targets 100% of the composition width and height.", "Maximum preview detail · Highest GPU and memory demand"),
+            ("Half", "circle.lefthalf.filled", "Targets 50% width and height, or 25% of the total pixels.", "Balanced preview workload"),
+            ("Quarter", "square.inset.filled", "Targets 25% width and height, or 6.25% of the total pixels.", "Lower workload for demanding compositions"),
+            ("Eighth", "square.dashed", "Targets 12.5% width and height, or about 1.56% of the total pixels.", "Lowest preview workload · Least detail")
         ]
     }
 
