@@ -91,7 +91,7 @@ final class ProjectModelTests: XCTestCase {
 
     func testLayerPresetStoreSavesLoadsAndDeletesPresets() throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AetherPresets-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AetherPresets-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = LayerPresetStore(rootDirectory: root)
         let layer = TimelineLayer(name: "Preset", trackIndex: 0, source: .shape)
@@ -1650,7 +1650,7 @@ final class TimelineAudioSchedulerTests: XCTestCase {
 
     func testAudioWaveformServiceDecodesAndCachesPCMPeaks() async throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AetherWaveform-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AetherWaveform-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appendingPathComponent("tone.caf")
@@ -1899,7 +1899,7 @@ final class CompositionExportTests: XCTestCase {
         composition.durationFrames = 4
 
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AetherAudioExport-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AetherAudioExport-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let repository = ProjectRepository(rootDirectory: root.appendingPathComponent("Projects", isDirectory: true))
         let mediaDirectory = try repository.mediaDirectory(for: project.id)
@@ -1953,7 +1953,7 @@ final class CompositionExportTests: XCTestCase {
         project.compositions = [composition]
 
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AetherExportTest-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AetherExportTest-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let outputURL = root.appendingPathComponent("composition.mp4")
