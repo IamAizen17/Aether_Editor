@@ -101,6 +101,7 @@ struct AudioLayerSettingsPanel: View {
     }
 }
 
+@MainActor
 struct CompositionExportPanel: View {
     let project: EditorProject
     let composition: TimelineComposition
@@ -149,7 +150,7 @@ struct CompositionExportPanel: View {
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(AetherTheme.danger)
+                            .foregroundStyle(Color.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -166,6 +167,8 @@ struct CompositionExportPanel: View {
             }
         }
         .preferredColorScheme(.dark)
+        .interactiveDismissDisabled(service.isExporting)
+        .onDisappear { if service.isExporting { service.cancel() } }
     }
 
     private var settingsContent: some View {
