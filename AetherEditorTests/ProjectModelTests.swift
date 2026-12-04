@@ -1724,7 +1724,7 @@ final class TimelineAudioSchedulerTests: XCTestCase {
         XCTAssertEqual(segment?.durationFrames, 30)
         XCTAssertEqual(segment?.sourceStartFrame, 15)
         XCTAssertEqual(segment?.sourceDurationFrames, 30)
-        XCTAssertEqual(segment?.volume, 0.4, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(segment).volume, 0.4, accuracy: 0.001)
         XCTAssertEqual(segment?.fadeInFrames, 0)
         XCTAssertEqual(segment?.fadeOutFrames, 15)
     }
