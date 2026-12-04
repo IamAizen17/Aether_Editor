@@ -6,10 +6,6 @@ struct AppRootView: View {
     @EnvironmentObject private var projectStore: ProjectStore
     @AppStorage("aether.app.language") private var appLanguage = "system"
     @AppStorage("aether.theme") private var activeTheme = "Aether Default"
-    @AppStorage("aether.theme.background") private var themeBackground = "#080B0C"
-    @AppStorage("aether.theme.surface") private var themeSurface = "#131719"
-    @AppStorage("aether.theme.elevated") private var themeElevated = "#1B2022"
-    @AppStorage("aether.theme.accent") private var themeAccent = "#57E99A"
     @State private var selectedSection: AppSection = .home
     @State private var showingNewProject = false
     @State private var activeProject: EditorProject?
@@ -29,7 +25,7 @@ struct AppRootView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .id("\(activeTheme)|\(themeBackground)|\(themeSurface)|\(themeElevated)|\(themeAccent)")
+                .id(activeTheme)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { navigationDock }
             .toolbar(.hidden, for: .navigationBar)
