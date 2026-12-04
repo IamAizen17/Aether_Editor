@@ -674,10 +674,12 @@ struct EditorWorkspaceView: View {
 
     private var effectsSheet: some View {
         Group {
-            if let selectedAssetID {
+            if let selectedAssetID,
+               let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
                 EffectsPanel(
-                    effects: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.effects ?? [],
-                    packageEffects: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.packageEffects ?? [],
+                    effects: layer.effects ?? [],
+                    packageEffects: layer.packageEffects ?? [],
+                    currentFrame: max(currentFrame - layer.startFrame, 0),
                     onChange: updateSelectedLayerEffects,
                     onPackageChange: updateSelectedLayerPackageEffects
                 )
