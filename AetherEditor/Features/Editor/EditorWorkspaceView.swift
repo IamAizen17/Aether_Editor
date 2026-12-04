@@ -242,6 +242,7 @@ struct EditorWorkspaceView: View {
                     previewCache.cancelPrefetch()
                     compositionPrefetchTask?.cancel()
                     compositionPrefetchTask = nil
+                    schedulePrecompositionPrefetch(idle: false)
                 }
             }
             .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
@@ -847,10 +848,7 @@ struct EditorWorkspaceView: View {
         HStack(spacing: 8) {
             if (activeCompositionID ?? project.rootCompositionID) != project.rootCompositionID {
                 Button {
-                    activeCompositionID = parentCompositionID
-                    selectedAssetID = nil
-                    selectedAssetIDs.removeAll()
-                    configurePlayer()
+                    returnToParentComposition()
                 } label: {
                     Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
                         .frame(width: 24, height: 24).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
@@ -1345,6 +1343,23 @@ struct EditorWorkspaceView: View {
         }
     }
 
+
+    private func returnToParentComposition() {
+        guard let childID = activeCompositionID,
+              let parent = project.compositions.first(where: { composition in
+                  composition.layers.contains(where: { $0.precompositionID == childID })
+              }),
+              let parentLayer = parent.layers.first(where: { $0.precompositionID == childID }) else {
+            activeCompositionID = project.rootCompositionID
+            return
+        }
+        activeCompositionID = parent.id
+        currentTime = TimelineTimebase.seconds(for: parentLayer.startFrame + currentFrame, frameRate: parent.frameRate)
+        selectedAssetID = nil
+        selectedAssetIDs.removeAll()
+        configurePlayer()
+    }
+
     private func precomposeSelected(matteMode: TimelineMatteMode?, excludeTopLayer: Bool) {
         guard selectedAssetIDs.count >= 2 else {
             showNotice("Select at least two layers to precompose.")
@@ -1363,7 +1378,8 @@ struct EditorWorkspaceView: View {
             return
         }
         store.save(project)
-        previewCache.invalidatePrecomposition(projectID: project.id, compositionID: compositionID, keeping: 0)
+        let newRevision = project.compositions.first(where: { $0.id == compositionID })?.revision ?? 0
+        previewCache.invalidatePrecomposition(projectID: project.id, compositionID: compositionID, keeping: newRevision)
         let parentID = activeCompositionID ?? project.rootCompositionID
         selectedAssetIDs = Set(project.compositions.first(where: { $0.id == parentID })?.layers.filter { $0.precompositionID == compositionID }.map(\.id) ?? [])
         selectedAssetID = selectedAssetIDs.first
@@ -1383,7 +1399,9 @@ struct EditorWorkspaceView: View {
             }
             if !stillReferenced { project.compositions.removeAll { $0.id == compositionID } }
         }
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: activeID)
         store.save(project)
+        schedulePrecompositionPrefetch()
     }
 
     private func scheduleSelectedFramePrefetch(sourceFrame: Int? = nil, idle: Bool) {

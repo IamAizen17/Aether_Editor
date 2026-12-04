@@ -490,7 +490,7 @@ enum TimelineGraphEngine {
         )
 
         let replacementTrack = (matteMode != nil || excludeTopLayer) ? (selected.dropFirst().first?.trackIndex ?? 0) : (selected.first?.trackIndex ?? 0)
-        let replacement = TimelineLayer(
+        var replacement = TimelineLayer(
             name: name,
             trackIndex: replacementTrack,
             source: .precomposition,
