@@ -635,6 +635,29 @@ enum TimelineGraphEngine {
 
 
 
+
+    static func addElement(
+        to project: inout EditorProject,
+        source: TimelineLayerSource,
+        name: String,
+        compositionID: UUID? = nil
+    ) -> UUID? {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
+        var composition = project.compositions[index]
+        let layer = TimelineLayer(
+            name: name,
+            trackIndex: (composition.layers.map(\.trackIndex).max() ?? -1) + 1,
+            source: source,
+            durationFrames: composition.durationFrames
+        )
+        composition.layers.append(layer)
+        composition.revision += 1
+        project.compositions[index] = composition
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return layer.id
+    }
+
     static func addVectorPath(
         to project: inout EditorProject,
         points: [[Double]],
