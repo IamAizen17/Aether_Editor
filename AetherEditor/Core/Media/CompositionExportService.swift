@@ -279,8 +279,8 @@ final class CompositionExportService: ObservableObject {
 
         let directory = videoURL.deletingLastPathComponent()
         let token = UUID().uuidString
-        let mixedAudioURL = directory.appendingPathComponent("Aether-Audio-\\(token).m4a")
-        let muxedVideoURL = directory.appendingPathComponent("Aether-Muxed-\\(token).mp4")
+        let mixedAudioURL = directory.appendingPathComponent("Aether-Audio-\(token).m4a")
+        let muxedVideoURL = directory.appendingPathComponent("Aether-Muxed-\(token).mp4")
         defer {
             try? FileManager.default.removeItem(at: mixedAudioURL)
             try? FileManager.default.removeItem(at: muxedVideoURL)
@@ -344,7 +344,7 @@ final class CompositionExportService: ObservableObject {
         activeAudioExportSession = nil
         try checkCancellation()
 
-        let backupURL = directory.appendingPathComponent("Aether-VideoOnly-\\(token).mp4")
+        let backupURL = directory.appendingPathComponent("Aether-VideoOnly-\(token).mp4")
         try FileManager.default.moveItem(at: videoURL, to: backupURL)
         do {
             try FileManager.default.moveItem(at: muxedVideoURL, to: videoURL)
