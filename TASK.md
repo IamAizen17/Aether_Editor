@@ -124,7 +124,7 @@
 - [ ] Verify signed archive and TestFlight upload only after credentials are configured.
 
 ## Current status
-- The project is in engine development. Frame scheduling, decoded-video caching, Metal package execution, render cancellation, effect-aware cache identity, memory-pressure cleanup and a CADisplayLink-driven composition clock are implemented. The next milestone is simultaneous visual-track compositing, export and full renderer unification.
+- The project is in engine development. Frame scheduling, decoded-video caching, Metal package execution, automatic bundled-effect discovery, manifest-driven package library controls, render cancellation, effect-aware cache identity, memory-pressure cleanup and a CADisplayLink-driven composition clock are implemented. The next milestone is unified ordered effect stacks, simultaneous visual-track playback and export.
 - The timeline persists frame-addressed clips and markers, supports clip move/trim/split primitives and renders multiple clip segments under a shared playhead transform. The compositor now uses deterministic active-layer/source-frame scheduling, supersedable render request identities, resolution/effect-stack-specific precomposition cache variants, and package-backed layer effects. The deterministic monotonic composition clock is connected to the workspace playhead and frame-preview prefetch. AVMutableComposition/AVAudioMix now schedules audible multi-track audio against the composition clock, while selected-source AVPlayer remains the video decode fallback. Export, interactive clip gestures, image hold-duration controls and full composition-wide render-graph migration remain in progress.
 - Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
 - Active development branch: `test-flight`; active PR: #2.
@@ -205,7 +205,7 @@ Phase 1 establishes reusable CPU/Metal rendering services, executes installed .a
 **Completed implementation:** Shader ABI v1 is defined and validated. The contract specifies the Metal entry-point signature, texture slots and format, pixel-coordinate origin, colour space, parameter-buffer layout/order, bounds checks, and error behavior. Manifest version validation and regression tests are present. Simulator validation of the ABI commit is tracked separately.
 Phase 1 is complete only when the shared renderer can execute built-in and installed package effects through one deterministic, cancellable frame-rendering path, with bounded resource ownership and regression coverage.
 
-**Implemented on `test-flight`:** RGBA16Float CIImage/Metal conversion, ABI parameter packing and capacity validation, package-kernel dispatch through ordered graph nodes, shader-digest pipeline cache identity, pooled texture lifetime management, package-backed timeline layer references, stale render cancellation, and resolution/effect-stack cache identity. The latest Simulator workflow for head `1eb0d814237152dbe1cb4e88ba7a83ccb7c4ac43` is queued. The prior run on `769b3817f33fdcf4d022358f867583bf4de10605` failed on a missing `await` for AVPlayer seeking; that compile error and its actor-isolation warnings were corrected in the latest commit. Earlier runs cancelled by newer commits are not counted as passes.
+**Implemented on `test-flight`:** RGBA16Float CIImage/Metal conversion, ABI parameter packing and capacity validation, package-kernel dispatch through ordered graph nodes, shader-digest pipeline cache identity, pooled texture lifetime management, package-backed timeline layer references, stale render cancellation, and resolution/effect-stack cache identity. The previous Simulator workflow for head `bc078ea93c32aa74811c9d0f450b336545da3724` completed successfully: PR run `47390325164` passed both project-specification validation and iOS Simulator build/tests. The current modular-effect changes require a new validation run.
 
 - [x] Shared CPU/Metal render context, ordered graph and built-in Core Image effect routing.
 - [x] Metal shader compiler, compute-pipeline cache, bounded texture pool and dispatch primitives.
@@ -224,6 +224,19 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 - [x] Add CPU/GPU pixel-parity coverage for built-in Core Image effects; device execution remains pending.
 - [x] Trigger the iOS Simulator build/test workflow for each implementation batch. Continue independent work while a run is active, then inspect the latest run and fix failures before declaring the batch verified.
 - [ ] Review the final diff and update architecture, limitations and version history.
+
+### Modular effect catalogue and package runtime
+
+- [x] Add a build-bundled AetherEffects directory and copy it into app/test bundles through XcodeGen.
+- [x] Automatically discover bundled .aethereffect folders, validate manifests, compare versions and shader digests, and install updates atomically.
+- [x] Compile each bundled Metal shader into an isolated runtime MTLLibrary and cache its kernel/pipeline through the existing render runtime.
+- [x] Drive the Effect Library categories and package parameter controls from manifests rather than a hardcoded catalogue.
+- [x] Add a bundled Soft Glow package as the first end-to-end fixture.
+- [x] Add a test that installs the bundled package and compiles its Metal kernel.
+- [ ] Migrate all existing TimelineEffectKind/Core Image effects into package-backed shaders while preserving old project and saved-stack decoding.
+- [ ] Replace separate built-in/package effect arrays with one ordered effect-instance model so users can interleave all effects.
+- [ ] Add shader package signing, publisher identity, permission/trust policy and safe update/rollback UI.
+- [ ] Add package preview rendering and static thumbnail validation to the bundled-effect build check.
 
 ### Phase 2: Real-time composition playback and export pipeline
 Phase 2 builds on the shared renderer while Phase 1 composition-graph migration and regression hardening continue. The goal is one frame-accurate composition evaluator shared by preview and export, with synchronized audio/video playback and a recoverable export queue.
