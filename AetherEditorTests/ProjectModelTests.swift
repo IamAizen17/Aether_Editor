@@ -1167,6 +1167,44 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 16))
     }
 
+    func testReverseClipTrimAndSplitAdvanceSourceBackward() {
+        let clip = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 20,
+            durationFrames: 10,
+            playbackRate: 2,
+            isReversed: true
+        )
+        let trimmed = try! XCTUnwrap(TimelineEngine.trimStart(clip, to: 13))
+        XCTAssertEqual(trimmed.startFrame, 13)
+        XCTAssertEqual(trimmed.sourceStartFrame, 14)
+        XCTAssertEqual(trimmed.durationFrames, 7)
+
+        let split = try! XCTUnwrap(TimelineEngine.split(clip, at: 13))
+        XCTAssertEqual(split.0.durationFrames, 3)
+        XCTAssertEqual(split.1.sourceStartFrame, 14)
+        XCTAssertEqual(split.1.durationFrames, 7)
+    }
+
+    func testHoldClipTrimAndSplitKeepTheHeldSourceFrame() {
+        let clip = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 7,
+            durationFrames: 10,
+            playbackRate: 2,
+            isHoldFrame: true
+        )
+        let trimmed = try! XCTUnwrap(TimelineEngine.trimStart(clip, to: 13))
+        XCTAssertEqual(trimmed.sourceStartFrame, 7)
+
+        let split = try! XCTUnwrap(TimelineEngine.split(clip, at: 13))
+        XCTAssertEqual(split.1.sourceStartFrame, 7)
+    }
+
     func testReverseClipReturnsNilWhenItMovesBeforeSourceZero() {
         let mediaID = UUID()
         let clip = TimelineClip(
@@ -1297,6 +1335,15 @@ final class NestedCompositionFrameMappingTests: XCTestCase {
         XCTAssertEqual(TimelineFrameScheduler.nestedCompositionFrame(
             parentLocalFrame: 15, parentFrameRate: 30, nestedFrameRate: 60, nestedDurationFrames: 300
         ), 30)
+    }
+
+    func testNestedFrameMapsBackToParentFrameRate() {
+        XCTAssertEqual(TimelineFrameScheduler.parentCompositionFrame(
+            nestedFrame: 30, parentFrameRate: 30, nestedFrameRate: 60
+        ), 15)
+        XCTAssertEqual(TimelineFrameScheduler.parentCompositionFrame(
+            nestedFrame: 24, parentFrameRate: 60, nestedFrameRate: 24
+        ), 60)
     }
 
     func testNestedCompositionFrameClampsToDuration() {
