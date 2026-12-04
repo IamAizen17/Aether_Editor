@@ -38,8 +38,8 @@ enum TimelineAudioScheduler {
                 let rate = clip.playbackRate.isFinite ? min(max(clip.playbackRate, 0.05), 16) : 1
                 let sourceDurationValue = (Double(duration) * rate).rounded()
                 guard sourceDurationValue.isFinite, sourceDurationValue < Double(Int.max) else { continue }
-                let fadeIn = min(settings.fadeInFrames, duration)
-                let fadeOut = min(settings.fadeOutFrames, max(duration - fadeIn, 0))
+                let fadeIn = min(max(settings.fadeInFrames, 0), duration)
+                let fadeOut = min(max(settings.fadeOutFrames, 0), max(duration - fadeIn, 0))
                 result.append(TimelineAudioSegment(
                     id: clip.id,
                     layerID: layer.id,

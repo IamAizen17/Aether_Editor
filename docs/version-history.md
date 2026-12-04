@@ -81,3 +81,9 @@
 - Connected the monotonic composition clock to a CADisplayLink-driven workspace playhead and frame-preview prefetch; aligned selected-source seeking with active clip source-in and playback rate.
 - Added nested-composition frame-rate conversion, effect-aware render/cache identities, explicit memory-warning cleanup and CPU/Metal built-in effect parity coverage.
 - Added texture round-trip pixel coverage. Simulator validation for the current batch remains in progress.
+
+
+## 2026-12-04: Timeline audio scheduling foundation
+- Added backward-compatible per-layer volume, mute and fade settings.
+- Added deterministic audio segment scheduling with clip source-in, playback-rate conversion, composition-boundary clamping and stable track ordering.
+- Added scheduling tests for source timing, hidden layers, media-kind filtering, gain and fade normalization. AVFoundation mixing remains open.

@@ -41,3 +41,5 @@
 - Package effects are now part of the persistent timeline layer model and execute in the composition compositor. The effects panel does not yet expose installed-package browsing, preview thumbnails or package-specific parameter controls.
 
 - Audio layer settings and a deterministic audio segment scheduler are implemented, but no AVMutableComposition/AVAudioMix is connected yet. Current audible playback remains selected-source AVPlayer only.
+
+- The audio segment scheduler and persisted layer audio settings are implemented, but no AVMutableComposition/AVAudioMix builder or synchronized multi-track audio player is connected yet.

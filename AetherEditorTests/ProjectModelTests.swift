@@ -1176,6 +1176,7 @@ final class TimelinePackageEffectModelTests: XCTestCase {
         let legacyData = try JSONSerialization.data(withJSONObject: object)
         let decoded = try JSONDecoder().decode(TimelineLayer.self, from: legacyData)
         XCTAssertNil(decoded.packageEffects)
+        XCTAssertNil(decoded.audioSettings)
     }
 }
 
