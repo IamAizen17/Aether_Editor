@@ -208,7 +208,7 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 - [x] Initial simulator build and test validation (run 47364548084).
 - [x] Define and document shader ABI v1: input/output textures, pixel format, coordinate origin, colour space, parameter buffer layout, thread bounds and failure contract.
 - [x] Validate ABI metadata and reject unsupported shader contract versions before package installation.
-- [ ] Add CIImage/CGImage to Metal texture conversion with explicit pixel format, orientation, colour-space and alpha handling.
+- [x] Add CIImage-to-Metal texture conversion with explicit RGBA16Float format, top-left orientation, linear-sRGB conversion and premultiplied-alpha handling; Simulator pixel verification remains pending.
 - [ ] Execute installed package kernels using the ABI, cached pipelines and pooled render targets.
 - [ ] Add package-effect render graph nodes and deterministic parameter-buffer encoding.
 - [x] Add render request identity, cancellation and stale-result suppression in the compositor; newer requests invalidate older decode/render results.

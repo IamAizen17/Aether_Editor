@@ -42,8 +42,9 @@ final class TimelineFrameCompositor {
             guard let sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: start) else { continue }
             let activeClip = layer.clips.first { start >= $0.startFrame && start < $0.endFrame }
             let playbackRate = activeClip?.playbackRate ?? 1
-            let sourceDelta = Int((Double(end - start) * playbackRate).rounded())
-            let (endSource, overflow) = sourceFrame.addingReportingOverflow(max(sourceDelta, 0))
+            let sourceDeltaValue = (Double(end - start) * playbackRate).rounded()
+            let sourceDelta = sourceDeltaValue.isFinite && sourceDeltaValue < Double(Int.max) ? Int(max(sourceDeltaValue, 0)) : Int.max
+            let (endSource, overflow) = sourceFrame.addingReportingOverflow(sourceDelta)
             let upperBound = overflow ? Int.max : endSource
             await cache.retainMediaFrames(
                 projectID: project.id,

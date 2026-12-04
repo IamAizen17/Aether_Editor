@@ -69,7 +69,7 @@ kernel void aether_main(
 - **Parameters:** buffer 0 is exactly 32 contiguous IEEE-754 float32 values. Entries follow the manifest's `parameters` order; unused entries are zero. Parameter indices are stable only within a package version. Values must be finite and within each declared range.
 - **Failure behavior:** invalid ABI metadata or a mismatched function signature rejects the package. Compilation, pipeline creation or command execution failures fail the render request; no partially written output is published.
 
-A package is not considered renderable merely because its metadata validates or its source compiles. Runtime execution and texture conversion are separate integration milestones.
+A package is not considered renderable merely because its metadata validates or its source compiles. The current runtime converts Core Image frames to matching RGBA16Float Metal textures, dispatches package kernels as ordered render-graph nodes, materializes output before pooled texture reuse, and rejects failed package execution without publishing a partial frame.
 
 ## Validation and limits
 
@@ -84,4 +84,4 @@ A package is not considered renderable merely because its metadata validates or 
 - Only the declared files at the package root are accepted.
 - The Metal entry point is fixed to `aether_main`.
 
-Packages are compiled before installation. Installation stages a copy and swaps it into the app-managed Effects directory, restoring the previous package if the replacement move fails. Compiled Metal objects are currently process-memory objects and are rebuilt from source when packages are loaded in a later app session.
+Packages are compiled before installation. Installation stages a copy and swaps it into the app-managed Effects directory, restoring the previous package if the replacement move fails. Compiled Metal objects are process-memory objects and are rebuilt from source when packages are loaded in a later app session. Timeline layers can persist package ID, required version, enabled state and parameter overrides. The composition renderer resolves these references against installed packages; the effects panel does not yet provide package discovery or package-specific controls.
