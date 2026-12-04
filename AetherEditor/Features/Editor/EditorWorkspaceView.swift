@@ -90,6 +90,7 @@ struct EditorWorkspaceView: View {
     @State private var showingEffectsPanel = false
     @State private var showingAudioSettings = false
     @State private var showingSpeedSettings = false
+    @State private var showingTextSettings = false
     @State private var showingBlendSettings = false
     @State private var mediaInformationAsset: MediaAsset?
     @State private var showingExportSheet = false
@@ -248,6 +249,17 @@ struct EditorWorkspaceView: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingTextSettings) {
+            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                TextLayerSettingsPanel(
+                    text: layer.text ?? layer.name,
+                    style: layer.textStyle ?? TimelineTextStyle(),
+                    onApply: updateSelectedTextSettings
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
         }
         .sheet(isPresented: $showingSpeedSettings) {
             if let clip = selectedTimelineClips.first(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
@@ -2179,6 +2191,8 @@ struct EditorWorkspaceView: View {
         switch action {
         case "Speed":
             showingSpeedSettings = true
+        case "Edit Text":
+            showingTextSettings = true
         case "Volume":
             showingAudioSettings = true
         case "Cut From Left", "Split From Center", "Cut From Right":
@@ -2400,6 +2414,20 @@ struct EditorWorkspaceView: View {
         selectedAssetID = id
         selectedAssetIDs = [id]
         isSelectionMode = false
+        showingTextSettings = true
+    }
+
+    private func updateSelectedTextSettings(_ text: String, _ style: TimelineTextStyle) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        let value = text.trimmingCharacters(in: .newlines)
+        project.compositions[compositionIndex].layers[layerIndex].text = value
+        project.compositions[compositionIndex].layers[layerIndex].name = value.isEmpty ? "Text" : String(value.prefix(32))
+        project.compositions[compositionIndex].layers[layerIndex].textStyle = style
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
     }
 
     private func showNotice(_ message: String) {
