@@ -662,7 +662,9 @@ final class TimelineFrameCompositor {
             }
             paragraph.lineSpacing = CGFloat(max(style.lineSpacing, 0))
             let fontSize = CGFloat(min(max(style.fontSize, 8), 512))
-            var font = UIFont.systemFont(ofSize: fontSize, weight: style.isBold ? .bold : .regular)
+            let registeredFont = style.fontPostScriptName.flatMap { UIFont(name: $0, size: fontSize) }
+                ?? style.fontFamilyName.flatMap { UIFont(name: $0, size: fontSize) }
+            var font = registeredFont ?? UIFont.systemFont(ofSize: fontSize, weight: style.isBold ? .bold : .regular)
             if style.isItalic {
                 if let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)) {
                     font = UIFont(descriptor: descriptor, size: fontSize)
