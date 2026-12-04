@@ -986,7 +986,7 @@ struct EditorWorkspaceView: View {
             compositionID: composition.id,
             revision: composition.revision,
             atOrBefore: currentFrame,
-            maxDistance: 3,
+            maxDistance: 6,
             cacheVariant: cacheVariant
         )?.image
     }
