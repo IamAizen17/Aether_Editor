@@ -252,9 +252,9 @@ final class TimelineEngineTests: XCTestCase {
 
     func testMarkerToggleAddsAndRemovesOnlyTheSameFrame() {
         let first = TimelineEngine.toggleMarker([], at: 42)
-        XCTAssertEqual(first.map(\\.frame), [42])
+        XCTAssertEqual(first.map(\.frame), [42])
         let second = TimelineEngine.toggleMarker(first + [TimelineMarker(frame: 90)], at: 42)
-        XCTAssertEqual(second.map(\\.frame), [90])
+        XCTAssertEqual(second.map(\.frame), [90])
     }
 
     func testMarkerTimeAndTimelinePositionAreDerivedFromFrame() {
