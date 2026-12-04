@@ -220,6 +220,10 @@ final class PreviewFrameCache: ObservableObject {
         prefetchTask = nil
     }
 
+    func clearMemory() {
+        memory.removeAllObjects()
+    }
+
     func clearAll() {
         cancelPrefetch()
         memory.removeAllObjects()

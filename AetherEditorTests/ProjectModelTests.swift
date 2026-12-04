@@ -1030,6 +1030,13 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
         XCTAssertNil(cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w16-h16-linear-srgb-v1"))
+        XCTAssertNotNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
+        cache.clearMemory()
+        XCTAssertNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
+        XCTAssertNotNil(cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
         cache.close(projectID: projectID)
     }
 }

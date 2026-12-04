@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import SwiftUI
+import UIKit
 import PhotosUI
 import CoreTransferable
 import CoreVideo
@@ -238,6 +239,12 @@ struct EditorWorkspaceView: View {
         .onChange(of: project.media, perform: handleMediaChange)
         .onChange(of: selectedPhotoItems, perform: handleSelectedPhotoItems)
         .onDisappear(perform: closeWorkspace)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            previewCache.cancelPrefetch()
+            previewCache.clearMemory()
+            frameCache.removeAll()
+            frameCompositor.cancelActiveRender()
+        }
         .onChange(of: scenePhase, perform: handleScenePhase)
         .onChange(of: cacheFramesWhenIdle, perform: handleCacheSettingChange)
         .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
