@@ -120,7 +120,7 @@ final class TimelineFrameCompositor {
             let previous = composite
             composite = renderer.image { output in
                 previous.draw(in: CGRect(origin: .zero, size: rendererSize))
-                draw(rendered, for: layer, frame: frame, in: output.cgContext, canvas: rendererSize)
+                draw(rendered, for: layer, composition: composition, frame: frame, in: output.cgContext, canvas: rendererSize)
             }
         }
         return composite
@@ -240,27 +240,63 @@ final class TimelineFrameCompositor {
         return UIImage(cgImage: cgImage)
     }
 
-    private func draw(_ image: UIImage, for layer: TimelineLayer, frame: Int, in context: CGContext, canvas: CGSize) {
+    private func evaluatedTransform(for layer: TimelineLayer, frame: Int) -> TimelineTransform {
         var transform = layer.transform
-        let keyframes = layer.keyframes
-        let position = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "position", at: frame, fallback: [transform.positionX, transform.positionY])
-        let scale = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "scale", at: frame, fallback: [transform.scaleX, transform.scaleY])
-        let rotation = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "rotation", at: frame, fallback: [transform.rotation])
-        let opacity = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "opacity", at: frame, fallback: [transform.opacity])
+        let position = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "position", at: frame, fallback: [transform.positionX, transform.positionY])
+        let scale = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "scale", at: frame, fallback: [transform.scaleX, transform.scaleY])
+        let rotation = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "rotation", at: frame, fallback: [transform.rotation])
+        let opacity = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "opacity", at: frame, fallback: [transform.opacity])
         if position.count > 1 { transform.positionX = position[0]; transform.positionY = position[1] }
         if scale.count > 1 { transform.scaleX = scale[0]; transform.scaleY = scale[1] }
         if let value = rotation.first { transform.rotation = value }
         if let value = opacity.first { transform.opacity = value }
+        return transform
+    }
 
+    private func resolvedTransform(for layer: TimelineLayer, composition: TimelineComposition, frame: Int) -> TimelineTransform {
+        var result = evaluatedTransform(for: layer, frame: frame)
+        var parentID = layer.parentLayerID
+        var visited = Set<UUID>()
+        while let id = parentID, visited.insert(id).inserted,
+              let parent = composition.layers.first(where: { $0.id == id }) {
+            let parentTransform = evaluatedTransform(for: parent, frame: frame)
+            let scaledX = result.positionX * parentTransform.scaleX / 100
+            let scaledY = result.positionY * parentTransform.scaleY / 100
+            let angle = parentTransform.rotation * .pi / 180
+            result.positionX = parentTransform.positionX + scaledX * cos(angle) - scaledY * sin(angle)
+            result.positionY = parentTransform.positionY + scaledX * sin(angle) + scaledY * cos(angle)
+            result.scaleX *= parentTransform.scaleX / 100
+            result.scaleY *= parentTransform.scaleY / 100
+            result.rotation += parentTransform.rotation
+            result.opacity = result.opacity * parentTransform.opacity / 100
+            parentID = parent.parentLayerID
+        }
+        return result
+    }
+
+    private func draw(
+        _ image: UIImage,
+        for layer: TimelineLayer,
+        composition: TimelineComposition,
+        frame: Int,
+        in context: CGContext,
+        canvas: CGSize
+    ) {
+        let transform = resolvedTransform(for: layer, composition: composition, frame: frame)
         context.saveGState()
-        context.translateBy(x: canvas.width / 2 + CGFloat(transform.positionX), y: canvas.height / 2 + CGFloat(transform.positionY))
+        context.translateBy(x: canvas.width * CGFloat(transform.anchorX) + CGFloat(transform.positionX), y: canvas.height * CGFloat(transform.anchorY) + CGFloat(transform.positionY))
         context.rotate(by: CGFloat(transform.rotation * .pi / 180))
         context.scaleBy(x: CGFloat(transform.scaleX / 100), y: CGFloat(transform.scaleY / 100))
-        context.translateBy(x: -canvas.width / 2, y: -canvas.height / 2)
+        context.translateBy(x: -canvas.width * CGFloat(transform.anchorX), y: -canvas.height * CGFloat(transform.anchorY))
         context.setAlpha(CGFloat(min(max(transform.opacity / 100, 0), 1)))
         let drawRect: CGRect
         if layer.source == .shape, let shape = layer.shape {
-            drawRect = CGRect(x: (canvas.width - CGFloat(shape.width)) / 2, y: (canvas.height - CGFloat(shape.height)) / 2, width: CGFloat(shape.width), height: CGFloat(shape.height))
+            drawRect = CGRect(
+                x: canvas.width * CGFloat(transform.anchorX) - CGFloat(shape.width) / 2,
+                y: canvas.height * CGFloat(transform.anchorY) - CGFloat(shape.height) / 2,
+                width: CGFloat(shape.width),
+                height: CGFloat(shape.height)
+            )
         } else {
             drawRect = CGRect(origin: .zero, size: canvas)
         }

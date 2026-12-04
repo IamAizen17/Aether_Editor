@@ -650,6 +650,7 @@ enum TimelineGraphEngine {
         root.layers.append(layer)
         root.revision += 1
         project.compositions[rootIndex] = root
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
     }
 
@@ -676,6 +677,89 @@ enum TimelineGraphEngine {
         project.compositions[index] = composition
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
+    }
+
+
+    static func groupLayers(
+        in project: inout EditorProject,
+        selectedLayerIDs: Set<UUID>,
+        name: String = "Group",
+        compositionID: UUID? = nil
+    ) -> UUID? {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard selectedLayerIDs.count >= 2,
+              let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
+        var composition = project.compositions[index]
+        let selected = composition.layers.filter { selectedLayerIDs.contains($0.id) }
+        guard selected.count >= 2 else { return nil }
+        let start = selected.map(\.startFrame).min() ?? 0
+        let end = selected.map(\.endFrame).max() ?? start + 1
+        let group = TimelineLayer(
+            name: name,
+            trackIndex: (selected.map(\.trackIndex).min() ?? 0) - 1,
+            source: .group,
+            startFrame: start,
+            durationFrames: max(end - start, 1)
+        )
+        for layerIndex in composition.layers.indices where selectedLayerIDs.contains(composition.layers[layerIndex].id) {
+            composition.layers[layerIndex].parentLayerID = group.id
+        }
+        composition.layers.append(group)
+        composition.layers.sort {
+            if $0.trackIndex != $1.trackIndex { return $0.trackIndex < $1.trackIndex }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+        composition.revision += 1
+        project.compositions[index] = composition
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return group.id
+    }
+
+    static func parentLayers(
+        in project: inout EditorProject,
+        childLayerIDs: Set<UUID>,
+        to parentLayerID: UUID,
+        compositionID: UUID? = nil
+    ) -> Bool {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard !childLayerIDs.isEmpty,
+              !childLayerIDs.contains(parentLayerID),
+              let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return false }
+        var composition = project.compositions[index]
+        guard composition.layers.contains(where: { $0.id == parentLayerID }),
+              childLayerIDs.allSatisfy({ id in composition.layers.contains(where: { $0.id == id }) }) else { return false }
+
+        for childID in childLayerIDs {
+            var ancestorID: UUID? = parentLayerID
+            var visited = Set<UUID>()
+            while let current = ancestorID {
+                if current == childID { return false }
+                guard visited.insert(current).inserted else { return false }
+                ancestorID = composition.layers.first(where: { $0.id == current })?.parentLayerID
+            }
+        }
+
+        for layerIndex in composition.layers.indices where childLayerIDs.contains(composition.layers[layerIndex].id) {
+            composition.layers[layerIndex].parentLayerID = parentLayerID
+        }
+        composition.revision += 1
+        project.compositions[index] = composition
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return true
+    }
+
+    static func unparentLayers(
+        in project: inout EditorProject,
+        layerIDs: Set<UUID>,
+        compositionID: UUID? = nil
+    ) {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return }
+        for layerIndex in project.compositions[index].layers.indices where layerIDs.contains(project.compositions[index].layers[layerIndex].id) {
+            project.compositions[index].layers[layerIndex].parentLayerID = nil
+        }
+        project.compositions[index].revision += 1
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
     }
 
     static func addVectorPath(

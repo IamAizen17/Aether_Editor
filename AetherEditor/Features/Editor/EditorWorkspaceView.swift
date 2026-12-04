@@ -419,6 +419,7 @@ struct EditorWorkspaceView: View {
                 selectedAssetID = id
                 selectedAssetIDs = [id]
                 isSelectionMode = false
+                schedulePrecompositionPrefetch()
             }, onImportProject: { source, includeMedia in
                 project = store.mergeProject(source, into: project, includeMedia: includeMedia, compositionID: activeCompositionID)
                 selectedAssetID = nil
@@ -514,7 +515,7 @@ struct EditorWorkspaceView: View {
                 precomposeSelected(matteMode: nil, excludeTopLayer: true)
             }
             multiHeaderButton("point.3.connected.trianglepath.dotted", "Parenting") {
-                showNotice("Parenting requires the transform hierarchy and null-object engine.")
+                parentSelectedLayers()
             }
             multiHeaderButton("trash", "Delete selected layers", destructive: true) {
                 deleteSelectedLayers()
@@ -525,6 +526,7 @@ struct EditorWorkspaceView: View {
                 Button { selectAllLayers() } label: { Label("Select All", systemImage: "checkmark.circle") }
                 Button { invertLayerSelection() } label: { Label("Invert Selection", systemImage: "arrow.triangle.2.circlepath") }
                 Button { clearLayerSelection() } label: { Label("Clear Selection", systemImage: "xmark.circle") }
+                Button { groupSelectedLayers() } label: { Label("Group Selected Layers", systemImage: "folder.badge.plus") }
                 Divider()
                 Button { alignSelectedClips(edge: .left) } label: { Label("Align Left", systemImage: "align.horizontal.left") }
                 Button { alignSelectedClips(edge: .center) } label: { Label("Align Center", systemImage: "align.horizontal.center") }
@@ -630,7 +632,10 @@ struct EditorWorkspaceView: View {
                 Image(systemName: "cube.transparent").frame(width: 31, height: 34)
             }
             .accessibilityLabel("Convert to 3D")
-            Button { showNotice("Parenting requires null objects and the layer transform engine.") } label: {
+            Menu {
+                Button { createNullParentForSelectedLayer() } label: { Label("Create Null and Parent", systemImage: "point.3.connected.trianglepath.dotted") }
+                Button { unparentSelectedLayers() } label: { Label("Unparent Layer", systemImage: "arrow.uturn.backward") }
+            } label: {
                 Image(systemName: "point.3.connected.trianglepath.dotted").frame(width: 31, height: 34)
             }
             .accessibilityLabel("Parenting")
@@ -1403,6 +1408,50 @@ struct EditorWorkspaceView: View {
         selectedAssetID = nil
         selectedAssetIDs.removeAll()
         configurePlayer()
+    }
+
+
+    private func parentSelectedLayers() {
+        guard let parentID = selectedAssetID, selectedAssetIDs.count > 1 else {
+            showNotice("Select at least two layers. The primary selected layer becomes the parent.")
+            return
+        }
+        let children = selectedAssetIDs.subtracting([parentID])
+        guard TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: children, to: parentID, compositionID: activeCompositionID) else {
+            showNotice("That parenting relationship would create a hierarchy cycle.")
+            return
+        }
+        store.save(project)
+        schedulePrecompositionPrefetch()
+    }
+
+    private func createNullParentForSelectedLayer() {
+        guard let childID = selectedAssetID,
+              let nullID = TimelineGraphEngine.addElement(to: &project, source: .null, name: "Null Object", compositionID: activeCompositionID),
+              TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: [childID], to: nullID, compositionID: activeCompositionID) else { return }
+        store.save(project)
+        selectedAssetID = nullID
+        selectedAssetIDs = [nullID]
+        schedulePrecompositionPrefetch()
+    }
+
+    private func unparentSelectedLayers() {
+        guard !selectedAssetIDs.isEmpty else { return }
+        TimelineGraphEngine.unparentLayers(in: &project, layerIDs: selectedAssetIDs, compositionID: activeCompositionID)
+        store.save(project)
+        schedulePrecompositionPrefetch()
+    }
+
+    private func groupSelectedLayers() {
+        guard let groupID = TimelineGraphEngine.groupLayers(in: &project, selectedLayerIDs: selectedAssetIDs, compositionID: activeCompositionID) else {
+            showNotice("Select at least two layers to create a group.")
+            return
+        }
+        store.save(project)
+        selectedAssetID = groupID
+        selectedAssetIDs = [groupID]
+        isSelectionMode = false
+        schedulePrecompositionPrefetch()
     }
 
     private func precomposeSelected(matteMode: TimelineMatteMode?, excludeTopLayer: Bool) {

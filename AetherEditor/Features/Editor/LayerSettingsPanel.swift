@@ -188,10 +188,6 @@ struct LayerSettingsPanel: View {
         case .adjustment: return "slider.horizontal.3"
         case .group: return "folder"
         case .camera: return "camera"
-        case .null: return "scope"
-        case .adjustment: return "slider.horizontal.3"
-        case .group: return "square.stack.3d.up"
-        case .camera: return "camera"
         }
     }
 }
