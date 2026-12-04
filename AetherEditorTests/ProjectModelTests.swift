@@ -1765,6 +1765,58 @@ final class TimelineAudioMixerIntegrationTests: XCTestCase {
 
 @MainActor
 final class CompositionExportTests: XCTestCase {
+    func testCompositionExportMuxesTimelineAudioIntoMP4() async throws {
+        var project = EditorProject.make(name: "Audio Export Test")
+        var composition = try XCTUnwrap(project.compositions.first)
+        composition.width = 64
+        composition.height = 64
+        composition.frameRate = 2
+        composition.durationFrames = 4
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherAudioExport-\\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = ProjectRepository(rootDirectory: root.appendingPathComponent("Projects", isDirectory: true))
+        let mediaDirectory = try repository.mediaDirectory(for: project.id)
+        let audioURL = mediaDirectory.appendingPathComponent("music.caf")
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let audioFile = try AVAudioFile(forWriting: audioURL, settings: format.settings)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 88_200))
+        buffer.frameLength = 88_200
+        let samples = try XCTUnwrap(buffer.floatChannelData).pointee
+        for frame in 0..<88_200 {
+            samples[frame] = Float(sin(2 * Double.pi * 440 * Double(frame) / 44_100) * 0.2)
+        }
+        try audioFile.write(from: buffer)
+
+        let mediaID = UUID()
+        project.media = [MediaAsset(
+            id: mediaID,
+            originalName: "music.caf",
+            relativePath: "Media/music.caf",
+            kind: .audio
+        )]
+        composition.layers = [
+            TimelineLayer(name: "Music", trackIndex: 0, source: .media,
+                sourceMediaID: mediaID, startFrame: 0, durationFrames: 4)
+        ]
+        project.compositions = [composition]
+
+        let outputURL = root.appendingPathComponent("audio-composition.mp4")
+        let service = CompositionExportService()
+        let result = try await service.export(
+            project: project,
+            compositionID: composition.id,
+            repository: repository,
+            outputURL: outputURL,
+            settings: CompositionExportSettings(width: 128, height: 128, frameRate: 2, averageBitRate: 300_000)
+        )
+        let exportedAsset = AVURLAsset(url: result)
+        let audioTracks = try await exportedAsset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(audioTracks.count, 1)
+        XCTAssertGreaterThan(exportedAsset.duration.seconds, 1.5)
+    }
+
     func testCompositionExportWritesH264MP4() async throws {
         var project = EditorProject.make(name: "Export Test")
         var composition = try XCTUnwrap(project.compositions.first)
