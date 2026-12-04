@@ -594,8 +594,12 @@ struct EditorWorkspaceView: View {
             pendingCompositionPrefetchFrame = nil
             frameCache.removeAll()
             previewCache.clearMemory()
+            for task in waveformTasks.values { task.cancel() }
+            waveformTasks.removeAll()
+            waveformTaskTokens.removeAll()
         } else if phase == .active {
             activateAudioSession()
+            loadAudioWaveforms()
             schedulePrecompositionPrefetch()
         }
     }
