@@ -25,6 +25,7 @@ struct ProjectsView: View {
     @State private var showingPackageImport = false
     @State private var pendingImportData: Data?
     @State private var pendingImportFileName = ""
+    @State private var requiresLegacyPackagePassword = false
 
     private var visibleProjects: [EditorProject] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -137,6 +138,7 @@ struct ProjectsView: View {
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 pendingImportData = try Data(contentsOf: url)
                 pendingImportFileName = url.lastPathComponent
+                requiresLegacyPackagePassword = ProjectPackageService.requiresLegacyPassword(pendingImportData ?? Data())
                 showingPackageImport = true
             } catch { store.lastError = "Project import failed: \(error.localizedDescription)" }
         }
@@ -163,17 +165,17 @@ struct ProjectsView: View {
         }
         .sheet(isPresented: $showingPackageExport) {
             if let project = selectedProject {
-                ProjectPackageExportSheet(projectName: project.name) { includeMedia, password in
-                    guard let data = store.exportProject(project, includeMedia: includeMedia, password: password) else { return }
+                ProjectPackageExportSheet(projectName: project.name) { includeMedia in
+                    guard let data = store.exportProject(project, includeMedia: includeMedia) else { return }
                     exportDocument = AetherProjectDocument(data: data)
                     showingExporter = true
                 }
             }
         }
         .sheet(isPresented: $showingPackageImport) {
-            ProjectPackageImportSheet { password in
+            ProjectPackageImportSheet(requiresLegacyPassword: requiresLegacyPackagePassword) { legacyPassword in
                 guard let data = pendingImportData else { return }
-                store.importProject(data: data, fileName: pendingImportFileName, password: password)
+                store.importProject(data: data, fileName: pendingImportFileName, password: legacyPassword)
                 pendingImportData = nil
                 pendingImportFileName = ""
             }
