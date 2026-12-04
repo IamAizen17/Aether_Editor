@@ -356,3 +356,17 @@ User-requested acceptance criteria, in priority order:
 - [x] Generate cached PCM peak waveforms for audio assets and draw source-trim-aware waveforms in timeline clips.
 - [x] Cancel background waveform extraction on app background/close and resume from disk cache on foreground.
 - [ ] Add waveform zoom/detail levels, beat/transient detection and marker generation.
+
+
+## Active task: import, persistence and repository regression pass
+
+- [ ] Make file import asynchronous while preserving security-scoped access and all existing path checks.
+- [ ] Add iCloud download state, per-file progress, validation, duplicate decisions and retryable failure results.
+- [ ] Generate and display cached media-derived project thumbnails.
+- [ ] Debounce/coalesce project writes and flush pending saves on backgrounding and editor close.
+- [ ] Move JSON encoding and disk writes off the main actor; add rotating .json.bak recovery.
+- [ ] Reduce package export memory by serializing file-backed media one file at a time without changing the package schema or compression/checksum behavior.
+- [ ] Fix partial media-copy rollback in project merge.
+- [ ] Audit compositor synchronization, preview-cache I/O and decoded-project semantic validation.
+- [ ] Align all documentation with the current implementation and known limitations.
+- [ ] Run and wait for the iOS Simulator workflow after the full implementation batch.

@@ -1666,7 +1666,7 @@ final class TimelineAudioSchedulerTests: XCTestCase {
 
     func testAudioSchedulerFlattensNestedPrecompositionTimingAndGain() {
         let mediaID = UUID()
-        let audioAsset = MediaAsset(originalName: "Nested.m4a", relativePath: "Media/Nested.m4a", kind: .audio)
+        let audioAsset = MediaAsset(id: mediaID, originalName: "Nested.m4a", relativePath: "Media/Nested.m4a", kind: .audio)
         let clip = TimelineClip(
             mediaID: mediaID,
             trackIndex: 0,

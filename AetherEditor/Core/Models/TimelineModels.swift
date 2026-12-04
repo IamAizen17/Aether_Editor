@@ -923,7 +923,9 @@ enum TimelineGraphEngine {
 
         let topLayer = selected.first
         let nestedLayers: [TimelineLayer]
-        if matteMode != nil || excludeTopLayer {
+        if matteMode != nil {
+            nestedLayers = Array(selected.dropLast())
+        } else if excludeTopLayer {
             nestedLayers = Array(selected.dropFirst())
         } else {
             nestedLayers = selected
@@ -972,7 +974,7 @@ enum TimelineGraphEngine {
             precompositionID: nested.id,
             startFrame: start,
             durationFrames: max(end - start, 1),
-            matteSourceLayerID: matteMode == nil ? nil : topLayer?.id,
+            matteSourceLayerID: matteMode == nil ? nil : selected.last?.id,
             matteMode: matteMode
         )
 
