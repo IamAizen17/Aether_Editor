@@ -31,6 +31,35 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertEqual(decoded.backgroundHex, "#080B0C")
     }
 
+
+    func testCustomAspectPresetPersistsEvenWhenItsRatioMatchesAStandardPreset() throws {
+        var project = EditorProject.make(name: "Custom Canvas", width: 1920, height: 1080)
+        project.aspectPreset = "Custom"
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: data)
+        XCTAssertEqual(decoded.aspectPreset, "Custom")
+        XCTAssertEqual(decoded.width, 1920)
+        XCTAssertEqual(decoded.height, 1080)
+    }
+
+    func testLegacyProjectInfersAspectPresetWhenKeyIsMissing() throws {
+        let project = EditorProject.make(name: "Legacy Landscape", width: 1920, height: 1080)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "aspectPreset")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: legacyData)
+        XCTAssertEqual(decoded.aspectPreset, "16:9")
+    }
+
     func testAspectRatioLabelIsReduced() {
         let project = EditorProject.make(name: "Landscape", width: 1920, height: 1080)
         XCTAssertEqual(project.aspectRatioLabel, "16:9")

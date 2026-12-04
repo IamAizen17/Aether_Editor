@@ -11,8 +11,8 @@ struct EditorPreviewSettings: Codable, Equatable {
     var lockCompositionScale = false
 
     private enum CodingKeys: String, CodingKey {
-        case quality, motionBlurEnabled, shutterAngle, shutterPhase
-        case centerExposure, samplesPerFrame, adaptiveLimits, lockCompositionScale
+        case quality, motionBlurEnabled, shutterAngle, shutterPhase, centerExposure
+        case samplesPerFrame, adaptiveLimits, lockCompositionScale
     }
 
     init(
@@ -62,6 +62,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
     var modifiedAt: Date
     var width: Int
     var height: Int
+    var aspectPreset: String
     var frameRate: Int
     var duration: Double
     var media: [MediaAsset]
@@ -107,6 +108,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         duration: Double,
         media: [MediaAsset],
         backgroundHex: String = "#080B0C",
+        aspectPreset: String? = nil,
         previewSettings: EditorPreviewSettings = EditorPreviewSettings(),
         editingSettings: EditorEditingSettings = EditorEditingSettings()
     ) {
@@ -116,6 +118,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         self.modifiedAt = modifiedAt
         self.width = width
         self.height = height
+        self.aspectPreset = aspectPreset ?? Self.inferredAspectPreset(width: width, height: height)
         self.frameRate = frameRate
         self.duration = duration
         self.media = media
@@ -125,7 +128,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, createdAt, modifiedAt, width, height, frameRate, duration, media, backgroundHex
+        case id, name, createdAt, modifiedAt, width, height, aspectPreset, frameRate, duration, media, backgroundHex
         case previewSettings, editingSettings
     }
 
@@ -137,6 +140,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         modifiedAt = try values.decode(Date.self, forKey: .modifiedAt)
         width = try values.decodeIfPresent(Int.self, forKey: .width) ?? 1080
         height = try values.decodeIfPresent(Int.self, forKey: .height) ?? 1920
+        aspectPreset = try values.decodeIfPresent(String.self, forKey: .aspectPreset) ?? Self.inferredAspectPreset(width: width, height: height)
         frameRate = try values.decodeIfPresent(Int.self, forKey: .frameRate) ?? 30
         duration = try values.decodeIfPresent(Double.self, forKey: .duration) ?? 30
         media = try values.decodeIfPresent([MediaAsset].self, forKey: .media) ?? []
@@ -153,12 +157,28 @@ struct EditorProject: Codable, Identifiable, Equatable {
         try values.encode(modifiedAt, forKey: .modifiedAt)
         try values.encode(width, forKey: .width)
         try values.encode(height, forKey: .height)
+        try values.encode(aspectPreset, forKey: .aspectPreset)
         try values.encode(frameRate, forKey: .frameRate)
         try values.encode(duration, forKey: .duration)
         try values.encode(media, forKey: .media)
         try values.encode(backgroundHex, forKey: .backgroundHex)
         try values.encode(previewSettings, forKey: .previewSettings)
         try values.encode(editingSettings, forKey: .editingSettings)
+    }
+
+    private static func inferredAspectPreset(width: Int, height: Int) -> String {
+        let ratio = Double(width) / Double(max(height, 1))
+        return ["16:9", "9:16", "4:5", "1:1", "4:3"].first { preset in
+            let value: Double
+            switch preset {
+            case "16:9": value = 16.0 / 9.0
+            case "9:16": value = 9.0 / 16.0
+            case "4:5": value = 4.0 / 5.0
+            case "4:3": value = 4.0 / 3.0
+            default: value = 1
+            }
+            return abs(ratio - value) < 0.015
+        } ?? "Custom"
     }
 
     private static func gcd(_ lhs: Int, _ rhs: Int) -> Int {

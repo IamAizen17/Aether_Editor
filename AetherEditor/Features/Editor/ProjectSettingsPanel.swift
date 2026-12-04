@@ -1,13 +1,5 @@
 import SwiftUI
 
-private struct PreviewQualityOption: Identifiable {
-    let name: String
-    let symbol: String
-    let detail: String
-    let performance: String
-    var id: String { name }
-}
-
 private enum ProjectSettingsTab: String, CaseIterable, Identifiable {
     case format = "Format"
     case preview = "Preview"
@@ -86,24 +78,22 @@ struct ProjectSettingsPanel: View {
             }
         }
         .background(AetherTheme.surface)
-        .preferredColorScheme(.dark)
         .onAppear {
             customWidth = String(project.width)
             customHeight = String(project.height)
-            selectedAspect = ["16:9", "9:16", "4:5", "1:1", "4:3"].first {
-                abs(Double(project.width) / Double(max(project.height, 1)) - aspectValue($0)) < 0.015
-            } ?? "Custom"
+            selectedAspect = project.aspectPreset
         }
     }
 
     private var formatContent: some View {
         VStack(alignment: .leading, spacing: 18) {
             sectionTitle("COMPOSITION FORMAT")
-            HStack(spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
                 ForEach(["16:9", "9:16", "4:5", "1:1", "4:3", "Custom"], id: \.self) { aspect in
-                    let ratio = aspect == "Custom" ? Double(project.width) / Double(max(project.height, 1)) : aspectValue(aspect)
+                    let ratio = aspectValue(aspect)
                     let selected = selectedAspect == aspect
                     Button {
+                        selectedAspect = aspect
                         applyAspect(aspect)
                     } label: {
                         VStack(spacing: 6) {
@@ -125,7 +115,7 @@ struct ProjectSettingsPanel: View {
                     .buttonStyle(.plain)
                 }
             }
-            if isCustomAspect {
+            if selectedAspect == "Custom" {
                 VStack(alignment: .leading, spacing: 10) {
                     sectionTitle("CUSTOM DIMENSIONS")
                     HStack(spacing: 10) {
@@ -161,7 +151,7 @@ struct ProjectSettingsPanel: View {
                     Spacer()
                     Text(durationLabel).font(.system(size: 12, weight: .semibold, design: .monospaced))
                 }
-                AetherSlider(value: $project.duration, range: 5...600, step: 1, valueLabel: durationLabel)
+                AetherRulerSlider(title: "Duration", value: $project.duration, range: 5...600, step: 1, suffix: "s", tickCount: 25)
                 Text("Duration expands automatically when the timeline contains content beyond this range.")
                     .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
             }
@@ -181,48 +171,62 @@ struct ProjectSettingsPanel: View {
     }
 
     private var previewContent: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            sectionTitle("PREVIEW QUALITY")
-            VStack(spacing: 8) {
-                ForEach(previewQualityOptions) { option in
-                    Button { project.previewSettings.quality = option.name } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: option.symbol)
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(project.previewSettings.quality == option.name ? AetherTheme.background : AetherTheme.accent)
-                                .frame(width: 38, height: 38)
-                                .background(project.previewSettings.quality == option.name ? AetherTheme.accent : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 11))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(option.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                                Text(option.detail).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
-                                Text(option.performance).font(.system(size: 9, weight: .medium)).foregroundStyle(AetherTheme.subtleText)
-                            }
-                            Spacer()
-                            if project.previewSettings.quality == option.name { Image(systemName: "checkmark.circle.fill").foregroundStyle(AetherTheme.accent) }
-                        }
-                        .padding(10)
-                        .background(project.previewSettings.quality == option.name ? AetherTheme.accent.opacity(0.09) : AetherTheme.elevated.opacity(0.45), in: RoundedRectangle(cornerRadius: 13))
-                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(project.previewSettings.quality == option.name ? AetherTheme.accent.opacity(0.55) : AetherTheme.separator, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                }
+        VStack(alignment: .leading, spacing: 17) {
+            VStack(alignment: .leading, spacing: 5) {
+                sectionTitle("PREVIEW QUALITY")
+                Text("Choose the preview resolution independently of final export quality. These preferences are saved now; preview-renderer integration is part of the deferred engine work.")
+                    .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Toggle("Lock Composition Scale", isOn: $project.previewSettings.lockCompositionScale).tint(AetherTheme.accent)
-            Text("Prevents pinch gestures and scale controls from changing the preview size.")
-                .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
-            Text("Preview quality is saved with this project. The resolution controls will take effect when the composition renderer is connected.")
-                .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
-            Toggle("Composition Motion Blur", isOn: $project.previewSettings.motionBlurEnabled).tint(AetherTheme.accent)
+            VStack(spacing: 8) {
+                previewQualityOption("Auto", subtitle: "Planned: select a preview scale based on available device performance.", symbol: "sparkles")
+                previewQualityOption("Full", subtitle: "100% of the composition resolution. Sharpest preview, highest workload.", symbol: "viewfinder")
+                previewQualityOption("Half", subtitle: "50% width and height. A balanced choice for most projects.", symbol: "square.resize")
+                previewQualityOption("Quarter", subtitle: "25% width and height. Faster interaction on demanding compositions.", symbol: "square")
+                previewQualityOption("Eighth", subtitle: "12.5% width and height. Lowest preview workload for heavy scenes.", symbol: "square.dashed")
+            }
+            .padding(10)
+            .background(AetherTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+            settingsToggle("Lock Composition Scale", detail: "Disable pinch zoom and double-tap reset in the composition viewer.", value: $project.previewSettings.lockCompositionScale)
             sectionTitle("MOTION BLUR")
-            numericSetting("Shutter Angle", value: $project.previewSettings.shutterAngle, range: 0...360, step: 1, suffix: "°")
-            numericSetting("Shutter Phase", value: $project.previewSettings.shutterPhase, range: -180...180, step: 1, suffix: "°")
-            numericSetting("Center Exposure", value: $project.previewSettings.centerExposure, range: -5...5, step: 0.1, suffix: " EV")
-            numericSetting("Samples Per Frame", value: Binding(
+            settingsToggle("Composition Motion Blur", detail: "Blend motion across a simulated shutter interval. Rendering support is planned.", value: $project.previewSettings.motionBlurEnabled)
+            AetherRulerSlider(title: "Shutter Angle", value: $project.previewSettings.shutterAngle, range: 0...360, step: 1, suffix: "°")
+            AetherRulerSlider(title: "Shutter Phase", value: $project.previewSettings.shutterPhase, range: -180...180, step: 1, suffix: "°")
+            AetherRulerSlider(title: "Center Exposure", value: $project.previewSettings.centerExposure, range: -5...5, step: 0.1, suffix: " EV")
+            AetherRulerSlider(title: "Samples Per Frame", value: Binding(
                 get: { Double(project.previewSettings.samplesPerFrame) },
                 set: { project.previewSettings.samplesPerFrame = Int($0) }
-            ), range: 1...128, step: 1, suffix: "")
-            numericSetting("Adaptive Limits", value: $project.previewSettings.adaptiveLimits, range: 0...10, step: 0.1, suffix: "")
+            ), range: 1...128, step: 1, suffix: "", tickCount: 17)
+            AetherRulerSlider(title: "Adaptive Limits", value: $project.previewSettings.adaptiveLimits, range: 0...10, step: 0.1, suffix: "", tickCount: 21)
         }
+    }
+
+    private func previewQualityOption(_ quality: String, subtitle: String, symbol: String) -> some View {
+        let selected = project.previewSettings.quality == quality
+        return Button {
+            project.previewSettings.quality = quality
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(selected ? AetherTheme.accent : AetherTheme.secondaryText)
+                    .frame(width: 30, height: 30)
+                    .background(selected ? AetherTheme.accent.opacity(0.12) : AetherTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(quality).font(.system(size: 11, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                    Text(subtitle).font(.system(size: 9)).foregroundStyle(AetherTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(selected ? AetherTheme.accent : AetherTheme.subtleText)
+            }
+            .padding(9)
+            .background(selected ? AetherTheme.accent.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: 11))
+            .overlay(RoundedRectangle(cornerRadius: 11).stroke(selected ? AetherTheme.accent.opacity(0.45) : AetherTheme.separator, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private var editingContent: some View {
@@ -245,15 +249,19 @@ struct ProjectSettingsPanel: View {
         }
     }
 
-    private var isCustomAspect: Bool { selectedAspect == "Custom" }
+    private var isCustomAspect: Bool {
+        !["16:9", "9:16", "4:5", "1:1", "4:3"].contains {
+            abs(Double(project.width) / Double(max(project.height, 1)) - aspectValue($0)) < 0.015
+        }
+    }
 
-    private var previewQualityOptions: [PreviewQualityOption] {
+    private var previewQualityOptions: [(name: String, symbol: String, detail: String, performance: String)] {
         [
-            PreviewQualityOption(name: "Auto", symbol: "sparkles", detail: "Automatically chooses a preview resolution when adaptive rendering is available.", performance: "Designed to balance detail and responsiveness"),
-            PreviewQualityOption(name: "Full", symbol: "viewfinder", detail: "Targets 100% of the composition width and height.", performance: "Maximum preview detail · Highest GPU and memory demand"),
-            PreviewQualityOption(name: "Half", symbol: "circle.lefthalf.filled", detail: "Targets 50% width and height, or 25% of the total pixels.", performance: "Balanced preview workload"),
-            PreviewQualityOption(name: "Quarter", symbol: "square.inset.filled", detail: "Targets 25% width and height, or 6.25% of the total pixels.", performance: "Lower workload for demanding compositions"),
-            PreviewQualityOption(name: "Eighth", symbol: "square.dashed", detail: "Targets 12.5% width and height, or about 1.56% of the total pixels.", performance: "Lowest preview workload · Least detail")
+            ("Auto", "sparkles", "Chooses a preview resolution based on available performance.", "Balanced quality and responsiveness"),
+            ("Full", "viewfinder", "Displays the composition at its full working resolution.", "Highest detail · Most GPU and memory use"),
+            ("Half", "circle.lefthalf.filled", "Renders each dimension at 50%, using one quarter of the pixels.", "Good balance for everyday editing"),
+            ("Quarter", "square.inset.filled", "Renders each dimension at 25%, using one sixteenth of the pixels.", "Faster interaction on demanding projects"),
+            ("Eighth", "square.dashed", "Renders each dimension at 12.5%, using one sixty-fourth of the pixels.", "Fastest response · Lowest preview detail")
         ]
     }
 
@@ -284,7 +292,7 @@ struct ProjectSettingsPanel: View {
     }
 
     private func applyAspect(_ aspect: String) {
-        selectedAspect = aspect
+        project.aspectPreset = aspect
         guard aspect != "Custom" else { return }
         let dimensions: (Int, Int)
         switch aspect {
@@ -332,19 +340,11 @@ struct ProjectSettingsPanel: View {
               (16...3840).contains(width), (16...3840).contains(height) else { return }
         project.width = width
         project.height = height
-        selectedAspect = "Custom"
+        project.aspectPreset = "Custom"
     }
 
     private func numericSetting(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double, suffix: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                settingLabel(title)
-                Spacer()
-                NumericEntry(value: value, range: range, suffix: suffix)
-                    .frame(width: 86)
-            }
-            AetherSlider(value: value, range: range, step: step)
-        }
+        AetherRulerSlider(title: title, value: value, range: range, step: step, suffix: suffix)
     }
 
     private func settingsToggle(_ title: String, detail: String, value: Binding<Bool>) -> some View {

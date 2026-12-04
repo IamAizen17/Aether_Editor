@@ -8,7 +8,6 @@ struct AetherEditorApp: App {
         WindowGroup {
             AppRootView()
                 .environmentObject(projectStore)
-                .preferredColorScheme(.dark)
         }
     }
 }

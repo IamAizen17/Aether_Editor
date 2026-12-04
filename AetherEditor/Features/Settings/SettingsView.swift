@@ -16,6 +16,9 @@ struct SettingsView: View {
     @AppStorage("aether.defaults.fps") private var frameRate = 30
     @AppStorage("aether.defaults.background") private var background = "#080B0C"
     @AppStorage("aether.app.language") private var language = "system"
+    @AppStorage("aether.appearance.theme") private var appearanceTheme = "Aether Default"
+    @AppStorage("aether.appearance.customAccent") private var customAccent = "#57E894"
+    @AppStorage("aether.appearance.customBackground") private var customBackground = "#080B0C"
     @AppStorage("aether.theme") private var theme = "Aether Default"
     @AppStorage("aether.theme.background") private var customThemeBackground = "#080B0C"
     @AppStorage("aether.theme.surface") private var customThemeSurface = "#131719"
@@ -123,6 +126,43 @@ struct SettingsView: View {
                     }.tint(AetherTheme.accent)
                 }
 
+
+                section("THEMES", "Choose the workspace appearance. Dark Theme uses a true-black base for OLED displays.") {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
+                        ForEach(["Aether Default", "White Theme", "Dark Theme", "Eye Protection", "Custom"], id: \.self) { theme in
+                            Button { appearanceTheme = theme } label: {
+                                VStack(alignment: .leading, spacing: 9) {
+                                    HStack(spacing: 5) {
+                                        Circle()
+                                            .fill(theme == "White Theme" ? Color.white : theme == "Dark Theme" ? Color.black : theme == "Eye Protection" ? Color(red: 0.2, green: 0.18, blue: 0.13) : Color(red: 0.06, green: 0.08, blue: 0.08))
+                                            .frame(width: 22, height: 22)
+                                            .overlay(Circle().stroke(AetherTheme.secondaryText.opacity(0.35), lineWidth: 1))
+                                        Capsule()
+                                            .fill(theme == "White Theme" ? Color(red: 0.05, green: 0.48, blue: 0.29) : theme == "Eye Protection" ? Color.orange : theme == "Custom" ? Color(hex: customAccent) : Color(red: 0.34, green: 0.91, blue: 0.58))
+                                            .frame(width: 28, height: 6)
+                                        Spacer()
+                                        if appearanceTheme == theme { Image(systemName: "checkmark.circle.fill").foregroundStyle(AetherTheme.accent) }
+                                    }
+                                    Text(theme).font(.system(size: 11, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                                    Text(theme == "Dark Theme" ? "OLED black" : theme == "Eye Protection" ? "Warm, softer contrast" : theme == "White Theme" ? "Bright workspace" : theme == "Custom" ? "Your own UI colours" : "Original Aether palette")
+                                        .font(.system(size: 9)).foregroundStyle(AetherTheme.secondaryText)
+                                }
+                                .padding(11)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(AetherTheme.elevated.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(appearanceTheme == theme ? AetherTheme.accent : AetherTheme.separator, lineWidth: appearanceTheme == theme ? 1.5 : 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    if appearanceTheme == "Custom" {
+                        AetherColorPicker(title: "Interface accent", hex: $customAccent)
+                        AetherColorPicker(title: "Interface background", hex: $customBackground)
+                        Text("Custom colours apply to the main interface surfaces and accent elements.")
+                            .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
+                    }
+                }
+
                 section("STORAGE", "Project files and disposable cache are stored separately.") {
                     settingRow("Project Storage", detail: "Manifests and imported media") {
                         Text(formattedSize(store.storageSize()))
@@ -193,7 +233,6 @@ struct SettingsView: View {
                         }
                     }
             }
-            .preferredColorScheme(.dark)
         }
     }
 

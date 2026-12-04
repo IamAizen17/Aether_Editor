@@ -44,7 +44,7 @@ struct EditorWorkspaceView: View {
     @State private var loopEnabled = false
     @State private var beatMarkers: [Double] = []
     @State private var showGrid = false
-    @State private var compositionScale = "Fit"
+    @State private var compositionScale = 1.0
     @State private var cameraMode = "Main Camera"
     @State private var timelineExpanded = false
     @State private var previewQuality = "Auto"
@@ -95,6 +95,8 @@ struct EditorWorkspaceView: View {
                 configurePlayer()
             }
             .onChange(of: selectedAssetID) { _ in configurePlayer() }
+            .onChange(of: project.previewSettings.quality) { value in previewQuality = value }
+        .onChange(of: project.previewSettings.quality) { value in previewQuality = value }
             .onChange(of: project.previewSettings.quality) { quality in previewQuality = quality }
             .onChange(of: project.media) { _ in
                 selectedAssetID = project.media.last?.id
@@ -171,7 +173,7 @@ struct EditorWorkspaceView: View {
                         .font(.system(size: 9, weight: .medium, design: .monospaced))
                         .foregroundStyle(AetherTheme.secondaryText)
                 }
-                .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(AetherTheme.primaryText).frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -188,7 +190,7 @@ struct EditorWorkspaceView: View {
             }
             .accessibilityLabel("Export")
         }
-        .foregroundStyle(.white).padding(.horizontal, 13).padding(.vertical, 8)
+        .foregroundStyle(AetherTheme.primaryText).padding(.horizontal, 13).padding(.vertical, 8)
         .background(AetherTheme.background)
         .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
     }
@@ -227,16 +229,17 @@ struct EditorWorkspaceView: View {
                         Text(previewQuality.uppercased())
                         Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                     }
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
                     .foregroundStyle(AetherTheme.accent)
-                    .padding(.horizontal, 9).padding(.vertical, 6)
-                    .background(AetherTheme.elevated, in: Capsule())
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(AetherTheme.accent.opacity(0.10), in: Capsule())
+                    .overlay(Capsule().stroke(AetherTheme.accent.opacity(0.25), lineWidth: 1))
                 }
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: selectedAsset, mediaURL: selectedURL, player: player, showGrid: showGrid, scaleMode: $compositionScale, scaleLocked: project.previewSettings.lockCompositionScale)
-                .frame(maxWidth: 500, maxHeight: .infinity).padding(.horizontal, 18)
+            EditorPreviewCanvas(project: project, selectedAsset: selectedAsset, mediaURL: selectedURL, player: player, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+                .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
                     .lineLimit(2).padding(.horizontal, 12).padding(.vertical, 6)
@@ -261,16 +264,6 @@ struct EditorWorkspaceView: View {
                 .disabled(true).accessibilityLabel("Undo")
             Button {} label: { Image(systemName: "arrow.uturn.forward") }
                 .disabled(true).accessibilityLabel("Redo")
-            Menu {
-                ForEach(["Auto", "Full", "Half", "Quarter", "Eighth"], id: \.self) { quality in
-                    Button(quality) {
-                        previewQuality = quality
-                        project.previewSettings.quality = quality
-                        store.save(project)
-                    }
-                }
-            } label: { Image(systemName: "viewfinder").frame(width: 34, height: 38) }
-            .accessibilityLabel("Preview quality")
             Spacer(minLength: 2)
             Button { jumpToMarker(-1) } label: { Image(systemName: "backward.end.alt").frame(width: 30, height: 38) }
                 .accessibilityLabel("Previous beat marker")
@@ -307,9 +300,15 @@ struct EditorWorkspaceView: View {
             .accessibilityLabel("Layer actions")
             Menu {
                 Picker("Composition Scale", selection: $compositionScale) {
-                    ForEach(["Fit", "25%", "50%", "75%", "100%", "200%"], id: \.self) { Text($0).tag($0) }
+                    Text("25%").tag(0.25)
+                    Text("50%").tag(0.50)
+                    Text("75%").tag(0.75)
+                    Text("100%").tag(1.0)
+                    Text("200%").tag(2.0)
                 }
                 .disabled(project.previewSettings.lockCompositionScale)
+                Button("Reset to 100%") { compositionScale = 1.0 }
+                    .disabled(project.previewSettings.lockCompositionScale)
                 Divider()
                 Picker("Camera", selection: $cameraMode) {
                     Text("Main Camera").tag("Main Camera")
@@ -320,7 +319,7 @@ struct EditorWorkspaceView: View {
             } label: { Image(systemName: "square.dashed").frame(width: 34, height: 38) }
             .accessibilityLabel("Composition view")
         }
-        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+        .font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
         .padding(.horizontal, 8).frame(height: 51)
         .background(AetherTheme.surface)
         .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
@@ -495,7 +494,7 @@ private struct MoreEditorToolsPanel: View {
                         Button { dismiss(); onSelect(item.0) } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: item.1).font(.system(size: 17)).foregroundStyle(AetherTheme.accent)
-                                Text(item.0).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                                Text(item.0).font(.system(size: 11, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
                                 Spacer(minLength: 0)
                             }
                             .padding(13).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 11))

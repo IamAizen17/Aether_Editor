@@ -7,75 +7,70 @@ struct EditorPreviewCanvas: View {
     let selectedAsset: MediaAsset?
     let mediaURL: URL?
     let player: AVPlayer?
+    @Binding var scale: Double
+    var isScaleLocked: Bool = false
     var showGrid: Bool = false
-    var showCameraFrame: Bool = false
-    @Binding var scaleMode: String
-    var scaleLocked: Bool = false
-    @State private var gestureScale: CGFloat = 1
+    @State private var pinchStartScale: Double?
 
     var body: some View {
         GeometryReader { proxy in
             let aspect = CGFloat(project.width) / CGFloat(max(project.height, 1))
+            let baseWidth = min(proxy.size.width, proxy.size.height * aspect)
+            let baseHeight = min(proxy.size.height, proxy.size.width / max(aspect, 0.01))
             ZStack {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(Color(hex: project.backgroundHex))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 9).stroke(Color.white.opacity(0.12), lineWidth: 1)
-                    }
-                if let asset = selectedAsset, let mediaURL {
-                    mediaContent(for: asset, at: mediaURL)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                } else {
-                    emptyPreview
-                }
-            }
-            .frame(
-                width: min(proxy.size.width, proxy.size.height * aspect) * scaleFactor,
-                height: min(proxy.size.height, proxy.size.width / max(aspect, 0.01)) * scaleFactor
-            )
-            .gesture(MagnificationGesture().onEnded { value in
-                guard !scaleLocked else { return }
-                gestureScale = min(max(gestureScale * value, 0.25), 2.0)
-            })
-            .onTapGesture(count: 2) {
-                if !scaleLocked {
-                    gestureScale = 1
-                    scaleMode = "Fit"
-                }
-            }
-            .overlay {
-                if showGrid { CompositionGridOverlay() }
-                if showCameraFrame {
-                    RoundedRectangle(cornerRadius: 2)
-                        .stroke(AetherTheme.accent.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(AetherTheme.surface)
+                    .overlay(alignment: .topLeading) {
+                        HStack(spacing: 6) {
+                            Circle().fill(AetherTheme.accent).frame(width: 5, height: 5)
+                            Text("ACTIVE COMPOSITION")
+                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                .tracking(1.1)
+                                .foregroundStyle(AetherTheme.secondaryText)
+                        }
                         .padding(10)
+                    }
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color(hex: project.backgroundHex))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.13), lineWidth: 1))
+                    if let asset = selectedAsset, let mediaURL {
+                        mediaContent(for: asset, at: mediaURL).clipShape(RoundedRectangle(cornerRadius: 6))
+                    } else {
+                        emptyPreview
+                    }
+                    if showGrid { CompositionGridOverlay() }
+                }
+                .frame(width: baseWidth * CGFloat(scale), height: baseHeight * CGFloat(scale))
+                .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .gesture(
+                    MagnificationGesture()
+                        .onChanged { amount in
+                            guard !isScaleLocked else { return }
+                            if pinchStartScale == nil { pinchStartScale = scale }
+                            scale = min(max((pinchStartScale ?? scale) * Double(amount), 0.25), 2.0)
+                        }
+                        .onEnded { _ in pinchStartScale = nil }
+                )
+                .onTapGesture(count: 2) {
+                    guard !isScaleLocked else { return }
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { scale = 1.0 }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 28)
+            .background(AetherTheme.background)
         }
         .accessibilityElement(children: .contain)
-    }
-
-    private var scaleFactor: CGFloat {
-        let preset: CGFloat
-        switch scaleMode {
-        case "25%": preset = 0.25
-        case "50%": preset = 0.5
-        case "75%": preset = 0.75
-        case "100%": preset = 1
-        case "200%": preset = 2
-        default: preset = 1
-        }
-        return min(max(preset * gestureScale, 0.25), 2.0)
     }
 
     @ViewBuilder
     private func mediaContent(for asset: MediaAsset, at url: URL) -> some View {
         switch asset.kind {
         case .video:
-            if let player {
-                PlayerSurface(player: player).accessibilityLabel("Video preview: \(asset.originalName)")
-            } else { mediaUnavailable }
+            if let player { PlayerSurface(player: player).accessibilityLabel("Video preview: \(asset.originalName)") }
+            else { mediaUnavailable }
         case .image:
             if let image = UIImage(contentsOfFile: url.path) {
                 Image(uiImage: image).resizable().scaledToFit()
@@ -101,9 +96,9 @@ struct EditorPreviewCanvas: View {
 
     private var emptyPreview: some View {
         VStack(spacing: 10) {
-            Image(systemName: "play.rectangle").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(AetherTheme.primaryText.opacity(0.22))
-            Text("PREVIEW").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(2).foregroundStyle(AetherTheme.primaryText.opacity(0.35))
-            Text("Import media to see it here").font(.system(size: 10)).foregroundStyle(AetherTheme.primaryText.opacity(0.25))
+            Image(systemName: "play.rectangle").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(.white.opacity(0.22))
+            Text("PREVIEW").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(2).foregroundStyle(.white.opacity(0.35))
+            Text("Import media to see it here").font(.system(size: 10)).foregroundStyle(.white.opacity(0.25))
         }
     }
 
@@ -117,7 +112,6 @@ struct EditorPreviewCanvas: View {
 
 private struct PlayerSurface: UIViewControllerRepresentable {
     let player: AVPlayer
-
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
         controller.player = player
@@ -125,7 +119,6 @@ private struct PlayerSurface: UIViewControllerRepresentable {
         controller.videoGravity = .resizeAspect
         return controller
     }
-
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         if controller.player !== player { controller.player = player }
     }
