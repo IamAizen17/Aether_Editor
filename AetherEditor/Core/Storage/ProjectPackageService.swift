@@ -1,7 +1,6 @@
 import Compression
 import CryptoKit
 import Foundation
-import Security
 
 enum ProjectPackageError: LocalizedError, Equatable {
     case invalidPassword
