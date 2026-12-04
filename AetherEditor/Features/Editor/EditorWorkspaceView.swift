@@ -2466,6 +2466,7 @@ struct EditorWorkspaceView: View {
                     fadeOutFrames: originalAudioSettings.fadeOutFrames
                 )
                 let audioLayer = TimelineLayer(
+                    id: audioAsset.id,
                     name: audioAsset.originalName,
                     trackIndex: nextTrack,
                     source: .media,
