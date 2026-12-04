@@ -554,6 +554,14 @@ final class TimelineFrameCompositor {
         return renderer.image { output in
             let rect = CGRect(origin: .zero, size: size).insetBy(dx: CGFloat(shape.strokeWidth / 2), dy: CGFloat(shape.strokeWidth / 2))
             let path = shapePath(shape, rect: rect)
+            if shape.kind == .ring || shape.kind == .line {
+                output.cgContext.setStrokeColor(color(shape.strokeHex ?? shape.fillHex).cgColor)
+                output.cgContext.setLineWidth(max(CGFloat(shape.strokeWidth), min(size.width, size.height) * 0.10))
+                output.cgContext.setLineCap(.round)
+                output.cgContext.addPath(path.cgPath)
+                output.cgContext.strokePath()
+                return
+            }
             output.cgContext.setFillColor(color(shape.fillHex).cgColor)
             output.cgContext.addPath(path.cgPath)
             output.cgContext.drawPath(using: .fill)
@@ -572,24 +580,15 @@ final class TimelineFrameCompositor {
             return UIBezierPath(rect: rect)
         case .roundedRectangle:
             return UIBezierPath(roundedRect: rect, cornerRadius: CGFloat(shape.cornerRadius))
-        case .ellipse:
+        case .ellipse, .ring:
             return UIBezierPath(ovalIn: rect)
-        case .polygon, .star, .path:
-            let points: [[Double]]
-            if shape.points.count >= 3 {
-                points = shape.points
-            } else if shape.kind == .star {
-                points = (0..<10).map { index in
-                    let angle = Double(index) * .pi / 5 - .pi / 2
-                    let radius = index.isMultiple(of: 2) ? 0.5 : 0.22
-                    return [0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius]
-                }
-            } else {
-                points = (0..<6).map { index in
-                    let angle = Double(index) * .pi / 3 - .pi / 2
-                    return [0.5 + cos(angle) * 0.48, 0.5 + sin(angle) * 0.48]
-                }
-            }
+        case .line:
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return path
+        default:
+            let points = shape.points.count >= 3 ? shape.points : defaultShapePoints(shape.kind)
             let path = UIBezierPath()
             guard let first = points.first else { return path }
             path.move(to: CGPoint(x: rect.minX + CGFloat(first[0]) * rect.width, y: rect.minY + CGFloat(first[1]) * rect.height))
@@ -598,6 +597,56 @@ final class TimelineFrameCompositor {
             }
             path.close()
             return path
+        }
+    }
+
+    private func defaultShapePoints(_ kind: TimelineShapeKind) -> [[Double]] {
+        func regular(_ count: Int, radius: Double = 0.48, rotation: Double = -.pi / 2) -> [[Double]] {
+            (0..<count).map { index in
+                let angle = Double(index) * 2 * .pi / Double(count) + rotation
+                return [0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius]
+            }
+        }
+        switch kind {
+        case .triangle:
+            return [[0.5, 0.02], [0.98, 0.96], [0.02, 0.96]]
+        case .rightTriangle:
+            return [[0.04, 0.04], [0.04, 0.96], [0.96, 0.96]]
+        case .diamond:
+            return [[0.5, 0.02], [0.98, 0.5], [0.5, 0.98], [0.02, 0.5]]
+        case .pentagon: return regular(5)
+        case .hexagon, .polygon: return regular(6)
+        case .octagon: return regular(8)
+        case .star:
+            return (0..<10).map { index in
+                let angle = Double(index) * .pi / 5 - .pi / 2
+                let radius = index.isMultiple(of: 2) ? 0.49 : 0.21
+                return [0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius]
+            }
+        case .starburst:
+            return (0..<24).map { index in
+                let angle = Double(index) * .pi / 12 - .pi / 2
+                let radius = index.isMultiple(of: 2) ? 0.49 : 0.32
+                return [0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius]
+            }
+        case .heart:
+            return [[0.5, 0.92], [0.08, 0.52], [0.05, 0.28], [0.18, 0.08], [0.36, 0.08], [0.5, 0.27], [0.64, 0.08], [0.82, 0.08], [0.95, 0.28], [0.92, 0.52]]
+        case .arrow:
+            return [[0.5, 0.02], [0.98, 0.48], [0.68, 0.48], [0.68, 0.98], [0.32, 0.98], [0.32, 0.48], [0.02, 0.48]]
+        case .chevron:
+            return [[0.12, 0.02], [0.58, 0.02], [0.98, 0.5], [0.58, 0.98], [0.12, 0.98], [0.52, 0.5]]
+        case .cross:
+            return [[0.38, 0.02], [0.62, 0.02], [0.62, 0.38], [0.98, 0.38], [0.98, 0.62], [0.62, 0.62], [0.62, 0.98], [0.38, 0.98], [0.38, 0.62], [0.02, 0.62], [0.02, 0.38], [0.38, 0.38]]
+        case .plus:
+            return [[0.38, 0.02], [0.62, 0.02], [0.62, 0.38], [0.98, 0.38], [0.98, 0.62], [0.62, 0.62], [0.62, 0.98], [0.38, 0.98], [0.38, 0.62], [0.02, 0.62], [0.02, 0.38], [0.38, 0.38]]
+        case .speechBubble:
+            return [[0.08, 0.08], [0.92, 0.08], [0.92, 0.72], [0.58, 0.72], [0.38, 0.98], [0.38, 0.72], [0.08, 0.72]]
+        case .trapezoid:
+            return [[0.25, 0.04], [0.75, 0.04], [0.98, 0.96], [0.02, 0.96]]
+        case .parallelogram:
+            return [[0.25, 0.04], [0.98, 0.04], [0.75, 0.96], [0.02, 0.96]]
+        case .rectangle, .roundedRectangle, .ellipse, .ring, .line, .path:
+            return regular(6)
         }
     }
 
