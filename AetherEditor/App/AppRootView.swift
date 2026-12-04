@@ -70,75 +70,95 @@ struct AppRootView: View {
     }
 
     private var navigationDock: some View {
-        HStack(spacing: 0) {
+        Group {
             if selectedProjectIDs.isEmpty {
-                dockButton("Home", symbol: "house.fill", section: .home)
-                dockButton("Projects", symbol: "square.stack.3d.up.fill", section: .projects)
-                Button(action: presentNewProject) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(AetherTheme.background)
-                        .frame(width: 48, height: 48)
-                        .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .shadow(color: AetherTheme.accent.opacity(0.22), radius: 12, y: 4)
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
+                HStack(spacing: 5) {
+                    dockButton("Home", symbol: "house.fill", section: .home)
+                    dockButton("Projects", symbol: "square.stack.3d.up.fill", section: .projects)
+                    Button(action: presentNewProject) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundStyle(AetherTheme.background)
+                            .frame(width: 48, height: 48)
+                            .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .shadow(color: AetherTheme.accent.opacity(0.2), radius: 10, y: 3)
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("New project")
+                    dockButton("AI Features", symbol: "sparkles", section: .ai)
+                    dockButton("Settings", symbol: "gearshape.fill", section: .settings)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("New project")
-                dockButton("AI Features", symbol: "sparkles", section: .ai)
-                dockButton("Settings", symbol: "gearshape.fill", section: .settings)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 7)
             } else {
-                Button { selectedProjectIDs.removeAll() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(AetherTheme.primaryText)
-                        .frame(width: 42, height: 42)
-                        .background(AetherTheme.elevated, in: Circle())
+                HStack(spacing: 10) {
+                    Button { selectedProjectIDs.removeAll() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                            .frame(width: 38, height: 38)
+                            .background(AetherTheme.elevated, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close project selection")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(selectedProjectIDs.count) selected")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                        Text("Project selection")
+                            .font(.system(size: 9))
+                            .foregroundStyle(AetherTheme.secondaryText)
+                    }
+                    Spacer(minLength: 8)
+                    Button { showingBulkDeleteConfirmation = true } label: {
+                        Label("Delete", systemImage: "trash")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.red)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(Color.red.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(selectedProjectIDs.isEmpty)
                 }
-                .accessibilityLabel("Close project selection")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(selectedProjectIDs.count) selected")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                    Text("Project selection")
-                        .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
-                }
-                .padding(.leading, 8)
-                Spacer()
-                Button { showingBulkDeleteConfirmation = true } label: {
-                    Label("Delete", systemImage: "trash")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.red)
-                        .padding(.horizontal, 15).padding(.vertical, 11)
-                        .background(Color.red.opacity(0.12), in: Capsule())
-                }
-                .disabled(selectedProjectIDs.isEmpty)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 7)
+        .frame(maxWidth: 430)
         .background {
-            AetherTheme.surface
-                .overlay(alignment: .top) {
-                    Rectangle().fill(AetherTheme.separator).frame(height: 1)
+            RoundedRectangle(cornerRadius: 23, style: .continuous)
+                .fill(AetherTheme.surface)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 23, style: .continuous)
+                        .stroke(AetherTheme.separator.opacity(0.9), lineWidth: 1)
                 }
-                .ignoresSafeArea(edges: .bottom)
+                .shadow(color: .black.opacity(0.22), radius: 18, y: 7)
         }
+        .padding(.horizontal, 14)
+        .padding(.top, 7)
+        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity)
+        .background(Color.clear)
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     private func dockButton(_ title: String, symbol: String, section: AppSection) -> some View {
         let selected = selectedSection == section
         return Button { selectedSection = section } label: {
-            VStack(spacing: 5) {
+            VStack(spacing: 4) {
                 Image(systemName: symbol)
-                    .font(.system(size: 17, weight: selected ? .semibold : .medium))
-                    .frame(height: 20)
+                    .font(.system(size: 16, weight: selected ? .semibold : .medium))
+                    .frame(height: 19)
                 Text(title)
-                    .font(.system(size: 9, weight: selected ? .bold : .medium))
+                    .font(.system(size: 8, weight: selected ? .bold : .medium))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+                    .minimumScaleFactor(0.78)
+                Capsule()
+                    .fill(selected ? AetherTheme.accent : Color.clear)
+                    .frame(width: selected ? 12 : 4, height: 3)
             }
             .foregroundStyle(selected ? AetherTheme.accent : AetherTheme.secondaryText)
             .frame(maxWidth: .infinity)
