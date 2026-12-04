@@ -244,7 +244,8 @@ Phase 2 builds on the shared renderer while Phase 1 composition-graph migration 
 - [x] Introduce a deterministic composition playback clock using the project frame rate and monotonic host-time input.
 - [x] Connect the clock to a CADisplayLink-driven workspace playhead, frame-accurate seeks and preview prefetch requests; selected-source AVPlayer supplies video decode while AVMutableComposition/AVAudioMix supplies synchronized multi-track audio.
 - [x] Add deterministic active-layer and source-frame scheduling for visible tracks at a requested composition frame and integrate it with the compositor.
-- [ ] Resolve source time from clip start, source-in, playback rate, trim range and reverse/hold behavior with explicit boundary handling.
+- [x] Resolve source time from clip start, source-in and playback rate; add reverse and held-frame mapping with explicit clip/source-zero boundaries.
+- [ ] Add source-duration-aware trim-out clamping and frame-accurate reverse/hold audio semantics.
 - [ ] Add bounded asynchronous frame decoding and prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
 - [ ] Composite simultaneous tracks with stable z-order, visibility, solo, opacity and supported blend modes.
 - [x] Synchronize audio track scheduling to the same composition clock, including gain, mute, trim, playback rate and fades.
