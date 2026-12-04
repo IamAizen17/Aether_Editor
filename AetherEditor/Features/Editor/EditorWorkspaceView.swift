@@ -335,6 +335,7 @@ struct EditorWorkspaceView: View {
         } message: { Text(notice) }
     }
 
+    @ViewBuilder
     private var header: some View {
         if selectedAssetIDs.count > 1 || isSelectionMode { multiSelectionHeader }
         else if selectedAsset == nil { compositionHeader }
@@ -572,6 +573,7 @@ struct EditorWorkspaceView: View {
                 selection: $selectedTool,
                 onImportMedia: { startImport(.media) },
                 onImportPhotosAction: { showingPhotosPicker = true },
+                onImportPhotos: { showingPhotosPicker = true },
                 onImportAudio: { startImport(.audio) },
                 onMore: { showingMore = true },
                 onSelectTool: chooseTool
