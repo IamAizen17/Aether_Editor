@@ -7,6 +7,9 @@ struct EditorPreviewCanvas: View {
     let selectedAsset: MediaAsset?
     let mediaURL: URL?
     let player: AVPlayer?
+    var showGrid: Bool = false
+    var showCameraFrame: Bool = false
+    var scaleMode: String = "Fit"
 
     var body: some View {
         GeometryReader { proxy in
@@ -25,9 +28,17 @@ struct EditorPreviewCanvas: View {
                 }
             }
             .frame(
-                width: min(proxy.size.width, proxy.size.height * aspect),
-                height: min(proxy.size.height, proxy.size.width / max(aspect, 0.01))
+                width: min(proxy.size.width, proxy.size.height * aspect) * (scaleMode == "200%" ? 2 : 1),
+                height: min(proxy.size.height, proxy.size.width / max(aspect, 0.01)) * (scaleMode == "200%" ? 2 : 1)
             )
+            .overlay {
+                if showGrid { CompositionGridOverlay() }
+                if showCameraFrame {
+                    RoundedRectangle(cornerRadius: 2)
+                        .stroke(AetherTheme.accent.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                        .padding(10)
+                }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityElement(children: .contain)
@@ -92,5 +103,24 @@ private struct PlayerSurface: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         if controller.player !== player { controller.player = player }
+    }
+}
+
+private struct CompositionGridOverlay: View {
+    var body: some View {
+        GeometryReader { geometry in
+            Path { path in
+                for index in 1...2 {
+                    let x = geometry.size.width * CGFloat(index) / 3
+                    let y = geometry.size.height * CGFloat(index) / 3
+                    path.move(to: CGPoint(x: x, y: 0))
+                    path.addLine(to: CGPoint(x: x, y: geometry.size.height))
+                    path.move(to: CGPoint(x: 0, y: y))
+                    path.addLine(to: CGPoint(x: geometry.size.width, y: y))
+                }
+            }
+            .stroke(Color.white.opacity(0.4), style: StrokeStyle(lineWidth: 0.6, dash: [4, 4]))
+        }
+        .allowsHitTesting(false)
     }
 }
