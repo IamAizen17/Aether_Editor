@@ -110,3 +110,8 @@
 - Added installed-package browsing and `.aethereffect` folder import with security-scoped access and atomic package installation.
 - Added package preview thumbnails, version/category metadata, manifest-driven parameter controls and per-layer enable/reorder/duplicate/remove actions.
 - Connected package stack edits to project persistence, composition cache invalidation and the original/effected preview. Unified interleaved ordering and export support remain open.
+
+
+## 2026-12-04: Layer audio controls
+- Replaced the placeholder Volume action with a dedicated audio settings panel.
+- Added custom controls for gain, mute, fade-in and fade-out, persisted per timeline layer and applied by the AVAudioMix builder.

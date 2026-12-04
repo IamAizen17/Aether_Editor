@@ -69,7 +69,8 @@
 - [x] Render multiple clip segments on each layer using one shared ruler/playhead transform.
 - [ ] Wire clip drag/trim gestures, edge snapping, magnetic ripple edits and timeline zoom to the engine.
 - [ ] Implement clip cut-left, split-at-playhead, cut-right and speed changes.
-- [ ] Add layer volume/mute UI, audio extraction and audio-track inspection. Layer volume/mute/fade settings are persisted and used by the audio mixer.
+- [x] Add layer volume, mute and fade UI backed by persisted per-layer audio settings.
+- [ ] Add audio extraction, waveform generation and audio-track inspection.
 - [ ] Persist layer visibility, solo, lock, motion blur, parenting, 3D state and keyframe-track visibility.
 - [ ] Implement precomposition as a nested composition that replaces selected source layers with a single composition layer while preserving editable child layers.
 - [x] Persist frame-addressed markers; add/remove at the current playhead frame and navigate between markers.

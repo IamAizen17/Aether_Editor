@@ -58,3 +58,7 @@ Audio-mix construction is keyed by a deterministic signature of media identity, 
 
 ## Effect package UI
 The Effects panel loads installed packages, imports `.aethereffect` folders through the document picker, displays package metadata and optional preview images, and exposes manifest-defined parameter controls. Package references persist on timeline layers and can be enabled, reordered, duplicated and removed. Built-in and package effects are still displayed in separate stack sections; interleaved ordering and export integration remain open.
+
+
+## Layer audio controls
+The layer action panel exposes volume (0–4×), mute, fade-in and fade-out controls. Values persist in `TimelineAudioSettings`; changing them updates the audio schedule signature and rebuilds only the AVFoundation mix, without invalidating visual frame caches.
