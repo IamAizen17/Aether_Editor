@@ -376,6 +376,7 @@ struct EditorWorkspaceView: View {
         audioMixTask?.cancel()
         audioMixTask = nil
         audioMixGeneration = UUID()
+        audioMixSignature = nil
         audioMixPendingSignature = nil
         audioMixPlayer?.pause()
         audioMixPlayer = nil
