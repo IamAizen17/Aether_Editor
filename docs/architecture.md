@@ -70,3 +70,7 @@ Built-in effects are directory packages stored under `AetherEditor/AetherEffects
 
 ## Clip source-time mapping
 Timeline clips map composition frames through destination start, source start and playback-rate magnitude. Optional reverse and hold flags decode as false in legacy project files. A reversed clip treats sourceStartFrame as its first displayed source frame and subtracts the rate-scaled destination offset; mapping returns no frame if it crosses source frame zero. A held clip always samples sourceStartFrame for its destination duration. Prefetch retains the correct forward or reverse source-frame interval. Audio scheduling currently excludes reverse and held clips rather than incorrectly playing their audio forward; reverse audio and pitch/time-stretch support remain future work.
+
+
+## Playback prefetch window
+During playback, the workspace schedules a bounded six-frame preview window at a cadence derived from the active composition frame rate. The compositor decodes and caches frames sequentially under one cancellable render request. Nested composition prefetch maps parent-local frames into each child frame rate and maps child frames back into ancestor frame rates; seeks and project changes cancel obsolete prefetch work. This is a cache-backed preview path, not a guarantee of real-time frame delivery. Physical-device profiling is still required.
