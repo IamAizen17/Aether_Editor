@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import Foundation
+import ImageIO
 import UIKit
 import os
 
@@ -18,6 +19,13 @@ final class PreviewFrameCache: ObservableObject {
     private var memoryWarningObserver: NSObjectProtocol?
     private var mediaFrameKeys: [String: (projectID: UUID, mediaID: UUID, frame: Int)] = [:]
     private var precompositionFrameKeys: [String: (projectID: UUID, compositionID: UUID, revision: Int, frame: Int, cacheVariant: String)] = [:]
+    private struct PrecompositionIndexKey: Hashable {
+        let projectID: UUID
+        let compositionID: UUID
+        let revision: Int
+        let cacheVariant: String
+    }
+    private var precompositionFrameIndex: [PrecompositionIndexKey: [Int]] = [:]
     private let fileManager = FileManager.default
 
     init() {
@@ -29,6 +37,7 @@ final class PreviewFrameCache: ObservableObject {
                 self?.memory.removeAllObjects()
                 self?.mediaFrameKeys.removeAll()
                 self?.precompositionFrameKeys.removeAll()
+                self?.precompositionFrameIndex.removeAll()
             }
         }
     }
@@ -181,20 +190,33 @@ final class PreviewFrameCache: ObservableObject {
         revision: Int,
         frame: Int,
         cacheVariant: String = "default"
-    ) -> UIImage? {
+    ) async -> UIImage? {
         let signpostID = OSSignpostID(log: Self.performanceLog)
         os_signpost(.begin, log: Self.performanceLog, name: "PreviewCache.precompositionFrame", signpostID: signpostID, "frame=%d", frame)
         defer {
             os_signpost(.end, log: Self.performanceLog, name: "PreviewCache.precompositionFrame", signpostID: signpostID)
         }
+
+        let normalizedFrame = max(frame, 0)
         let variant = normalizedCacheVariant(cacheVariant)
-        let key = precompositionKey(projectID, compositionID, revision, frame, variant: variant)
+        let key = precompositionKey(projectID, compositionID, revision, normalizedFrame, variant: variant)
         if let image = memory.object(forKey: key as NSString) { return image }
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return nil }
-        let url = directory.appendingPathComponent("\(max(frame, 0)).jpg")
-        guard let image = UIImage(contentsOfFile: url.path) else { return nil }
+        let url = directory.appendingPathComponent("\(normalizedFrame).jpg")
+        let image = await Task.detached(priority: .userInitiated) {
+            autoreleasepool {
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, [
+                        kCGImageSourceShouldCache: true,
+                        kCGImageSourceShouldCacheImmediately: true
+                      ] as CFDictionary) else { return nil as UIImage? }
+                return UIImage(cgImage: cgImage)
+            }
+        }.value
+        guard let image else { return nil }
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
-        precompositionFrameKeys[key] = (projectID, compositionID, revision, max(frame, 0), variant)
+        precompositionFrameKeys[key] = (projectID, compositionID, revision, normalizedFrame, variant)
+        indexPrecompositionFrame(projectID: projectID, compositionID: compositionID, revision: revision, frame: normalizedFrame, cacheVariant: variant)
         return image
     }
 
@@ -205,45 +227,89 @@ final class PreviewFrameCache: ObservableObject {
         atOrBefore frame: Int,
         maxDistance: Int = 3,
         cacheVariant: String = "default"
-    ) -> (frame: Int, image: UIImage)? {
+    ) async -> (frame: Int, image: UIImage)? {
         let signpostID = OSSignpostID(log: Self.performanceLog)
         os_signpost(.begin, log: Self.performanceLog, name: "PreviewCache.nearestPrecompositionFrame", signpostID: signpostID, "frame=%d", frame)
         defer {
             os_signpost(.end, log: Self.performanceLog, name: "PreviewCache.nearestPrecompositionFrame", signpostID: signpostID)
         }
+
         let variant = normalizedCacheVariant(cacheVariant)
-        let candidates = precompositionFrameKeys.values
-            .filter {
-                $0.projectID == projectID &&
-                $0.compositionID == compositionID &&
-                $0.revision == revision &&
-                $0.cacheVariant == variant &&
-                $0.frame <= frame
-            }
-            .map(\.frame)
-        var candidateFrames = candidates
-        if candidateFrames.isEmpty,
+        let indexKey = PrecompositionIndexKey(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: revision,
+            cacheVariant: variant
+        )
+        if precompositionFrameIndex[indexKey]?.isEmpty != false,
            let directory = precompositionDirectory(
-               projectID: projectID,
-               compositionID: compositionID,
-               revision: revision,
-               cacheVariant: variant
+                projectID: projectID,
+                compositionID: compositionID,
+                revision: revision,
+                cacheVariant: variant
            ) {
-            candidateFrames = ((try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [])
-                .filter { $0.pathExtension.lowercased() == "jpg" }
-                .compactMap { Int($0.deletingPathExtension().lastPathComponent) }
-                .filter { $0 <= frame }
+            let diskFrames = await Task.detached(priority: .utility) {
+                let urls = (try? FileManager.default.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                )) ?? []
+                return urls.compactMap { url -> Int? in
+                    guard url.pathExtension.lowercased() == "jpg" else { return nil }
+                    return Int(url.deletingPathExtension().lastPathComponent)
+                }.sorted()
+            }.value
+            precompositionFrameIndex[indexKey] = Array(Set(diskFrames)).sorted()
         }
-        guard let candidate = candidateFrames.max(),
+
+        guard let candidate = nearestIndexedFrame(in: precompositionFrameIndex[indexKey] ?? [], atOrBefore: frame),
+              frame >= candidate,
               frame - candidate <= max(maxDistance, 0),
-              let image = precompositionFrame(
-                  projectID: projectID,
-                  compositionID: compositionID,
-                  revision: revision,
-                  frame: candidate,
-                  cacheVariant: variant
+              let image = await precompositionFrame(
+                projectID: projectID,
+                compositionID: compositionID,
+                revision: revision,
+                frame: candidate,
+                cacheVariant: variant
               ) else { return nil }
         return (candidate, image)
+    }
+
+    private func indexPrecompositionFrame(
+        projectID: UUID,
+        compositionID: UUID,
+        revision: Int,
+        frame: Int,
+        cacheVariant: String
+    ) {
+        let key = PrecompositionIndexKey(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: revision,
+            cacheVariant: cacheVariant
+        )
+        var frames = precompositionFrameIndex[key] ?? []
+        var lower = 0
+        var upper = frames.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if frames[middle] < frame { lower = middle + 1 } else { upper = middle }
+        }
+        if lower == frames.count || frames[lower] != frame {
+            frames.insert(frame, at: lower)
+            precompositionFrameIndex[key] = frames
+        }
+    }
+
+    private func nearestIndexedFrame(in frames: [Int], atOrBefore frame: Int) -> Int? {
+        var lower = 0
+        var upper = frames.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if frames[middle] <= frame { lower = middle + 1 } else { upper = middle }
+        }
+        guard lower > 0 else { return nil }
+        return frames[lower - 1]
     }
 
     func invalidatePrecomposition(projectID: UUID, compositionID: UUID, keeping revision: Int) {
