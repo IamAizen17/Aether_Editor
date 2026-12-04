@@ -9,7 +9,7 @@ struct EditorPreviewCanvas: View {
     let player: AVPlayer?
     var showGrid: Bool = false
     var showCameraFrame: Bool = false
-    var scaleMode: String = "Fit"
+    @Binding var scaleMode: String
     var scaleLocked: Bool = false
     @State private var gestureScale: CGFloat = 1
 
@@ -38,7 +38,10 @@ struct EditorPreviewCanvas: View {
                 gestureScale = min(max(gestureScale * value, 0.25), 2.0)
             })
             .onTapGesture(count: 2) {
-                if !scaleLocked { gestureScale = 1 }
+                if !scaleLocked {
+                    gestureScale = 1
+                    scaleMode = "Fit"
+                }
             }
             .overlay {
                 if showGrid { CompositionGridOverlay() }
