@@ -147,6 +147,8 @@ struct EditorWorkspaceView: View {
     @State private var compositionPrefetchTask: Task<Void, Never>?
     @State private var pendingCompositionPrefetchFrame: Int?
     @State private var activeCompositionPreviewImage: UIImage?
+    @State private var activeCompositionPreviewLoadTask: Task<Void, Never>?
+    @State private var pendingActiveCompositionPreviewFrame: Int?
 
     private let repository = ProjectRepository()
 
@@ -250,7 +252,7 @@ struct EditorWorkspaceView: View {
         }
         .background(AetherTheme.background.ignoresSafeArea())
         .task(id: activeCompositionPreviewRequestKey) {
-            await refreshActiveCompositionPreviewFrame()
+            scheduleActiveCompositionPreviewFrameLoad()
         }
         .overlay(alignment: .top) {
             if isImportingMedia {
@@ -1203,39 +1205,68 @@ struct EditorWorkspaceView: View {
         activeCompositionPreviewImage
     }
 
-    private func refreshActiveCompositionPreviewFrame() async {
-        guard let composition = activeComposition else {
+    private func scheduleActiveCompositionPreviewFrameLoad() {
+        guard let initialComposition = activeComposition else {
             activeCompositionPreviewImage = nil
             return
         }
-        let requestKey = activeCompositionPreviewRequestKey
-        let cacheVariant = TimelineFrameCompositor.cacheVariant(
-            for: composition,
-            project: project,
-            soloLayerID: soloLayerID,
-            hiddenLayerID: hiddenLayerID
-        )
-        if let exact = await previewCache.precompositionFrame(
-            projectID: project.id,
-            compositionID: composition.id,
-            revision: composition.revision,
-            frame: currentFrame,
-            cacheVariant: cacheVariant
-        ) {
-            guard !Task.isCancelled, requestKey == activeCompositionPreviewRequestKey else { return }
-            activeCompositionPreviewImage = exact
+        guard activeCompositionPreviewLoadTask == nil else {
+            pendingActiveCompositionPreviewFrame = currentFrame
             return
         }
-        let nearest = await previewCache.nearestPrecompositionFrame(
-            projectID: project.id,
-            compositionID: composition.id,
-            revision: composition.revision,
-            atOrBefore: currentFrame,
-            maxDistance: 6,
-            cacheVariant: cacheVariant
-        )
-        guard !Task.isCancelled, requestKey == activeCompositionPreviewRequestKey else { return }
-        activeCompositionPreviewImage = nearest?.image
+
+        let projectID = project.id
+        let compositionID = initialComposition.id
+        let revision = initialComposition.revision
+        let snapshot = initialComposition
+        let projectSnapshot = project
+        let solo = soloLayerID
+        let hidden = hiddenLayerID
+        activeCompositionPreviewLoadTask = Task { @MainActor in
+            var frameToLoad = currentFrame
+            repeat {
+                pendingActiveCompositionPreviewFrame = nil
+                let cacheVariant = TimelineFrameCompositor.cacheVariant(
+                    for: snapshot,
+                    project: projectSnapshot,
+                    soloLayerID: solo,
+                    hiddenLayerID: hidden
+                )
+                var result: (frame: Int, image: UIImage)?
+                if let exact = await previewCache.precompositionFrame(
+                    projectID: projectID,
+                    compositionID: compositionID,
+                    revision: revision,
+                    frame: frameToLoad,
+                    cacheVariant: cacheVariant
+                ) {
+                    result = (frameToLoad, exact)
+                } else {
+                    result = await previewCache.nearestPrecompositionFrame(
+                        projectID: projectID,
+                        compositionID: compositionID,
+                        revision: revision,
+                        atOrBefore: frameToLoad,
+                        maxDistance: 6,
+                        cacheVariant: cacheVariant
+                    )
+                }
+
+                guard project.id == projectID,
+                      activeComposition?.id == compositionID,
+                      activeComposition?.revision == revision else { break }
+                if let result, currentFrame >= result.frame, currentFrame - result.frame <= 6 {
+                    activeCompositionPreviewImage = result.image
+                }
+                guard let pending = pendingActiveCompositionPreviewFrame else { break }
+                frameToLoad = pending
+            } while !Task.isCancelled
+
+            activeCompositionPreviewLoadTask = nil
+            if pendingActiveCompositionPreviewFrame != nil {
+                scheduleActiveCompositionPreviewFrameLoad()
+            }
+        }
     }
 
     private var preview: some View {
