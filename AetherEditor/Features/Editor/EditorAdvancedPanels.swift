@@ -97,6 +97,7 @@ struct EffectsPanel: View {
     @State private var selectedPackageEffectID: UUID?
     @State private var showingPackageLibrary = false
     @State private var showingPackageImporter = false
+    @State private var shouldPresentPackageImporter = false
     @State private var packageLoadError: String?
     @State private var packageImportError: String?
     @State private var selectedEffectID: UUID?
@@ -189,10 +190,15 @@ struct EffectsPanel: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showingPackageLibrary) {
+        .sheet(isPresented: $showingPackageLibrary, onDismiss: {
+            if shouldPresentPackageImporter {
+                showingPackageImporter = true
+                shouldPresentPackageImporter = false
+            }
+        }) {
             InstalledEffectPackageLibraryPanel(packages: installedPackages, errorMessage: packageLoadError, onImport: {
                 showingPackageLibrary = false
-                showingPackageImporter = true
+                shouldPresentPackageImporter = true
             }) { package in
                 let reference = TimelinePackageEffect(packageID: package.manifest.id, packageVersion: package.manifest.version)
                 packageStack.append(reference)
@@ -222,6 +228,7 @@ struct EffectsPanel: View {
                             selectedPackageEffectID = reference.id
                             commitPackages()
                             packageRevision += 1
+                            packageLoadError = nil
                             packageImportError = nil
                         case .failure(let error):
                             packageImportError = error.localizedDescription
