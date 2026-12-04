@@ -205,7 +205,7 @@ Phase 1 establishes reusable CPU/Metal rendering services, executes installed .a
 **Completed implementation:** Shader ABI v1 is defined and validated. The contract specifies the Metal entry-point signature, texture slots and format, pixel-coordinate origin, colour space, parameter-buffer layout/order, bounds checks, and error behavior. Manifest version validation and regression tests are present. Simulator validation of the ABI commit is tracked separately.
 Phase 1 is complete only when the shared renderer can execute built-in and installed package effects through one deterministic, cancellable frame-rendering path, with bounded resource ownership and regression coverage.
 
-**Implemented on `test-flight`:** RGBA16Float CIImage/Metal conversion, ABI parameter packing and capacity validation, package-kernel dispatch through ordered graph nodes, shader-digest pipeline cache identity, pooled texture lifetime management, package-backed timeline layer references, stale render cancellation, and resolution/effect-stack cache identity. The previous Simulator workflow for head `bc078ea93c32aa74811c9d0f450b336545da3724` completed successfully: PR run `47390325164` passed both project-specification validation and iOS Simulator build/tests. The current modular-effect changes require a new validation run.
+**Implemented on `test-flight`:** RGBA16Float CIImage/Metal conversion, ABI parameter packing and capacity validation, package-kernel dispatch through ordered graph nodes, shader-digest pipeline cache identity, pooled texture lifetime management, package-backed timeline layer references, stale render cancellation, and resolution/effect-stack cache identity. The previous Simulator workflow for head `bc078ea93c32aa74811c9d0f450b336545da3724` completed successfully: PR run `47390325164` passed both project-specification validation and iOS Simulator build/tests. The modular-effect changes on the current head require a new Simulator validation run.
 
 - [x] Shared CPU/Metal render context, ordered graph and built-in Core Image effect routing.
 - [x] Metal shader compiler, compute-pipeline cache, bounded texture pool and dispatch primitives.
@@ -232,7 +232,7 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 - [x] Compile each bundled Metal shader into an isolated runtime MTLLibrary and cache its kernel/pipeline through the existing render runtime.
 - [x] Drive the Effect Library categories and package parameter controls from manifests rather than a hardcoded catalogue.
 - [x] Add a bundled Soft Glow package as the first end-to-end fixture.
-- [x] Add a test that installs the bundled package and compiles its Metal kernel.
+- [ ] Add a test that installs the bundled package and compiles its Metal kernel (Simulator workflow pending).
 - [ ] Migrate all existing TimelineEffectKind/Core Image effects into package-backed shaders while preserving old project and saved-stack decoding.
 - [ ] Replace separate built-in/package effect arrays with one ordered effect-instance model so users can interleave all effects.
 - [ ] Add shader package signing, publisher identity, permission/trust policy and safe update/rollback UI.
