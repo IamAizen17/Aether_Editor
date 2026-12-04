@@ -94,6 +94,7 @@ struct EditorWorkspaceView: View {
     @State private var showingTextSettings = false
     @State private var showingTransformSettings = false
     @State private var showingShapeSettings = false
+    @State private var showingAppearanceSettings = false
     @State private var showingBlendSettings = false
     @State private var mediaInformationAsset: MediaAsset?
     @State private var showingExportSheet = false
@@ -252,6 +253,17 @@ struct EditorWorkspaceView: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingAppearanceSettings) {
+            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                LayerAppearancePanel(
+                    border: layer.border,
+                    shadow: layer.shadow,
+                    onApply: updateSelectedLayerAppearance
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
         }
         .sheet(isPresented: $showingShapeSettings) {
             if let shape = activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.shape {
@@ -2240,8 +2252,10 @@ struct EditorWorkspaceView: View {
             showingBlendSettings = true
         case "Edit Shape":
             showingShapeSettings = true
-        case "Border and Shadow", "Presets":
-            showNotice("\(action) controls are being connected to the layer appearance engine.")
+        case "Border and Shadow":
+            showingAppearanceSettings = true
+        case "Presets":
+            showNotice("Preset management is not implemented yet.")
         default:
             showNotice("\(action) is not available yet.")
         }
@@ -2566,6 +2580,17 @@ struct EditorWorkspaceView: View {
         selectedAssetIDs = [id]
         isSelectionMode = false
         showingTextSettings = true
+    }
+
+    private func updateSelectedLayerAppearance(_ border: TimelineLayerBorder?, _ shadow: TimelineLayerShadow?) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].border = border
+        project.compositions[compositionIndex].layers[layerIndex].shadow = shadow
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
     }
 
     private func updateSelectedShape(_ shape: TimelineShape) {
