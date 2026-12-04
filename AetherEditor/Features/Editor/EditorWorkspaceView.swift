@@ -45,6 +45,8 @@ struct EditorWorkspaceView: View {
     @State private var project: EditorProject
     @State private var activeCompositionID: UUID?
     @State private var player: AVPlayer?
+    @State private var videoOutput: AVPlayerItemVideoOutput?
+    @State private var playerGeneration = UUID()
     @State private var audioMixPlayer: AVPlayer?
     @State private var audioMixTask: Task<Void, Never>?
     @State private var audioMixGeneration = UUID()
@@ -380,6 +382,8 @@ struct EditorWorkspaceView: View {
         audioMixPendingSignature = nil
         audioMixPlayer?.pause()
         audioMixPlayer = nil
+        videoOutput = nil
+        playerGeneration = UUID()
         frameCompositor.cancelActiveRender()
         player?.pause()
         removeLoopObserver()
@@ -1493,7 +1497,7 @@ struct EditorWorkspaceView: View {
                 }
                 let mixedPlayer = AVPlayer(playerItem: item)
                 mixedPlayer.actionAtItemEnd = .pause
-                mixedPlayer.seek(to: CMTime(seconds: currentTime, preferredTimescale: 600))
+                await mixedPlayer.seek(to: CMTime(seconds: currentTime, preferredTimescale: 600))
                 audioMixPlayer = mixedPlayer
                 player?.isMuted = true
                 if playbackDriver.isPlaying { mixedPlayer.play() }
@@ -1509,6 +1513,51 @@ struct EditorWorkspaceView: View {
                 notice = "Audio mix could not be prepared: \(error.localizedDescription)"
                 showingNotice = true
             }
+        }
+    }
+
+    @MainActor
+    private func handlePlayerTime(_ time: CMTime, frameRate: Int, generation: UUID) {
+        guard generation == playerGeneration, let activePlayer = player else { return }
+        let seconds = time.seconds
+        let sourceFrame = seconds.isFinite ? TimelineTimebase.frame(for: seconds, frameRate: frameRate) : 0
+        let activeClip = selectedTimelineClips.first(where: {
+            playbackDriver.frame >= $0.startFrame && playbackDriver.frame < $0.endFrame
+        }) ?? selectedTimelineClips.first
+        if seconds.isFinite {
+            let localFrames = max(sourceFrame - (activeClip?.sourceStartFrame ?? 0), 0)
+            let compositionFrame = (activeClip?.startFrame ?? 0) + Int((Double(localFrames) / (activeClip?.playbackRate ?? 1)).rounded())
+            if !playbackDriver.isPlaying {
+                currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate)
+            }
+        }
+        if cacheFramesWhenIdle, sourceFrame.isMultiple(of: 12) {
+            schedulePrecompositionPrefetch(idle: false)
+        }
+        if let output = videoOutput {
+            let outputTime = output.itemTime(forHostTime: CACurrentMediaTime())
+            if output.hasNewPixelBuffer(forItemTime: outputTime) {
+                var displayTime = CMTime.zero
+                if let pixelBuffer = output.copyPixelBuffer(forItemTime: outputTime, itemTimeForDisplay: &displayTime) {
+                    let decodedSourceFrame = TimelineTimebase.frame(for: displayTime.seconds, frameRate: frameRate)
+                    let decodedLocalFrames = max(decodedSourceFrame - (activeClip?.sourceStartFrame ?? 0), 0)
+                    let decodedCompositionFrame = (activeClip?.startFrame ?? 0) + Int((Double(decodedLocalFrames) / (activeClip?.playbackRate ?? 1)).rounded())
+                    frameCache.insert(pixelBuffer, for: decodedCompositionFrame)
+                }
+            }
+        }
+        guard loopEnabled, let duration = activePlayer.currentItem?.duration.seconds,
+              duration.isFinite, duration > 0, seconds >= duration else { return }
+        let sourceStart = selectedTimelineClips.first?.sourceStartFrame ?? 0
+        activePlayer.seek(
+            to: CMTime(seconds: TimelineTimebase.seconds(for: sourceStart, frameRate: frameRate), preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
+        if let firstClip = selectedTimelineClips.first {
+            activePlayer.playImmediately(atRate: Float(firstClip.playbackRate))
+        } else {
+            activePlayer.play()
         }
     }
 
@@ -1609,6 +1658,8 @@ struct EditorWorkspaceView: View {
             selectedAssetHasAudio = false
             player?.pause()
             player = nil
+            videoOutput = nil
+            playerGeneration = UUID()
             playbackClipID = nil
             isPlaying = false
             configurePlaybackClock()
@@ -1636,42 +1687,16 @@ struct EditorWorkspaceView: View {
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
         ]) : nil
         if let output { playerItem.add(output) }
+        videoOutput = output
         let newPlayer = AVPlayer(playerItem: playerItem)
         player = newPlayer
-        let loopBinding = $loopEnabled
         let frameRate = project.frameRate
-        loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / Double(max(frameRate, 1)), preferredTimescale: 600), queue: .main) { time in
-            let seconds = time.seconds
-            let sourceFrame = seconds.isFinite ? TimelineTimebase.frame(for: seconds, frameRate: frameRate) : 0
-            let activeClip = selectedTimelineClips.first(where: {
-                playbackDriver.frame >= $0.startFrame && playbackDriver.frame < $0.endFrame
-            }) ?? selectedTimelineClips.first
-            if seconds.isFinite {
-                let localFrames = max(sourceFrame - (activeClip?.sourceStartFrame ?? 0), 0)
-                let compositionFrame = (activeClip?.startFrame ?? 0) + Int((Double(localFrames) / (activeClip?.playbackRate ?? 1)).rounded())
-                if !playbackDriver.isPlaying { currentTime = TimelineTimebase.seconds(for: compositionFrame, frameRate: frameRate) }
+        let generation = UUID()
+        playerGeneration = generation
+        loopObserver = newPlayer.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / Double(max(frameRate, 1)), preferredTimescale: 600), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                self?.handlePlayerTime(time, frameRate: frameRate, generation: generation)
             }
-            if cacheFramesWhenIdle, sourceFrame.isMultiple(of: 12) {
-                schedulePrecompositionPrefetch(idle: false)
-            }
-            if let output {
-                let outputTime = output.itemTime(forHostTime: CACurrentMediaTime())
-                if output.hasNewPixelBuffer(forItemTime: outputTime) {
-                    var displayTime = CMTime.zero
-                    if let pixelBuffer = output.copyPixelBuffer(forItemTime: outputTime, itemTimeForDisplay: &displayTime) {
-                        let decodedSourceFrame = TimelineTimebase.frame(for: displayTime.seconds, frameRate: frameRate)
-                        let decodedLocalFrames = max(decodedSourceFrame - (activeClip?.sourceStartFrame ?? 0), 0)
-                        let decodedCompositionFrame = (activeClip?.startFrame ?? 0) + Int((Double(decodedLocalFrames) / (activeClip?.playbackRate ?? 1)).rounded())
-                        frameCache.insert(pixelBuffer, for: decodedCompositionFrame)
-                    }
-                }
-            }
-            guard loopBinding.wrappedValue, let duration = newPlayer.currentItem?.duration.seconds,
-                  duration.isFinite, duration > 0, seconds >= duration else { return }
-            let sourceStart = selectedTimelineClips.first?.sourceStartFrame ?? 0
-            newPlayer.seek(to: CMTime(seconds: TimelineTimebase.seconds(for: sourceStart, frameRate: frameRate), preferredTimescale: 600))
-            if let firstClip = selectedTimelineClips.first { newPlayer.playImmediately(atRate: Float(firstClip.playbackRate)) }
-            else { newPlayer.play() }
         }
         if let selectedClip = selectedTimelineClips.first {
             playbackClipID = selectedClip.id
