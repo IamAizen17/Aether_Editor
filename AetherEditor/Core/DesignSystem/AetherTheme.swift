@@ -38,14 +38,24 @@ enum AetherTheme {
         theme == "Custom" ? storedColor("aether.theme.accent", fallback: "#57E99A") :
             (theme == "White Theme" ? Color(hex: "#168653") : Color(hex: "#57E99A"))
     }
+    private static var lightSurface: Bool {
+        if theme == "White Theme" || theme == "Eye Protection" { return true }
+        guard theme == "Custom" else { return false }
+        let hex = UserDefaults.standard.string(forKey: "aether.theme.background") ?? "#080B0C"
+        let value = UInt64(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0x080B0C
+        let red = Double((value >> 16) & 0xFF) / 255
+        let green = Double((value >> 8) & 0xFF) / 255
+        let blue = Double(value & 0xFF) / 255
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.58
+    }
     static var primaryText: Color {
-        ["White Theme", "Eye Protection"].contains(theme) ? Color(hex: "#17201B") : .white
+        lightSurface ? Color(hex: "#17201B") : .white
     }
     static var secondaryText: Color {
-        ["White Theme", "Eye Protection"].contains(theme) ? Color(hex: "#526057") : Color.white.opacity(0.58)
+        lightSurface ? Color(hex: "#526057") : Color.white.opacity(0.58)
     }
     static var subtleText: Color {
-        ["White Theme", "Eye Protection"].contains(theme) ? Color(hex: "#758078") : Color.white.opacity(0.34)
+        lightSurface ? Color(hex: "#758078") : Color.white.opacity(0.34)
     }
     static var separator: Color {
         ["White Theme", "Eye Protection"].contains(theme) ? Color.black.opacity(0.10) : Color.white.opacity(0.075)
