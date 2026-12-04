@@ -164,294 +164,387 @@ struct EditorWorkspaceView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let wide = geometry.size.width >= 760
-            ZStack(alignment: .bottom) {
-                VStack(spacing: 0) {
-                    header.transition(.move(edge: .top).combined(with: .opacity))
-                    if wide {
-                        HStack(spacing: 0) {
-                            VStack(spacing: 0) {
-                                preview.frame(maxWidth: .infinity, maxHeight: .infinity)
-                                transport
-                            }
-                            Rectangle().fill(AetherTheme.separator).frame(width: 1)
-                            VStack(spacing: 0) {
-                                timelineHeader
-                                timelinePanel
-                            }
-                            .frame(width: min(geometry.size.width * 0.4, 460))
-                        }
-                    } else {
-                        preview.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        transport
-                        timelineHeader
-                            .simultaneousGesture(
-                                DragGesture(minimumDistance: 18)
-                                    .onEnded { value in
-                                        if value.translation.height < -35 {
-                                            withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded = true }
-                                        } else if value.translation.height > 35 {
-                                            withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded = false }
-                                        }
-                                    }
-                            )
-                        timelinePanel
-                            .frame(height: timelineExpanded ? min(geometry.size.height * 0.62, 360) : 184)
-                    }
-                }
-                .padding(.bottom, 8)
-
-                bottomDock
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 10)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .zIndex(5)
-            }
-            .background(AetherTheme.background)
-            .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedAssetIDs)
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: timelineExpanded)
-            .onAppear {
-                activeCompositionID = project.rootCompositionID
-                previewCache.configure(projectID: project.id)
-                ensureTimelineClips()
-                configurePlayer()
-                inspectMediaDurations(project.media)
-                schedulePrecompositionPrefetch()
-            }
-            .onChange(of: selectedAssetID) { _ in
-                configurePlayer()
-                layerHidden = false
-                layerSolo = false
-                layerLocked = false
-                layerMotionBlurEnabled = false
-                showKeyframeTracks = false
-            }
-            .onChange(of: project.previewSettings.quality) { quality in previewQuality = quality }
-            .onChange(of: project.media) { media in
-                ensureTimelineClips()
-                let availableIDs = Set(timelineMedia.map(\.id))
-                selectedAssetIDs = Set(selectedAssetIDs.filter { availableIDs.contains($0) })
-                if let selectedAssetID = selectedAssetID, !availableIDs.contains(selectedAssetID) {
-                    self.selectedAssetID = selectedAssetIDs.first
-                }
-                inspectMediaDurations(media)
-            }
-            .onChange(of: selectedPhotoItems) { items in
-                guard !items.isEmpty else { return }
-                importPhotos(items)
-            }
-            .onDisappear {
-                player?.pause()
-                removeLoopObserver()
-                compositionPrefetchTask?.cancel()
-                compositionPrefetchTask = nil
-                frameCache.removeAll()
-                previewCache.close(projectID: project.id)
-            }
-            .onChange(of: scenePhase) { phase in
-                if phase == .background {
-                    compositionPrefetchTask?.cancel()
-                    compositionPrefetchTask = nil
-                    frameCache.removeAll()
-                    previewCache.clearAll()
-                } else if phase == .active {
-                    schedulePrecompositionPrefetch()
-                }
-            }
-            .onChange(of: cacheFramesWhenIdle) { enabled in
-                if enabled { schedulePrecompositionPrefetch() }
-                else {
-                    previewCache.cancelPrefetch()
-                    compositionPrefetchTask?.cancel()
-                    compositionPrefetchTask = nil
-                    schedulePrecompositionPrefetch(idle: false)
-                }
-            }
-            .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
-            .confirmationDialog("Add Shape Layer", isPresented: $showingShapePicker, titleVisibility: .visible) {
-                ForEach(TimelineShapeKind.allCases, id: \.self) { kind in
-                    Button(kind.rawValue.capitalized) { addShapeLayer(kind) }
-                }
-                Button("Cancel", role: .cancel) {}
-            }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: importMode == .audio ? [.audio] : [.movie, .video, .image, .audio], allowsMultipleSelection: replaceTargetID == nil) { result in
-                switch result {
-                case .success(let urls):
-                    if let targetID = replaceTargetID, let url = urls.first, let oldAsset = project.media.first(where: { $0.id == targetID }) {
-                        let beforeCount = project.media.count
-                        let previousIDs = Set(project.media.map(\.id))
-                        project = store.importMedia(from: [url], into: project)
-                        attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
-                        if let replacement = project.media.last, project.media.count > beforeCount {
-                            if copiedAsset?.relativePath == oldAsset.relativePath { copiedAsset = nil }
-                            project = store.removeMedia(oldAsset, from: project)
-                            selectedAssetID = replacement.id
-                        }
-                        replaceTargetID = nil
-                    } else {
-                        let previousIDs = Set(project.media.map(\.id))
-                        project = store.importMedia(from: urls, into: project)
-                        attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
-                        if selectedAssetID == nil { selectedAssetID = project.media.last?.id }
-                    }
-                case .failure(let error):
-                    replaceTargetID = nil
-                    store.lastError = "Import failed: \(error.localizedDescription)"
-                }
-            }
+            workspaceLayout(geometry: geometry)
         }
         .background(AetherTheme.background.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(isPresented: $showingFullscreenComposition) {
+            fullscreenCompositionPreview
+        }
+        .sheet(isPresented: $showingSettings, onDismiss: { store.save(project) }) {
+            projectSettingsSheet
+        }
+        .sheet(isPresented: $showingLayerSettings) {
+            layerSettingsSheet
+        }
+        .sheet(isPresented: $showingElementsPanel) {
+            elementsSheet
+        }
+        .sheet(isPresented: $showingVectorDrawing) {
+            vectorDrawingSheet
+        }
+        .sheet(isPresented: $showingEffectsPanel) {
+            effectsSheet
+        }
+        .sheet(isPresented: $showingMore) {
+            moreToolsSheet
+        }
+        .alert(Text(isRenamingLayer ? "Rename Layer" : "Rename Project"), isPresented: $showingRename) {
+            TextField(isRenamingLayer ? "Layer name" : "Project name", text: $renameValue)
+            Button("Cancel", role: .cancel) { isRenamingLayer = false }
+            Button("Save", action: saveRename)
+        } message: {
+            Text(isRenamingLayer ? "Choose a name for this layer." : "Choose a name for this composition.")
+        }
+        .alert("Aether Editor", isPresented: $showingNotice) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(notice)
+        }
+    }
+
+    private func workspaceLayout(geometry: GeometryProxy) -> some View {
+        let wide = geometry.size.width >= 760
+        return ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                header.transition(.move(edge: .top).combined(with: .opacity))
+                if wide {
+                    wideWorkspace(geometry: geometry)
+                } else {
+                    compactWorkspace(geometry: geometry)
+                }
+            }
+            .padding(.bottom, 8)
+
+            bottomDock
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(5)
+        }
+        .background(AetherTheme.background)
+        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedAssetIDs)
+        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: timelineExpanded)
+        .onAppear(perform: prepareWorkspace)
+        .onChange(of: selectedAssetID, perform: handleSelectionChange)
+        .onChange(of: project.previewSettings.quality) { previewQuality = $0 }
+        .onChange(of: project.media, perform: handleMediaChange)
+        .onChange(of: selectedPhotoItems, perform: handleSelectedPhotoItems)
+        .onDisappear(perform: closeWorkspace)
+        .onChange(of: scenePhase, perform: handleScenePhase)
+        .onChange(of: cacheFramesWhenIdle, perform: handleCacheSettingChange)
+        .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
+        .confirmationDialog("Add Shape Layer", isPresented: $showingShapePicker, titleVisibility: .visible) {
+            ForEach(TimelineShapeKind.allCases, id: \.self) { kind in
+                Button(kind.rawValue.capitalized) { addShapeLayer(kind) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
         .confirmationDialog("Import Media From", isPresented: $showingImportSourceDialog, titleVisibility: .visible) {
             Button("Photos") { showingPhotosPicker = true }
             Button("Files") { startImport(.media) }
             Button("Cancel", role: .cancel) { replaceTargetID = nil }
         }
-        .toolbar(.hidden, for: .navigationBar)
-        .fullScreenCover(isPresented: $showingFullscreenComposition) {
-            ZStack {
-                Color.black.ignoresSafeArea()
-                VStack(spacing: 0) {
-                    HStack(spacing: 12) {
-                        Button { showingFullscreenComposition = false } label: {
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 42, height: 42)
-                                .background(.white.opacity(0.10), in: Circle())
-                        }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(project.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                            Text("COMPOSITION PREVIEW").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(.white.opacity(0.48))
-                        }
-                        Spacer()
-                        Menu {
-                            ForEach(["Auto", "Full", "Half", "Quarter", "Eighth"], id: \.self) { quality in
-                                Button(quality) {
-                                    previewQuality = quality
-                                    project.previewSettings.quality = quality
-                                    store.save(project)
-                                }
-                            }
-                        } label: {
-                            Text(previewQuality.uppercased())
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(AetherTheme.accent)
-                                .padding(.horizontal, 12).padding(.vertical, 9)
-                                .background(AetherTheme.accent.opacity(0.12), in: Capsule())
-                        }
-                    }
-                    .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 10)
+        .fileImporter(
+            isPresented: $showingImporter,
+            allowedContentTypes: importMode == .audio ? [.audio] : [.movie, .video, .image, .audio],
+            allowsMultipleSelection: replaceTargetID == nil,
+            onCompletion: handleImportResult
+        )
+    }
 
-                    Spacer(minLength: 8)
-                    EditorPreviewCanvas(project: project, selectedAsset: layerHidden ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, showGrid: showGrid)
-                        .padding(.horizontal, 18)
-                        .frame(maxHeight: .infinity)
-                    Spacer(minLength: 12)
-
-                    VStack(spacing: 18) {
-                        HStack(spacing: 28) {
-                            Button { seekTimeline(to: max(currentTime - 1, 0)) } label: {
-                                Image(systemName: "gobackward.10").font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.82))
-                            }
-                            Button {
-                                if isPlaying { player?.pause() } else { player?.play() }
-                                isPlaying.toggle()
-                            } label: {
-                                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 21, weight: .bold))
-                                    .foregroundStyle(.black)
-                                    .frame(width: 62, height: 62)
-                                    .background(AetherTheme.accent, in: Circle())
-                                    .shadow(color: AetherTheme.accent.opacity(0.28), radius: 18, y: 5)
-                            }
-                            .disabled(player == nil)
-                            Button { seekTimeline(to: min(currentTime + 1, timelineDuration)) } label: {
-                                Image(systemName: "goforward.10").font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.82))
-                            }
-                        }
-                        VStack(spacing: 8) {
-                            Slider(value: $currentTime, in: 0...max(timelineDuration, 0.1), onEditingChanged: { editing in
-                                if !editing { seekTimeline(to: currentTime) }
-                            })
-                            .tint(AetherTheme.accent)
-                            HStack {
-                                Text(timecode(currentTime))
-                                Spacer()
-                                Text(timecode(timelineDuration))
-                            }
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.white.opacity(0.52))
-                        }
-                    }
-                    .padding(.horizontal, 28)
-                    .padding(.bottom, 28)
-                }
+    private func wideWorkspace(geometry: GeometryProxy) -> some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                preview.frame(maxWidth: .infinity, maxHeight: .infinity)
+                transport
             }
-            .preferredColorScheme(.dark)
-            .interactiveDismissDisabled()
-            .gesture(
-                DragGesture(minimumDistance: 30)
-                    .onEnded { value in
-                        if value.translation.height > 90 {
-                            withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
-                                showingFullscreenComposition = false
+            Rectangle().fill(AetherTheme.separator).frame(width: 1)
+            VStack(spacing: 0) {
+                timelineHeader
+                timelinePanel
+            }
+            .frame(width: min(geometry.size.width * 0.4, 460))
+        }
+    }
+
+    private func compactWorkspace(geometry: GeometryProxy) -> some View {
+        VStack(spacing: 0) {
+            preview.frame(maxWidth: .infinity, maxHeight: .infinity)
+            transport
+            timelineHeader
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 18)
+                        .onEnded { value in
+                            if value.translation.height < -35 {
+                                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded = true }
+                            } else if value.translation.height > 35 {
+                                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded = false }
                             }
                         }
-                    }
-            )
-        }
-        .sheet(isPresented: $showingSettings, onDismiss: { store.save(project) }) {
-            ProjectSettingsPanel(project: $project, onImportFFX: { showNotice("FFX preset decoding is not connected yet.") }, onImportPreset: { showNotice("Aether Preset decoding is not connected yet.") })
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.hidden)
-        }
-        .sheet(isPresented: $showingLayerSettings) {
-            if let selectedAsset = selectedAsset {
-                LayerSettingsPanel(
-                    asset: selectedAsset,
-                    transform: selectedLayerTransformBinding,
-                    shape: selectedLayerShapeBinding,
-                    textContent: selectedLayerTextBinding,
-                    textStyle: selectedLayerTextStyleBinding,
-                    currentFrame: currentFrame,
-                    frameRate: activeComposition?.frameRate ?? project.frameRate,
-                    onAddKeyframe: { addCurrentKeyframe(interpolation: $0) },
-                    onCommitChanges: commitSelectedLayerChanges
                 )
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
+            timelinePanel
+                .frame(height: timelineExpanded ? min(geometry.size.height * 0.62, 360) : 184)
+        }
+    }
+
+    private func prepareWorkspace() {
+        activeCompositionID = project.rootCompositionID
+        previewCache.configure(projectID: project.id)
+        ensureTimelineClips()
+        configurePlayer()
+        inspectMediaDurations(project.media)
+        schedulePrecompositionPrefetch()
+    }
+
+    private func handleSelectionChange(_ selectedID: UUID?) {
+        configurePlayer()
+        layerHidden = false
+        layerSolo = false
+        layerLocked = false
+        layerMotionBlurEnabled = false
+        showKeyframeTracks = false
+    }
+
+    private func handleMediaChange(_ media: [MediaAsset]) {
+        ensureTimelineClips()
+        let availableIDs = Set(timelineMedia.map(\.id))
+        selectedAssetIDs = Set(selectedAssetIDs.filter { availableIDs.contains($0) })
+        if let selectedAssetID = selectedAssetID, !availableIDs.contains(selectedAssetID) {
+            self.selectedAssetID = selectedAssetIDs.first
+        }
+        inspectMediaDurations(media)
+    }
+
+    private func handleSelectedPhotoItems(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        importPhotos(items)
+    }
+
+    private func closeWorkspace() {
+        player?.pause()
+        removeLoopObserver()
+        compositionPrefetchTask?.cancel()
+        compositionPrefetchTask = nil
+        frameCache.removeAll()
+        previewCache.close(projectID: project.id)
+    }
+
+    private func handleScenePhase(_ phase: ScenePhase) {
+        if phase == .background {
+            compositionPrefetchTask?.cancel()
+            compositionPrefetchTask = nil
+            frameCache.removeAll()
+            previewCache.clearAll()
+        } else if phase == .active {
+            schedulePrecompositionPrefetch()
+        }
+    }
+
+    private func handleCacheSettingChange(_ enabled: Bool) {
+        compositionPrefetchTask?.cancel()
+        compositionPrefetchTask = nil
+        if !enabled { previewCache.cancelPrefetch() }
+        schedulePrecompositionPrefetch(idle: enabled)
+    }
+
+    private func handleImportResult(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            if let targetID = replaceTargetID,
+               let url = urls.first,
+               let oldAsset = project.media.first(where: { $0.id == targetID }) {
+                let beforeCount = project.media.count
+                let previousIDs = Set(project.media.map(\.id))
+                project = store.importMedia(from: [url], into: project)
+                attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
+                if let replacement = project.media.last, project.media.count > beforeCount {
+                    if copiedAsset?.relativePath == oldAsset.relativePath { copiedAsset = nil }
+                    project = store.removeMedia(oldAsset, from: project)
+                    selectedAssetID = replacement.id
+                }
+                replaceTargetID = nil
+            } else {
+                let previousIDs = Set(project.media.map(\.id))
+                project = store.importMedia(from: urls, into: project)
+                attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
+                if selectedAssetID == nil { selectedAssetID = project.media.last?.id }
+            }
+            refreshCompositionPreview()
+        case .failure(let error):
+            replaceTargetID = nil
+            store.lastError = "Import failed: \(error.localizedDescription)"
+        }
+    }
+
+    private var fullscreenCompositionPreview: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Button { showingFullscreenComposition = false } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 42, height: 42)
+                            .background(.white.opacity(0.10), in: Circle())
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(project.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                        Text("COMPOSITION PREVIEW").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(.white.opacity(0.48))
+                    }
+                    Spacer()
+                    Menu {
+                        ForEach(["Auto", "Full", "Half", "Quarter", "Eighth"], id: \.self) { quality in
+                            Button(quality) {
+                                previewQuality = quality
+                                project.previewSettings.quality = quality
+                                store.save(project)
+                            }
+                        }
+                    } label: {
+                        Text(previewQuality.uppercased())
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(AetherTheme.accent)
+                            .padding(.horizontal, 12).padding(.vertical, 9)
+                            .background(AetherTheme.accent.opacity(0.12), in: Capsule())
+                    }
+                }
+                .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 10)
+
+                Spacer(minLength: 8)
+                EditorPreviewCanvas(
+                    project: project,
+                    selectedAsset: layerHidden ? nil : selectedAsset,
+                    mediaURL: selectedURL,
+                    player: player,
+                    cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
+                    compositionFrame: activeCompositionFrame,
+                    scale: $compositionScale,
+                    isScaleLocked: project.previewSettings.lockCompositionScale,
+                    textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
+                    showGrid: showGrid
+                )
+                .padding(.horizontal, 18)
+                .frame(maxHeight: .infinity)
+                Spacer(minLength: 12)
+
+                VStack(spacing: 18) {
+                    HStack(spacing: 28) {
+                        Button { seekTimeline(to: max(currentTime - 1, 0)) } label: {
+                            Image(systemName: "gobackward.10").font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.82))
+                        }
+                        Button {
+                            if isPlaying { player?.pause() } else { player?.play() }
+                            isPlaying.toggle()
+                        } label: {
+                            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 21, weight: .bold))
+                                .foregroundStyle(.black)
+                                .frame(width: 62, height: 62)
+                                .background(AetherTheme.accent, in: Circle())
+                                .shadow(color: AetherTheme.accent.opacity(0.28), radius: 18, y: 5)
+                        }
+                        .disabled(player == nil)
+                        Button { seekTimeline(to: min(currentTime + 1, timelineDuration)) } label: {
+                            Image(systemName: "goforward.10").font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.82))
+                        }
+                    }
+                    VStack(spacing: 8) {
+                        Slider(value: $currentTime, in: 0...max(timelineDuration, 0.1), onEditingChanged: { editing in
+                            if !editing { seekTimeline(to: currentTime) }
+                        })
+                        .tint(AetherTheme.accent)
+                        HStack {
+                            Text(timecode(currentTime))
+                            Spacer()
+                            Text(timecode(timelineDuration))
+                        }
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.52))
+                    }
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 28)
             }
         }
-        .sheet(isPresented: $showingElementsPanel) {
-            ElementsPanel(currentProjectID: project.id, onAdd: { source, name in
-                guard let id = TimelineGraphEngine.addElement(to: &project, source: source, name: name, compositionID: activeCompositionID) else { return }
-                store.save(project)
-                selectedAssetID = id
-                selectedAssetIDs = [id]
-                isSelectionMode = false
-                refreshCompositionPreview()
-            }, onImportProject: { source, includeMedia in
-                project = store.mergeProject(source, into: project, includeMedia: includeMedia, compositionID: activeCompositionID)
-                selectedAssetID = nil
-                selectedAssetIDs.removeAll()
-                schedulePrecompositionPrefetch()
-            })
-            .environmentObject(store)
+        .preferredColorScheme(.dark)
+        .interactiveDismissDisabled()
+        .gesture(
+            DragGesture(minimumDistance: 30)
+                .onEnded { value in
+                    if value.translation.height > 90 {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+                            showingFullscreenComposition = false
+                        }
+                    }
+                }
+        )
+    }
+
+    private var projectSettingsSheet: some View {
+        ProjectSettingsPanel(
+            project: $project,
+            onImportFFX: { showNotice("FFX preset decoding is not connected yet.") },
+            onImportPreset: { showNotice("Aether Preset decoding is not connected yet.") }
+        )
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.hidden)
+    }
+
+    @ViewBuilder
+    private var layerSettingsSheet: some View {
+        if let selectedAsset {
+            LayerSettingsPanel(
+                asset: selectedAsset,
+                transform: selectedLayerTransformBinding,
+                shape: selectedLayerShapeBinding,
+                textContent: selectedLayerTextBinding,
+                textStyle: selectedLayerTextStyleBinding,
+                currentFrame: currentFrame,
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                onAddKeyframe: { addCurrentKeyframe(interpolation: $0) },
+                onCommitChanges: commitSelectedLayerChanges
+            )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showingVectorDrawing) {
-            VectorDrawingPanel { points in
-                guard let id = TimelineGraphEngine.addVectorPath(to: &project, points: points, compositionID: activeCompositionID) else { return }
-                store.save(project)
-                selectedAssetID = id
-                selectedAssetIDs = [id]
-                isSelectionMode = false
-            }
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
+    }
+
+    private var elementsSheet: some View {
+        ElementsPanel(currentProjectID: project.id, onAdd: { source, name in
+            guard let id = TimelineGraphEngine.addElement(to: &project, source: source, name: name, compositionID: activeCompositionID) else { return }
+            store.save(project)
+            selectedAssetID = id
+            selectedAssetIDs = [id]
+            isSelectionMode = false
+            refreshCompositionPreview()
+        }, onImportProject: { source, includeMedia in
+            project = store.mergeProject(source, into: project, includeMedia: includeMedia, compositionID: activeCompositionID)
+            selectedAssetID = nil
+            selectedAssetIDs.removeAll()
+            refreshCompositionPreview()
+        })
+        .environmentObject(store)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var vectorDrawingSheet: some View {
+        VectorDrawingPanel { points in
+            guard let id = TimelineGraphEngine.addVectorPath(to: &project, points: points, compositionID: activeCompositionID) else { return }
+            store.save(project)
+            selectedAssetID = id
+            selectedAssetIDs = [id]
+            isSelectionMode = false
+            refreshCompositionPreview()
         }
-        .sheet(isPresented: $showingEffectsPanel) {
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var effectsSheet: some View {
+        Group {
             if let selectedAssetID {
                 EffectsPanel(effects: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.effects ?? []) { effects in
                     updateSelectedLayerEffects(effects)
@@ -460,34 +553,30 @@ struct EditorWorkspaceView: View {
                 .presentationDragIndicator(.visible)
             }
         }
-        .sheet(isPresented: $showingMore) {
-            MoreEditorToolsPanel { title in
-                showingMore = false
-                if title == "Vector Drawing" { showingVectorDrawing = true }
-                else { showNotice("\(title) will be enabled as its editor engine is implemented.") }
-            }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+    }
+
+    private var moreToolsSheet: some View {
+        MoreEditorToolsPanel { title in
+            showingMore = false
+            if title == "Vector Drawing" { showingVectorDrawing = true }
+            else { showNotice("\(title) will be enabled as its editor engine is implemented.") }
         }
-        .alert(Text(isRenamingLayer ? "Rename Layer" : "Rename Project"), isPresented: $showingRename) {
-            TextField(isRenamingLayer ? "Layer name" : "Project name", text: $renameValue)
-            Button("Cancel", role: .cancel) { isRenamingLayer = false }
-            Button("Save") {
-                let name = renameValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !name.isEmpty {
-                    if isRenamingLayer, let id = selectedAssetID, let index = project.media.firstIndex(where: { $0.id == id }) {
-                        project.media[index].originalName = name
-                    } else if !isRenamingLayer {
-                        project.name = name
-                    }
-                    store.save(project)
-                }
-                isRenamingLayer = false
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func saveRename() {
+        let name = renameValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty {
+            if isRenamingLayer, let id = selectedAssetID,
+               let index = project.media.firstIndex(where: { $0.id == id }) {
+                project.media[index].originalName = name
+            } else if !isRenamingLayer {
+                project.name = name
             }
-        } message: { Text(isRenamingLayer ? "Choose a name for this layer." : "Choose a name for this composition.") }
-        .alert("Aether Editor", isPresented: $showingNotice) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(notice) }
+            store.save(project)
+        }
+        isRenamingLayer = false
     }
 
     @ViewBuilder
