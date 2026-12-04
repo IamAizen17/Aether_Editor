@@ -5,9 +5,11 @@ private enum AppSection { case home, projects, ai, settings }
 struct AppRootView: View {
     @EnvironmentObject private var projectStore: ProjectStore
     @AppStorage("aether.app.language") private var appLanguage = "system"
-    @AppStorage("aether.appearance.theme") private var appearanceTheme = "Aether Default"
-    @AppStorage("aether.appearance.customAccent") private var customAccent = "#57E894"
-    @AppStorage("aether.appearance.customBackground") private var customBackground = "#080B0C"
+    @AppStorage("aether.theme") private var activeTheme = "Aether Default"
+    @AppStorage("aether.theme.background") private var customThemeBackground = "#080B0C"
+    @AppStorage("aether.theme.surface") private var customThemeSurface = "#131719"
+    @AppStorage("aether.theme.elevated") private var customThemeElevated = "#1B2022"
+    @AppStorage("aether.theme.accent") private var customThemeAccent = "#57E99A"
     @State private var selectedSection: AppSection = .home
     @State private var showingNewProject = false
     @State private var activeProject: EditorProject?
@@ -27,6 +29,7 @@ struct AppRootView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .id(activeTheme)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { navigationDock }
             .toolbar(.hidden, for: .navigationBar)
@@ -56,7 +59,7 @@ struct AppRootView: View {
             }
         }
         .tint(AetherTheme.accent)
-        .preferredColorScheme(appearanceTheme == "White Theme" ? .light : .dark)
+        .preferredColorScheme(activeTheme == "White Theme" || activeTheme == "Eye Protection" ? .light : .dark)
         .environment(\.locale, Locale(identifier: appLanguage == "system" ? Locale.current.identifier : appLanguage))
         .onChange(of: selectedSection) { section in
             if section != .projects { selectedProjectIDs.removeAll() }
