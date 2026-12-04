@@ -12,7 +12,7 @@ final class PreviewFrameCache: ObservableObject {
     private var activeProjectID: UUID?
     private var memoryWarningObserver: NSObjectProtocol?
     private var mediaFrameKeys: [String: (projectID: UUID, mediaID: UUID, frame: Int)] = [:]
-    private var precompositionFrameKeys: [String: (projectID: UUID, compositionID: UUID, revision: Int)] = [:]
+    private var precompositionFrameKeys: [String: (projectID: UUID, compositionID: UUID, revision: Int, frame: Int)] = [:]
     private let fileManager = FileManager.default
 
     init() {
@@ -60,7 +60,7 @@ final class PreviewFrameCache: ObservableObject {
         keeping range: ClosedRange<Int>
     ) {
         let staleKeys = precompositionFrameKeys.compactMap { key, metadata in
-            metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision == revision ? key : nil
+            metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision == revision && !range.contains(metadata.frame) ? key : nil
         }
         for key in staleKeys {
             let frameText = key.components(separatedBy: "-f").last ?? ""
@@ -141,7 +141,7 @@ final class PreviewFrameCache: ObservableObject {
         try? data.write(to: url, options: .atomic)
         let key = precompositionKey(projectID, compositionID, revision, frame)
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
-        precompositionFrameKeys[key] = (projectID, compositionID, revision)
+        precompositionFrameKeys[key] = (projectID, compositionID, revision, max(frame, 0))
         cachedFrameCount += 1
     }
 
