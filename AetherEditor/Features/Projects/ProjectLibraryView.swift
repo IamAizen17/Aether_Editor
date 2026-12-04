@@ -23,6 +23,7 @@ struct ProjectLibraryView: View {
                         header
                         createProjectCard
                         if !store.projects.isEmpty {
+                            projectSearch
                             HStack(alignment: .firstTextBaseline) {
                                 Text("RECENT PROJECTS")
                                     .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -78,6 +79,29 @@ struct ProjectLibraryView: View {
                 .presentationDragIndicator(.visible)
             }
         }
+    }
+
+    private var projectSearch: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(AetherTheme.secondaryText)
+            TextField("Search projects", text: $searchText)
+                .font(.system(size: 14))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .foregroundStyle(.white)
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(AetherTheme.secondaryText)
+                }
+                .accessibilityLabel("Clear project search")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 46)
+        .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(AetherTheme.separator, lineWidth: 1))
     }
 
     private var header: some View {
