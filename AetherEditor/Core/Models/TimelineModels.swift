@@ -564,6 +564,34 @@ struct TimelineLayerShadow: Codable, Equatable {
     }
 }
 
+struct TimelineLayerPreset: Codable, Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var transform: TimelineTransform
+    var border: TimelineLayerBorder?
+    var shadow: TimelineLayerShadow?
+    var blendMode: TimelineBlendMode?
+    var effects: [TimelineEffect]?
+    var packageEffects: [TimelinePackageEffect]?
+    var shape: TimelineShape?
+    var textStyle: TimelineTextStyle?
+    var createdAt: Date
+
+    init(name: String, from layer: TimelineLayer) {
+        self.id = UUID()
+        self.name = name
+        self.transform = layer.transform
+        self.border = layer.border
+        self.shadow = layer.shadow
+        self.blendMode = layer.blendMode
+        self.effects = layer.effects
+        self.packageEffects = layer.packageEffects
+        self.shape = layer.source == .shape ? layer.shape : nil
+        self.textStyle = layer.source == .text ? layer.textStyle : nil
+        self.createdAt = Date()
+    }
+}
+
 struct TimelineLayer: Codable, Identifiable, Equatable {
     var id: UUID
     var name: String
