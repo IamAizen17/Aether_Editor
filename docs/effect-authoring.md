@@ -132,6 +132,12 @@ Examples from the public Alight Motion guides:
 
 The full parameter definitions for Soft Glow also include a Color control. Aether's v1 scalar ABI cannot represent that control faithfully; do not flatten a colour picker into a fake numeric slider. Wait for typed parameter support.
 
+The current Aether Brightness / Contrast implementation is not yet parameter-compatible with the public Alight Motion guide: it uses a neutral contrast factor of 1 and a 0-to-3 range, while the guide uses a neutral **Contrast** value of +0% and a -100% to +300% range. The effect recreation phase must implement an explicit value mapping and preserve the public labels/defaults/ranges. Do not simply rename the existing Core Image control.
+
+Motion Blur is a temporal effect, not a conventional single-frame blur. Its public **Tune**, **Position**, **Scale**, and **Angle** controls operate on actual layer transform motion between frames; its output depends on frame rate and temporal sampling. ABI v1 receives only one input image and scalar parameters, so it cannot faithfully reproduce this behavior. It needs a temporal render contract with frame look-back/look-ahead and evaluated transform samples.
+
+Soft Glow's **Color** is a colour parameter and its **Outer Glow** can extend outside the source layer. A faithful implementation therefore needs typed colour support, alpha-aware compositing and declared output/input bounds. The current v1 full-frame, same-size ABI cannot safely express arbitrary bounds expansion.
+
 For future typed parameters, the manifest should represent at least:
 
 - Float/slider: default, minimum, maximum, step, precision and unit.
