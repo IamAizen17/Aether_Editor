@@ -37,6 +37,26 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertFalse(ProjectPackageService.requiresLegacyPassword(currentHeader))
     }
 
+    func testPrecomposeUsesHighestTrackAsExternalMatteLayer() throws {
+        let bottom = TimelineLayer(name: "Bottom", trackIndex: 0, source: .shape, durationFrames: 30)
+        let top = TimelineLayer(name: "Top Matte", trackIndex: 5, source: .shape, durationFrames: 30)
+        var parent = TimelineComposition(name: "Parent", width: 100, height: 100,
+            frameRate: 30, durationFrames: 30, layers: [bottom, top])
+
+        let nested = try XCTUnwrap(TimelineGraphEngine.precompose(
+            parent: &parent,
+            selectedLayerIDs: [bottom.id, top.id],
+            name: "Nested",
+            matteMode: .alpha,
+            excludeTopLayer: true
+        ))
+        XCTAssertEqual(nested.layers.map(\.id), [bottom.id])
+        let replacement = try XCTUnwrap(parent.layers.first(where: { $0.precompositionID == nested.id }))
+        XCTAssertEqual(replacement.matteSourceLayerID, top.id)
+        XCTAssertEqual(replacement.trackIndex, bottom.trackIndex)
+        XCTAssertTrue(parent.layers.contains(where: { $0.id == top.id }))
+    }
+
     func testNewLayersStackAboveExistingLayersAfterRootSynchronization() throws {
         var project = EditorProject.make(name: "Layer Order")
         let oldShapeID = try XCTUnwrap(TimelineGraphEngine.addShape(
