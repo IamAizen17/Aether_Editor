@@ -47,3 +47,9 @@
 - Audio mix rebuilding is intentionally skipped for visual-only edits by comparing a deterministic audio schedule signature; media replacement or audio schedule changes rebuild the mix.
 
 - AVMutableComposition/AVAudioMix has a generated-CAF integration test, but sustained audio synchronization and sample-rate behavior still require device validation.
+
+
+## Modular effects
+- Bundled `.aethereffect` directories are copied into the app and test bundles, discovered automatically and compiled from Metal source at runtime. The first bundled Soft Glow package validates this path. Metal compilation is not a build-time `metallib` step; each package compiles into an isolated library on first load.
+- The new Effect Library is manifest-driven for package effects. Existing `TimelineEffectKind` values and their Core Image rendering switch remain as a backward-compatibility path for projects and saved stacks created before the package migration. Full conversion to one unified interleaved stack and removal of legacy effect cases remain open.
+- Third-party packages are executable shader input. Package validation constrains paths, size, metadata, parameter values and ABI, but does not sandbox arbitrary Metal code; package signing/trust and user-facing publisher provenance remain open.
