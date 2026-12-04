@@ -1,6 +1,7 @@
 import CoreImage
 import CoreGraphics
 import Metal
+import Foundation
 
 enum RenderingBackend {
     case automatic
@@ -24,16 +25,29 @@ final class MetalDeviceManager {
 
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         self.device = device
+        let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
         let queue = device?.makeCommandQueue()
         commandQueue = queue
         gpuImageContext = device.map {
-            CIContext(mtlDevice: $0, options: [.cacheIntermediates: true])
+            CIContext(mtlDevice: $0, options: [.cacheIntermediates: !lowMemoryDevice])
         }
         cpuImageContext = CIContext(options: [.cacheIntermediates: false])
         shaderCompiler = device.map(MetalShaderCompiler.init(device:))
         pipelineCache = device.map(MetalPipelineCache.init(device:))
-        texturePool = device.map { MetalTexturePool(device: $0) }
+        texturePool = device.map {
+            MetalTexturePool(
+                device: $0,
+                maximumPooledTextures: lowMemoryDevice ? 12 : 24,
+                maximumPooledBytes: lowMemoryDevice ? 32 * 1_024 * 1_024 : 64 * 1_024 * 1_024
+            )
+        }
         computeDispatcher = queue.map(MetalComputeDispatcher.init(commandQueue:))
+    }
+
+    func clearCaches() {
+        gpuImageContext?.clearCaches()
+        cpuImageContext.clearCaches()
+        texturePool?.removeAll()
     }
 
     var isGPUAvailable: Bool {
