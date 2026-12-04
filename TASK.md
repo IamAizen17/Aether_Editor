@@ -234,7 +234,8 @@ Phase 1 is complete only when the shared renderer can execute built-in and insta
 - [x] Drive the Effect Library categories and package parameter controls from manifests rather than a hardcoded catalogue.
 - [x] Add a bundled Soft Glow package as the first end-to-end fixture.
 - [ ] Add a test that installs the bundled package and compiles its Metal kernel (Simulator workflow pending).
-- [ ] Migrate all existing TimelineEffectKind/Core Image effects into package-backed shaders while preserving old project and saved-stack decoding.
+- [x] Route all existing TimelineEffectKind values through bundled Metal shader packages while preserving old project and saved-stack decoding.
+- [ ] Remove the legacy Core Image fallback and hardcoded effect parameter UI after a complete CPU fallback/migration strategy exists.
 - [ ] Replace separate built-in/package effect arrays with one ordered effect-instance model so users can interleave all effects.
 - [ ] Add shader package signing, publisher identity, permission/trust policy and safe update/rollback UI.
 - [ ] Add package preview rendering and static thumbnail validation to the bundled-effect build check.
