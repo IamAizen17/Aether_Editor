@@ -358,6 +358,23 @@ User-requested acceptance criteria, in priority order:
 - [ ] Add waveform zoom/detail levels, beat/transient detection and marker generation.
 
 
+## Active task: real-time preview profiling and optimization
+
+- [x] Instrument compositor frame renders and exact/nearest precomposition cache lookups with os_signpost.
+- [x] Confirm nonisolated async compositor work runs on the generic executor when awaited from the MainActor prefetch task; no MainActor isolation is applied to the render hot path.
+- [x] Remove synchronous precomposition disk decode and nearest-frame dictionary scans from the SwiftUI view body.
+- [x] Move media/precomposition decode, JPEG encode/write and cache directory maintenance off the main actor.
+- [x] Add a sorted per-composition frame index with binary-search nearest-frame lookup.
+- [x] Batch all package effects in one layer stack into one Metal command buffer and one completion wait.
+- [x] Move layer transform, opacity, shadow, matte and blend composition into a CIImage graph with one final frame CGImage materialization.
+- [x] Use source-frame tolerance during real-time playback/prefetch and exact decode for paused/export frames.
+- [x] Memoize effect-stack signatures by composition revision.
+- [x] Use BGRA8Unorm for preview Metal textures and RGBA16Float for final/export, preserving conservative low-memory limits.
+- [ ] Review AVAssetImageGenerator dictionary synchronization across concurrent render/cancel/release.
+- [ ] Run and pass the complete iOS Simulator suite on the final preview-pipeline commit.
+- [ ] Capture Instruments signpost traces and compare per-frame render/cache costs on physical iPhone X/A11 hardware and a newer iPhone.
+- [ ] Validate image orientation, transform/matte/blend parity and memory behavior on representative projects.
+
 ## Active task: import, persistence and repository regression pass
 
 - [x] Make file import asynchronous while preserving security-scoped access and all existing path checks.

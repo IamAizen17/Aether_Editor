@@ -23,12 +23,14 @@ Project format, preview and editing preferences are serialized in the project ma
 
 ## Timeline engine requirements
 
-The current rows are media-layer placeholders, not clips with real timing. The next implementation must add explicit composition, layer, clip and marker models. Clip time must be frame-based and deterministic at the composition frame rate. The engine must then support clip placement, trim, split, move, reorder, snapping, gap removal, zoom, playhead scrubbing, selection, undo/redo and autosave.
+The editor uses explicit frame-based composition, layer, clip and marker models. The scheduler resolves simultaneous visible layers, clip gaps, source-in, playback rate and nested composition frame-rate conversion. Layer ordering is deterministic and shared by the preview compositor and export. Clip drag/trim gestures, snapping/ripple behavior, undo/redo and full edit history remain incomplete.
+
+The composition preview uses an asynchronous frame-cache publication path. Exact and nearest cached frames are decoded off the main actor, and nearest-frame selection uses a per-composition sorted frame index. Render and cache intervals are signposted for Instruments. The compositor assembles transforms, opacity, shadows, mattes and blend modes in a CIImage graph, then materializes one final CGImage. Package effects are batched per layer into one Metal command buffer.
 
 Composition duration must be computed from the maximum clip end time, while retaining an optional user-defined minimum duration. It must never shrink below the end of existing content.
 
 ## Functional boundaries
 
-Current session-level behaviour includes source-media preview playback, manual beat-marker placement/navigation, preview scale selection, grid/camera overlays, and the four-tab settings interface.
+Current connected behavior includes composition-level frame scheduling, nested precomposition, transforms, opacity, mattes, blend modes, shape/text rendering, per-layer effects, preview-quality scaling, Auto quality adaptation, source-frame tolerance selection, synchronized multi-track audio scheduling and composition export. Motion blur, advanced snapping/ripple edits, full keyframe graph editing, undo/redo, full SVG/PSD interchange and physical-device performance qualification remain incomplete.
 
-Not yet connected to a rendering or editing engine: preview-quality scaling, motion blur, shutter controls, timeline snapping, magnetic movement, keyframe propagation, gap removal, layer clipboard operations, presets, shape/text/vector tools and video export. The UI must continue to report unavailable operations honestly until their underlying systems exist.
+Preview uses BGRA8Unorm for Metal package textures; final/export uses RGBA16Float. The low-memory path retains conservative CIContext caching, cache count/byte limits and texture-pool budgets for devices with 4 GB RAM or less. These settings include iPhone X-class devices.

@@ -26,8 +26,12 @@ This document reflects the current `test-flight` implementation and distinguishe
 - Multi-track audio scheduling and AVMutableComposition/AVAudioMix playback are connected to the composition clock. Selected-source AVPlayer remains the video decode fallback; synchronized multi-track visual playback is not yet a fully real-time playback engine.
 - Reverse and held-frame video mapping are supported. Reverse/hold audio and pitch-preserving time stretch are not implemented.
 - Solo/hide preview state is transient and is not persisted. Adjustment-layer solo semantics remain incomplete.
-- The compositor's mutable generator/resource state is not yet fully actor-isolated or serialized across concurrent render, cancellation and release operations.
-- Preview-frame cache disk reads, image decoding, JPEG encoding and writes are currently performed by a main-actor cache service and can contribute to UI stalls.
+- The compositor's mutable AVAssetImageGenerator dictionary and access-order list are not yet fully serialized across concurrent render, cancellation and resource-release operations. This remains a concurrency hardening item.
+- Preview-frame and media-frame disk decoding, JPEG encoding/writes, and precomposition cache directory maintenance now run in detached tasks. Cache metadata and NSCache mutations remain main-actor-owned. The SwiftUI preview consumes coalesced @State image results, so its computed property does not synchronously decode or scan the disk.
+- The compositor still rasterizes shape/text sources and optional border strokes with UIKit. Transform, opacity, shadow, matte and blend composition use CIImage operations, followed by one final CGImage materialization per frame.
+- Package effects in each layer stack share one Metal command buffer and one completion wait. The current implementation still waits synchronously once per layer stack; a fully asynchronous completion-handler pipeline remains a possible follow-up.
+- AVAssetImageGenerator uses one source-frame tolerance for real-time playback/prefetch and exact zero tolerance for paused/scrubbed frames and export.
+- Render/cache signposts are present under the PreviewPerformance log category. No physical iPhone X Instruments trace or before/after latency benchmark has yet been captured.
 - Auto preview quality adapts to device memory, thermal state and measured render cost, but sustained frame pacing and thermal behavior still require physical-device profiling.
 
 ## Audio, export and interchange

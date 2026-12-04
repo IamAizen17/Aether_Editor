@@ -15,9 +15,13 @@ The GitHub Actions Test Run workflow:
 - Migration from the legacy unwrapped project manifest format.
 - Quarantine of unreadable manifests without blocking valid projects.
 - Rejection of media paths that escape the project directory.
-- Media import copy behavior and project-relative asset paths.
+- Media import validation, supported-file copying, duplicate fingerprints and project-relative asset paths.
+- Asynchronous precomposition cache reads/writes, output-variant isolation, nearest-frame lookup and preview/final Metal texture-format selection.
+- Composition timeline scheduling, nested precomposition, matte and package-effect runtime behavior.
 
-Latest baseline Simulator run executed 114 tests and exposed 10 assertion failures. The eight nested-audio failures were caused by a fixture UUID mismatch; the two matte-precomposition failures exposed an implementation regression. Both defects have been patched. The Simulator workflow triggered by the regression-fix commit and the subsequent import/persistence commits must complete successfully before this batch is considered verified.
+The last completed full test run before the current preview optimization batch executed 117 tests and exposed four assertions in the external track-matte precomposition test. The implementation had selected the wrong layer for nesting and matte linkage; this has been corrected. The eight earlier nested-audio failures were caused by a test fixture using a different UUID from its MediaAsset; that fixture was corrected. The current Simulator workflow must complete successfully before the new async cache and CIImage composition changes are considered verified.
+
+The compositor/cache signposts use the `PreviewPerformance` category and can be inspected in Instruments. Automated Simulator tests do not substitute for an Instruments trace on an iPhone X/A11 device.
 
 ## Manual validation still required
 
