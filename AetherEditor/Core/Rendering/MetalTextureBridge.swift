@@ -338,4 +338,68 @@ final class MetalPackageEffectExecutor {
         retainedOutput = current
         return outputImage
     }
+
+    func applyAsync(_ image: CIImage, packages: [PackageEffectNode], context: RenderContext) async throws -> CIImage {
+        guard !packages.isEmpty else { return image }
+        guard context.backend != .cpu, let device = context.metalDevice,
+              let pipelineCache = context.pipelineCache, let dispatcher = context.computeDispatcher,
+              let pool = context.texturePool else { throw MetalExecutionError.deviceUnavailable }
+
+        let input = try bridge.makeInputTexture(from: image, context: context)
+        var outputTextures: [MTLTexture] = []
+        var retainedOutput: MTLTexture?
+        var parameterBuffers: [MTLBuffer] = []
+        defer {
+            if input !== retainedOutput { pool.recycle(input) }
+            for texture in outputTextures where texture !== retainedOutput {
+                pool.recycle(texture)
+            }
+        }
+
+        let commandBuffer = try dispatcher.makeCommandBuffer()
+        var current = input
+        for effect in packages {
+            let parameters = try EffectShaderABI.packedParameters(
+                for: effect.package.manifest,
+                overrides: effect.parameterOverrides
+            )
+            let key = "\(effect.package.manifest.id):\(effect.package.manifest.version):\(effect.package.shaderDigest)"
+            let pipeline = try pipelineCache.pipeline(
+                library: effect.package.library,
+                functionName: effect.package.manifest.entryPoint,
+                cacheKey: key
+            )
+            guard let output = pool.acquire(
+                width: input.width,
+                height: input.height,
+                pixelFormat: context.texturePixelFormat,
+                usage: [.shaderRead, .shaderWrite],
+                storageMode: .private
+            ) else { throw MetalTextureBridgeError.textureAllocationFailed }
+            outputTextures.append(output)
+            let buffer: MTLBuffer? = parameters.withUnsafeBytes { bytes in
+                guard let address = bytes.baseAddress else { return nil }
+                return device.makeBuffer(bytes: address, length: bytes.count, options: .storageModeShared)
+            }
+            guard let buffer else {
+                throw MetalExecutionError.commandExecutionFailed("Unable to allocate the effect parameter buffer.")
+            }
+            parameterBuffers.append(buffer)
+            try dispatcher.encode(
+                pipeline: pipeline,
+                threadCount: MTLSize(width: output.width, height: output.height, depth: 1),
+                textures: [0: current, 1: output],
+                buffers: [0: buffer],
+                into: commandBuffer
+            )
+            current = output
+        }
+
+        commandBuffer.commit()
+        try await dispatcher.waitForCompletionAsync(commandBuffer)
+        let outputImage = try bridge.makeImage(from: current)
+        retainedOutput = current
+        return outputImage
+    }
+
 }
