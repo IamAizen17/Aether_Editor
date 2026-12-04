@@ -103,26 +103,30 @@ struct EditorWorkspaceView: View {
 
     private var timelineMedia: [MediaAsset] {
         guard let activeComposition else { return project.media }
-        let visibleLayers = activeComposition.layers.sorted { $0.trackIndex < $1.trackIndex }.compactMap { layer in
-            switch layer.source {
-            case .media:
-                return project.media.first { $0.id == layer.sourceMediaID }
-            case .precomposition:
-                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .precomposition, compositionID: layer.precompositionID, importedAt: project.createdAt)
-            case .shape:
-                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .shape, shape: layer.shape, importedAt: project.createdAt)
-            case .text:
-                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .text, textContent: layer.text, importedAt: project.createdAt)
-            case .null:
-                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .null, importedAt: project.createdAt)
-            case .adjustment:
-                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .adjustment, importedAt: project.createdAt)
-            case .group:
-                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .group, importedAt: project.createdAt)
-            case .camera:
-                return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .camera, importedAt: project.createdAt)
+        let visibleLayers = activeComposition.layers
+            .sorted { $0.trackIndex < $1.trackIndex }
+            .filter { selectedAssetID == nil || selectedAssetIDs.count > 1 || $0.id == selectedAssetID }
+            .compactMap { layer -> MediaAsset? in
+                switch layer.source {
+                case .media:
+                    return project.media.first { $0.id == layer.sourceMediaID }
+                case .precomposition:
+                    return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .precomposition, compositionID: layer.precompositionID, importedAt: project.createdAt)
+                case .shape:
+                    return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .shape, shape: layer.shape, importedAt: project.createdAt)
+                case .text:
+                    return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .text, textContent: layer.text, importedAt: project.createdAt)
+                case .null:
+                    return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .null, importedAt: project.createdAt)
+                case .adjustment:
+                    return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .adjustment, importedAt: project.createdAt)
+                case .group:
+                    return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .group, importedAt: project.createdAt)
+                case .camera:
+                    return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .camera, importedAt: project.createdAt)
+                }
             }
-        }
+        return visibleLayers
     }
 
     private var timelineClips: [TimelineClip] {

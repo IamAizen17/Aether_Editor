@@ -96,6 +96,8 @@ struct EffectsPanel: View {
     @State private var presetName = ""
     @State private var savedPresets: [SavedEffectStack] = []
     @State private var copiedEffects: [TimelineEffect]?
+    @State private var presetEffectsToSave: [TimelineEffect]?
+    @State private var showingEffectDetails = false
 
     private var selectedEffect: TimelineEffect? {
         stack.first { $0.id == selectedEffectID }
@@ -127,6 +129,7 @@ struct EffectsPanel: View {
                     .disabled(copiedEffects == nil)
                     Button {
                         presetName = "My Effect Stack"
+                        presetEffectsToSave = stack
                         showingSavePrompt = true
                     } label: { Label("Save Effects", systemImage: "square.and.arrow.down") }
                     Button { showingSavedEffects = true } label: { Label("My Effects", systemImage: "square.grid.2x2") }
@@ -183,6 +186,11 @@ struct EffectsPanel: View {
             Button("Save") { savePreset() }
         } message: {
             Text("Save the current effects and their parameter values to My Effects.")
+        }
+        .alert("Effect Details", isPresented: $showingEffectDetails) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(selectedEffect?.kind.category ?? "Effect")
         }
     }
 
@@ -280,22 +288,23 @@ struct EffectsPanel: View {
                 Text(effect.kind.title).font(.system(size: 15, weight: .bold)).foregroundStyle(AetherTheme.primaryText).lineLimit(1)
                 Spacer()
                 Menu {
-                    Button("Effect Details", systemImage: "info.circle") {}
-                    Button("Reset to Defaults", systemImage: "arrow.counterclockwise") {
+                    Button { showingEffectDetails = true } label: { Label("Effect Details", systemImage: "info.circle") }
+                    Button {
                         update(effect.id) { $0.parameters = $0.kind.defaultParameters }
-                    }
-                    Button("Duplicate", systemImage: "plus.square.on.square") {
+                    } label: { Label("Reset to Defaults", systemImage: "arrow.counterclockwise") }
+                    Button {
                         var duplicate = effect
                         duplicate.id = UUID()
                         stack.append(duplicate)
                         selectedEffectID = duplicate.id
                         commit()
-                    }
-                    Button("Copy Effect", systemImage: "doc.on.doc") { copiedEffects = [effect] }
+                    } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+                    Button { copiedEffects = [effect] } label: { Label("Copy Effect", systemImage: "doc.on.doc") }
                     Button("Save as Effect Preset", systemImage: "square.and.arrow.down") {
                         presetName = effect.kind.title
+                        presetEffectsToSave = [effect]
                         showingSavePrompt = true
-                    }
+                    } label: { Label("Save as Effect Preset", systemImage: "square.and.arrow.down") }
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.system(size: 18)).foregroundStyle(AetherTheme.secondaryText).frame(width: 34, height: 34)
                 }
@@ -345,7 +354,10 @@ struct EffectsPanel: View {
     private func savePreset() {
         let name = presetName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !stack.isEmpty else { return }
-        savedPresets.append(SavedEffectStack(id: UUID(), name: name, effects: stack))
+        let effectsToSave = presetEffectsToSave ?? stack
+        guard !effectsToSave.isEmpty else { return }
+        savedPresets.append(SavedEffectStack(id: UUID(), name: name, effects: effectsToSave))
+        presetEffectsToSave = nil
         if let data = try? JSONEncoder().encode(savedPresets) {
             UserDefaults.standard.set(data, forKey: "aether.effects.savedStacks")
         }
