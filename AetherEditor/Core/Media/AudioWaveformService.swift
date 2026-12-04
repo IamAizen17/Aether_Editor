@@ -26,7 +26,7 @@ struct AudioWaveformService {
         }
 
         let result = try await Task.detached(priority: .utility) {
-            try Self.generate(url: url, sampleCount: count)
+            try await Self.generate(url: url, sampleCount: count)
         }.value
         try fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         let encoded = try JSONEncoder().encode(result)
@@ -39,7 +39,7 @@ struct AudioWaveformService {
             .appendingPathComponent("Aether/AudioWaveforms", isDirectory: true)
     }
 
-    private static func generate(url: URL, sampleCount: Int) throws -> AudioWaveformData {
+    private static func generate(url: URL, sampleCount: Int) async throws -> AudioWaveformData {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
         let format = file.processingFormat
         let totalFrames = file.length
