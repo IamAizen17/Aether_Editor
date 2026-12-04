@@ -58,3 +58,5 @@
 ## Timeline retiming
 - Video frame scheduling supports forward, reverse and held-frame clips. Source-duration-aware trim-out clamping is not yet persisted, so reverse mapping can only enforce the lower source-frame boundary until media duration is incorporated into the scheduler.
 - The audio scheduler intentionally omits reversed and held clips. Reverse audio, pitch-preserving time stretch and explicit hold-audio behavior are not implemented.
+
+- Composition preview now applies transient selected-layer hide/solo filtering, deterministic track order and evaluated opacity. Blend modes, adjustment-layer solo semantics and persistent solo state are not implemented.
