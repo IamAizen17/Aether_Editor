@@ -465,13 +465,28 @@ enum TimelineGraphEngine {
 
         let start = nestedLayers.map(\.startFrame).min() ?? 0
         let end = nestedLayers.map(\.endFrame).max() ?? start + 1
+        let rebasedLayers = nestedLayers.map { source -> TimelineLayer in
+            var layer = source
+            layer.startFrame = max(layer.startFrame - start, 0)
+            layer.keyframes = layer.keyframes.map { keyframe in
+                var adjusted = keyframe
+                adjusted.frame = max(keyframe.frame - start, 0)
+                return adjusted
+            }
+            layer.clips = layer.clips.map { clip in
+                var adjusted = clip
+                adjusted.startFrame = max(clip.startFrame - start, 0)
+                return adjusted
+            }
+            return layer
+        }
         let nested = TimelineComposition(
             name: name,
             width: parent.width,
             height: parent.height,
             frameRate: parent.frameRate,
             durationFrames: max(end - start, 1),
-            layers: nestedLayers
+            layers: rebasedLayers
         )
 
         var replacement = TimelineLayer(
@@ -579,6 +594,24 @@ enum TimelineGraphEngine {
             durationFrames: root.durationFrames,
             width: Double(root.width) * 0.35,
             height: Double(root.height) * 0.35
+        )
+        root.layers.append(layer)
+        root.revision += 1
+        project.compositions[rootIndex] = root
+        return layer.id
+    }
+
+
+    static func addTextLayer(to project: inout EditorProject, text: String) -> UUID? {
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return nil }
+        var root = project.compositions[rootIndex]
+        let nextTrack = (root.layers.map(\.trackIndex).max() ?? -1) + 1
+        let layer = TimelineLayer(
+            name: text.isEmpty ? "Text" : text,
+            trackIndex: nextTrack,
+            source: .text,
+            text: text,
+            durationFrames: root.durationFrames
         )
         root.layers.append(layer)
         root.revision += 1

@@ -58,6 +58,7 @@ struct EditorWorkspaceView: View {
     @State private var showingMore = false
     @State private var showingRename = false
     @State private var showingNotice = false
+    @State private var showingShapePicker = false
     @State private var notice = ""
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
@@ -215,6 +216,12 @@ struct EditorWorkspaceView: View {
                 else { previewCache.cancelPrefetch() }
             }
             .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
+            .confirmationDialog("Add Shape Layer", isPresented: $showingShapePicker, titleVisibility: .visible) {
+                ForEach(TimelineShapeKind.allCases, id: \.self) { kind in
+                    Button(kind.rawValue.capitalized) { addShapeLayer(kind) }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: importMode == .audio ? [.audio] : [.movie, .video, .image, .audio], allowsMultipleSelection: replaceTargetID == nil) { result in
                 switch result {
                 case .success(let urls):
@@ -1331,9 +1338,34 @@ struct EditorWorkspaceView: View {
 
     private func chooseTool(_ tool: EditorTool) {
         selectedTool = tool
-        if tool != .media && tool != .audio && tool != .select {
-            showNotice("\(tool.title) tool UI is ready for its editing engine, which is not connected yet.")
+        switch tool {
+        case .shape:
+            showingShapePicker = true
+        case .text:
+            addTextLayer()
+        case .media, .audio, .select:
+            break
+        case .elements, .effects:
+            showNotice("\(tool.title) tools are being connected to the composition engine.")
         }
+    }
+
+    private func addShapeLayer(_ kind: TimelineShapeKind) {
+        guard let id = TimelineGraphEngine.addShape(to: &project, kind: kind, name: kind.rawValue.capitalized) else { return }
+        store.save(project)
+        selectedAssetID = id
+        selectedAssetIDs = [id]
+        isSelectionMode = false
+        layerHidden = false
+        layerSolo = false
+    }
+
+    private func addTextLayer() {
+        guard let id = TimelineGraphEngine.addTextLayer(to: &project, text: "Text") else { return }
+        store.save(project)
+        selectedAssetID = id
+        selectedAssetIDs = [id]
+        isSelectionMode = false
     }
 
     private func showNotice(_ message: String) {
