@@ -69,17 +69,19 @@ struct AppRootView: View {
                     HStack(spacing: 0) {
                         dockButton("Home", symbol: "house", section: .home)
                         dockButton("Projects", symbol: "square.stack.3d.up", section: .projects)
-                        dockButton("AI Features", symbol: "sparkles", section: .ai)
+                        Button(action: presentNewProject) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 23, weight: .bold))
+                                .foregroundStyle(AetherTheme.background)
+                                .frame(width: 54, height: 54)
+                                .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .shadow(color: AetherTheme.accent.opacity(0.22), radius: 12, y: 4)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel("New project")
+                        dockButton("AI", symbol: "sparkles", section: .ai)
                         dockButton("Settings", symbol: "slider.horizontal.3", section: .settings)
                     }
-                    Button(action: presentNewProject) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(AetherTheme.background)
-                            .frame(width: 48, height: 48)
-                            .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 16))
-                    }
-                    .accessibilityLabel("New project")
                 }
             } else {
                 HStack(spacing: 14) {
@@ -112,7 +114,7 @@ struct AppRootView: View {
                 .frame(height: 58)
             }
         }
-        .padding(.horizontal, 18).padding(.top, 9).padding(.bottom, 5)
+        .padding(.horizontal, 12).padding(.top, 11).padding(.bottom, 7)
         .background {
             AetherTheme.surface
                 .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
@@ -125,11 +127,11 @@ struct AppRootView: View {
         let selected = selectedSection == section
         return Button { selectedSection = section } label: {
             VStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 17, weight: selected ? .semibold : .regular))
+                Image(systemName: symbol).font(.system(size: 19, weight: selected ? .semibold : .regular))
                 Text(title).font(.system(size: 9, weight: selected ? .semibold : .medium))
             }
             .foregroundStyle(selected ? AetherTheme.accent : AetherTheme.secondaryText)
-            .frame(maxWidth: .infinity).frame(height: 49).contentShape(Rectangle())
+            .frame(maxWidth: .infinity).frame(height: 54).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
