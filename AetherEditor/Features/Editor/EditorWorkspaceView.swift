@@ -136,6 +136,7 @@ struct EditorWorkspaceView: View {
                         let beforeCount = project.media.count
                         project = store.importMedia(from: [url], into: project)
                         if let replacement = project.media.last, project.media.count > beforeCount {
+                            if copiedAsset?.relativePath == oldAsset.relativePath { copiedAsset = nil }
                             project = store.removeMedia(oldAsset, from: project)
                             selectedAssetID = replacement.id
                         }
@@ -187,7 +188,7 @@ struct EditorWorkspaceView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .alert(isRenamingLayer ? "Rename Layer" : "Rename Project", isPresented: $showingRename) {
+        .alert(Text(isRenamingLayer ? "Rename Layer" : "Rename Project"), isPresented: $showingRename) {
             TextField(isRenamingLayer ? "Layer name" : "Project name", text: $renameValue)
             Button("Cancel", role: .cancel) { isRenamingLayer = false }
             Button("Save") {
@@ -717,6 +718,7 @@ struct EditorWorkspaceView: View {
 
     private func deleteSelectedLayer() {
         guard let asset = selectedAsset else { return }
+        if copiedAsset?.relativePath == asset.relativePath { copiedAsset = nil }
         project = store.removeMedia(asset, from: project)
         selectedAssetID = nil
         layerHidden = false
