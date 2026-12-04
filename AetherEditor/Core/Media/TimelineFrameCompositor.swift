@@ -57,7 +57,7 @@ final class TimelineFrameCompositor {
         depth: Int
     ) async -> UIImage? {
         guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
-        let rendererSize = CGSize(width: composition.width, height: composition.height)
+        let rendererSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
         var renderedLayers: [(TimelineLayer, UIImage)] = []
 
         let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
@@ -141,7 +141,7 @@ final class TimelineFrameCompositor {
                 } else {
                     let created = AVAssetImageGenerator(asset: AVURLAsset(url: url))
                     created.appliesPreferredTrackTransform = true
-                    created.maximumSize = CGSize(width: composition.width, height: composition.height)
+                    created.maximumSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
                     created.requestedTimeToleranceBefore = .zero
                     created.requestedTimeToleranceAfter = .zero
                     generators[key] = created
@@ -226,14 +226,14 @@ final class TimelineFrameCompositor {
         if let value = opacity.first { transform.opacity = value }
 
         context.saveGState()
-        context.translateBy(x: canvas.width / 2 + transform.positionX, y: canvas.height / 2 + transform.positionY)
+        context.translateBy(x: canvas.width / 2 + CGFloat(transform.positionX), y: canvas.height / 2 + CGFloat(transform.positionY))
         context.rotate(by: transform.rotation * .pi / 180)
-        context.scaleBy(x: transform.scaleX / 100, y: transform.scaleY / 100)
+        context.scaleBy(x: CGFloat(transform.scaleX / 100), y: CGFloat(transform.scaleY / 100))
         context.translateBy(x: -canvas.width / 2, y: -canvas.height / 2)
-        context.setAlpha(min(max(transform.opacity / 100, 0), 1))
+        context.setAlpha(CGFloat(min(max(transform.opacity / 100, 0), 1)))
         let drawRect: CGRect
         if layer.source == .shape, let shape = layer.shape {
-            drawRect = CGRect(x: (canvas.width - shape.width) / 2, y: (canvas.height - shape.height) / 2, width: shape.width, height: shape.height)
+            drawRect = CGRect(x: (canvas.width - shape.width) / 2, y: (canvas.height - shape.height) / 2, width: CGFloat(shape.width), height: CGFloat(shape.height))
         } else {
             drawRect = CGRect(origin: .zero, size: canvas)
         }
@@ -245,7 +245,7 @@ final class TimelineFrameCompositor {
         let size = CGSize(width: shape.width, height: shape.height)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { output in
-            let rect = CGRect(origin: .zero, size: size).insetBy(dx: shape.strokeWidth / 2, dy: shape.strokeWidth / 2)
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: CGFloat(shape.strokeWidth / 2), dy: CGFloat(shape.strokeWidth / 2))
             let path = shapePath(shape, rect: rect)
             output.cgContext.setFillColor(color(shape.fillHex).cgColor)
             output.cgContext.addPath(path.cgPath)
@@ -264,7 +264,7 @@ final class TimelineFrameCompositor {
         case .rectangle:
             return UIBezierPath(rect: rect)
         case .roundedRectangle:
-            return UIBezierPath(roundedRect: rect, cornerRadius: shape.cornerRadius)
+            return UIBezierPath(roundedRect: rect, cornerRadius: CGFloat(shape.cornerRadius))
         case .ellipse:
             return UIBezierPath(ovalIn: rect)
         case .polygon, .star, .path:
