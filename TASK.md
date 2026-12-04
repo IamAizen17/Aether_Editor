@@ -34,6 +34,14 @@
 - [ ] Add complete localized string catalogs and translated resources.
 
 ## UI completion
+- [x] Rebuild the home dock with a centered create action and balanced destination spacing.
+- [x] Make preview quality interactive and explain Auto, Full, Half, Quarter and Eighth.
+- [x] Replace standard preview-setting sliders with custom Aether controls.
+- [x] Show custom dimensions only when the composition aspect ratio is Custom.
+- [x] Add preview scale presets, pinch scaling, double-tap reset and a persisted scale lock.
+- [x] Separate Main Camera selection from the future 3D Camera option.
+- [x] Redesign timeline presentation with layer rail, clip lanes, ruler and zoom interaction.
+- [x] Add Aether Default, White, OLED Dark, Eye Protection and Custom appearance themes.
 - [ ] Finish review of Home, Projects, AI Features, Settings, Help and Support.
 - [ ] Review multi-selection behavior, context menus and destructive confirmation on iPhone and iPad.
 - [ ] Validate accessibility labels, Dynamic Type, VoiceOver and landscape layout.
