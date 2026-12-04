@@ -10,6 +10,7 @@ struct TimelineClip: Codable, Identifiable, Equatable {
     var playbackRate: Double
     var isReversed: Bool?
     var isHoldFrame: Bool?
+    var sourceDurationFrames: Int?
 
     var reversesPlayback: Bool { isReversed == true }
     var holdsSourceFrame: Bool { isHoldFrame == true }
@@ -17,18 +18,35 @@ struct TimelineClip: Codable, Identifiable, Equatable {
 
     func sourceFrame(atDestinationOffset offset: Int) -> Int? {
         guard offset >= 0 else { return nil }
-        if holdsSourceFrame { return sourceStartFrame }
+        if holdsSourceFrame {
+            guard sourceDurationFrames.map({ sourceStartFrame < $0 }) ?? true else { return nil }
+            return sourceStartFrame
+        }
         let scaledOffset = (Double(offset) * playbackRate).rounded()
         guard scaledOffset.isFinite, scaledOffset >= 0, scaledOffset < Double(Int.max) else { return nil }
         let sourceDelta = Int(scaledOffset)
         if reversesPlayback {
             let (frame, overflow) = sourceStartFrame.subtractingReportingOverflow(sourceDelta)
-            guard !overflow, frame >= 0 else { return nil }
+            guard !overflow, frame >= 0, sourceDurationFrames.map({ frame < $0 }) ?? true else { return nil }
             return frame
         }
         let (frame, overflow) = sourceStartFrame.addingReportingOverflow(sourceDelta)
-        guard !overflow else { return nil }
+        guard !overflow, sourceDurationFrames.map({ frame < $0 }) ?? true else { return nil }
         return max(frame, 0)
+    }
+
+    var maximumPlayableDurationFrames: Int {
+        var lower = 0
+        var upper = max(durationFrames, 0)
+        while lower < upper {
+            let midpoint = lower + (upper - lower) / 2
+            if sourceFrame(atDestinationOffset: midpoint) != nil {
+                lower = midpoint + 1
+            } else {
+                upper = midpoint
+            }
+        }
+        return lower
     }
 
     init(
@@ -40,7 +58,8 @@ struct TimelineClip: Codable, Identifiable, Equatable {
         durationFrames: Int,
         playbackRate: Double = 1,
         isReversed: Bool = false,
-        isHoldFrame: Bool = false
+        isHoldFrame: Bool = false,
+        sourceDurationFrames: Int? = nil
     ) {
         self.id = id
         self.mediaID = mediaID
@@ -51,6 +70,7 @@ struct TimelineClip: Codable, Identifiable, Equatable {
         self.playbackRate = playbackRate.isFinite ? min(max(playbackRate, 0.05), 16) : 1
         self.isReversed = isReversed ? true : nil
         self.isHoldFrame = isHoldFrame ? true : nil
+        self.sourceDurationFrames = sourceDurationFrames.map { max($0, 1) }
     }
 }
 
@@ -522,7 +542,8 @@ enum TimelineEngine {
         var trimmed = clip
         trimmed.startFrame += delta
         trimmed.sourceStartFrame = sourceStartFrame
-        trimmed.durationFrames -= delta
+        trimmed.durationFrames = min(clip.durationFrames - delta, trimmed.maximumPlayableDurationFrames)
+        guard trimmed.durationFrames > 0 else { return nil }
         return trimmed
     }
 
@@ -530,7 +551,8 @@ enum TimelineEngine {
         let newDuration = frame - clip.startFrame
         guard newDuration > 0 else { return nil }
         var trimmed = clip
-        trimmed.durationFrames = min(newDuration, clip.durationFrames)
+        trimmed.durationFrames = min(min(newDuration, clip.durationFrames), clip.maximumPlayableDurationFrames)
+        guard trimmed.durationFrames > 0 else { return nil }
         return trimmed
     }
 
@@ -544,7 +566,8 @@ enum TimelineEngine {
         right.id = UUID()
         right.startFrame = frame
         right.sourceStartFrame = rightSourceStart
-        right.durationFrames = clip.durationFrames - leftDuration
+        right.durationFrames = min(clip.durationFrames - leftDuration, right.maximumPlayableDurationFrames)
+        guard right.durationFrames > 0 else { return nil }
         return (left, right)
     }
 
