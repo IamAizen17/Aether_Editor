@@ -1393,6 +1393,15 @@ final class TimelinePackageEffectModelTests: XCTestCase {
         let decoded = try JSONDecoder().decode(TimelineLayer.self, from: data)
         XCTAssertEqual(decoded.packageEffects, [reference])
         XCTAssertEqual(decoded.packageEffects?.first?.keyframes, keyframes)
+        XCTAssertEqual(decoded.displayKeyframes.filter { $0.property.hasPrefix("effect:") }.count, 2)
+    }
+
+    func testPackageParametersAreAnimatableByDefault() {
+        let definition = EffectPackageParameter(
+            key: "amount", title: "Amount", defaultValue: 0,
+            minimum: 0, maximum: 1, step: 0.01
+        )
+        XCTAssertTrue(definition.supportsAnimation)
     }
 
     func testPackageEffectParametersEvaluateKeyframesAtRequestedFrame() {
