@@ -1204,7 +1204,7 @@ struct EditorWorkspaceView: View {
 
     private var activeCompositionPreviewIdentityKey: String {
         guard let composition = activeComposition else { return "none" }
-        return "\(project.id.uuidString):\(composition.id.uuidString):\(composition.revision):\(soloLayerID?.uuidString ?? "all"):\(hiddenLayerID?.uuidString ?? "none")"
+        return "\(project.id.uuidString):\(composition.id.uuidString):\(composition.revision):\(soloLayerID?.uuidString ?? "all"):\(hiddenLayerID?.uuidString ?? "none"):\(project.previewSettings.quality)"
     }
 
     private var activeCompositionFrame: UIImage? {
@@ -1226,6 +1226,7 @@ struct EditorWorkspaceView: View {
         let revision = initialComposition.revision
         let snapshot = initialComposition
         let projectSnapshot = project
+        let identityKey = activeCompositionPreviewIdentityKey
         let solo = soloLayerID
         let hidden = hiddenLayerID
         activeCompositionPreviewLoadTask = Task { @MainActor in
@@ -1260,10 +1261,11 @@ struct EditorWorkspaceView: View {
 
                 guard project.id == projectID,
                       activeComposition?.id == compositionID,
-                      activeComposition?.revision == revision else { break }
+                      activeComposition?.revision == revision,
+                      identityKey == activeCompositionPreviewIdentityKey else { break }
                 if let result, currentFrame >= result.frame, currentFrame - result.frame <= 6 {
                     activeCompositionPreviewImage = result.image
-                    activeCompositionPreviewIdentity = activeCompositionPreviewIdentityKey
+                    activeCompositionPreviewIdentity = identityKey
                 } else if activeCompositionPreviewIdentity != activeCompositionPreviewIdentityKey {
                     activeCompositionPreviewImage = nil
                 }
