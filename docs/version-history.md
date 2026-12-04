@@ -119,3 +119,9 @@
 
 ## 2026-12-04: Audio mixer integration coverage
 - Added an AVFoundation integration test that writes a temporary CAF audio asset, builds a timeline mix item and verifies the generated audio mix contains the expected track.
+
+
+## 2026-12-04
+- Added build-bundled `.aethereffect` discovery, version/digest-based installation and automatic Metal compilation on package load.
+- Added the manifest-driven Soft Glow package and changed the Effect Library to list bundled and installed packages with manifest-defined categories and parameters.
+- Added Simulator test coverage for bundled package installation and Metal kernel compilation.
