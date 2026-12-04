@@ -26,6 +26,9 @@ struct SettingsView: View {
     @State private var showingSupport = false
     @State private var isRunningCPU = false
     @State private var isRunningGPU = false
+    @State private var isRunningMemory = false
+    @State private var memoryResult: String?
+    @State private var previewRecommendation: String?
     @State private var cpuResult: String?
     @State private var gpuResult: String?
 
@@ -162,9 +165,22 @@ struct SettingsView: View {
                     diagnosticRow("Run CPU Test", detail: "Measure a local processor workload", symbol: "cpu",
                                   running: isRunningCPU, result: cpuResult) { runCPUTest() }
                     divider
-                    diagnosticRow("Run GPU Test", detail: "Execute a Metal compute workload", symbol: "square.3.layers.3d",
+                    diagnosticRow("Run GPU Test", detail: "Render the radial-blur workload through Metal", symbol: "square.3.layers.3d",
                                   running: isRunningGPU, result: gpuResult) { runGPUTest() }
-                    Text("These are lightweight diagnostics, not certified performance, thermal or stability benchmarks.")
+                    divider
+                    diagnosticRow("Run Memory Pressure Test", detail: "Check bounded allocation and memory headroom", symbol: "memorychip",
+                                  running: isRunningMemory, result: memoryResult) { runMemoryTest() }
+                    if let previewRecommendation {
+                        HStack(spacing: 9) {
+                            Image(systemName: "sparkles").foregroundStyle(AetherTheme.accent)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Recommended Preview Quality").font(.system(size: 11, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                                Text(previewRecommendation).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
+                            }
+                        }
+                        .padding(11).background(AetherTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
+                    }
+                    Text("Tests use the same radial-blur rendering path as the editor. Results are local estimates, not certified benchmarks.")
                         .font(.system(size: 10)).foregroundStyle(AetherTheme.subtleText)
                 }
 
@@ -288,7 +304,7 @@ struct SettingsView: View {
                     else { Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(AetherTheme.accent) }
                 }
             }
-            .buttonStyle(.plain).disabled(running || isRunningCPU || isRunningGPU)
+            .buttonStyle(.plain).disabled(running || isRunningCPU || isRunningGPU || isRunningMemory)
             if let result { Text(result).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText) }
         }
     }
@@ -302,17 +318,9 @@ struct SettingsView: View {
         isRunningCPU = true
         cpuResult = nil
         Task.detached(priority: .userInitiated) {
-            let start = Date()
-            var value = 0.123456789
-            while Date().timeIntervalSince(start) < 1.5 {
-                for index in 1...12_000 {
-                    value = (value + Double(index) * 0.000001).truncatingRemainder(dividingBy: 97.0)
-                    value = sqrt(abs(value) + 1.0)
-                }
-            }
-            let elapsed = Date().timeIntervalSince(start)
+            let result = RenderingDiagnostics.measure(backend: .cpu)
             await MainActor.run {
-                cpuResult = String(format: "CPU workload completed in %.2f seconds.", elapsed)
+                cpuResult = result
                 isRunningCPU = false
             }
         }
@@ -322,7 +330,7 @@ struct SettingsView: View {
         isRunningGPU = true
         gpuResult = nil
         Task.detached(priority: .userInitiated) {
-            let result = Self.performMetalTest()
+            let result = RenderingDiagnostics.measure(backend: .gpu)
             await MainActor.run {
                 gpuResult = result
                 isRunningGPU = false
@@ -330,51 +338,19 @@ struct SettingsView: View {
         }
     }
 
-    nonisolated private static func performMetalTest() -> String {
-        guard let device = MTLCreateSystemDefaultDevice() else {
-            return "GPU test unavailable: no Metal device is exposed by this hardware."
-        }
-        let shader = """
-        #include <metal_stdlib>
-        using namespace metal;
-        kernel void aetherCompute(device float *values [[buffer(0)]], uint index [[thread_position_in_grid]]) {
-            float value = values[index];
-            for (uint iteration = 0; iteration < 256; ++iteration) {
-                value = sqrt(abs(value) + 1.0001f);
-                value = fmod(value * 1.61803f + 0.1234f, 17.0f);
+    private func runMemoryTest() {
+        isRunningMemory = true
+        memoryResult = nil
+        Task.detached(priority: .userInitiated) {
+            let report = RenderingDiagnostics.memoryPressureTest()
+            await MainActor.run {
+                memoryResult = report.summary
+                previewRecommendation = report.recommendation
+                isRunningMemory = false
             }
-            values[index] = value;
-        }
-        """
-        do {
-            let library = try device.makeLibrary(source: shader, options: nil)
-            guard let function = library.makeFunction(name: "aetherCompute") else { return "GPU test failed: compute kernel unavailable." }
-            let pipeline = try device.makeComputePipelineState(function: function)
-            let count = 65_536
-            guard let buffer = device.makeBuffer(length: count * MemoryLayout<Float>.size, options: .storageModeShared),
-                  let queue = device.makeCommandQueue(),
-                  let commandBuffer = queue.makeCommandBuffer(),
-                  let encoder = commandBuffer.makeComputeCommandEncoder() else {
-                return "GPU test failed: Metal resources could not be allocated."
-            }
-            let values = buffer.contents().bindMemory(to: Float.self, capacity: count)
-            for index in 0..<count { values[index] = Float(index % 97) * 0.01 + 0.5 }
-            encoder.setComputePipelineState(pipeline)
-            encoder.setBuffer(buffer, offset: 0, index: 0)
-            let threads = min(pipeline.maxTotalThreadsPerThreadgroup, 256)
-            encoder.dispatchThreads(MTLSize(width: count, height: 1, depth: 1),
-                                    threadsPerThreadgroup: MTLSize(width: threads, height: 1, depth: 1))
-            encoder.endEncoding()
-            let start = Date()
-            commandBuffer.commit()
-            commandBuffer.waitUntilCompleted()
-            let elapsed = Date().timeIntervalSince(start)
-            if let error = commandBuffer.error { return "GPU test failed: \(error.localizedDescription)" }
-            return String(format: "Metal compute completed in %.3f seconds on %@.", elapsed, device.name)
-        } catch {
-            return "GPU test unavailable: \(error.localizedDescription)"
         }
     }
+
 }
 
 private struct DeviceInformationView: View {
