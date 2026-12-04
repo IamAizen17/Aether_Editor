@@ -113,12 +113,19 @@ struct ProjectSettingsPanel: View {
                     .buttonStyle(.plain)
                 }
             }
-            HStack(spacing: 10) {
-                dimensionField("Width", value: $customWidth)
-                dimensionField("Height", value: $customHeight)
-                Button("Apply") { applyCustomDimensions() }
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(AetherTheme.accent)
+            if isCustomAspect {
+                VStack(alignment: .leading, spacing: 10) {
+                    sectionTitle("CUSTOM DIMENSIONS")
+                    HStack(spacing: 10) {
+                        dimensionField("Width", value: $customWidth)
+                        dimensionField("Height", value: $customHeight)
+                        Button("Apply") { applyCustomDimensions() }
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(AetherTheme.accent)
+                    }
+                    Text("Set a custom canvas size from 16 to 3,840 pixels.")
+                        .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
+                }
             }
             sectionTitle("RESOLUTION")
             Picker("Resolution", selection: Binding(
@@ -142,7 +149,7 @@ struct ProjectSettingsPanel: View {
                     Spacer()
                     Text(durationLabel).font(.system(size: 12, weight: .semibold, design: .monospaced))
                 }
-                Slider(value: $project.duration, in: 5...600, step: 1).tint(AetherTheme.accent)
+                AetherSlider(value: $project.duration, range: 5...600, step: 1, valueLabel: durationLabel)
                 Text("Duration expands automatically when the timeline contains content beyond this range.")
                     .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
             }
@@ -164,10 +171,33 @@ struct ProjectSettingsPanel: View {
     private var previewContent: some View {
         VStack(alignment: .leading, spacing: 18) {
             sectionTitle("PREVIEW QUALITY")
-            Picker("Preview quality", selection: $project.previewSettings.quality) {
-                ForEach(["Auto", "Full", "Half", "Quarter", "Eighth"], id: \.self) { Text($0).tag($0) }
+            VStack(spacing: 8) {
+                ForEach(previewQualityOptions, id: \.name) { option in
+                    Button { project.previewSettings.quality = option.name } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: option.symbol)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(project.previewSettings.quality == option.name ? AetherTheme.background : AetherTheme.accent)
+                                .frame(width: 38, height: 38)
+                                .background(project.previewSettings.quality == option.name ? AetherTheme.accent : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 11))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(option.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                                Text(option.detail).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
+                                Text(option.performance).font(.system(size: 9, weight: .medium)).foregroundStyle(AetherTheme.subtleText)
+                            }
+                            Spacer()
+                            if project.previewSettings.quality == option.name { Image(systemName: "checkmark.circle.fill").foregroundStyle(AetherTheme.accent) }
+                        }
+                        .padding(10)
+                        .background(project.previewSettings.quality == option.name ? AetherTheme.accent.opacity(0.09) : AetherTheme.elevated.opacity(0.45), in: RoundedRectangle(cornerRadius: 13))
+                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(project.previewSettings.quality == option.name ? AetherTheme.accent.opacity(0.55) : AetherTheme.separator, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .pickerStyle(.segmented)
+            Toggle("Lock Composition Scale", isOn: $project.previewSettings.lockCompositionScale).tint(AetherTheme.accent)
+            Text("Prevents pinch gestures and scale controls from changing the preview size.")
+                .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
             Toggle("Composition Motion Blur", isOn: $project.previewSettings.motionBlurEnabled).tint(AetherTheme.accent)
             sectionTitle("MOTION BLUR")
             numericSetting("Shutter Angle", value: $project.previewSettings.shutterAngle, range: 0...360, step: 1, suffix: "°")
@@ -199,6 +229,22 @@ struct ProjectSettingsPanel: View {
             Text("Project interchange and preset decoding will be enabled as their format readers are completed.")
                 .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
         }
+    }
+
+    private var isCustomAspect: Bool {
+        !["16:9", "9:16", "4:5", "1:1", "4:3"].contains {
+            abs(Double(project.width) / Double(max(project.height, 1)) - aspectValue($0)) < 0.015
+        }
+    }
+
+    private var previewQualityOptions: [(name: String, symbol: String, detail: String, performance: String)] {
+        [
+            ("Auto", "sparkles", "Chooses a preview resolution based on available performance.", "Balanced quality and responsiveness"),
+            ("Full", "viewfinder", "Displays the composition at its full working resolution.", "Highest detail · Most GPU and memory use"),
+            ("Half", "circle.lefthalf.filled", "Renders each dimension at 50%, using one quarter of the pixels.", "Good balance for everyday editing"),
+            ("Quarter", "square.inset.filled", "Renders each dimension at 25%, using one sixteenth of the pixels.", "Faster interaction on demanding projects"),
+            ("Eighth", "square.dashed", "Renders each dimension at 12.5%, using one sixty-fourth of the pixels.", "Fastest response · Lowest preview detail")
+        ]
     }
 
     private var resolutionLabel: String {
@@ -285,7 +331,7 @@ struct ProjectSettingsPanel: View {
                 NumericEntry(value: value, range: range, suffix: suffix)
                     .frame(width: 86)
             }
-            Slider(value: value, in: range, step: step).tint(AetherTheme.accent)
+            AetherSlider(value: value, range: range, step: step)
         }
     }
 
@@ -306,7 +352,7 @@ struct ProjectSettingsPanel: View {
                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(AetherTheme.accent)
                     .frame(width: 38, height: 38).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
                     Text(subtitle).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
                 }
                 Spacer()
