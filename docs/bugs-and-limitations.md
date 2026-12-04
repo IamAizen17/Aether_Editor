@@ -68,3 +68,5 @@
 - Solo/hide preview state is transient and not persisted. Soloing an adjustment layer does not yet include the lower-track source stack it modifies.
 
 - Measured source duration is persisted on timeline clips and used to clamp source lookup, trim/split operations and forward audio segments. Reverse/hold audio remains omitted until a defined reverse-audio and time-stretch implementation exists.
+
+- The composition preview can hold the nearest earlier cached frame for up to six frames when rendering falls behind. This is a visual fallback, not real-time delivery; sustained playback smoothness still requires physical-device profiling.
