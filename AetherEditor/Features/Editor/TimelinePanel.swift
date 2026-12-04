@@ -110,7 +110,7 @@ struct TimelinePanel: View {
                 .frame(width: proxy.size.width, height: 35, alignment: .topLeading)
                 .clipped()
                 .contentShape(Rectangle())
-                .gesture(
+                .simultaneousGesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
                             if scrubStartTime == nil { scrubStartTime = currentTime }

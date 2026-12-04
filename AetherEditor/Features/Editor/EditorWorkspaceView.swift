@@ -77,8 +77,9 @@ struct EditorWorkspaceView: View {
     private var currentFrame: Int { frameCache.latestFrameIndex ?? TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate) }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
     private var timelineDuration: Double {
-        guard let duration = player?.currentItem?.duration.seconds, duration.isFinite, duration > 0 else { return 60 }
-        return max(duration, 1)
+        let clipEndFrame = project.clips.map(\.endFrame).max() ?? 0
+        let clipDuration = TimelineTimebase.seconds(for: clipEndFrame, frameRate: project.frameRate)
+        return max(max(project.duration, clipDuration), 1)
     }
     private var selectedURL: URL? {
         guard let selectedAsset else { return nil }
