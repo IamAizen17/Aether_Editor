@@ -921,7 +921,6 @@ enum TimelineGraphEngine {
         let selected = parent.layers.filter { selectedLayerIDs.contains($0.id) }.sorted { $0.trackIndex > $1.trackIndex }
         guard selected.count >= 2 else { return nil }
 
-        let topLayer = selected.first
         let nestedLayers: [TimelineLayer]
         if matteMode != nil {
             nestedLayers = Array(selected.dropLast())

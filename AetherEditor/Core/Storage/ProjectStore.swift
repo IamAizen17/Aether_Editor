@@ -341,7 +341,7 @@ final class ProjectStore: ObservableObject {
         updated.modifiedAt = Date()
         TimelineGraphEngine.synchronizeRoot(project: &updated)
         do {
-            try await repository.saveOffMain(updated)
+            try await repository.save(updated)
             updateSavedProject(updated)
             lastError = failures.isEmpty ? nil : failures.map { "\($0.key.lastPathComponent): \($0.value)" }.sorted().joined(separator: "\n")
             for asset in importedAssets {
