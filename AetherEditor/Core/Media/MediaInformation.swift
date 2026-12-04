@@ -19,7 +19,7 @@ struct MediaInformation: Equatable {
         ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)
     }
 
-    static func inspect(url: URL, kind: MediaKind) async throws -> MediaInformation {
+    static func inspect(url: URL, kind: MediaKind, displayName: String? = nil) async throws -> MediaInformation {
         let values = try url.resourceValues(forKeys: [.fileSizeKey])
         let fileSize = Int64(values.fileSize ?? 0)
         var width: Int?
@@ -63,7 +63,7 @@ struct MediaInformation: Equatable {
         }
 
         return MediaInformation(
-            fileName: url.lastPathComponent,
+            fileName: displayName ?? url.lastPathComponent,
             fileSize: fileSize,
             width: width,
             height: height,
