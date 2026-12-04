@@ -18,8 +18,11 @@ targets:
     platform: iOS
     sources:
       - path: AetherEditor
-    resources:
-      - path: AetherEditor/AetherEffects
+        excludes:
+          - AetherEffects/**
+      - path: AetherEffects
+        type: folder
+        buildPhase: resources
     info:
       path: build/AetherEditor-Info.plist
       properties:
@@ -48,8 +51,9 @@ targets:
     platform: iOS
     sources:
       - path: AetherEditorTests
-    resources:
-      - path: AetherEditor/AetherEffects
+      - path: AetherEffects
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: AetherEditor
 schemes:

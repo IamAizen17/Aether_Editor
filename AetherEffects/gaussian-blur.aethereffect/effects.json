@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "shaderContractVersion": 1,
+  "id": "com.aether.builtin.gaussian-blur",
+  "name": "Gaussian Blur",
+  "category": "Blur & Sharpen",
+  "version": "1.0.0",
+  "description": "Applies a soft Gaussian blur around each pixel.",
+  "entryPoint": "aether_main",
+  "shaderFile": "shader.metal",
+  "previewFile": null,
+  "parameters": [
+    {
+      "key": "radius",
+      "title": "Blur Radius",
+      "defaultValue": 8,
+      "minimum": 0,
+      "maximum": 80,
+      "step": 0.5,
+      "unit": "px"
+    }
+  ]
+}

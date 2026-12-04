@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "shaderContractVersion": 1,
+  "id": "com.aether.builtin.vignette",
+  "name": "Vignette",
+  "category": "Color & Light",
+  "version": "1.0.0",
+  "description": "Darkens image edges with adjustable intensity and radius.",
+  "entryPoint": "aether_main",
+  "shaderFile": "shader.metal",
+  "previewFile": null,
+  "parameters": [
+    {
+      "key": "intensity",
+      "title": "Intensity",
+      "defaultValue": 0.7,
+      "minimum": 0,
+      "maximum": 2,
+      "step": 0.01,
+      "unit": null
+    },
+    {
+      "key": "radius",
+      "title": "Radius",
+      "defaultValue": 1.2,
+      "minimum": 0,
+      "maximum": 3,
+      "step": 0.01,
+      "unit": null
+    }
+  ]
+}
