@@ -190,7 +190,7 @@ struct EffectsPanel: View {
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingPackageLibrary) {
-            InstalledEffectPackageLibraryPanel(packages: installedPackages, onImport: {
+            InstalledEffectPackageLibraryPanel(packages: installedPackages, errorMessage: packageLoadError, onImport: {
                 showingPackageLibrary = false
                 showingPackageImporter = true
             }) { package in
@@ -898,6 +898,7 @@ private struct EffectComparisonPreview: View {
 
 private struct InstalledEffectPackageLibraryPanel: View {
     let packages: [CompiledEffectPackage]
+    let errorMessage: String?
     let onImport: () -> Void
     let onAdd: (CompiledEffectPackage) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -905,6 +906,10 @@ private struct InstalledEffectPackageLibraryPanel: View {
     var body: some View {
         NavigationView {
             List {
+                if let errorMessage {
+                    Text(errorMessage).font(.system(size: 11)).foregroundStyle(AetherTheme.warning)
+                        .padding(.vertical, 8).listRowBackground(AetherTheme.surface)
+                }
                 if packages.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("No installed packages").font(.system(size: 14, weight: .semibold))
