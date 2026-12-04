@@ -12,6 +12,7 @@ struct EditorPreviewCanvas: View {
     var cachedFrame: CVPixelBuffer? = nil
     var cachedImage: UIImage? = nil
     var compositionFrame: UIImage? = nil
+    var textStyle: TimelineTextStyle? = nil
     @Binding var scale: Double
     var isScaleLocked: Bool = false
     var showGrid: Bool = false
@@ -100,10 +101,12 @@ struct EditorPreviewCanvas: View {
             if let shape = asset.shape { TimelineShapePreview(shape: shape) }
             else { mediaUnavailable }
         case .text:
+            let style = textStyle ?? TimelineTextStyle()
             Text(asset.textContent ?? asset.originalName)
-                .font(.system(size: 36, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
+                .font(.system(size: CGFloat(style.fontSize), weight: style.isBold ? .bold : .regular, design: .rounded))
+                .italic(style.isItalic)
+                .foregroundStyle(Color(hex: style.colorHex))
+                .multilineTextAlignment(style.alignment == .left ? .leading : style.alignment == .right ? .trailing : .center)
                 .padding(24)
         case .audio:
             VStack(spacing: 14) {

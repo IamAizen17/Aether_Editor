@@ -341,7 +341,7 @@ struct EditorWorkspaceView: View {
                     .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 10)
 
                     Spacer(minLength: 8)
-                    EditorPreviewCanvas(project: project, selectedAsset: layerHidden ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+                    EditorPreviewCanvas(project: project, selectedAsset: layerHidden ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, showGrid: showGrid)
                         .padding(.horizontal, 18)
                         .frame(maxHeight: .infinity)
                     Spacer(minLength: 12)

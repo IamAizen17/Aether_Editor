@@ -185,7 +185,7 @@ struct TimelineEffect: Codable, Identifiable, Equatable {
     }
 }
 
-enum TimelineTextAlignment: String, Codable, CaseIterable {
+enum TimelineTextAlignment: String, Codable, CaseIterable, Hashable {
     case left
     case center
     case right
