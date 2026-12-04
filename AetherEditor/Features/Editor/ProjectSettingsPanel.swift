@@ -1,5 +1,13 @@
 import SwiftUI
 
+private struct PreviewQualityOption: Identifiable {
+    let name: String
+    let symbol: String
+    let detail: String
+    let performance: String
+    var id: String { name }
+}
+
 private enum ProjectSettingsTab: String, CaseIterable, Identifiable {
     case format = "Format"
     case preview = "Preview"
@@ -172,7 +180,7 @@ struct ProjectSettingsPanel: View {
         VStack(alignment: .leading, spacing: 18) {
             sectionTitle("PREVIEW QUALITY")
             VStack(spacing: 8) {
-                ForEach(previewQualityOptions, id: \.name) { option in
+                ForEach(previewQualityOptions) { option in
                     Button { project.previewSettings.quality = option.name } label: {
                         HStack(spacing: 12) {
                             Image(systemName: option.symbol)
@@ -239,13 +247,13 @@ struct ProjectSettingsPanel: View {
         }
     }
 
-    private var previewQualityOptions: [(name: String, symbol: String, detail: String, performance: String)] {
+    private var previewQualityOptions: [PreviewQualityOption] {
         [
-            ("Auto", "sparkles", "Automatically chooses a preview resolution when adaptive rendering is available.", "Designed to balance detail and responsiveness"),
-            ("Full", "viewfinder", "Targets 100% of the composition width and height.", "Maximum preview detail · Highest GPU and memory demand"),
-            ("Half", "circle.lefthalf.filled", "Targets 50% width and height, or 25% of the total pixels.", "Balanced preview workload"),
-            ("Quarter", "square.inset.filled", "Targets 25% width and height, or 6.25% of the total pixels.", "Lower workload for demanding compositions"),
-            ("Eighth", "square.dashed", "Targets 12.5% width and height, or about 1.56% of the total pixels.", "Lowest preview workload · Least detail")
+            PreviewQualityOption(name: "Auto", symbol: "sparkles", detail: "Automatically chooses a preview resolution when adaptive rendering is available.", performance: "Designed to balance detail and responsiveness"),
+            PreviewQualityOption(name: "Full", symbol: "viewfinder", detail: "Targets 100% of the composition width and height.", performance: "Maximum preview detail · Highest GPU and memory demand"),
+            PreviewQualityOption(name: "Half", symbol: "circle.lefthalf.filled", detail: "Targets 50% width and height, or 25% of the total pixels.", performance: "Balanced preview workload"),
+            PreviewQualityOption(name: "Quarter", symbol: "square.inset.filled", detail: "Targets 25% width and height, or 6.25% of the total pixels.", performance: "Lower workload for demanding compositions"),
+            PreviewQualityOption(name: "Eighth", symbol: "square.dashed", detail: "Targets 12.5% width and height, or about 1.56% of the total pixels.", performance: "Lowest preview workload · Least detail")
         ]
     }
 
