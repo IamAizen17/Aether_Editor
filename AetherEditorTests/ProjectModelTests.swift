@@ -84,9 +84,9 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertGreaterThan(newestShape.trackIndex, importedMedia.trackIndex)
     }
 
-    func testShapeLibraryDefinesTwentyTwoPrimitives() {
-        XCTAssertEqual(TimelineShapeKind.allCases.count, 22)
-        XCTAssertEqual(Set(TimelineShapeKind.allCases.map(\.title)).count, 22)
+    func testShapeLibraryDefinesTwentyThreePrimitives() {
+        XCTAssertEqual(TimelineShapeKind.allCases.count, 23)
+        XCTAssertEqual(Set(TimelineShapeKind.allCases.map(\.title)).count, 23)
     }
 
     func testLayerPresetStoreSavesLoadsAndDeletesPresets() throws {
