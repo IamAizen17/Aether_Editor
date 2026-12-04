@@ -894,23 +894,26 @@ enum TimelineGraphEngine {
         })
         let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
         var mediaLayers: [TimelineLayer] = []
+        var nextTrackIndex = (root.layers.map(\.trackIndex).max() ?? -1) + 1
 
-        for (index, asset) in project.media.enumerated() where !nestedMediaIDs.contains(asset.id) {
+        for asset in project.media where !nestedMediaIDs.contains(asset.id) {
             let assetClips = (groupedClips[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
             let start = assetClips.map(\.startFrame).min() ?? 0
             let end = assetClips.map(\.endFrame).max() ?? max(root.durationFrames, 1)
-            var layer = existing[asset.id] ?? TimelineLayer(
+            let existingLayer = existing[asset.id]
+            var layer = existingLayer ?? TimelineLayer(
                 id: asset.id,
                 name: asset.originalName,
-                trackIndex: index,
+                trackIndex: nextTrackIndex,
                 source: .media,
                 sourceMediaID: asset.id,
                 clips: assetClips,
                 startFrame: start,
                 durationFrames: max(end - start, 1)
             )
+            if existingLayer == nil { nextTrackIndex += 1 }
             layer.name = asset.originalName
-            layer.trackIndex = index
+            layer.trackIndex = existingLayer?.trackIndex ?? (nextTrackIndex - 1)
             layer.clips = assetClips
             layer.startFrame = start
             layer.durationFrames = max(end - start, 1)
