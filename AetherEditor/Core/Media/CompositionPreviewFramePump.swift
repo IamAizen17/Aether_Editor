@@ -12,7 +12,7 @@ final class CompositionPreviewFramePump {
     }
 
     private var tasks: [UUID: Task<Void, Never>] = [:]
-    private var activeFrames: Set<Int> = []
+    private var activeFrames: Set<String> = []
     private var pendingRequest: Request?
     private var generation = UUID()
     private(set) var droppedFrameCount = 0
@@ -25,7 +25,8 @@ final class CompositionPreviewFramePump {
         operation: @escaping @MainActor (Int, UUID) async -> Void
     ) {
         let normalizedFrame = max(frame, 0)
-        guard !activeFrames.contains(normalizedFrame),
+        let activeKey = frameKey(normalizedFrame, generation: generation)
+        guard !activeFrames.contains(activeKey),
               pendingRequest?.frame != normalizedFrame else { return }
         if pendingRequest != nil {
             droppedFrameCount += 1
@@ -50,15 +51,20 @@ final class CompositionPreviewFramePump {
         generation == candidate
     }
 
+    private func frameKey(_ frame: Int, generation: UUID) -> String {
+        "\(generation.uuidString):\(frame)"
+    }
+
     private func drain() {
         while tasks.count < Self.maxInFlight, let request = pendingRequest {
             pendingRequest = nil
             let taskID = UUID()
-            activeFrames.insert(request.frame)
+            let activeKey = frameKey(request.frame, generation: request.generation)
+            activeFrames.insert(activeKey)
             let task = Task { @MainActor [weak self] in
                 await request.operation(request.frame, request.generation)
                 guard let self else { return }
-                self.activeFrames.remove(request.frame)
+                self.activeFrames.remove(activeKey)
                 self.tasks.removeValue(forKey: taskID)
                 self.drain()
             }

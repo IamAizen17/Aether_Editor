@@ -1285,8 +1285,7 @@ struct EditorWorkspaceView: View {
         let identityKey = activeCompositionPreviewIdentityKey
         let solo = soloLayerID
         let hidden = hiddenLayerID
-        compositionPreviewPump.submit(frame: currentFrame) { [weak self] frameToLoad, generation in
-            guard let self else { return }
+        compositionPreviewPump.submit(frame: currentFrame) { frameToLoad, generation in
             await self.loadCompositionPreviewFrame(
                 frameToLoad,
                 generation: generation,
@@ -2129,6 +2128,8 @@ struct EditorWorkspaceView: View {
     }
 
     private func scrubTimeline(to seconds: Double) {
+        compositionPreviewPump.cancelAll()
+        frameCompositor.cancelActiveRender()
         playbackDriver.pause()
         player?.pause()
         isPlaying = false
