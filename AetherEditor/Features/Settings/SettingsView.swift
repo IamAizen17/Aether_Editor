@@ -17,7 +17,6 @@ struct SettingsView: View {
     @AppStorage("aether.defaults.background") private var background = "#080B0C"
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
-    @AppStorage("aether.app.language") private var language = "system"
     @AppStorage("aether.theme") private var theme = "Aether Default"
     @AppStorage("aether.theme.background") private var customThemeBackground = "#080B0C"
     @AppStorage("aether.theme.surface") private var customThemeSurface = "#131719"
@@ -133,15 +132,11 @@ struct SettingsView: View {
                 }
 
                 section("PREFERENCES", "Application-level display preferences.") {
-                    Picker("App Language", selection: $language) {
-                        Text("System Default").tag("system")
-                        Text("English").tag("en")
-                        Text("French").tag("fr")
-                        Text("Spanish").tag("es")
-                        Text("Portuguese").tag("pt")
-                        Text("Arabic").tag("ar")
-                        Text("Japanese").tag("ja")
-                    }.tint(AetherTheme.accent)
+                    settingRow("Interface Language", detail: "English is the currently supported interface language.") {
+                        Text("English")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AetherTheme.secondaryText)
+                    }
                 }
 
 
