@@ -78,7 +78,10 @@ final class PreviewFrameCache: ObservableObject {
     func image(projectID: UUID, mediaID: UUID, sourceFrame: Int, renderSize: CGSize = CGSize(width: 540, height: 540)) async -> UIImage? {
         let size = normalizedRenderSize(renderSize)
         let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: sourceFrame, renderSize: size)
-        if let image = memory.object(forKey: key as NSString) { return image }
+        if let image = memory.object(forKey: key as NSString) {
+            touchMemoryKey(key)
+            return image
+        }
         guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: sourceFrame, renderSize: size) else { return nil }
         let image = await Self.decodeImage(at: url, priority: .userInitiated)
         guard let image else { return nil }
@@ -113,7 +116,9 @@ final class PreviewFrameCache: ObservableObject {
     ) -> UIImage? {
         let size = normalizedRenderSize(renderSize)
         let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: sourceFrame, renderSize: size)
-        return memory.object(forKey: key as NSString)
+        let image = memory.object(forKey: key as NSString)
+        if image != nil { touchMemoryKey(key) }
+        return image
     }
 
     func retainMediaFrames(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>, pruneDisk: Bool = true) async {
@@ -494,6 +499,9 @@ final class PreviewFrameCache: ObservableObject {
         memory.removeAllObjects()
         memoryCosts.removeAll()
         memoryAccessOrder.removeAll()
+        mediaFrameKeys.removeAll()
+        precompositionFrameKeys.removeAll()
+        precompositionFrameIndex.removeAll()
     }
 
     func updateMemoryBudget(bytes: Int) {
@@ -516,12 +524,16 @@ final class PreviewFrameCache: ObservableObject {
         }
     }
 
+    private func touchMemoryKey(_ key: String) {
+        memoryAccessOrder.removeAll { $0 == key }
+        memoryAccessOrder.append(key)
+    }
+
     private func cacheMemory(_ image: UIImage, forKey key: String) {
         let cost = imageCost(image)
         memory.setObject(image, forKey: key as NSString, cost: cost)
         memoryCosts[key] = cost
-        memoryAccessOrder.removeAll { $0 == key }
-        memoryAccessOrder.append(key)
+        touchMemoryKey(key)
     }
 
     private func removeMemoryObject(forKey key: String) {
