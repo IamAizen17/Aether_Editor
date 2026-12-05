@@ -455,7 +455,7 @@ final class PreviewFrameCache: ObservableObject {
     }
 
     func waitForPendingWrites() async {
-        let pending = diskWriteTasks.values.map(\.task)
+        let pending = diskWriteTasks.values.map { $0.task }
         for task in pending {
             _ = await task.value
         }
