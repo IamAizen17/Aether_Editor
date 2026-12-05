@@ -364,7 +364,12 @@ final class TimelineFrameCompositor {
                 keyframes: reference.keyframes ?? [],
                 atFrame: frame
             )
-            return PackageEffectNode(package: package, parameterOverrides: parameterOverrides, typedParameterOverrides: reference.typedParameters ?? [:])
+            return PackageEffectNode(package: package, parameterOverrides: parameterOverrides, typedParameterOverrides: EffectShaderABIV2.evaluatedValues(
+                    definitions: package.manifest.typedParameters ?? [],
+                    baseValues: reference.typedParameters ?? [:],
+                    keyframes: reference.keyframes ?? [],
+                    atFrame: frame
+                ))
         }
     }
 

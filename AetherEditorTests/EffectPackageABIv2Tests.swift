@@ -52,6 +52,35 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertNoThrow(try EffectPackageValidator.validate(manifest: manifest, shaderSource: validV2Shader))
     }
 
+    func testTypedParameterKeyframesInterpolateAndHoldDiscreteValues() {
+        let definitions = [
+            EffectPackageTypedParameter(
+                key: "amount", title: "Amount", type: .float, defaultValue: .float(0),
+                minimum: 0, maximum: 1, step: 0.01, unit: nil, animatable: true,
+                interpolation: .linear, group: nil, options: nil
+            ),
+            EffectPackageTypedParameter(
+                key: "enabled", title: "Enabled", type: .boolean, defaultValue: .boolean(false),
+                minimum: nil, maximum: nil, step: nil, unit: nil, animatable: true,
+                interpolation: .hold, group: nil, options: nil
+            )
+        ]
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "amount", values: [0], interpolation: .linear),
+            TimelineKeyframe(frame: 10, property: "amount", values: [1], interpolation: .linear),
+            TimelineKeyframe(frame: 0, property: "enabled", values: [0], interpolation: .linear),
+            TimelineKeyframe(frame: 10, property: "enabled", values: [1], interpolation: .linear)
+        ]
+        let values = EffectShaderABIV2.evaluatedValues(
+            definitions: definitions,
+            baseValues: ["amount": .float(0), "enabled": .boolean(false)],
+            keyframes: keyframes,
+            atFrame: 5
+        )
+        XCTAssertEqual(values["amount"]?.components?.first ?? -1, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(values["enabled"]?.boolean, false)
+    }
+
     func testLegacyPackageEffectDecodesWithoutTypedValues() throws {
         let json = """
         {

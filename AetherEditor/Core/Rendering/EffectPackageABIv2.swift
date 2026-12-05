@@ -148,6 +148,70 @@ enum EffectShaderABIV2 {
         if pathData.isEmpty { var zero = SIMD2<Float>(repeating: 0); withUnsafeBytes(of: &zero) { pathData.append(contentsOf: $0) } }
         return .init(records: recordData, pathPoints: pathData)
     }
+    static func evaluatedValues(
+        definitions: [EffectPackageTypedParameter],
+        baseValues: [String: EffectParameterValue],
+        keyframes: [TimelineKeyframe],
+        atFrame frame: Int
+    ) -> [String: EffectParameterValue] {
+        var result = baseValues
+        for definition in definitions where definition.supportsAnimation && definition.type.isShaderValue {
+            guard let base = baseValues[definition.key] ?? definition.defaultValue else { continue }
+            let fallback: [Double]
+            switch definition.type {
+            case .float, .angle, .color, .point, .point3D:
+                fallback = base.components ?? []
+            case .integer:
+                fallback = [Double(base.integer ?? 0)]
+            case .boolean:
+                fallback = [base.boolean == true ? 1 : 0]
+            case .enumeration:
+                guard let index = definition.options?.firstIndex(where: { $0.id == base.string }) else { continue }
+                fallback = [Double(index)]
+            case .path:
+                fallback = (base.points ?? []).flatMap { $0 }
+            case .layer, .group, .button:
+                continue
+            }
+            guard !fallback.isEmpty else { continue }
+            let propertyFrames = keyframes.filter { $0.property == definition.key }
+            guard !propertyFrames.isEmpty else { continue }
+            let discrete = definition.type == .boolean || definition.type == .enumeration
+            let frames = discrete ? propertyFrames.map {
+                TimelineKeyframe(frame: $0.frame, property: $0.property, values: $0.values, interpolation: .hold)
+            } : propertyFrames
+            let values = TimelineGraphEngine.evaluate(
+                keyframes: frames,
+                property: definition.key,
+                at: max(frame, 0),
+                fallback: fallback
+            )
+            guard values.count == fallback.count, values.allSatisfy(\.isFinite) else { continue }
+            switch definition.type {
+            case .float: result[definition.key] = .float(values[0])
+            case .angle: result[definition.key] = .angle(values[0])
+            case .integer:
+                let bounded = min(max(values[0].rounded(), -2_147_483_648), 2_147_483_647)
+                result[definition.key] = .integer(Int(bounded))
+            case .boolean: result[definition.key] = .boolean(values[0] >= 0.5)
+            case .enumeration:
+                let options = definition.options ?? []
+                guard !options.isEmpty else { continue }
+                let index = min(max(Int(values[0].rounded()), 0), options.count - 1)
+                result[definition.key] = .enumeration(options[index].id)
+            case .color: result[definition.key] = .init(type: .color, components: values)
+            case .point: result[definition.key] = .init(type: .point, components: values)
+            case .point3D: result[definition.key] = .init(type: .point3D, components: values)
+            case .path:
+                guard values.count.isMultiple(of: 2) else { continue }
+                let points = stride(from: 0, to: values.count, by: 2).map { [values[$0], values[$0 + 1]] }
+                result[definition.key] = .path(points)
+            case .layer, .group, .button: break
+            }
+        }
+        return result
+    }
+
     static func stableHash(_ value: String) -> UInt32 {
         value.utf8.reduce(UInt32(2166136261)) { ($0 ^ UInt32($1)) &* 16777619 }
     }

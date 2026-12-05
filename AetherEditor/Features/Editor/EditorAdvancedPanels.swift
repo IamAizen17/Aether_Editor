@@ -1107,168 +1107,264 @@ struct EffectsPanel: View {
         effect: TimelinePackageEffect,
         package: CompiledEffectPackage
     ) -> some View {
-        let current = effect.typedParameters?[parameter.key] ?? parameter.defaultValue
-        switch parameter.type {
-        case .group:
-            Text(parameter.title.uppercased())
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundStyle(AetherTheme.primaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 5)
-        case .button:
-            Button {
-                updatePackage(effect.id) { instance in
-                    var values = instance.typedParameters ?? [:]
-                    for item in package.manifest.typedParameters ?? [] where item.group == parameter.group {
-                        if let value = item.defaultValue { values[item.key] = value }
-                    }
-                    instance.typedParameters = values
-                }
-            } label: {
-                Label(parameter.title, systemImage: "arrow.counterclockwise")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(AetherTheme.primaryText)
-                    .frame(maxWidth: .infinity)
-                    .padding(11)
-                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-            }
-            .buttonStyle(.plain)
-        case .float, .angle, .integer:
-            let fallback = current?.components?.first ?? Double(current?.integer ?? 0)
-            let lower = parameter.minimum ?? (fallback - 100)
-            let upper = parameter.maximum ?? (fallback + 100)
-            let definition = EffectParameterDefinition(
-                key: parameter.key,
-                title: parameter.title,
-                range: min(lower, upper - 0.0001)...max(upper, lower + 0.0001),
-                step: parameter.step ?? (parameter.type == .integer ? 1 : 0.01),
-                suffix: parameter.unit ?? (parameter.type == .angle ? "°" : "")
-            )
-            EffectParameterControl(parameter: definition, value: fallback) { value in
-                let typed: EffectParameterValue = parameter.type == .integer
-                    ? .integer(Int(value.rounded()))
-                    : parameter.type == .angle ? .angle(value) : .float(value)
-                setTypedPackageParameter(effect.id, key: parameter.key, value: typed)
-            }
-        case .boolean:
-            Toggle(parameter.title, isOn: Binding(
-                get: { current?.boolean ?? false },
-                set: { setTypedPackageParameter(effect.id, key: parameter.key, value: .boolean($0)) }
-            ))
-            .font(.system(size: 11, weight: .semibold))
-            .tint(AetherTheme.accent)
-            .padding(12)
-            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-        case .enumeration:
-            Picker(parameter.title, selection: Binding(
-                get: { current?.string ?? parameter.options?.first?.id ?? "" },
-                set: { setTypedPackageParameter(effect.id, key: parameter.key, value: .enumeration($0)) }
-            )) {
-                ForEach(parameter.options ?? []) { option in
-                    Text(option.title).tag(option.id)
-                }
-            }
-            .pickerStyle(.menu)
-            .tint(AetherTheme.accent)
-            .padding(10)
-            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-        case .color:
-            let components = current?.components ?? [1, 1, 1, 1]
-            ColorPicker(parameter.title, selection: Binding(
-                get: { Color(.sRGB, red: components[0], green: components[1], blue: components[2], opacity: components[3]) },
-                set: { color in
-                    let uiColor = UIColor(color)
-                    var red: CGFloat = 1, green: CGFloat = 1, blue: CGFloat = 1, alpha: CGFloat = 1
-                    uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-                    setTypedPackageParameter(effect.id, key: parameter.key, value: .color(Double(red), Double(green), Double(blue), Double(alpha)))
-                }
-            ))
-            .font(.system(size: 11, weight: .semibold))
-            .padding(12)
-            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-        case .point, .point3D:
-            let components = current?.components ?? (parameter.type == .point ? [0, 0] : [0, 0, 0])
-            HStack(spacing: 8) {
-                Text(parameter.title).font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                ForEach(components.indices, id: \.self) { index in
-                    TextField(["X", "Y", "Z"][index], value: Binding(
-                        get: { (current?.components ?? components)[index] },
-                        set: { value in
-                            var next = current?.components ?? components
-                            next[index] = value
-                            let typed = parameter.type == .point ? EffectParameterValue.point(next[0], next[1]) : EffectParameterValue.point3D(next[0], next[1], next[2])
-                            setTypedPackageParameter(effect.id, key: parameter.key, value: typed)
+        let evaluated = EffectShaderABIV2.evaluatedValues(
+            definitions: package.manifest.typedParameters ?? [],
+            baseValues: effect.typedParameters ?? [:],
+            keyframes: effect.keyframes ?? [],
+            atFrame: currentFrame
+        )
+        let current = evaluated[parameter.key] ?? parameter.defaultValue
+        VStack(alignment: .leading, spacing: 8) {
+            Group {
+                switch parameter.type {
+                case .group:
+                    Text(parameter.title.uppercased())
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 5)
+                case .button:
+                    Button {
+                        updatePackage(effect.id) { instance in
+                            var values = instance.typedParameters ?? [:]
+                            for item in package.manifest.typedParameters ?? [] where item.group == parameter.group {
+                                if let value = item.defaultValue { values[item.key] = value }
+                            }
+                            instance.typedParameters = values
                         }
-                    ), format: .number.precision(.fractionLength(0...2)))
-                    .keyboardType(.decimalPad)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .padding(10)
-            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-        case .path:
-            let points = current?.points ?? []
-            VStack(alignment: .leading, spacing: 8) {
-                Text(parameter.title).font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                ForEach(points.indices, id: \.self) { index in
+                    } label: {
+                        Label(parameter.title, systemImage: "arrow.counterclockwise")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(11)
+                            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                case .float, .angle, .integer:
+                    let fallback = current?.components?.first ?? Double(current?.integer ?? 0)
+                    let lower = parameter.minimum ?? (fallback - 100)
+                    let upper = parameter.maximum ?? (fallback + 100)
+                    let definition = EffectParameterDefinition(
+                        key: parameter.key,
+                        title: parameter.title,
+                        range: min(lower, upper - 0.0001)...max(upper, lower + 0.0001),
+                        step: parameter.step ?? (parameter.type == .integer ? 1 : 0.01),
+                        suffix: parameter.unit ?? (parameter.type == .angle ? "°" : "")
+                    )
+                    EffectParameterControl(parameter: definition, value: fallback) { value in
+                        let typed: EffectParameterValue = parameter.type == .integer
+                            ? .integer(Int(value.rounded()))
+                            : parameter.type == .angle ? .angle(value) : .float(value)
+                        setTypedPackageParameter(effect.id, parameter: parameter, value: typed, atFrame: currentFrame)
+                    }
+                case .boolean:
+                    Toggle(parameter.title, isOn: Binding(
+                        get: { current?.boolean ?? false },
+                        set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .boolean($0), atFrame: currentFrame) }
+                    ))
+                    .font(.system(size: 11, weight: .semibold))
+                    .tint(AetherTheme.accent)
+                    .padding(12)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                case .enumeration:
+                    Picker(parameter.title, selection: Binding(
+                        get: { current?.string ?? parameter.options?.first?.id ?? "" },
+                        set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .enumeration($0), atFrame: currentFrame) }
+                    )) {
+                        ForEach(parameter.options ?? []) { option in
+                            Text(option.title).tag(option.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(AetherTheme.accent)
+                    .padding(10)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                case .color:
+                    let components = current?.components ?? [1, 1, 1, 1]
+                    ColorPicker(parameter.title, selection: Binding(
+                        get: { Color(.sRGB, red: components[0], green: components[1], blue: components[2], opacity: components[3]) },
+                        set: { color in
+                            let uiColor = UIColor(color)
+                            var red: CGFloat = 1, green: CGFloat = 1, blue: CGFloat = 1, alpha: CGFloat = 1
+                            uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                            setTypedPackageParameter(effect.id, parameter: parameter, value: .color(Double(red), Double(green), Double(blue), Double(alpha)), atFrame: currentFrame)
+                        }
+                    ))
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(12)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                case .point, .point3D:
+                    let components = current?.components ?? (parameter.type == .point ? [0, 0] : [0, 0, 0])
                     HStack(spacing: 8) {
-                        Text("#\(index + 1)").font(.system(size: 9, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
-                        TextField("X", value: Binding(
-                            get: { points[index][0] },
-                            set: { value in var next = current?.points ?? points; next[index][0] = value; setTypedPackageParameter(effect.id, key: parameter.key, value: .path(next)) }
-                        ), format: .number.precision(.fractionLength(0...3)))
-                        .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                        TextField("Y", value: Binding(
-                            get: { points[index][1] },
-                            set: { value in var next = current?.points ?? points; next[index][1] = value; setTypedPackageParameter(effect.id, key: parameter.key, value: .path(next)) }
-                        ), format: .number.precision(.fractionLength(0...3)))
-                        .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                        Text(parameter.title).font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                        ForEach(components.indices, id: \.self) { index in
+                            TextField(["X", "Y", "Z"][index], value: Binding(
+                                get: { (current?.components ?? components)[index] },
+                                set: { value in
+                                    var next = current?.components ?? components
+                                    next[index] = value
+                                    let typed = parameter.type == .point ? EffectParameterValue.point(next[0], next[1]) : EffectParameterValue.point3D(next[0], next[1], next[2])
+                                    setTypedPackageParameter(effect.id, parameter: parameter, value: typed, atFrame: currentFrame)
+                                }
+                            ), format: .number.precision(.fractionLength(0...2)))
+                            .keyboardType(.decimalPad)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: .infinity)
+                        }
                     }
+                    .padding(10)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                case .path:
+                    let points = current?.points ?? []
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(parameter.title).font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                        ForEach(points.indices, id: \.self) { index in
+                            HStack(spacing: 8) {
+                                Text("#\(index + 1)").font(.system(size: 9, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
+                                TextField("X", value: Binding(
+                                    get: { points[index][0] },
+                                    set: { value in var next = current?.points ?? points; next[index][0] = value; setTypedPackageParameter(effect.id, parameter: parameter, value: .path(next), atFrame: currentFrame) }
+                                ), format: .number.precision(.fractionLength(0...3)))
+                                .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                                TextField("Y", value: Binding(
+                                    get: { points[index][1] },
+                                    set: { value in var next = current?.points ?? points; next[index][1] = value; setTypedPackageParameter(effect.id, parameter: parameter, value: .path(next), atFrame: currentFrame) }
+                                ), format: .number.precision(.fractionLength(0...3)))
+                                .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                            }
+                        }
+                        HStack {
+                            Button("Add Point") {
+                                guard points.count < EffectShaderABIV2.maximumPathPoints else { return }
+                                var next = points
+                                next.append(next.last ?? [0, 0])
+                                setTypedPackageParameter(effect.id, parameter: parameter, value: .path(next), atFrame: currentFrame)
+                            }
+                            .disabled(points.count >= EffectShaderABIV2.maximumPathPoints)
+                            Button("Remove Last") {
+                                guard !points.isEmpty else { return }
+                                var next = points
+                                next.removeLast()
+                                setTypedPackageParameter(effect.id, parameter: parameter, value: .path(next), atFrame: currentFrame)
+                            }
+                            .disabled(points.isEmpty)
+                        }
+                        .font(.system(size: 9, weight: .semibold))
+                        .tint(AetherTheme.accent)
+                    }
+                    .padding(12)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                case .layer:
+                    Picker(parameter.title, selection: Binding(
+                        get: { current?.string ?? "" },
+                        set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .layer($0.isEmpty ? nil : $0), atFrame: currentFrame) }
+                    )) {
+                        Text("None").tag("")
+                        ForEach(availableLayers) { layer in
+                            Text(layer.name).tag(layer.id.uuidString)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(AetherTheme.accent)
+                    .padding(10)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                 }
+            }
+            if parameter.supportsAnimation && parameter.type != .layer && parameter.type != .group && parameter.type != .button {
                 HStack {
-                    Button("Add Point") {
-                        guard points.count < EffectShaderABIV2.maximumPathPoints else { return }
-                        var next = points
-                        next.append(next.last ?? [0, 0])
-                        setTypedPackageParameter(effect.id, key: parameter.key, value: .path(next))
+                    Spacer()
+                    Button {
+                        toggleTypedPackageKeyframe(effect, parameter: parameter, package: package, atFrame: currentFrame)
+                    } label: {
+                        Label(
+                            effect.keyframes?.contains(where: { $0.property == parameter.key && $0.frame == currentFrame }) == true ? "Keyframed" : "Add Keyframe",
+                            systemImage: effect.keyframes?.contains(where: { $0.property == parameter.key && $0.frame == currentFrame }) == true ? "diamond.fill" : "diamond"
+                        )
+                        .font(.system(size: 9, weight: .semibold))
                     }
-                    .disabled(points.count >= EffectShaderABIV2.maximumPathPoints)
-                    Button("Remove Last") {
-                        guard !points.isEmpty else { return }
-                        var next = points
-                        next.removeLast()
-                        setTypedPackageParameter(effect.id, key: parameter.key, value: .path(next))
-                    }
-                    .disabled(points.isEmpty)
-                }
-                .font(.system(size: 9, weight: .semibold))
-                .tint(AetherTheme.accent)
-            }
-            .padding(12)
-            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-        case .layer:
-            Picker(parameter.title, selection: Binding(
-                get: { current?.string ?? "" },
-                set: { setTypedPackageParameter(effect.id, key: parameter.key, value: .layer($0.isEmpty ? nil : $0)) }
-            )) {
-                Text("None").tag("")
-                ForEach(availableLayers) { layer in
-                    Text(layer.name).tag(layer.id.uuidString)
+                    .buttonStyle(.plain)
+                    .tint(AetherTheme.accent)
                 }
             }
-            .pickerStyle(.menu)
-            .tint(AetherTheme.accent)
-            .padding(10)
-            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
         }
     }
 
-    private func setTypedPackageParameter(_ id: UUID, key: String, value: EffectParameterValue) {
+    private func typedKeyframeComponents(_ value: EffectParameterValue, parameter: EffectPackageTypedParameter) -> [Double] {
+        switch parameter.type {
+        case .float, .angle, .color, .point, .point3D:
+            return value.components ?? []
+        case .integer:
+            return [Double(value.integer ?? 0)]
+        case .boolean:
+            return [value.boolean == true ? 1 : 0]
+        case .enumeration:
+            guard let index = parameter.options?.firstIndex(where: { $0.id == value.string }) else { return [] }
+            return [Double(index)]
+        case .path:
+            return (value.points ?? []).flatMap { $0 }
+        case .layer, .group, .button:
+            return []
+        }
+    }
+
+    private func setTypedPackageParameter(
+        _ id: UUID,
+        parameter: EffectPackageTypedParameter,
+        value: EffectParameterValue,
+        atFrame frame: Int
+    ) {
         updatePackage(id) { effect in
-            var values = effect.typedParameters ?? [:]
-            values[key] = value
-            effect.typedParameters = values
+            if parameter.supportsAnimation, effect.keyframes?.contains(where: { $0.property == parameter.key }) == true {
+                let components = typedKeyframeComponents(value, parameter: parameter)
+                guard !components.isEmpty else { return }
+                let discrete = parameter.type == .boolean || parameter.type == .enumeration
+                effect.keyframes = TimelineGraphEngine.addKeyframe(
+                    effect.keyframes ?? [],
+                    property: parameter.key,
+                    frame: frame,
+                    values: components,
+                    interpolation: parameter.interpolation ?? (discrete ? .hold : .linear)
+                )
+            } else {
+                var values = effect.typedParameters ?? [:]
+                values[parameter.key] = value
+                effect.typedParameters = values
+            }
+        }
+    }
+
+    private func toggleTypedPackageKeyframe(
+        _ effect: TimelinePackageEffect,
+        parameter: EffectPackageTypedParameter,
+        package: CompiledEffectPackage,
+        atFrame frame: Int
+    ) {
+        updatePackage(effect.id) { instance in
+            var keyframes = instance.keyframes ?? []
+            if let index = keyframes.firstIndex(where: { $0.property == parameter.key && $0.frame == frame }) {
+                keyframes.remove(at: index)
+            } else {
+                let evaluated = EffectShaderABIV2.evaluatedValues(
+                    definitions: package.manifest.typedParameters ?? [],
+                    baseValues: instance.typedParameters ?? [:],
+                    keyframes: keyframes,
+                    atFrame: frame
+                )
+                let value = evaluated[parameter.key] ?? parameter.defaultValue
+                guard let value else { return }
+                let components = typedKeyframeComponents(value, parameter: parameter)
+                guard !components.isEmpty else { return }
+                let discrete = parameter.type == .boolean || parameter.type == .enumeration
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: parameter.key,
+                    frame: frame,
+                    values: components,
+                    interpolation: parameter.interpolation ?? (discrete ? .hold : .linear)
+                )
+            }
+            instance.keyframes = keyframes.isEmpty ? nil : keyframes
         }
     }
 
