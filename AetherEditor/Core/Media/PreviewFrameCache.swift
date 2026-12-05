@@ -29,7 +29,7 @@ final class PreviewFrameCache: ObservableObject {
 
     private let memory = NSCache<NSString, UIImage>()
     private var prefetchTask: Task<Void, Never>?
-    private var diskWriteTasks: [String: (projectID: UUID, task: Task<Void, Never>)] = [:]
+    private var diskWriteTasks: [String: (projectID: UUID, writeID: UUID, task: Task<Void, Never>)] = [:]
     private var activeProjectID: UUID?
     private var memoryWarningObserver: NSObjectProtocol?
     private var mediaFrameKeys: [String: (projectID: UUID, mediaID: UUID, frame: Int)] = [:]
@@ -178,6 +178,7 @@ final class PreviewFrameCache: ObservableObject {
 
         guard persistToDisk else { return }
         diskWriteTasks[key]?.task.cancel()
+        let writeID = UUID()
         let writeTask = Task.detached(priority: .utility) { [weak self] in
             let saved = autoreleasepool {
                 guard !Task.isCancelled, let data = image.jpegData(compressionQuality: 0.82) else { return false }
@@ -190,12 +191,12 @@ final class PreviewFrameCache: ObservableObject {
                 }
             }
             await MainActor.run {
-                guard let self else { return }
+                guard let self, self.diskWriteTasks[key]?.writeID == writeID else { return }
                 self.diskWriteTasks.removeValue(forKey: key)
                 if saved { self.cachedFrameCount += 1 }
             }
         }
-        diskWriteTasks[key] = (projectID, writeTask)
+        diskWriteTasks[key] = (projectID, writeID, writeTask)
     }
 
     func cachedPrecompositionFrame(
@@ -480,6 +481,7 @@ final class PreviewFrameCache: ObservableObject {
               let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize) else { return }
 
         diskWriteTasks[key]?.task.cancel()
+        let writeID = UUID()
         let writeTask = Task.detached(priority: .utility) { [weak self] in
             let saved = autoreleasepool {
                 guard !Task.isCancelled, let data = image.jpegData(compressionQuality: 0.80),
