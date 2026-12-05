@@ -121,6 +121,7 @@ struct CompositionExportPanel: View {
     @State private var lastProgress = 0.0
     @State private var smoothedSecondsPerProgress: Double?
     @State private var renderClock = Date()
+    @State private var availableStorageBytes: Int64?
 
     private let resolutions = ["Original", "480p", "720p", "1080p", "1440p", "2160p"]
     private let qualities = ["Low", "Medium", "High", "Ultra"]
@@ -175,6 +176,9 @@ struct CompositionExportPanel: View {
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(service.isExporting)
         .onChange(of: service.progress, perform: updateRenderEstimate)
+        .task {
+            await refreshAvailableStorage()
+        }
         .task(id: service.isExporting || queueService.isWorking) {
             while service.isExporting || queueService.isWorking {
                 renderClock = Date()
@@ -466,15 +470,22 @@ struct CompositionExportPanel: View {
         .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 15))
     }
 
-    private var availableStorageBytes: Int64? {
-        try? URL(fileURLWithPath: NSHomeDirectory())
-            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            .volumeAvailableCapacityForImportantUsage
-    }
-
     private var availableStorageLabel: String {
         guard let availableStorageBytes else { return "Unavailable" }
         return ByteCountFormatter.string(fromByteCount: availableStorageBytes, countStyle: .file)
+    }
+
+    private func refreshAvailableStorage() async {
+        let capacity = await Task.detached(priority: .utility) { () -> Int64? in
+            do {
+                return try URL(fileURLWithPath: NSHomeDirectory())
+                    .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+                    .volumeAvailableCapacityForImportantUsage
+            } catch {
+                return nil
+            }
+        }.value
+        availableStorageBytes = capacity
     }
 
     private var estimatedOutputBytes: Int64 {
