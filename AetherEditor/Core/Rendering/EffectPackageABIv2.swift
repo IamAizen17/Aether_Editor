@@ -103,6 +103,19 @@ enum EffectShaderABIV2 {
             guard let value = overrides[definition.key] ?? definition.defaultValue, value.validated(for: definition.type) else {
                 throw EffectPackageError.invalidPackage("Typed parameter \(definition.key) has a missing or mismatched value.")
             }
+            if let minimum = definition.minimum, let maximum = definition.maximum {
+                let scalar: Double?
+                switch definition.type {
+                case .float, .angle: scalar = value.components?.first
+                case .integer: scalar = value.integer.map(Double.init)
+                default: scalar = nil
+                }
+                if let scalar {
+                    guard scalar.isFinite, scalar >= minimum, scalar <= maximum else {
+                        throw EffectPackageError.invalidPackage("Typed parameter \(definition.key) is outside its declared range.")
+                    }
+                }
+            }
             let hash = stableHash(definition.key)
             guard hashes.insert(hash).inserted else { throw EffectPackageError.invalidPackage("ABI v2 parameter keys collide after hashing.") }
             var payload = SIMD4<Float>(repeating: 0), offset: UInt32 = 0, tag: UInt32
@@ -187,6 +200,10 @@ enum EffectShaderABIV2 {
                 fallback: fallback
             )
             guard values.count == fallback.count, values.allSatisfy(\.isFinite) else { continue }
+            if let minimum = definition.minimum, let maximum = definition.maximum,
+               definition.type == .float || definition.type == .angle || definition.type == .integer {
+                values[0] = min(max(values[0], minimum), maximum)
+            }
             switch definition.type {
             case .float: result[definition.key] = .float(values[0])
             case .angle: result[definition.key] = .angle(values[0])

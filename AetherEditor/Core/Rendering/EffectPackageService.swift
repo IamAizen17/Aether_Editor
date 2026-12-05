@@ -266,9 +266,19 @@ enum EffectPackageValidator {
                 } else if parameter.minimum != nil || parameter.maximum != nil || parameter.step != nil {
                     throw EffectPackageError.invalidPackage("Typed numeric bounds must be declared together.")
                 }
+                if let value = parameter.defaultValue,
+                   let minimum = parameter.minimum, let maximum = parameter.maximum,
+                   parameter.type == .float || parameter.type == .angle || parameter.type == .integer {
+                    let scalar = value.components?.first ?? value.integer.map(Double.init)
+                    guard let scalar, scalar.isFinite, scalar >= minimum, scalar <= maximum else {
+                        throw EffectPackageError.invalidPackage("Typed parameter \(parameter.key) default is outside its declared range.")
+                    }
+                }
                 if parameter.type == .enumeration {
                     let options = parameter.options ?? []
-                    guard !options.isEmpty, Set(options.map(\.id)).count == options.count,
+                    guard !options.isEmpty, options.count <= 128,
+                          Set(options.map(\.id)).count == options.count,
+                          options.allSatisfy({ $0.id.range(of: "^[A-Za-z][A-Za-z0-9_-]{0,63}$", options: .regularExpression) != nil && !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.title.count <= 80 }),
                           options.contains(where: { $0.id == parameter.defaultValue?.string }) else {
                         throw EffectPackageError.invalidPackage("Enumeration options or default are invalid.")
                     }
@@ -279,7 +289,8 @@ enum EffectPackageValidator {
                   render.temporalFrameOffsets.count <= 33, render.temporalFrameOffsets.allSatisfy({ (-16...16).contains($0) }),
                   Set(render.temporalFrameOffsets).count == render.temporalFrameOffsets.count,
                   render.layerInputs.count <= EffectShaderABIV2.maximumLayerInputs,
-                  Set(render.layerInputs.map(\.key)).count == render.layerInputs.count else {
+                  Set(render.layerInputs.map(\.key)).count == render.layerInputs.count,
+                  render.layerInputs.allSatisfy({ $0.key.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil && !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.title.count <= 80 }) else {
                 throw EffectPackageError.invalidPackage("ABI v2 render dependencies or region declarations exceed limits.")
             }
         }

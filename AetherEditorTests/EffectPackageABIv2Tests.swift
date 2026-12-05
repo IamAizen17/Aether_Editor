@@ -106,6 +106,26 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertEqual(enumTag, 8)
     }
 
+    func testTypedNumericParametersClampKeyframesAndRejectOutOfRangeOverrides() throws {
+        let definition = EffectPackageTypedParameter(
+            key: "amount", title: "Amount", type: .float, defaultValue: .float(0.5),
+            minimum: 0, maximum: 1, step: 0.01, unit: nil, animatable: true,
+            interpolation: .linear, group: nil, options: nil
+        )
+        let frames = [
+            TimelineKeyframe(frame: 0, property: "amount", values: [0.5], interpolation: .linear),
+            TimelineKeyframe(frame: 10, property: "amount", values: [2.0], interpolation: .linear)
+        ]
+        let evaluated = EffectShaderABIV2.evaluatedValues(
+            definitions: [definition],
+            baseValues: ["amount": .float(0.5)],
+            keyframes: frames,
+            atFrame: 10
+        )
+        XCTAssertEqual(evaluated["amount"]?.components?.first, 1.0)
+        XCTAssertThrowsError(try EffectShaderABIV2.pack(definitions: [definition], overrides: ["amount": .float(1.5)]))
+    }
+
     func testLegacyPackageEffectDecodesWithoutTypedValues() throws {
         let json = """
         {
