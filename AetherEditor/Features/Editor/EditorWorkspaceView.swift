@@ -557,7 +557,7 @@ struct EditorWorkspaceView: View {
         configurePlayer()
         refreshAudioMix()
         inspectMediaDurations(project.media)
-        schedulePrecompositionPrefetch()
+        schedulePrecompositionPrefetch(idle: false)
     }
 
     private func handleSelectionChange(_ selectedID: UUID?) {
@@ -1295,14 +1295,16 @@ struct EditorWorkspaceView: View {
                 ) {
                     result = (frameToLoad, exact)
                 } else {
-                    result = await previewCache.nearestPrecompositionFrame(
-                        projectID: projectID,
-                        compositionID: compositionID,
-                        revision: revision,
-                        atOrBefore: frameToLoad,
-                        maxDistance: 6,
-                        cacheVariant: cacheVariant
-                    )
+                    if !playbackDriver.isPlaying {
+                        result = await previewCache.nearestPrecompositionFrame(
+                            projectID: projectID,
+                            compositionID: compositionID,
+                            revision: revision,
+                            atOrBefore: frameToLoad,
+                            maxDistance: 6,
+                            cacheVariant: cacheVariant
+                        )
+                    }
                 }
 
                 guard project.id == projectID,
@@ -2021,6 +2023,7 @@ struct EditorWorkspaceView: View {
             audioMixPlayer?.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             audioMixPlayer?.play()
         }
+        scheduleActiveCompositionPreviewFrameLoad()
         let prefetchStride = max(composition.frameRate / 10, 1)
         if frame.isMultiple(of: prefetchStride) {
             schedulePrecompositionPrefetch(idle: false)
@@ -2376,7 +2379,7 @@ struct EditorWorkspaceView: View {
         let hiddenLayerID = self.hiddenLayerID
 
         compositionPrefetchTask = Task { @MainActor in
-            let coalescingDelay: UInt64 = idle && cacheEnabled ? 1_400_000_000 : (playbackDriver.isPlaying ? 16_000_000 : 220_000_000)
+            let coalescingDelay: UInt64 = idle && cacheEnabled ? 120_000_000 : (playbackDriver.isPlaying ? 0 : 40_000_000)
             try? await Task.sleep(nanoseconds: coalescingDelay)
             guard !Task.isCancelled, project.id == projectID else {
                 compositionPrefetchTask = nil
@@ -2439,8 +2442,8 @@ struct EditorWorkspaceView: View {
                     cache: previewCache,
                     startFrame: startFrame,
                     frameCount: composition.id == active.id
-                        ? (playbackDriver.isPlaying ? 3 : 1)
-                        : (cacheEnabled ? (idle ? 8 : (playbackDriver.isPlaying ? 3 : 2)) : 1),
+                        ? (playbackDriver.isPlaying ? max(composition.frameRate / 2, 12) : 1)
+                        : (cacheEnabled ? (idle ? 8 : (playbackDriver.isPlaying ? max(composition.frameRate / 3, 8) : 2)) : 1),
                     soloLayerID: target.2,
                     hiddenLayerID: target.3,
                     isRealTimePlayback: playbackDriver.isPlaying
