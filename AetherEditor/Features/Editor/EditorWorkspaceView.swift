@@ -2798,12 +2798,13 @@ struct EditorWorkspaceView: View {
             undoProjectSnapshots.append(previousProject)
             if undoProjectSnapshots.count > 20 { undoProjectSnapshots.removeFirst() }
             redoProjectSnapshots.removeAll()
-            if let sourceMediaID = project.compositions[compositionIndex].layers
+            let originalMediaID = project.compositions[compositionIndex].layers[layerIndex].sourceMediaID
+            if let splitMediaID = project.compositions[compositionIndex].layers
                 .first(where: { $0.id == splitLayerID })?.sourceMediaID,
-               let sourceAsset = project.media.first(where: { $0.id == project.compositions[compositionIndex].layers
-                    .first(where: { $0.id == layer.id })?.sourceMediaID }) {
+               let originalMediaID,
+               let sourceAsset = project.media.first(where: { $0.id == originalMediaID }) {
                 var splitAsset = sourceAsset
-                splitAsset.id = sourceMediaID
+                splitAsset.id = splitMediaID
                 splitAsset.originalName = "\(sourceAsset.originalName) Split"
                 project.media.append(splitAsset)
             }
