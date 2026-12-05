@@ -2522,6 +2522,19 @@ final class TimelineInteractionRegressionTests: XCTestCase {
         XCTAssertEqual(Set(reordered.map(\.trackIndex)), Set([0, 1, 2]))
     }
 
+    func testLayerColumnRangeSelectionSupportsBothDirectionsAndAdditiveSelection() {
+        let ids = (0..<5).map { _ in UUID() }
+        let existing: Set<UUID> = [ids[4]]
+        XCTAssertEqual(
+            TimelineLayerSelection.rangeSelection(layerIDs: ids, anchorIndex: 1, targetIndex: 3, adding: existing),
+            Set([ids[1], ids[2], ids[3], ids[4]])
+        )
+        XCTAssertEqual(
+            TimelineLayerSelection.rangeSelection(layerIDs: ids, anchorIndex: 3, targetIndex: 1),
+            Set([ids[1], ids[2], ids[3]])
+        )
+    }
+
     func testTimelineClipMoveClampsBeforeZero() {
         let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 12, durationFrames: 20)
         XCTAssertEqual(TimelineEngine.move(clip, to: -30).startFrame, 0)
@@ -2559,6 +2572,18 @@ final class TimelineInteractionRegressionTests: XCTestCase {
         XCTAssertEqual(rightLayer.transform, source.transform)
         XCTAssertEqual(shiftedTop.trackIndex, top.trackIndex + 1)
         XCTAssertEqual(shiftedTop.clips.first?.trackIndex, shiftedTop.trackIndex)
+    }
+
+    func testTimelineTrimOperationsKeepAtLeastOneFrameAndRespectSourceBounds() {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10,
+            sourceStartFrame: 4, durationFrames: 20, sourceDurationFrames: 24)
+        XCTAssertNil(TimelineEngine.trimEnd(clip, to: clip.startFrame))
+        XCTAssertEqual(TimelineEngine.trimEnd(clip, to: 100)?.durationFrames, 20)
+        let leading = TimelineEngine.trimStart(clip, to: 15)
+        XCTAssertEqual(leading?.startFrame, 15)
+        XCTAssertEqual(leading?.sourceStartFrame, 9)
+        XCTAssertEqual(leading?.durationFrames, 15)
+        XCTAssertNil(TimelineEngine.trimStart(clip, to: clip.endFrame))
     }
 
     func testPreviewFrameFreshnessAllowsBoundedLateFrames() {
