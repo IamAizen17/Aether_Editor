@@ -206,3 +206,5 @@
 - Migrated all eight bundled effect shaders/manifests to ABI v2 and declared compatibility with existing v1.0.0 project references.
 - Reworked the Effect Browser into an adaptive card grid and added grouped typed controls for toggles, enums, colours, points, paths, layer references and parameter reset actions.
 - Added ABI v2 buffer-layout, typed-value validation, path packing, manifest validation and legacy decode regression tests. Simulator verification is pending.
+
+- Expanded Gaussian Blur to Blurriness, Blur Dimensions and Repeat Edge Pixels, and replaced the old Hue Shift package presentation with Hue/Saturation Master and Colorize groups.

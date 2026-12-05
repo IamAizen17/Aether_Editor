@@ -101,3 +101,8 @@ ABI v2 is selected with `shaderContractVersion: 2`; ABI v1 remains supported unc
 The parameter buffer starts with a 16-byte header (magic `0x41455448`, version, record count, path-point count). Each record is 32 bytes and 16-byte aligned: FNV-1a key hash, type tag, flags, path payload offset and float4 payload. Type tags are float=1, integer=2, boolean=3, angle=4, color=5, point=6, point3D=7, enumeration=8, path=9 and layer=10. Groups and buttons are UI-only. Path values use the separate buffer.
 
 Limits: 64 shader parameters, 256 path points per effect instance, 8 layer inputs, temporal offsets within 16 frames in either direction, and 256 pixels for input padding/output expansion. Typed values persist separately from legacy scalar values. The optional render contract is validated at installation. Layer-input and temporal declarations are metadata contracts; their actual composition scheduling and texture binding remain to be integrated before those capabilities can be advertised as executable.
+
+
+## Package version compatibility
+
+ABI upgrades may change a package's semantic version without breaking projects that reference an earlier package version. The optional manifest field `compatibleVersions` lists exact older package versions that the current package can safely load. The compositor and Effects inspector resolve a saved package reference when either the installed version matches exactly or the required version appears in this allowlist. Compatibility must be explicit; do not automatically accept arbitrary older versions.

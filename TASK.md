@@ -442,3 +442,9 @@ User-requested acceptance criteria, in priority order:
 
 - [x] Verify public After Effects effect names/categories against Adobe's effect list and community discussions; document the reference set and compatibility boundary.
 - [ ] Audit every shipped effect's actual parameter set, range, units, render semantics and multi-frame behavior before declaring it After Effects-compatible.
+
+- [x] Gaussian Blur: add Blurriness, Blur Dimensions and Repeat Edge Pixels controls with matching shader behavior; exact Adobe range parity remains under review.
+- [x] Replace the custom Hue Shift package presentation with Hue/Saturation Master and Colorize property groups.
+- [ ] Brightness & Contrast: add the functional Use Legacy mode and verify modern/legacy curves.
+- [ ] Glow: implement the documented Glow Threshold/Radius/Intensity/Dimensions/Colorize controls before claiming Adobe parity.
+- [ ] Radial Blur and Invert: verify the exact current After Effects property names, option sets and rendering behavior before changing controls.
