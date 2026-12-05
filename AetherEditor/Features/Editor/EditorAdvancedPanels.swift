@@ -302,6 +302,13 @@ struct CompositionExportPanel: View {
                             if job.state == .rendering {
                                 ProgressView(value: job.progress)
                                     .tint(AetherTheme.accent)
+                                HStack(spacing: 8) {
+                                    Text("ELAPSED \(formatDuration(job.startedAt.map { renderClock.timeIntervalSince($0) } ?? 0))")
+                                    Spacer(minLength: 2)
+                                    Text("LEFT \(job.remainingSeconds.map { formatDuration(max($0 - renderClock.timeIntervalSince(job.progressUpdatedAt ?? renderClock), 0)) } ?? "Calculating…")")
+                                }
+                                .font(.system(size: 7, weight: .medium, design: .monospaced))
+                                .foregroundStyle(AetherTheme.secondaryText)
                             }
                             if let error = job.errorMessage {
                                 Text(error)
