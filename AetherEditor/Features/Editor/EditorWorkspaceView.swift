@@ -1319,6 +1319,12 @@ struct EditorWorkspaceView: View {
                         pendingCompositionPrefetchFrame = frameToLoad
                     }
                     frameCompositor.cancelActiveRender()
+                    let renderScale = frameCompositor.previewRenderScale(
+                        for: snapshot,
+                        project: projectSnapshot,
+                        soloLayerID: solo,
+                        hiddenLayerID: hidden
+                    )
                     if let rendered = await frameCompositor.render(
                         composition: snapshot,
                         project: projectSnapshot,
@@ -1326,6 +1332,11 @@ struct EditorWorkspaceView: View {
                         cache: previewCache,
                         frame: frameToLoad,
                         depth: 0,
+                        outputSize: CGSize(
+                            width: CGFloat(snapshot.width) * renderScale,
+                            height: CGFloat(snapshot.height) * renderScale
+                        ),
+                        renderScaleOverride: renderScale,
                         soloLayerID: solo,
                         hiddenLayerID: hidden,
                         isRealTimePlayback: true
