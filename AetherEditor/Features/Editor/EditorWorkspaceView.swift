@@ -1321,7 +1321,8 @@ struct EditorWorkspaceView: View {
                             compositionID: compositionID,
                             revision: revision,
                             frame: frameToLoad,
-                            cacheVariant: cacheVariant
+                            cacheVariant: cacheVariant,
+                            persistToDisk: !playbackDriver.isPlaying
                         )
                         result = (frameToLoad, rendered)
                     }
