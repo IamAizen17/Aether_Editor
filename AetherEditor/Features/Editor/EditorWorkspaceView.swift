@@ -453,9 +453,7 @@ struct EditorWorkspaceView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .fullScreenCover(isPresented: $showingFullscreenComposition) {
-                fullscreenCompositionPreview
-            }
+            
     .alert(Text(isRenamingLayer ? "Rename Layer" : "Rename Project"), isPresented: $showingRename) {
                 TextField(isRenamingLayer ? "Layer name" : "Project name", text: $renameValue)
                 Button("Cancel", role: .cancel) { isRenamingLayer = false }
