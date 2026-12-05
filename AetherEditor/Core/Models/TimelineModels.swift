@@ -739,6 +739,32 @@ struct TimelineComposition: Codable, Identifiable, Equatable {
     }
 }
 
+struct TimelineProjectHistory {
+    private(set) var undoSnapshots: [EditorProject] = []
+    private(set) var redoSnapshots: [EditorProject] = []
+
+    var canUndo: Bool { !undoSnapshots.isEmpty }
+    var canRedo: Bool { !redoSnapshots.isEmpty }
+
+    mutating func record(_ project: EditorProject) {
+        undoSnapshots.append(project)
+        if undoSnapshots.count > 20 { undoSnapshots.removeFirst() }
+        redoSnapshots.removeAll()
+    }
+
+    mutating func undo(current: EditorProject) -> EditorProject? {
+        guard let snapshot = undoSnapshots.popLast() else { return nil }
+        redoSnapshots.append(current)
+        return snapshot
+    }
+
+    mutating func redo(current: EditorProject) -> EditorProject? {
+        guard let snapshot = redoSnapshots.popLast() else { return nil }
+        undoSnapshots.append(current)
+        return snapshot
+    }
+}
+
 enum TimelineEngine {
     static func ensureClips(
         media: [MediaAsset],
