@@ -165,6 +165,7 @@ struct EditorWorkspaceView: View {
     private let previewProxyService = PreviewProxyService()
     @State private var activeCompositionPreviewSequence: UInt64 = 0
     @State private var timelineCacheRanges: [PreviewFrameCacheRange] = []
+    @State private var memoryPressureRegistration: UUID?
 
     private let repository = ProjectRepository()
 
@@ -509,6 +510,9 @@ struct EditorWorkspaceView: View {
             refreshAudioMix()
         }
         .onChange(of: project.previewSettings.quality) { previewQuality = $0 }
+        .onChange(of: exportService.isExporting) { isExporting in
+            if !isExporting { schedulePrecompositionPrefetch() }
+        }
         .onChange(of: project.previewSettings.useVideoProxies) { enabled in
             Task {
                 for asset in project.media where asset.kind == .video {
@@ -540,12 +544,7 @@ struct EditorWorkspaceView: View {
         .onChange(of: selectedPhotoItems, perform: handleSelectedPhotoItems)
         .onDisappear(perform: closeWorkspace)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
-            compositionPreviewPump.cancelAll()
-            frameCompositor.cancelActiveRender()
-            previewCache.cancelPrefetch()
-            previewCache.clearMemory()
-            frameCache.removeAll()
-            frameCompositor.releaseResources()
+            handleMemoryWarning()
         }
         .onAppear { loadAudioWaveforms() }
         .onChange(of: project.media.map(\.id)) { _ in loadAudioWaveforms() }
@@ -607,11 +606,94 @@ struct EditorWorkspaceView: View {
         activateAudioSession()
         activeCompositionID = project.rootCompositionID
         previewCache.configure(projectID: project.id)
+        registerMemoryPressureResources()
         ensureTimelineClips()
         configurePlayer()
         refreshAudioMix()
         inspectMediaDurations(project.media)
         schedulePrecompositionPrefetch(idle: false)
+    }
+
+    private func registerMemoryPressureResources() {
+        guard memoryPressureRegistration == nil else { return }
+
+        let monitor = MemoryPressureMonitor.shared
+        let previewFrames = previewCache
+        let decodedFrames = frameCache
+        let compositor = frameCompositor
+        let previewPump = compositionPreviewPump
+
+        memoryPressureRegistration = monitor.register(MemoryPressureParticipant(
+            applyBudgets: { budgets in
+                previewFrames.updateMemoryBudget(bytes: budgets.previewFrameBytes)
+                decodedFrames.updateMemoryBudget(bytes: budgets.decodedFrameBytes)
+                compositor.updateMemoryBudget(metalPoolBytes: budgets.metalTextureBytes)
+            },
+            handleWarning: {
+                previewPump.cancelAll()
+                compositor.cancelActiveRender()
+                previewFrames.cancelPrefetch()
+                previewFrames.trimMemory(to: monitor.currentBudgets.previewFrameBytes)
+                decodedFrames.trimMemory(to: monitor.currentBudgets.decodedFrameBytes)
+                compositor.reduceForMemoryPressure(metalPoolBytes: monitor.currentBudgets.metalTextureBytes)
+            },
+            handleCritical: {
+                previewPump.cancelAll()
+                compositor.cancelActiveRender()
+                previewFrames.cancelPrefetch()
+                previewFrames.clearMemory()
+                decodedFrames.removeAll()
+                compositor.releaseResources()
+            },
+            prepareForExport: {
+                previewPump.cancelAll()
+                compositor.cancelActiveRender()
+                previewFrames.cancelPrefetch()
+                previewFrames.updateMemoryBudget(bytes: 4 * 1_024 * 1_024)
+                previewFrames.trimMemory(to: 4 * 1_024 * 1_024)
+                decodedFrames.updateMemoryBudget(bytes: 4 * 1_024 * 1_024)
+                decodedFrames.trimMemory(to: 4 * 1_024 * 1_024)
+                compositor.updateMemoryBudget(metalPoolBytes: 4 * 1_024 * 1_024)
+            },
+            restoreAfterExport: {
+                previewFrames.updateMemoryBudget(bytes: monitor.currentBudgets.previewFrameBytes)
+                decodedFrames.updateMemoryBudget(bytes: monitor.currentBudgets.decodedFrameBytes)
+                compositor.updateMemoryBudget(metalPoolBytes: monitor.currentBudgets.metalTextureBytes)
+            },
+            purgePreviewCaches: {
+                previewPump.cancelAll()
+                compositor.cancelActiveRender()
+                previewFrames.cancelPrefetch()
+                previewFrames.clearMemory()
+                decodedFrames.removeAll()
+                compositor.releaseResources()
+            },
+            purgeAllCaches: {
+                previewPump.cancelAll()
+                compositor.cancelActiveRender()
+                previewFrames.cancelPrefetch()
+                previewFrames.clearMemory()
+                decodedFrames.removeAll()
+                compositor.releaseResources()
+                await previewFrames.clearAll()
+            },
+            cacheUsage: {
+                MemoryCacheUsage(
+                    previewFrameBytes: previewFrames.memoryCostBytes,
+                    decodedFrameBytes: decodedFrames.memoryCostBytes,
+                    metalTextureBytes: compositor.pooledMetalTextureBytes
+                )
+            }
+        ))
+    }
+
+    private func handleMemoryWarning() {
+        compositionPreviewPump.cancelAll()
+        frameCompositor.cancelActiveRender()
+        previewCache.cancelPrefetch()
+        previewCache.clearMemory()
+        frameCache.removeAll()
+        frameCompositor.releaseResources()
     }
 
     private func handleSelectionChange(_ selectedID: UUID?) {
@@ -639,6 +721,8 @@ struct EditorWorkspaceView: View {
     }
 
     private func closeWorkspace() {
+        MemoryPressureMonitor.shared.unregister(memoryPressureRegistration)
+        memoryPressureRegistration = nil
         Task { await store.flushPendingSaves(project) }
         playbackDriver.stop()
         audioMixTask?.cancel()
