@@ -74,6 +74,55 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertEqual(layout.frameDelta(forTranslation: 10, frameRate: 30), 30)
     }
 
+    func testTimelineCoordinateSpaceCentersMarkersAndKeyframesOnTheirFrame() {
+        let layout = TimelineCoordinateSpace(laneWidth: 320, pointsPerSecond: 12, playheadTime: 2)
+        let frame = 75
+        let markerX = layout.centeredX(forFrame: frame, frameRate: 30, itemWidth: 16)
+        XCTAssertEqual(markerX + 8, layout.x(forFrame: frame, frameRate: 30), accuracy: 0.001)
+        let keyframeX = layout.centeredX(forFrame: frame, frameRate: 30, itemWidth: 14)
+        XCTAssertEqual(keyframeX + 7, layout.x(forFrame: frame, frameRate: 30), accuracy: 0.001)
+    }
+
+    func testExportPixelBufferPreservesAsymmetricImageOrientation() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2), format: format).image { renderer in
+            let context = renderer.cgContext
+            context.setFillColor(UIColor.red.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+            context.setFillColor(UIColor.green.cgColor)
+            context.fill(CGRect(x: 1, y: 0, width: 1, height: 1))
+            context.setFillColor(UIColor.blue.cgColor)
+            context.fill(CGRect(x: 0, y: 1, width: 1, height: 1))
+            context.setFillColor(UIColor.yellow.cgColor)
+            context.fill(CGRect(x: 1, y: 1, width: 1, height: 1))
+        }
+        let cgImage = try XCTUnwrap(source.cgImage)
+        var optionalBuffer: CVPixelBuffer?
+        let attributes: [String: Any] = [
+            kCVPixelBufferCGImageCompatibilityKey as String: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+        ]
+        XCTAssertEqual(CVPixelBufferCreate(kCFAllocatorDefault, 2, 2, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &optionalBuffer), kCVReturnSuccess)
+        let pixelBuffer = try XCTUnwrap(optionalBuffer)
+        try CompositionPixelBufferConverter.draw(cgImage, into: pixelBuffer)
+        XCTAssertEqual(CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly), kCVReturnSuccess)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        let rowBytes = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(pixelBuffer)).assumingMemoryBound(to: UInt8.self)
+        func assertPixel(_ x: Int, _ y: Int, red: Int, green: Int, blue: Int, file: StaticString = #filePath, line: UInt = #line) {
+            let offset = y * rowBytes + x * 4
+            XCTAssertGreaterThanOrEqual(Int(base[offset + 2]), max(red - 20, 0), file: file, line: line)
+            XCTAssertGreaterThanOrEqual(Int(base[offset + 1]), max(green - 20, 0), file: file, line: line)
+            XCTAssertGreaterThanOrEqual(Int(base[offset]), max(blue - 20, 0), file: file, line: line)
+        }
+        assertPixel(0, 0, red: 255, green: 0, blue: 0)
+        assertPixel(1, 0, red: 0, green: 255, blue: 0)
+        assertPixel(0, 1, red: 0, green: 0, blue: 255)
+        assertPixel(1, 1, red: 255, green: 255, blue: 0)
+    }
+
     func testPrecomposeUsesHighestTrackAsExternalMatteLayer() throws {
         let bottom = TimelineLayer(name: "Bottom", trackIndex: 0, source: .shape, durationFrames: 30)
         let top = TimelineLayer(name: "Top Matte", trackIndex: 5, source: .shape, durationFrames: 30)

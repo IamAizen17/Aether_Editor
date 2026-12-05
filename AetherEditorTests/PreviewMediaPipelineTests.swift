@@ -9,6 +9,15 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertTrue(PreviewProxyService.shouldGenerate(width: 1280, height: 720, estimatedBitrate: 20_000_000))
         XCTAssertFalse(PreviewProxyService.shouldGenerate(width: 1280, height: 720, estimatedBitrate: 19_999_999))
     }
+    func testPreviewProxyIsUsedOnlyWhenItCanMatchRequestedPreviewResolution() {
+        let settings = EditorPreviewSettings(quality: "Full", useVideoProxies: true)
+        XCTAssertFalse(TimelineFrameCompositor.shouldUsePreviewProxy(enabled: true, settings: settings, renderSize: CGSize(width: 1_080, height: 608)))
+        XCTAssertTrue(TimelineFrameCompositor.shouldUsePreviewProxy(enabled: true, settings: settings, renderSize: CGSize(width: 960, height: 540)))
+        XCTAssertTrue(TimelineFrameCompositor.shouldUsePreviewProxy(enabled: true, settings: settings, renderSize: CGSize(width: 540, height: 960)))
+        XCTAssertFalse(TimelineFrameCompositor.shouldUsePreviewProxy(enabled: false, settings: settings, renderSize: CGSize(width: 540, height: 960)))
+        XCTAssertFalse(TimelineFrameCompositor.shouldUsePreviewProxy(enabled: true, settings: EditorPreviewSettings(quality: "Half", useVideoProxies: false), renderSize: CGSize(width: 540, height: 960)))
+    }
+
     func testProxyToggleDefaultsOnAndMigratesLegacySettings() throws {
         XCTAssertTrue(EditorPreviewSettings().useVideoProxies)
         let legacy = Data(#"{"quality":"Half"}"#.utf8)

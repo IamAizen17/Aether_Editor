@@ -22,6 +22,14 @@ struct TimelineCoordinateSpace: Equatable {
         x(forSeconds: TimelineTimebase.seconds(for: frame, frameRate: frameRate))
     }
 
+    func centeredX(forSeconds seconds: Double, itemWidth: CGFloat) -> CGFloat {
+        x(forSeconds: seconds) - max(itemWidth, 0) / 2
+    }
+
+    func centeredX(forFrame frame: Int, frameRate: Int, itemWidth: CGFloat) -> CGFloat {
+        x(forFrame: frame, frameRate: frameRate) - max(itemWidth, 0) / 2
+    }
+
     func frameDelta(forTranslation translation: CGFloat, frameRate: Int) -> Int {
         Int((translation / max(pointsPerSecond, 0.001) * CGFloat(TimelineTimebase.normalizedFrameRate(frameRate))).rounded())
     }
@@ -193,7 +201,7 @@ struct TimelinePanel: View {
                         Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 8)
                     }
                     .frame(width: 30, alignment: .center)
-                    .offset(x: layout.x(forSeconds: tickTime) - 15)
+                    .offset(x: layout.centeredX(forSeconds: tickTime, itemWidth: 30))
 
                     if layout.pointsPerSecond >= 12 {
                         ForEach(1..<6, id: \.self) { subdivision in
@@ -226,7 +234,7 @@ struct TimelinePanel: View {
                         Text("Time \(TimelineTimebase.timecode(for: marker.frame, frameRate: frameRate))")
                         Text("Timeline position \(marker.positionInFrames) frames")
                     }
-                    .offset(x: layout.x(forFrame: marker.frame, frameRate: frameRate))
+                    .offset(x: layout.centeredX(forFrame: marker.frame, frameRate: frameRate, itemWidth: 16))
                 }
             }
             .frame(width: layout.laneWidth, height: 35, alignment: .topLeading)
@@ -471,7 +479,7 @@ struct TimelinePanel: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .offset(x: layout.x(forFrame: keyframe.frame, frameRate: fps) - 7, y: 0)
+                    .offset(x: layout.centeredX(forFrame: keyframe.frame, frameRate: fps, itemWidth: 14), y: 0)
                     .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
                 }
             }
@@ -595,7 +603,7 @@ struct TimelinePanel: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .offset(x: layout.x(forFrame: keyframe.frame, frameRate: frameRate) - 7)
+                    .offset(x: layout.centeredX(forFrame: keyframe.frame, frameRate: frameRate, itemWidth: 14))
                     .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
                 }
             }

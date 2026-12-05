@@ -6,6 +6,15 @@ import ImageIO
 import os
 
 final class TimelineFrameCompositor {
+    static let previewProxyMaximumLongEdge: CGFloat = 960
+
+    static func shouldUsePreviewProxy(enabled: Bool, settings: EditorPreviewSettings, renderSize: CGSize) -> Bool {
+        guard enabled, settings.useVideoProxies,
+              renderSize.width.isFinite, renderSize.height.isFinite,
+              renderSize.width > 0, renderSize.height > 0 else { return false }
+        return max(renderSize.width, renderSize.height) <= previewProxyMaximumLongEdge
+    }
+
     private static let signatureLock = NSLock()
     private static var signatureCache: [UUID: (revision: Int, signature: String)] = [:]
     private static let performanceLog = OSLog(
@@ -648,11 +657,19 @@ final class TimelineFrameCompositor {
         switch layer.source {
         case .media:
             guard let mediaID = layer.sourceMediaID,
-                  let asset = project.media.first(where: { $0.id == mediaID }),
-                  let url = try? repository.previewMediaURL(for: asset, projectID: project.id, useProxy: usePreviewProxies && project.previewSettings.useVideoProxies) else { return nil }
+                  let asset = project.media.first(where: { $0.id == mediaID }) else { return nil }
+            let renderSize = CGSize(
+                width: max(CGFloat(composition.width) * renderScale, 1),
+                height: max(CGFloat(composition.height) * renderScale, 1)
+            )
+            let useProxy = Self.shouldUsePreviewProxy(
+                enabled: usePreviewProxies,
+                settings: project.previewSettings,
+                renderSize: renderSize
+            )
+            guard let url = try? repository.previewMediaURL(for: asset, projectID: project.id, useProxy: useProxy) else { return nil }
             switch asset.kind {
             case .image:
-                let renderSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
                 let attributes = (try? FileManager.default.attributesOfItem(atPath: url.path)) ?? [:]
                 let fileSize = (attributes[.size] as? NSNumber)?.int64Value ?? 0
                 let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
@@ -664,7 +681,6 @@ final class TimelineFrameCompositor {
                 return decoded
             case .video:
                 guard let sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: localFrame + layer.startFrame) else { return nil }
-                let renderSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
                 let cachedSourceFrame: UIImage?
                 if isRealTimePlayback {
                     cachedSourceFrame = await cache.cachedMediaFrame(

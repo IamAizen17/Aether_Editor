@@ -74,6 +74,33 @@ enum CompositionExportError: LocalizedError {
     }
 }
 
+enum CompositionPixelBufferConverter {
+    static func draw(_ image: CGImage, into pixelBuffer: CVPixelBuffer) throws {
+        guard CVPixelBufferLockBaseAddress(pixelBuffer, []) == kCVReturnSuccess,
+              let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+            throw CompositionExportError.pixelBufferAllocationFailed
+        }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
+
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                data: baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer),
+                space: colorSpace,
+                bitmapInfo: bitmapInfo
+              ) else {
+            throw CompositionExportError.pixelBufferAllocationFailed
+        }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+}
+
 @MainActor
 final class CompositionExportService: ObservableObject {
     private let compositor = TimelineFrameCompositor()
@@ -414,30 +441,7 @@ final class CompositionExportService: ObservableObject {
         guard status == kCVReturnSuccess, let pixelBuffer = optionalBuffer else {
             throw CompositionExportError.pixelBufferAllocationFailed
         }
-        guard CVPixelBufferLockBaseAddress(pixelBuffer, []) == kCVReturnSuccess,
-              let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
-            throw CompositionExportError.pixelBufferAllocationFailed
-        }
-        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
-
-        let width = CVPixelBufferGetWidth(pixelBuffer)
-        let height = CVPixelBufferGetHeight(pixelBuffer)
-        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
-                data: baseAddress,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer),
-                space: colorSpace,
-                bitmapInfo: bitmapInfo
-              ) else {
-            throw CompositionExportError.pixelBufferAllocationFailed
-        }
-        context.translateBy(x: 0, y: CGFloat(height))
-        context.scaleBy(x: 1, y: -1)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        try CompositionPixelBufferConverter.draw(image, into: pixelBuffer)
         return pixelBuffer
     }
 }
