@@ -652,4 +652,5 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [ ] Verify Settings reports preview-frame, decoded-frame and pooled-Metal occupancy and both manual purge actions preserve project files and imported media.
 - [ ] Verify export trims editor and export caches before rendering and restores the current live budgets after success, failure and cancellation.
 - [x] Add regression coverage for fallback/live budget calculations, zero headroom, cache cost accounting, Metal pool reuse and export lease restoration.
+- [x] GitHub Actions iOS Simulator build and test passed: 178 tests, 0 failures on commit f9779636.
 - [ ] Profile memory headroom, peak export memory and pressure recovery on iPhone X/A11-class and iPhone 11 hardware.

@@ -5,7 +5,8 @@
 - Added Settings cache occupancy diagnostics plus separate preview-memory and all-cache purge actions.
 - Coordinated live editor and export cache budgets; export resources are also registered with the shared pressure monitor and restored on every exit path.
 - Fixed Metal texture-pool acquire accounting and made full preview-cache purge wait for cancelled disk writes.
-- Added regression coverage for memory budgets, cache trimming, Metal pool reuse and export lease restoration. Final Simulator verification is pending.
+- Added regression coverage for memory budgets, cache trimming, Metal pool reuse and export lease restoration.
+- GitHub Actions iOS Simulator build and test passed 178 tests with 0 failures on commit f9779636.
 
 # Version history
 
