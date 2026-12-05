@@ -1100,8 +1100,25 @@ struct EffectsPanel: View {
         effect: TimelinePackageEffect,
         package: CompiledEffectPackage
     ) -> some View {
-        let groups = Dictionary(grouping: parameters, by: { ($0.group?.isEmpty == false ? $0.group! : "General") })
-        let groupOrder = parameters.reduce(into: [String]()) { order, parameter in
+        let evaluated = EffectShaderABIv2.evaluatedValues(
+            definitions: parameters,
+            baseValues: effect.typedParameters ?? [:],
+            keyframes: effect.keyframes ?? [],
+            atFrame: currentFrame
+        )
+        let currentValues = Dictionary(uniqueKeysWithValues: parameters.compactMap { parameter in
+            guard let value = evaluated[parameter.key] ?? parameter.defaultValue else { return nil }
+            return (parameter.key, value)
+        })
+        let visibleParameters = parameters.filter { parameter in
+            guard let condition = parameter.visibleWhen,
+                  let value = currentValues[condition.parameter] else { return parameter.visibleWhen == nil }
+            if let equals = condition.equals { return value.string == equals }
+            if let isEnabled = condition.isEnabled { return value.boolean == isEnabled }
+            return false
+        }
+        let groups = Dictionary(grouping: visibleParameters, by: { ($0.group?.isEmpty == false ? $0.group! : "General") })
+        let groupOrder = visibleParameters.reduce(into: [String]()) { order, parameter in
             let group = parameter.group?.isEmpty == false ? parameter.group! : "General"
             if !order.contains(group) { order.append(group) }
         }

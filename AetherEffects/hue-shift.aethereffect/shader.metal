@@ -31,7 +31,7 @@ float3 rgbToHsl(float3 color) {
     float lightness = (maximum + minimum) * 0.5;
     if (maximum - minimum < 0.00001) return float3(0.0, 0.0, lightness);
     float delta = maximum - minimum;
-    float saturation = lightness > 0.5 ? delta / (2.0 - maximum - minimum) : delta / (maximum + minimum);
+    float saturation = lightness > 0.5 ? delta / max(2.0 - maximum - minimum, 0.00001) : delta / max(maximum + minimum, 0.00001);
     float hue;
     if (maximum == color.r) hue = (color.g - color.b) / delta + (color.g < color.b ? 6.0 : 0.0);
     else if (maximum == color.g) hue = (color.b - color.r) / delta + 2.0;
@@ -46,11 +46,7 @@ float3 hslToRgb(float3 hsl) {
     if (s < 0.00001) return float3(l);
     float q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
     float p = 2.0 * l - q;
-    return float3(
-        hueChannel(p, q, h + 1.0 / 3.0),
-        hueChannel(p, q, h),
-        hueChannel(p, q, h - 1.0 / 3.0)
-    );
+    return float3(hueChannel(p, q, h + 1.0 / 3.0), hueChannel(p, q, h), hueChannel(p, q, h - 1.0 / 3.0));
 }
 
 kernel void aether_main(
@@ -61,19 +57,46 @@ kernel void aether_main(
     uint2 position [[thread_position_in_grid]]
 ) {
     if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
-    float4 source = float4(inputTexture.read(position));
-    float3 straight = source.a > 0.00001 ? source.rgb / source.a : float3(0.0);
+    const float4 source = float4(inputTexture.read(position));
+    const float3 straight = source.a > 0.00001 ? source.rgb / source.a : float3(0.0);
     float3 hsl = rgbToHsl(clamp(straight, 0.0, 1.0));
-    bool colorize = parameters->records[3].value.x >= 0.5;
-    if (colorize) {
-        hsl.x = parameters->records[4].value.x / 360.0;
-        hsl.y = parameters->records[5].value.x / 100.0;
-        hsl.z = 0.5 + parameters->records[6].value.x / 100.0;
+    const uint channel = uint(max(parameters->records[0].value.x, 0.0) + 0.5);
+
+    float hueAmount = 0.0;
+    float saturationAmount = 0.0;
+    float lightnessAmount = 0.0;
+    float centerHue = 0.0;
+    if (channel == 0) {
+        hueAmount = parameters->records[1].value.x;
+        saturationAmount = parameters->records[2].value.x;
+        lightnessAmount = parameters->records[3].value.x;
     } else {
-        hsl.x += parameters->records[0].value.x / 360.0;
-        hsl.y *= 1.0 + parameters->records[1].value.x / 100.0;
-        hsl.z += parameters->records[2].value.x / 100.0;
+        centerHue = float(channel - 1) / 6.0;
+        const uint recordIndex = 4 + (channel - 1) * 3;
+        hueAmount = parameters->records[recordIndex].value.x;
+        saturationAmount = parameters->records[recordIndex + 1].value.x;
+        lightnessAmount = parameters->records[recordIndex + 2].value.x;
     }
-    float3 result = hslToRgb(hsl);
+
+    float channelWeight = 1.0;
+    if (channel != 0) {
+        const float hueDistance = abs(fract(hsl.x - centerHue + 0.5) - 0.5);
+        channelWeight = 1.0 - smoothstep(15.0 / 360.0, 45.0 / 360.0, hueDistance);
+    }
+
+    const bool colorize = parameters->records[22].value.x >= 0.5;
+    if (colorize) {
+        float3 colorized = hsl;
+        colorized.x = parameters->records[23].value.x / 360.0;
+        colorized.y = parameters->records[24].value.x / 100.0;
+        colorized.z = clamp(colorized.z + parameters->records[25].value.x / 100.0, 0.0, 1.0);
+        hsl = mix(hsl, colorized, channelWeight);
+    } else {
+        hsl.x = fract(hsl.x + hueAmount / 360.0 * channelWeight);
+        hsl.y = clamp(hsl.y * (1.0 + saturationAmount / 100.0 * channelWeight), 0.0, 1.0);
+        hsl.z = clamp(hsl.z + lightnessAmount / 100.0 * channelWeight, 0.0, 1.0);
+    }
+
+    const float3 result = hslToRgb(hsl);
     outputTexture.write(half4(half3(result * source.a), half(source.a)), position);
 }

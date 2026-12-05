@@ -246,7 +246,23 @@ enum EffectPackageValidator {
                   Set(typed.map(\.key)).count == typed.count else {
                 throw EffectPackageError.invalidPackage("ABI v2 requires at most 64 unique typed parameters.")
             }
+            let typedByKey = Dictionary(uniqueKeysWithValues: typed.map { ($0.key, $0) })
             for parameter in typed {
+                if let condition = parameter.visibleWhen {
+                    guard condition.parameter != parameter.key,
+                          (condition.equals != nil) != (condition.isEnabled != nil),
+                          let controller = typedByKey[condition.parameter] else {
+                        throw EffectPackageError.invalidPackage("Typed parameter visibility condition is invalid.")
+                    }
+                    if let equals = condition.equals {
+                        guard controller.type == .enumeration,
+                              controller.options?.contains(where: { $0.id == equals }) == true else {
+                            throw EffectPackageError.invalidPackage("Visibility conditions must reference a valid enumeration option.")
+                        }
+                    } else if controller.type != .boolean {
+                        throw EffectPackageError.invalidPackage("Boolean visibility conditions must reference a Boolean parameter.")
+                    }
+                }
                 guard parameter.key.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil,
                       !parameter.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, parameter.title.count <= 80,
                       (parameter.group?.count ?? 0) <= 80, (parameter.unit?.count ?? 0) <= 16 else {

@@ -478,3 +478,6 @@ User-requested acceptance criteria, in priority order:
 - [x] Order Effect Browser categories by Adobe's public category order, with Aether-specific categories after them.
 - [x] Replace the GLSL-only radians() helper in Radial Blur with an explicit Metal-compatible degree-to-radian conversion.
 - [ ] Re-run the simulator suite after the Radial Blur Metal compiler fix.
+- [x] Add Channel Control selection for Master, Reds, Yellows, Greens, Cyans, Blues and Magentas to Hue/Saturation.
+- [x] Add manifest-driven conditional Effect Controls groups so only the selected Hue/Saturation channel is shown; Colorize controls appear only when enabled.
+- [ ] Add editable Channel Range graph controls and validate per-channel Hue/Saturation against Adobe reference renders.

@@ -291,3 +291,6 @@ Glow Radius maps to the spatial sample radius in pixels. The current fixed 5×5 
 
 
 Invert now exposes the full documented Channel groups: RGB/Red/Green/Blue, HLS/Hue/Lightness/Saturation, YIQ/Luminance/In Phase Chrominance/Quadrature Chrominance, and Alpha. Blend With Original follows Adobe's transparency semantics: 0% applies the full effect and 100% leaves the original unchanged. The package is version 2.2.0 and converts saved 2.1.0 values from the previous scale during rendering.
+
+
+Hue/Saturation now includes a Channel Control dropdown for Master and the six color ranges. Each selection exposes its own Hue, Saturation and Lightness controls; the Colorize toggle reveals Colorize Hue/Saturation/Lightness. The channel ranges currently use a fixed 30-degree core with 30-degree feather on each side. Adobe's Channel Range graph remains a separate feature and is not yet editable.

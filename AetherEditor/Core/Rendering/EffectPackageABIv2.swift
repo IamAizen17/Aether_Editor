@@ -41,6 +41,12 @@ struct EffectParameterValue: Codable, Equatable {
         }
     }
 }
+struct EffectPackageParameterVisibilityCondition: Codable, Equatable {
+    let parameter: String
+    let equals: String?
+    let isEnabled: Bool?
+}
+
 struct EffectPackageTypedParameter: Codable, Equatable, Identifiable {
     let key: String
     let title: String
@@ -54,8 +60,40 @@ struct EffectPackageTypedParameter: Codable, Equatable, Identifiable {
     let interpolation: TimelineInterpolation?
     let group: String?
     let options: [EffectPackageOption]?
+    let visibleWhen: EffectPackageParameterVisibilityCondition?
+
     var id: String { key }
     var supportsAnimation: Bool { animatable ?? true }
+
+    init(
+        key: String,
+        title: String,
+        type: EffectPackageParameterType,
+        defaultValue: EffectParameterValue?,
+        minimum: Double?,
+        maximum: Double?,
+        step: Double?,
+        unit: String?,
+        animatable: Bool?,
+        interpolation: TimelineInterpolation?,
+        group: String?,
+        options: [EffectPackageOption]?,
+        visibleWhen: EffectPackageParameterVisibilityCondition? = nil
+    ) {
+        self.key = key
+        self.title = title
+        self.type = type
+        self.defaultValue = defaultValue
+        self.minimum = minimum
+        self.maximum = maximum
+        self.step = step
+        self.unit = unit
+        self.animatable = animatable
+        self.interpolation = interpolation
+        self.group = group
+        self.options = options
+        self.visibleWhen = visibleWhen
+    }
 }
 struct EffectPackageLayerInput: Codable, Equatable, Identifiable {
     let key: String
