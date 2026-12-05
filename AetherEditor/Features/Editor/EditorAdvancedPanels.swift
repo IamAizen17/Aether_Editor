@@ -247,6 +247,7 @@ struct CompositionExportPanel: View {
                 .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 13))
             }
             .buttonStyle(.plain)
+            .disabled(queueService.isWorking || queueService.jobs.contains { $0.state == .rendering })
             Button(action: queueRender) {
                 Label("Add to Render Queue", systemImage: "text.badge.plus")
                     .font(.system(size: 12, weight: .semibold))
@@ -316,6 +317,11 @@ struct CompositionExportPanel: View {
                                 queueService.move(job.id, to: max(index - 1, 0))
                             } label: { Image(systemName: "arrow.up").font(.system(size: 9, weight: .bold)) }
                                 .accessibilityLabel("Move render up")
+                            Button {
+                                let index = queueService.jobs.firstIndex(where: { $0.id == job.id }) ?? 0
+                                queueService.move(job.id, to: index + 1)
+                            } label: { Image(systemName: "arrow.down").font(.system(size: 9, weight: .bold)) }
+                                .accessibilityLabel("Move render down")
                             Button { queueService.cancel(job.id) } label: {
                                 Image(systemName: "xmark.circle").font(.system(size: 12))
                             }
