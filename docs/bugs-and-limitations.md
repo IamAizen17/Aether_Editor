@@ -129,3 +129,23 @@ The following are source-level findings from the test-flight branch. They are im
 - **Interchange:** SVG import currently creates a basic point/path representation. Full SVG commands/styles/groups and layered PSD decoding are not implemented.
 - **Audio analysis:** Multi-track audio scheduling/mixing is connected, but beat/transient analysis and generated markers are not implemented.
 - **Verification:** Simulator CI can validate compilation and deterministic model/service tests, but cannot qualify Metal performance, memory pressure, touch gesture arbitration or A/V synchronization on iPhone X/A11 and iPhone 11 hardware.
+
+
+## CI verification: 2026-12-05
+
+The test-flight branch passed its iOS Simulator build and test workflow with 165 tests and zero failures.
+
+### Orientation regression resolution
+
+The asymmetric CGImage -> CVPixelBuffer -> encoded MP4 fixtures established that the CGImage pixel rows are already in the required upright order for this bitmap-context path. Applying a second vertical flip inverted the quadrants, so CompositionPixelBufferConverter intentionally draws without an additional Y flip. The pixel-buffer fixture and encoded-MP4 fixture now pass. Rotated source tracks are currently routed through AVAssetImageGenerator with appliesPreferredTrackTransform enabled; this preserves correctness while native NV12/Core Image transform equivalence remains a performance follow-up.
+
+### Test-fixture corrections
+
+- Proxy eligibility assertions now match the actual 960-pixel maximum proxy edge and do not expect Full quality to use a reduced-resolution proxy.
+- The split-layer fixture no longer assumes a shape layer owns media clips.
+- Render queue recovery creates the test's temporary root directory before writing a partial render file.
+- Audio mux validation decodes PCM and verifies that a sample range covers the midpoint of the output, avoiding assumptions about compressed packet grouping.
+
+### Remaining diagnostic
+
+One simulator test emits an ImageIO file-open diagnostic for a precomposition frame-cache JPEG that does not yet exist. The suite passes, but the cache-miss path should be inspected to avoid unnecessary ImageIO errors and verify that concurrent cache invalidation cannot race with reads.

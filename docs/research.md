@@ -408,3 +408,10 @@ Auto Caption, Whisper transcription, beat detection, editable masks, full SVG pa
 - Alight Motion feature overview — https://alightmotion.com/
 - Alight Motion effects catalogue — https://guide.alightmotion.com/effects/
 - Alight Motion performance guide — https://support.alightmotion.com/hc/en-us/articles/10537513451793-Performance-Guide
+
+
+### 12.6 Orientation and decode validation
+
+The 2026-12-05 asymmetric fixtures showed that CGImage rows passed to the bitmap CGContext are already in the expected upright order for the export pixel-buffer path. A second vertical flip is incorrect for this input and is intentionally absent. The test suite validates both raw CVPixelBuffer quadrant placement and the encoded MP4 frame after AVAssetReader decodes it.
+
+For source tracks with non-identity preferredTransform, the preview decoder currently uses AVAssetImageGenerator with appliesPreferredTrackTransform enabled. This is a correctness fallback, not the final high-performance NV12 path. The next optimization is to prove the equivalent Core Image transform with the same asymmetric rotated fixture, then remove the fallback only after parity tests pass.

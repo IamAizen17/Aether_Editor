@@ -575,7 +575,7 @@ No issue above is marked verified until the Simulator build and test suite passe
 The editor must not expose controls that only mutate presentation state. Every visible tool must be backed by persisted model state, deterministic evaluation, rendering/playback integration, and regression tests. If a feature is not ready, hide it or show an explicit unavailable state until its capability is implemented.
 
 ### Phase A: correctness and interaction contracts
-- [ ] Re-verify preview proxy selection against Auto/Half/Quarter/Eighth and Full quality; Full must use original media and export must always use original media.
+- [x] Re-verify preview proxy selection against Auto/Half/Quarter/Eighth and Full quality; Full must use original media and export must always use original media.
 - [ ] Prove export orientation with an asymmetric color-quadrant fixture through CGImage -> CVPixelBuffer -> MP4 -> AVAssetReader. Fix only the boundary demonstrated by the fixture.
 - [ ] Keep ruler, playhead, marker, clip and keyframe positions on one center-anchored frame-to-x transform.
 - [ ] Add gesture tests for horizontal clip movement, edge trimming, vertical layer reorder and layer-column range selection; test gesture arbitration on iPhone and iPad.
@@ -613,3 +613,16 @@ The editor must not expose controls that only mutate presentation state. Every v
 
 ### Engine acceptance gate
 A feature is complete only when model persistence, frame/time evaluation, preview behavior, export parity, cancellation/error behavior and targeted tests are all verified. UI availability must be driven by implemented capability, not by a planned feature name.
+
+
+## Verified CI baseline: 2026-12-05
+
+- [x] Workspace SwiftUI presentation split into smaller typed subviews; render-queue service is initialized by the export panel.
+- [x] Preview proxy tests now enforce that Full quality uses original media and that a 540p proxy is not upscaled beyond its maximum long edge.
+- [x] Rotated video frames use a preferred-transform-correct fallback while the native NV12 transform path remains a performance follow-up.
+- [x] CGImage-to-CVPixelBuffer conversion preserves the CGImage's existing upright pixel row order; no extra vertical flip is applied.
+- [x] Asymmetric pixel-buffer and encoded-MP4 orientation regression tests pass.
+- [x] Render queue recovery fixture creates its temporary directory before writing the partial output.
+- [x] Audio export regression test validates decoded PCM coverage rather than relying on compressed packet grouping.
+- [x] Split-layer regression test validates the shape layer's track order without assuming that shape layers contain media clips.
+- [x] GitHub Actions Test Run: 165 tests, 0 failures.
