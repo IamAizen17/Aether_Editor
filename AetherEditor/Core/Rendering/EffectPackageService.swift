@@ -157,14 +157,15 @@ enum EffectShaderABI {
     }
 
     static func hasValidKernelSignature(_ source: String, contractVersion: Int = 1) -> Bool {
-        let v1 = #"(?s)kernel\\s+void\\s+aether_main\\s*\\(\\s*texture2d\\s*<\\s*half\\s*,\\s*access\\s*::\\s*read\\s*>\\s+\\w+\\s*\\[\\[\\s*texture\\s*\\(\\s*0\\s*\\)\\s*\\]\\]\\s*,\\s*texture2d\\s*<\\s*half\\s*,\\s*access\\s*::\\s*write\\s*>\\s+\\w+\\s*\\[\\[\\s*texture\\s*\\(\\s*1\\s*\\)\\s*\\]\\]\\s*,\\s*constant\\s+float\\s*\\*\\s*\\w+\\s*\\[\\[\\s*buffer\\s*\\(\\s*0\\s*\\)\\s*\\]\\]\\s*,\\s*uint2\\s+\\w+\\s*\\[\\[\\s*thread_position_in_grid\\s*\\]\\]\\s*\\)"#
-        let v2 = #"(?s)kernel\\s+void\\s+aether_main\\s*\\(\\s*texture2d\\s*<\\s*half\\s*,\\s*access\\s*::\\s*read\\s*>\\s+\\w+\\s*\\[\\[\\s*texture\\s*\\(\\s*0\\s*\\)\\s*\\]\\]\\s*,\\s*texture2d\\s*<\\s*half\\s*,\\s*access\\s*::\\s*write\\s*>\\s+\\w+\\s*\\[\\[\\s*texture\\s*\\(\\s*1\\s*\\)\\s*\\]\\]\\s*,\\s*constant\\s+AetherEffectParameterBufferV2\\s*\\*\\s*\\w+\\s*\\[\\[\\s*buffer\\s*\\(\\s*0\\s*\\)\\s*\\]\\]\\s*,\\s*device\\s+const\\s+float2\\s*\\*\\s*\\w+\\s*\\[\\[\\s*buffer\\s*\\(\\s*1\\s*\\)\\s*\\]\\]\\s*,\\s*uint2\\s+\\w+\\s*\\[\\[\\s*thread_position_in_grid\\s*\\]\\]\\s*\\)"#
+        let v1 = #"(?s)kernel\s+void\s+aether_main\s*\(\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*read\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*0\s*\)\s*\]\]\s*,\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*write\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*1\s*\)\s*\]\]\s*,\s*constant\s+float\s*\*\s*\w+\s*\[\[\s*buffer\s*\(\s*0\s*\)\s*\]\]\s*,\s*uint2\s+\w+\s*\[\[\s*thread_position_in_grid\s*\]\]\s*\)"#
+        let v2 = #"(?s)kernel\s+void\s+aether_main\s*\(\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*read\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*0\s*\)\s*\]\]\s*,\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*write\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*1\s*\)\s*\]\]\s*,\s*constant\s+AetherEffectParameterBufferV2\s*\*\s*\w+\s*\[\[\s*buffer\s*\(\s*0\s*\)\s*\]\]\s*,\s*device\s+const\s+float2\s*\*\s*\w+\s*\[\[\s*buffer\s*\(\s*1\s*\)\s*\]\]\s*,\s*uint2\s+\w+\s*\[\[\s*thread_position_in_grid\s*\]\]\s*\)"#
         switch contractVersion {
         case 1: return source.range(of: v1, options: .regularExpression) != nil
         case 2: return source.range(of: v2, options: .regularExpression) != nil
         default: return false
         }
-    }}
+    }
+}
 
 enum EffectPackageValidator {
     static let maximumManifestBytes = 64 * 1024
@@ -228,7 +229,7 @@ enum EffectPackageValidator {
         }
         if manifest.shaderContractVersion == 2 {
             guard let typed = manifest.typedParameters, typed.count <= EffectShaderABIV2.parameterCapacity,
-                  Set(typed.map(\\.key)).count == typed.count else {
+                  Set(typed.map(\.key)).count == typed.count else {
                 throw EffectPackageError.invalidPackage("ABI v2 requires at most 64 unique typed parameters.")
             }
             for parameter in typed {
@@ -239,7 +240,7 @@ enum EffectPackageValidator {
                 }
                 if parameter.type.isShaderValue {
                     guard let value = parameter.defaultValue, value.validated(for: parameter.type) else {
-                        throw EffectPackageError.invalidPackage("Typed parameter \\(parameter.key) has an invalid default.")
+                        throw EffectPackageError.invalidPackage("Typed parameter \(parameter.key) has an invalid default.")
                     }
                 } else if parameter.defaultValue != nil {
                     throw EffectPackageError.invalidPackage("Group and button controls cannot declare shader defaults.")
@@ -253,7 +254,7 @@ enum EffectPackageValidator {
                 }
                 if parameter.type == .enumeration {
                     let options = parameter.options ?? []
-                    guard !options.isEmpty, Set(options.map(\\.id)).count == options.count,
+                    guard !options.isEmpty, Set(options.map(\.id)).count == options.count,
                           options.contains(where: { $0.id == parameter.defaultValue?.string }) else {
                         throw EffectPackageError.invalidPackage("Enumeration options or default are invalid.")
                     }
@@ -264,7 +265,7 @@ enum EffectPackageValidator {
                   render.temporalFrameOffsets.count <= 33, render.temporalFrameOffsets.allSatisfy({ (-16...16).contains($0) }),
                   Set(render.temporalFrameOffsets).count == render.temporalFrameOffsets.count,
                   render.layerInputs.count <= EffectShaderABIV2.maximumLayerInputs,
-                  Set(render.layerInputs.map(\\.key)).count == render.layerInputs.count else {
+                  Set(render.layerInputs.map(\.key)).count == render.layerInputs.count else {
                 throw EffectPackageError.invalidPackage("ABI v2 render dependencies or region declarations exceed limits.")
             }
         }
