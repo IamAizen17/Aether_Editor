@@ -2750,6 +2750,24 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(queue.jobs.last?.state, .queued)
     }
 
+    func testCorruptRenderQueueIsQuarantinedInsteadOfSilentlyDiscarded() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherRenderQueueCorrupt-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let queueURL = root.appendingPathComponent("render-queue.json")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("invalid queue data".utf8).write(to: queueURL)
+
+        let restored = RenderQueueService(
+            queueFileURL: queueURL,
+            outputDirectory: root.appendingPathComponent("renders", isDirectory: true),
+            automaticallyStarts: false
+        )
+        XCTAssertTrue(restored.jobs.isEmpty)
+        XCTAssertNotNil(restored.persistenceError)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: queueURL.appendingPathExtension("corrupt").path))
+    }
+
     func testInterruptedRenderIsRequeuedAndPartialOutputRemoved() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AetherRenderRecovery-\(UUID().uuidString)", isDirectory: true)
