@@ -1,0 +1,113 @@
+# Aether Effect Package Format
+
+The first package schema is a directory-based document package with the `.aethereffect` extension. It is deliberately kept independent from project manifests and timeline effect instances.
+
+## Package contents
+
+```text
+Glow.aethereffect/
+  effects.json
+  shader.metal
+  preview.png
+```
+
+- `effects.json` is required metadata.
+- `shader.metal` is the Metal Shading Language implementation.
+- `preview.png` is an optional library thumbnail.
+- Nested directories, symbolic links and undeclared files are rejected.
+
+The current implementation treats `.aethereffect` as a directory package, not a ZIP archive. A single-file archive transport can be added separately without changing the manifest schema.
+
+## Manifest schema 1
+
+```json
+{
+  "schemaVersion": 1,
+  "shaderContractVersion": 1,
+  "id": "com.toxxic.glow",
+  "name": "Glow",
+  "category": "Stylize",
+  "version": "1.0.0",
+  "description": "Soft highlight bloom.",
+  "entryPoint": "aether_main",
+  "shaderFile": "shader.metal",
+  "previewFile": "preview.png",
+  "parameters": [
+    {
+      "key": "intensity",
+      "title": "Intensity",
+      "defaultValue": 0.5,
+      "minimum": 0.0,
+      "maximum": 2.0,
+      "step": 0.01,
+      "unit": null
+    }
+  ]
+}
+```
+
+All parameter values are finite scalar numbers. Keys are unique identifiers. The current schema supports up to 32 parameters. Parameter order in the manifest is the stable order used when constructing the shader parameter buffer.
+
+## Shader contract ABI v1
+
+The manifest must include `shaderContractVersion: 1`. Unsupported contract versions are rejected before shader compilation or installation.
+
+The Metal entry point has this exact argument order and resource binding contract:
+
+```metal
+kernel void aether_main(
+    texture2d<half, access::read> inputTexture [[texture(0)]],
+    texture2d<half, access::write> outputTexture [[texture(1)]],
+    constant float *parameters [[buffer(0)]],
+    uint2 position [[thread_position_in_grid]]
+)
+```
+
+- **Textures:** slot 0 is read-only input; slot 1 is write-only output. Dimensions match. Preview execution uses `.BGRA8Unorm` to reduce bandwidth; final/export execution uses `.RGBA16Float` for higher precision. In-place processing is not supported. Both formats retain the same linear-sRGB, premultiplied-alpha channel contract.
+- **Pixels:** coordinates are integer pixel coordinates with the top-left pixel at (0, 0). The host dispatches the output dimensions. Every kernel must bounds-check the output coordinates before reading or writing.
+- **Colour and alpha:** texture values are linear-sRGB, premultiplied-alpha RGBA values. Shaders must preserve that representation unless the effect's documented output semantics explicitly state otherwise.
+- **Parameters:** buffer 0 is exactly 32 contiguous IEEE-754 float32 values. Entries follow the manifest's `parameters` order; unused entries are zero. Parameter indices are stable only within a package version. Values must be finite and within each declared range.
+- **Failure behavior:** invalid ABI metadata or a mismatched function signature rejects the package. Compilation, pipeline creation or command execution failures fail the render request; no partially written output is published.
+
+A package is not considered renderable merely because its metadata validates or its source compiles. The runtime converts Core Image frames to matching-size Metal textures using the preview or final format, batches each layer's package-effect stack into one command buffer, and awaits GPU completion asynchronously. Intermediate textures are recycled only after completion; the final output texture remains retained by its CIImage until the composition frame is materialized. Failed package execution rejects the frame instead of publishing a partial result.
+
+## Validation and limits
+
+- Metadata: 64 KB maximum.
+- Metal source: 1 MB maximum.
+- Preview image: 4 MB maximum.
+- Package ID: lowercase letters, digits, dots and hyphens.
+- Package names: 80 characters maximum.
+- Category: 48 characters maximum.
+- Description: 500 characters maximum.
+- Parameter count: 32 maximum.
+- Only the declared files at the package root are accepted.
+- The Metal entry point is fixed to `aether_main`.
+
+Packages are compiled before installation. Installation stages a copy and swaps it into the app-managed Effects directory, restoring the previous package if the replacement move fails. Compiled Metal objects are process-memory objects and are rebuilt from source when packages are loaded in a later app session. Timeline layers persist package ID, required version, enabled state and parameter overrides. The composition renderer resolves these references against installed packages. The Effects panel discovers installed and bundled packages dynamically and generates parameter controls from the manifest.
+
+## Build-time bundled effects
+
+Place each built-in package under `AetherEffects/<package-name>.aethereffect/`. The folder must contain `effects.json` and `shader.metal`, with optional `preview.png`. `project.yml` copies the entire `AetherEffects` directory into both the app and test bundles. At runtime, `EffectPackageService` discovers these folders, validates them, installs new or changed versions into the app-managed Effects directory, and compiles the Metal source. A package update is detected by its version and shader digest. No Swift catalogue entry or renderer switch is required to add a new package.
+
+Metal source is compiled at runtime on first package load, not by Xcode's default `.metal` compilation phase. This keeps each package's `aether_main` entry point isolated in its own `MTLLibrary` and avoids symbol collisions between independent effects.
+
+Manifest parameters may include `animatable: false` for values that cannot change over time. The field is optional and defaults to `true`, preserving compatibility with existing packages. Each installed effect instance stores its own parameter keyframes; the host evaluates them at the requested composition frame, clamps the value to the manifest range, and packs the result into the shader ABI buffer.
+
+## Shader contract ABI v2
+
+ABI v2 is selected with `shaderContractVersion: 2`; ABI v1 remains supported unchanged. The v2 kernel receives input/output textures at slots 0/1, a constant `AetherEffectParameterBufferV2` at buffer 0, a device float2 path-point array at buffer 1, and the grid position.
+
+The parameter buffer starts with a 16-byte header (magic `0x41455448`, version, record count, path-point count). Each record is 32 bytes and 16-byte aligned: FNV-1a key hash, type tag, flags, path payload offset and float4 payload. Type tags are float=1, integer=2, boolean=3, angle=4, color=5, point=6, point3D=7, enumeration=8, path=9 and layer=10. Groups and buttons are UI-only. Path values use the separate buffer.
+
+Limits: 64 shader parameters, 256 path points per effect instance, 8 layer inputs, temporal offsets within 16 frames in either direction, and 256 pixels for input padding/output expansion. Typed values persist separately from legacy scalar values. The optional render contract is validated at installation. Layer-input and temporal declarations are metadata contracts; their actual composition scheduling and texture binding remain to be integrated before those capabilities can be advertised as executable.
+
+
+## Package version compatibility
+
+ABI upgrades may change a package's semantic version without breaking projects that reference an earlier package version. The optional manifest field `compatibleVersions` lists exact older package versions that the current package can safely load. The compositor and Effects inspector resolve a saved package reference when either the installed version matches exactly or the required version appears in this allowlist. Compatibility must be explicit; do not automatically accept arbitrary older versions.
+
+
+## Generated control layout
+
+For ABI v2, typed parameters are presented in manifest order. Group sections are ordered by the first parameter that declares each group; controls within a group retain their manifest order. Boolean values render as native switch toggles. Two-option enumerations render as segmented choices; enumerations with more options render as menus. Effect-instance enable/disable remains separate from parameter toggles.

@@ -199,8 +199,13 @@ Requirements:
 - Audio waveform and clip visualization where supported.
 - Markers and work-area range.
 - Safe handling of large projects and many layers.
+- The root/primary visual layer is the first row and has a restrained accent distinction. Additional visual layers follow beneath it; audio tracks are grouped at the bottom.
+- Every clip uses frame-derived duration for its timebar width, visible leading/trailing trim handles, and keyframe diamonds positioned at their actual composition-frame locations on the layer row.
+- An AE-style cache strip sits directly beneath the ruler. Green denotes an in-memory frame; blue denotes a disk-cached frame. Cache coverage is gathered asynchronously and never performs directory scans from the view body.
+- The ruler, cache strip, markers, lanes and playhead share one TimelineCoordinateSpace created from a single parent measurement. The playhead remains center-locked while content scrolls beneath it.
+- Clip-body dragging moves a clip; the leading and trailing handles trim source/destination ranges through the frame-based timeline engine. These gestures must remain distinct from horizontal timeline scrubbing and vertical lane scrolling.
 
-Timeline timebase must be deterministic. Frame/time conversions and rounding behavior must be documented in the architecture and tested.
+Timeline timebase must be deterministic. Frame/time conversions and rounding behavior must be documented in the architecture and tested. The current mobile playhead model is center-locked/content-scrolls, not the desktop moving-playhead model.
 
 ## 9. Keyframe and graph editor
 
@@ -259,20 +264,9 @@ Imported FFX presets must be mapped through a conversion layer. A parsed preset 
 
 ## 12. Export experience
 
-Provide a simple export path and an advanced configuration path.
+The current Render sheet provides H.264 MP4 output with Original, 480p, 720p, 1080p, 1440p and 2160p resolution presets, frame-rate selection and bitrate quality presets. It displays available storage, an approximate output-size estimate, elapsed time and a progress-derived remaining-time estimate. Scheduled timeline audio is mixed and muxed when present.
 
-Potential controls:
-- Container and codec.
-- Resolution and custom dimensions.
-- Frame rate.
-- Bitrate and quality preset.
-- Audio inclusion, codec, and sample rate.
-- Hardware/software encoding selection when supported.
-- Fast/best-quality presets.
-- Estimated file size where a defensible estimate is available.
-- Queue, progress, cancellation, error recovery, and history.
-
-Only expose options supported by the actual platform and encoding engine. Preserve existing compression functionality where compatible; verify its interfaces before integrating.
+The Render Queue persists jobs across app launches and exposes queued/rendering/done/failed/cancelled states, reordering, pause-after-current, cancellation, retry and completed-output sharing. It requeues interrupted jobs after removing partial output; it does not promise background rendering while the app is suspended or terminated. Do not expose hardware/software encoder selection or other controls until the active AVFoundation path supports and validates them.
 
 ## 13. Settings
 
@@ -287,6 +281,8 @@ Organize settings into:
 - Account and security.
 - Notifications.
 - About, diagnostics, and version information.
+
+Only the Format and Preview tabs are currently exposed in Project Settings. Editing and import controls remain hidden until each setting is connected to a working engine path; inactive controls must not imply functionality.
 
 ## 14. Accessibility and responsive behavior
 
