@@ -544,7 +544,7 @@ struct EditorWorkspaceView: View {
         .onChange(of: selectedPhotoItems, perform: handleSelectedPhotoItems)
         .onDisappear(perform: closeWorkspace)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
-            handleMemoryWarning()
+            MemoryPressureMonitor.shared.handleUIKitMemoryWarning()
         }
         .onAppear { loadAudioWaveforms() }
         .onChange(of: project.media.map(\.id)) { _ in loadAudioWaveforms() }
