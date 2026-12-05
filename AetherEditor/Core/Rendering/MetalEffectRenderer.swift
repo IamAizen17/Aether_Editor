@@ -84,13 +84,19 @@ final class MetalEffectRenderer {
                     guard let package = packages[packageID] else {
                         throw EffectPackageError.packageUnavailable(packageID)
                     }
+                    let typedOverrides: [String: EffectParameterValue] =
+                        effect.kind == .radialBlur ? ["type": .enumeration("zoom")] : [:]
                     graph.appendPackageEffect(
                         package,
-                        overrides: normalizedParameters(for: effect, manifest: package.manifest)
+                        overrides: normalizedParameters(for: effect, manifest: package.manifest),
+                        typedOverrides: typedOverrides
                     )
                 }
             }
         } else {
+            guard packageEffects.isEmpty else {
+                throw MetalExecutionError.deviceUnavailable
+            }
             appendLegacyCoreImageEffects(effects, to: &graph)
         }
         if useMetalPackages {

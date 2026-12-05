@@ -6,8 +6,17 @@ struct RenderGraph {
     private(set) var nodeCount = 0
     private var nodes: [Node] = []
     mutating func append(_ operation: @escaping Operation) { nodes.append(.operation(operation)); nodeCount += 1 }
-    mutating func appendPackageEffect(_ package: CompiledEffectPackage, overrides: [String: Double] = [:]) {
-        nodes.append(.package(PackageEffectNode(package: package, parameterOverrides: overrides))); nodeCount += 1
+    mutating func appendPackageEffect(
+        _ package: CompiledEffectPackage,
+        overrides: [String: Double] = [:],
+        typedOverrides: [String: EffectParameterValue] = [:]
+    ) {
+        nodes.append(.package(PackageEffectNode(
+            package: package,
+            parameterOverrides: overrides,
+            typedParameterOverrides: typedOverrides
+        )))
+        nodeCount += 1
     }
     func execute(input: CIImage, context: RenderContext) -> CIImage {
         (try? executeThrowing(input: input, context: context, packageExecutor: nil)) ?? input
