@@ -452,8 +452,14 @@ struct EditorWorkspaceView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: timelineExpanded)
         .onAppear(perform: prepareWorkspace)
         .onChange(of: selectedAssetID, perform: handleSelectionChange)
-        .onChange(of: layerSolo) { _ in refreshCompositionPreview(idle: false) }
-        .onChange(of: layerHidden) { _ in refreshCompositionPreview(idle: false) }
+        .onChange(of: layerSolo) { _ in
+            refreshCompositionPreview(idle: false)
+            refreshAudioMix()
+        }
+        .onChange(of: layerHidden) { _ in
+            refreshCompositionPreview(idle: false)
+            refreshAudioMix()
+        }
         .onChange(of: project.previewSettings.quality) { previewQuality = $0 }
          .modifier(CompositionPlaybackObserver(state: playbackDriver.state, onFrame: handlePlaybackFrameChange, onStateChange: handlePlaybackStateChange))
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }

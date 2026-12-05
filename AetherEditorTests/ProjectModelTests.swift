@@ -1931,14 +1931,14 @@ final class TimelineAudioMixSignatureTests: XCTestCase {
             project: project,
             soloLayerID: secondLayer.id
         )
-        XCTAssertEqual(soloSegments.map(\\.layerID), [secondLayer.id])
+        XCTAssertEqual(soloSegments.map(\.layerID), [secondLayer.id])
 
         let hiddenSegments = TimelineAudioScheduler.segments(
             in: composition,
             project: project,
             hiddenLayerID: secondLayer.id
         )
-        XCTAssertEqual(hiddenSegments.map(\\.layerID), [firstLayer.id])
+        XCTAssertEqual(hiddenSegments.map(\.layerID), [firstLayer.id])
         XCTAssertNotEqual(
             TimelineAudioScheduler.signature(in: composition, project: project),
             TimelineAudioScheduler.signature(in: composition, project: project, soloLayerID: secondLayer.id)
