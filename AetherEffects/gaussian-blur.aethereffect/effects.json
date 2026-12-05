@@ -39,7 +39,7 @@
       "group": "Blur"
     },
     {
-      "key": "dimensions",
+      "key": "blurDimensions",
       "title": "Blur Dimensions",
       "type": "enumeration",
       "defaultValue": {
@@ -65,7 +65,7 @@
       ]
     },
     {
-      "key": "repeatEdges",
+      "key": "repeatEdgePixels",
       "title": "Repeat Edge Pixels",
       "type": "boolean",
       "defaultValue": {
