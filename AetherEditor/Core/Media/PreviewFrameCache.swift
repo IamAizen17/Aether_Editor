@@ -308,7 +308,8 @@ final class PreviewFrameCache: ObservableObject {
         compositionID: UUID,
         revision: Int,
         frameCount: Int,
-        cacheVariant: String = "default"
+        cacheVariant: String = "default",
+        includeDisk: Bool = true
     ) async -> [PreviewFrameCacheRange] {
         guard frameCount > 0 else { return [] }
         let variant = normalizedCacheVariant(cacheVariant)
@@ -326,23 +327,28 @@ final class PreviewFrameCache: ObservableObject {
                   memory.object(forKey: key as NSString) != nil else { return nil }
             return metadata.frame
         }
-        guard let directory = precompositionDirectory(
-            projectID: projectID,
-            compositionID: compositionID,
-            revision: revision,
-            cacheVariant: variant
-        ) else { return [] }
-        let diskFrames = await Task.detached(priority: .utility) {
-            let files = (try? FileManager.default.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            )) ?? []
-            return files.compactMap { url -> Int? in
-                guard url.pathExtension.lowercased() == "jpg" else { return nil }
-                return Int(url.deletingPathExtension().lastPathComponent)
-            }.filter { $0 >= 0 && $0 < frameCount }
-        }.value
+        let diskFrames: [Int]
+        if includeDisk,
+           let directory = precompositionDirectory(
+                projectID: projectID,
+                compositionID: compositionID,
+                revision: revision,
+                cacheVariant: variant
+           ) {
+            diskFrames = await Task.detached(priority: .utility) {
+                let files = (try? FileManager.default.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                )) ?? []
+                return files.compactMap { url -> Int? in
+                    guard url.pathExtension.lowercased() == "jpg" else { return nil }
+                    return Int(url.deletingPathExtension().lastPathComponent)
+                }.filter { $0 >= 0 && $0 < frameCount }
+            }.value
+        } else {
+            diskFrames = []
+        }
 
         var levels: [Int: PreviewFrameCacheLevel] = [:]
         for frame in diskFrames { levels[frame] = .disk }
