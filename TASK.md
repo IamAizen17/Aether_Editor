@@ -485,14 +485,14 @@ User-requested acceptance criteria, in priority order:
 
 ## Active task: playback preview and timeline interaction regression
 
-- [ ] Make composition playback independent of selected-layer AVPlayer availability.
-- [ ] Render the requested composition frame when it is not already cached; retain latest-frame coalescing and reject stale render publications.
-- [ ] Pre-cache a bounded frame window around the playhead and keep RAM/disk cache coverage aligned with the actual adaptive preview render size.
-- [ ] Insert frames into memory cache before asynchronous disk persistence; make disk persistence optional for transient playback frames.
-- [ ] Reorder timeline layers vertically from both a dedicated drag handle and the clip body, preserving compositor track order and audio/visual grouping.
-- [ ] Clamp live clip drag preview and committed positions to frame zero; keep snapping to markers and clip edges.
-- [ ] Derive timeline extent from composition duration and the maximum layer/clip end frame.
-- [ ] Add regression tests for playback without a selected player, memory-only cache coverage, timeline duration and layer reordering.
-- [ ] Fix the two existing simulator test failures observed in run 47520023408 (bundled effect manifest validation and GPU backend output).
+- [x] Make composition playback independent of selected-layer AVPlayer availability; enable the transport when a composition is active.
+- [x] Render the requested composition frame on cache miss, coalesce to the latest requested frame and reject stale render publications.
+- [x] Pre-cache a bounded frame window around the playhead and use the compositor's actual adaptive render scale for cache lookup and coverage.
+- [x] Publish frames to memory before asynchronous disk persistence; skip disk writes for transient playback frames.
+- [x] Reorder timeline layers vertically from a dedicated drag handle and clip body, preserving compositor track order and audio/visual grouping.
+- [x] Clamp live clip drag preview and committed positions to frame zero; retain snapping to markers and clip edges.
+- [x] Derive timeline extent from composition duration and the maximum layer/clip end frame.
+- [x] Add regression tests for playback without a selected player, memory-only cache coverage, timeline duration and layer reordering.
+- [x] Fix the invalid Hue/Saturation typed parameter identifiers that caused bundled package validation and GPU parity tests to fail.
 - [ ] Run the full iOS Simulator suite and keep fixing regressions until green.
 - [ ] Record remaining physical-device 60 fps profiling requirements; do not claim measured 60 fps without an iPhone X/A11 trace.
