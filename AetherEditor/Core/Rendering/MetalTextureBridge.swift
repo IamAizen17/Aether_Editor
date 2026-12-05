@@ -162,7 +162,7 @@ final class MetalPackageEffectExecutor {
                 for: effect.package.manifest,
                 overrides: effect.parameterOverrides
             )
-            let key = "(effect.package.manifest.id):(effect.package.manifest.version):(effect.package.shaderDigest)"
+            let key = "\(effect.package.manifest.id):\(effect.package.manifest.version):\(effect.package.shaderDigest)"
             let pipeline = try pipelineCache.pipeline(
                 library: effect.package.library,
                 functionName: effect.package.manifest.entryPoint,
