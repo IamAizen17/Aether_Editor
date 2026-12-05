@@ -22,10 +22,13 @@ final class MetalDeviceManager {
     let pipelineCache: MetalPipelineCache?
     let texturePool: MetalTexturePool?
     let computeDispatcher: MetalComputeDispatcher?
+    private let defaultMaximumPooledBytes: Int
 
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         self.device = device
         let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
+        let maximumPooledBytes = lowMemoryDevice ? 32 * 1_024 * 1_024 : 64 * 1_024 * 1_024
+        defaultMaximumPooledBytes = maximumPooledBytes
         let queue = device?.makeCommandQueue()
         commandQueue = queue
         gpuImageContext = device.map {
@@ -38,10 +41,22 @@ final class MetalDeviceManager {
             MetalTexturePool(
                 device: $0,
                 maximumPooledTextures: lowMemoryDevice ? 12 : 24,
-                maximumPooledBytes: lowMemoryDevice ? 32 * 1_024 * 1_024 : 64 * 1_024 * 1_024
+                maximumPooledBytes: maximumPooledBytes
             )
         }
         computeDispatcher = queue.map(MetalComputeDispatcher.init(commandQueue:))
+    }
+
+    var pooledTextureBytes: Int {
+        texturePool?.pooledByteCount ?? 0
+    }
+
+    func updateMemoryBudget(maximumPooledBytes: Int) {
+        texturePool?.updateMemoryBudget(maximumPooledBytes: maximumPooledBytes)
+    }
+
+    func restoreMemoryBudget() {
+        texturePool?.updateMemoryBudget(maximumPooledBytes: defaultMaximumPooledBytes)
     }
 
     func clearCaches() {
