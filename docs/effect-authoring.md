@@ -266,3 +266,6 @@ Adobe's current Radial Blur reference describes Spin and Zoom behavior and the B
 The bundled Glow package uses the After Effects **Glow** name and documented controls: Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Colors, Color A, Color B and Glow Dimensions. The current Metal implementation covers color/alpha thresholding, horizontal/vertical sampling, A/B glow colors and On Top / Behind / None composition. It does not yet reproduce arbitrary color-loop maps or every Glow Operation blend mode; do not label those unimplemented capabilities as complete.
 
 Adobe documents these properties and Composite Original behavior in its [Glow effect reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html). The shader remains an Aether implementation and needs pixel-difference validation against Adobe renders before claiming exact render parity.
+
+
+Glow Threshold uses the After Effects percentage scale (0–100). The v2.0.0 package stored this value normalized from 0–1, so the compositor converts saved v1/v2.0.0 instance values and keyframes to the v2.1.0 percentage scale before packing. New v2.1.0 instances store the native percentage value directly.

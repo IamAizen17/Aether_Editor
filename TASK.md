@@ -460,3 +460,4 @@ User-requested acceptance criteria, in priority order:
 - [x] Rebuild Invert with typed Channel selection (RGB, per-channel, HLS, YIQ and Alpha) and Blend With Original.
 - [x] Rebuild Glow with typed threshold, radius, intensity, source, dimensions, composite and A/B color controls.
 - [ ] Complete Glow Operation and color-loop compatibility; verify Glow against Adobe reference renders.
+- [x] Preserve legacy Glow Threshold values when migrating the normalized 0–1 scale to the native 0–100 percentage control.

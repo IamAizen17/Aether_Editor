@@ -27,7 +27,7 @@ kernel void aether_main(
 
     const int2 sourceSize = int2(inputTexture.get_width(), inputTexture.get_height());
     const int2 origin = int2(position);
-    const float threshold = clamp(parameters->records[0].value.x, 0.0, 1.0);
+    const float threshold = clamp(parameters->records[0].value.x / 100.0, 0.0, 1.0);
     const float radius = clamp(parameters->records[1].value.x, 0.0, 100.0);
     const float intensity = clamp(parameters->records[2].value.x, 0.0, 3.0);
     const uint basedOn = uint(max(parameters->records[3].value.x, 0.0) + 0.5);

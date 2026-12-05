@@ -364,12 +364,25 @@ final class TimelineFrameCompositor {
                 keyframes: reference.keyframes ?? [],
                 atFrame: frame
             )
-            return PackageEffectNode(package: package, parameterOverrides: parameterOverrides, typedParameterOverrides: EffectShaderABIV2.evaluatedValues(
-                    definitions: package.manifest.typedParameters ?? [],
-                    baseValues: reference.typedParameters ?? [:],
-                    keyframes: reference.keyframes ?? [],
-                    atFrame: frame
-                ))
+            var typedParameterOverrides = EffectShaderABIV2.evaluatedValues(
+                definitions: package.manifest.typedParameters ?? [],
+                baseValues: reference.typedParameters ?? [:],
+                keyframes: reference.keyframes ?? [],
+                atFrame: frame
+            )
+            if package.manifest.id == "com.aether.soft-glow",
+               reference.packageVersion == "2.0.0" || reference.packageVersion == "1.0.0" {
+                let oldThreshold = typedParameterOverrides["threshold"]?.components?.first
+                    ?? reference.parameters["threshold"]
+                if let oldThreshold, oldThreshold.isFinite {
+                    typedParameterOverrides["threshold"] = .float(oldThreshold * 100.0)
+                }
+            }
+            return PackageEffectNode(
+                package: package,
+                parameterOverrides: parameterOverrides,
+                typedParameterOverrides: typedParameterOverrides
+            )
         }
     }
 
