@@ -2346,6 +2346,94 @@ final class CompositionExportTests: XCTestCase {
         XCTAssertEqual(CMTimeGetSeconds(assetDuration), 2, accuracy: 0.2)
     }
 
+    func testEncodedMP4PreservesAsymmetricFrameOrientation() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherOrientation-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64), format: format).image { renderer in
+            let context = renderer.cgContext
+            context.setFillColor(UIColor.red.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+            context.setFillColor(UIColor.green.cgColor)
+            context.fill(CGRect(x: 32, y: 0, width: 32, height: 32))
+            context.setFillColor(UIColor.blue.cgColor)
+            context.fill(CGRect(x: 0, y: 32, width: 32, height: 32))
+            context.setFillColor(UIColor.yellow.cgColor)
+            context.fill(CGRect(x: 32, y: 32, width: 32, height: 32))
+        }
+        let cgImage = try XCTUnwrap(source.cgImage)
+        let outputURL = root.appendingPathComponent("orientation.mp4")
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: 64,
+            AVVideoHeightKey: 64,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 1_000_000]
+        ])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: 64,
+                kCVPixelBufferHeightKey as String: 64,
+                kCVPixelBufferCGImageCompatibilityKey as String: true,
+                kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+            ]
+        )
+        XCTAssertTrue(writer.canAdd(input))
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting(), writer.error?.localizedDescription ?? "Writer failed to start.")
+        writer.startSession(atSourceTime: .zero)
+        var optionalBuffer: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, try XCTUnwrap(adaptor.pixelBufferPool), &optionalBuffer), kCVReturnSuccess)
+        let pixelBuffer = try XCTUnwrap(optionalBuffer)
+        try CompositionPixelBufferConverter.draw(cgImage, into: pixelBuffer)
+        XCTAssertTrue(adaptor.append(pixelBuffer, withPresentationTime: CMTime(value: 0, timescale: 1)), writer.error?.localizedDescription ?? "Frame append failed.")
+        input.markAsFinished()
+        await withCheckedContinuation { continuation in
+            writer.finishWriting { continuation.resume() }
+        }
+        XCTAssertEqual(writer.status, .completed, writer.error?.localizedDescription ?? "MP4 writer failed.")
+
+        let asset = AVURLAsset(url: outputURL)
+        let videoTrack = try XCTUnwrap(try await asset.loadTracks(withMediaType: .video).first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        XCTAssertTrue(reader.canAdd(output))
+        reader.add(output)
+        XCTAssertTrue(reader.startReading(), reader.error?.localizedDescription ?? "Reader failed to start.")
+        let sample = try XCTUnwrap(output.copyNextSampleBuffer())
+        let decoded = try XCTUnwrap(CMSampleBufferGetImageBuffer(sample))
+        XCTAssertEqual(CVPixelBufferLockBaseAddress(decoded, .readOnly), kCVReturnSuccess)
+        defer { CVPixelBufferUnlockBaseAddress(decoded, .readOnly) }
+        let bytes = try XCTUnwrap(CVPixelBufferGetBaseAddress(decoded)).assumingMemoryBound(to: UInt8.self)
+        let rowBytes = CVPixelBufferGetBytesPerRow(decoded)
+        func pixel(_ x: Int, _ y: Int) -> (red: Int, green: Int, blue: Int) {
+            let offset = y * rowBytes + x * 4
+            return (Int(bytes[offset + 2]), Int(bytes[offset + 1]), Int(bytes[offset]))
+        }
+        let topLeft = pixel(16, 16)
+        let topRight = pixel(48, 16)
+        let bottomLeft = pixel(16, 48)
+        let bottomRight = pixel(48, 48)
+        XCTAssertGreaterThan(topLeft.red, topLeft.green * 2)
+        XCTAssertGreaterThan(topLeft.red, topLeft.blue * 2)
+        XCTAssertGreaterThan(topRight.green, topRight.red * 2)
+        XCTAssertGreaterThan(topRight.green, topRight.blue * 2)
+        XCTAssertGreaterThan(bottomLeft.blue, bottomLeft.red * 2)
+        XCTAssertGreaterThan(bottomLeft.blue, bottomLeft.green * 2)
+        XCTAssertGreaterThan(bottomRight.red, bottomRight.blue * 2)
+        XCTAssertGreaterThan(bottomRight.green, bottomRight.blue * 2)
+    }
+
     func testRecommendedExportSettingsUseEvenDimensionsAndResolutionBitrate() {
         var composition = EditorProject.make(name: "Settings").compositions[0]
         composition.width = 1921
