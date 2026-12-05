@@ -290,7 +290,8 @@ final class CompositionExportService: ObservableObject {
                     project: project,
                     composition: composition,
                     repository: repository,
-                    videoURL: outputURL
+                    videoURL: outputURL,
+                    onProgress: onProgress
                 )
             }
             progress = 1
@@ -311,7 +312,8 @@ final class CompositionExportService: ObservableObject {
         project: EditorProject,
         composition: TimelineComposition,
         repository: ProjectRepository,
-        videoURL: URL
+        videoURL: URL,
+        onProgress: (@MainActor (Double) -> Void)?
     ) async throws {
         let mixer = TimelineAudioMixer()
         guard let audioComposition = try await mixer.makeAudioComposition(
@@ -338,7 +340,7 @@ final class CompositionExportService: ObservableObject {
         audioExport.outputFileType = .m4a
         audioExport.audioMix = audioComposition.audioMix
         activeAudioExportSession = audioExport
-        try await runAudioExport(audioExport, progressRange: 0.9...0.95)
+        try await runAudioExport(audioExport, progressRange: 0.9...0.95, onProgress: onProgress)
         activeAudioExportSession = nil
         try checkCancellation()
 
@@ -384,7 +386,7 @@ final class CompositionExportService: ObservableObject {
         muxSession.outputURL = muxedVideoURL
         muxSession.outputFileType = .mp4
         activeAudioExportSession = muxSession
-        try await runAudioExport(muxSession, progressRange: 0.95...1.0)
+        try await runAudioExport(muxSession, progressRange: 0.95...1.0, onProgress: onProgress)
         activeAudioExportSession = nil
         try checkCancellation()
 
@@ -401,14 +403,17 @@ final class CompositionExportService: ObservableObject {
 
     private func runAudioExport(
         _ session: AVAssetExportSession,
-        progressRange: ClosedRange<Double>
+        progressRange: ClosedRange<Double>,
+        onProgress: (@MainActor (Double) -> Void)?
     ) async throws {
         let sessionBox = AssetExportSessionBox(session)
         let progressTask = Task { @MainActor [weak self] in
             while session.status == .unknown || session.status == .waiting || session.status == .exporting {
                 let fraction = min(max(Double(session.progress), 0), 1)
-                self?.progress = progressRange.lowerBound
+                let value = progressRange.lowerBound
                     + fraction * (progressRange.upperBound - progressRange.lowerBound)
+                self?.progress = value
+                onProgress?(value)
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
         }
@@ -438,6 +443,7 @@ final class CompositionExportService: ObservableObject {
             sessionBox.cancel()
         }
         progress = progressRange.upperBound
+        onProgress?(progress)
     }
 
     private func checkCancellation() throws {
