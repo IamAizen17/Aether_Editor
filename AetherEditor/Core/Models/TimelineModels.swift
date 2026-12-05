@@ -854,6 +854,75 @@ enum TimelineEngine {
         return (left, right)
     }
 
+    static func splitClipIntoNewLayer(_ clipID: UUID, at frame: Int, in composition: inout TimelineComposition) -> UUID? {
+        guard let sourceIndex = composition.layers.firstIndex(where: { $0.clips.contains(where: { $0.id == clipID }) }),
+              let clipIndex = composition.layers[sourceIndex].clips.firstIndex(where: { $0.id == clipID }) else {
+            return nil
+        }
+
+        let sourceLayer = composition.layers[sourceIndex]
+        let originalClip = sourceLayer.clips[clipIndex]
+        guard let (leftClip, rightClip) = split(originalClip, at: frame) else { return nil }
+
+        var updatedSource = sourceLayer
+        updatedSource.clips[clipIndex] = leftClip
+        let sourceStart = updatedSource.clips.map(\\.startFrame).min() ?? leftClip.startFrame
+        let sourceEnd = updatedSource.clips.map(\\.endFrame).max() ?? leftClip.endFrame
+        updatedSource.startFrame = sourceStart
+        updatedSource.durationFrames = max(sourceEnd - sourceStart, 1)
+
+        let newTrackIndex = sourceLayer.trackIndex + 1
+        for index in composition.layers.indices where index != sourceIndex && composition.layers[index].trackIndex >= newTrackIndex {
+            composition.layers[index].trackIndex += 1
+            composition.layers[index].clips = composition.layers[index].clips.map { clip in
+                var updated = clip
+                updated.trackIndex = composition.layers[index].trackIndex
+                return updated
+            }
+        }
+
+        var right = rightClip
+        right.trackIndex = newTrackIndex
+        let newLayerID = UUID()
+        let splitLayer = TimelineLayer(
+            id: newLayerID,
+            name: "\(sourceLayer.name) Split",
+            trackIndex: newTrackIndex,
+            source: sourceLayer.source,
+            sourceMediaID: sourceLayer.sourceMediaID,
+            precompositionID: sourceLayer.precompositionID,
+            shape: sourceLayer.shape,
+            text: sourceLayer.text,
+            clips: [right],
+            transform: sourceLayer.transform,
+            keyframes: sourceLayer.keyframes,
+            startFrame: right.startFrame,
+            durationFrames: right.durationFrames,
+            isVisible: sourceLayer.isVisible,
+            isLocked: sourceLayer.isLocked,
+            parentLayerID: sourceLayer.parentLayerID,
+            matteSourceLayerID: sourceLayer.matteSourceLayerID,
+            matteMode: sourceLayer.matteMode,
+            effects: sourceLayer.effects,
+            packageEffects: sourceLayer.packageEffects,
+            audioSettings: sourceLayer.audioSettings,
+            textStyle: sourceLayer.textStyle,
+            blendMode: sourceLayer.blendMode,
+            border: sourceLayer.border,
+            shadow: sourceLayer.shadow
+        )
+
+        updatedSource.clips = updatedSource.clips.map { clip in
+            var updated = clip
+            updated.trackIndex = sourceLayer.trackIndex
+            return updated
+        }
+        composition.layers[sourceIndex] = updatedSource
+        composition.layers.append(splitLayer)
+        composition.layers.sort { $0.trackIndex < $1.trackIndex }
+        return newLayerID
+    }
+
     static func pullToPlayhead(_ clips: [TimelineClip], frame: Int, preserveSpacing: Bool) -> [TimelineClip] {
         guard let earliest = clips.map(\.startFrame).min() else { return clips }
         let delta = max(frame, 0) - earliest
