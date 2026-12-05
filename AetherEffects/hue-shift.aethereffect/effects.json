@@ -44,5 +44,8 @@
     "outputExpansion": 0,
     "temporalFrameOffsets": [],
     "layerInputs": []
-  }
+  },
+  "compatibleVersions": [
+    "1.0.0"
+  ]
 }
