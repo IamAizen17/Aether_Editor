@@ -448,6 +448,23 @@ final class TimelineFrameCompositor {
             effectStackRevision: Self.effectStackSignature(for: composition) + (soloLayerID.map { ":solo:\($0.uuidString)" } ?? "") + (hiddenLayerID.map { ":hidden:\($0.uuidString)" } ?? "")))
     }
 
+    func activeCacheVariant(
+        for composition: TimelineComposition,
+        project: EditorProject,
+        soloLayerID: UUID? = nil,
+        hiddenLayerID: UUID? = nil
+    ) -> String {
+        let dimension = previewDimension(for: project.previewSettings.quality)
+        let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+        return Self.cacheVariant(
+            for: composition,
+            project: project,
+            renderScaleOverride: scale,
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID
+        )
+    }
+
     static func cacheVariant(for composition: TimelineComposition, project: EditorProject, renderScaleOverride: CGFloat? = nil, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> String {
         let dimension: CGFloat
         switch project.previewSettings.quality {

@@ -772,6 +772,40 @@ enum TimelineEngine {
         return (markers + [TimelineMarker(frame: target)]).sorted { $0.frame < $1.frame }
     }
 
+    static func timelineDurationFrames(for composition: TimelineComposition, minimumFrames: Int = 0) -> Int {
+        let layerEnd = composition.layers.map(\.endFrame).max() ?? 0
+        let clipEnd = composition.layers.flatMap(\.clips).map(\.endFrame).max() ?? 0
+        return max(max(composition.durationFrames, layerEnd), max(clipEnd, max(minimumFrames, 1)))
+    }
+
+    static func reorderLayers(
+        _ layers: [TimelineLayer],
+        displayOrder: [UUID],
+        movingLayerID: UUID,
+        toIndex destinationIndex: Int
+    ) -> [TimelineLayer] {
+        let layerIDs = Set(layers.map(\.id))
+        var order = displayOrder.filter { layerIDs.contains($0) }
+        guard order.count == layers.count,
+              let sourceIndex = order.firstIndex(of: movingLayerID) else { return layers }
+        let movedID = order.remove(at: sourceIndex)
+        order.insert(movedID, at: min(max(destinationIndex, 0), order.count))
+        let trackIndices = Dictionary(uniqueKeysWithValues: order.enumerated().map {
+            ($0.element, order.count - $0.offset - 1)
+        })
+        return layers.map { layer in
+            var updated = layer
+            guard let trackIndex = trackIndices[layer.id] else { return updated }
+            updated.trackIndex = trackIndex
+            updated.clips = layer.clips.map { clip in
+                var updatedClip = clip
+                updatedClip.trackIndex = trackIndex
+                return updatedClip
+            }
+            return updated
+        }.sorted { $0.trackIndex < $1.trackIndex }
+    }
+
     static func move(_ clip: TimelineClip, to startFrame: Int) -> TimelineClip {
         var moved = clip
         moved.startFrame = max(startFrame, 0)

@@ -136,7 +136,8 @@ final class PreviewFrameCache: ObservableObject {
         compositionID: UUID,
         revision: Int,
         frame: Int,
-        cacheVariant: String = "default"
+        cacheVariant: String = "default",
+        persistToDisk: Bool = true
     ) async {
         let variant = normalizedCacheVariant(cacheVariant)
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return }
@@ -150,6 +151,7 @@ final class PreviewFrameCache: ObservableObject {
         precompositionFrameKeys[key] = (projectID, compositionID, revision, normalizedFrame, variant)
         indexPrecompositionFrame(projectID: projectID, compositionID: compositionID, revision: revision, frame: normalizedFrame, cacheVariant: variant)
 
+        guard persistToDisk else { return }
         diskWriteTasks[key]?.task.cancel()
         let writeTask = Task.detached(priority: .utility) { [weak self] in
             let saved = autoreleasepool {

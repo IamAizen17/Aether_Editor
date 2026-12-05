@@ -2258,3 +2258,41 @@ final class CompositionExportTests: XCTestCase {
         }
     }
 }
+
+
+final class TimelineInteractionRegressionTests: XCTestCase {
+    func testTimelineDurationIncludesLatestLayerAndClipEnd() {
+        let early = TimelineLayer(name: "Early", trackIndex: 0, source: .shape,
+            startFrame: 10, durationFrames: 20)
+        let lateClip = TimelineClip(mediaID: UUID(), trackIndex: 1,
+            startFrame: 90, sourceStartFrame: 0, durationFrames: 80, playbackRate: 1)
+        let late = TimelineLayer(name: "Late", trackIndex: 1, source: .media,
+            clips: [lateClip], startFrame: 90, durationFrames: 80)
+        let composition = TimelineComposition(name: "Duration", width: 100, height: 100,
+            frameRate: 30, durationFrames: 60, layers: [early, late])
+        XCTAssertEqual(TimelineEngine.timelineDurationFrames(for: composition), 170)
+        XCTAssertEqual(TimelineEngine.timelineDurationFrames(for: composition, minimumFrames: 240), 240)
+    }
+
+    func testLayerReorderingUpdatesRenderTrackIndicesAndClipIndices() {
+        let bottom = TimelineLayer(name: "Bottom", trackIndex: 0, source: .shape)
+        let middleClip = TimelineClip(mediaID: UUID(), trackIndex: 1, durationFrames: 20)
+        let middle = TimelineLayer(name: "Middle", trackIndex: 1, source: .media, clips: [middleClip])
+        let top = TimelineLayer(name: "Top", trackIndex: 2, source: .shape)
+        let reordered = TimelineEngine.reorderLayers(
+            [bottom, middle, top],
+            displayOrder: [top.id, middle.id, bottom.id],
+            movingLayerID: bottom.id,
+            toIndex: 0
+        )
+        XCTAssertEqual(reordered.sorted { $0.trackIndex > $1.trackIndex }.map(\.id), [bottom.id, top.id, middle.id])
+        let movedMiddle = try! XCTUnwrap(reordered.first { $0.id == middle.id })
+        XCTAssertEqual(movedMiddle.clips.first?.trackIndex, movedMiddle.trackIndex)
+        XCTAssertEqual(Set(reordered.map(\.trackIndex)), Set([0, 1, 2]))
+    }
+
+    func testTimelineClipMoveClampsBeforeZero() {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 12, durationFrames: 20)
+        XCTAssertEqual(TimelineEngine.move(clip, to: -30).startFrame, 0)
+    }
+}
