@@ -11,6 +11,7 @@ private enum SupportTab: String, CaseIterable {
 
 struct SettingsView: View {
     @EnvironmentObject private var store: ProjectStore
+    @ObservedObject private var memoryMonitor = MemoryPressureMonitor.shared
     @AppStorage("aether.defaults.aspect") private var aspect = "1:1"
     @AppStorage("aether.defaults.resolution") private var resolution = "1080p"
     @AppStorage("aether.defaults.fps") private var frameRate = 30
@@ -22,7 +23,8 @@ struct SettingsView: View {
     @AppStorage("aether.theme.surface") private var customThemeSurface = "#131719"
     @AppStorage("aether.theme.elevated") private var customThemeElevated = "#1B2022"
     @AppStorage("aether.theme.accent") private var customThemeAccent = "#57E99A"
-    @State private var showingClearCache = false
+    @State private var showingPurgePreviewCache = false
+    @State private var showingPurgeAllCaches = false
     @State private var showingSupport = false
     @State private var isRunningCPU = false
     @State private var isRunningGPU = false
@@ -154,6 +156,42 @@ struct SettingsView: View {
                     }
                     .tint(AetherTheme.accent)
                     .accessibilityLabel("Cache frames when idle")
+                    divider
+                    settingRow("Memory Pressure", detail: "Proactive iOS memory-pressure monitoring") {
+                        Text(memoryMonitor.pressureLevel.rawValue.capitalized)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(memoryMonitor.pressureLevel == .normal ? AetherTheme.accent : AetherTheme.primaryText)
+                    }
+                    divider
+                    settingRow("Available Memory", detail: "Current process memory headroom") {
+                        Text(memoryMonitor.availableMemoryBytes.map { formattedSize(Int64($0)) } ?? "Unavailable")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(AetherTheme.primaryText)
+                    }
+                    divider
+                    settingRow("Preview Frame Cache", detail: "In-memory composition frames") {
+                        Text(formattedSize(Int64(memoryMonitor.cacheUsage.previewFrameBytes)))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(AetherTheme.primaryText)
+                    }
+                    divider
+                    settingRow("Decoded Frame Cache", detail: "Decoded video pixel buffers") {
+                        Text(formattedSize(Int64(memoryMonitor.cacheUsage.decodedFrameBytes)))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(AetherTheme.primaryText)
+                    }
+                    divider
+                    settingRow("Metal Texture Pool", detail: "Reusable GPU textures") {
+                        Text(formattedSize(Int64(memoryMonitor.cacheUsage.metalTextureBytes)))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(AetherTheme.primaryText)
+                    }
+                    divider
+                    settingRow("Total Cache RAM", detail: "Tracked preview, decoded and Metal memory") {
+                        Text(formattedSize(Int64(memoryMonitor.cacheUsage.totalBytes)))
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(AetherTheme.accent)
+                    }
                 }
 
                 section("STORAGE", "Project files and disposable cache are stored separately.") {
@@ -162,14 +200,33 @@ struct SettingsView: View {
                             .font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.accent)
                     }
                     divider
-                    Button { showingClearCache = true } label: {
-                        actionRow("Clear Cache", detail: "Remove temporary cached data", symbol: "trash")
+                    Button { showingPurgePreviewCache = true } label: {
+                        actionRow("Purge Preview Cache", detail: "Release editor RAM and GPU preview resources", symbol: "memorychip")
                     }
-                    .confirmationDialog("Clear Aether cache?", isPresented: $showingClearCache, titleVisibility: .visible) {
-                        Button("Clear Cache", role: .destructive) { store.clearCache() }
+                    .confirmationDialog("Purge preview cache?", isPresented: $showingPurgePreviewCache, titleVisibility: .visible) {
+                        Button("Purge Preview Cache", role: .destructive) {
+                            memoryMonitor.purgePreviewCaches()
+                            memoryMonitor.refreshMetrics()
+                        }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("Only disposable cache data is removed. Projects and imported media are preserved.")
+                        Text("Active preview, decoded-frame and pooled Metal resources are released. Projects and imported media are preserved.")
+                    }
+                    divider
+                    Button { showingPurgeAllCaches = true } label: {
+                        actionRow("Purge All Caches", detail: "Release RAM and remove disposable disk caches", symbol: "trash")
+                    }
+                    .confirmationDialog("Purge all caches?", isPresented: $showingPurgeAllCaches, titleVisibility: .visible) {
+                        Button("Purge All Caches", role: .destructive) {
+                            Task {
+                                await memoryMonitor.purgeAllCaches()
+                                store.clearCache()
+                                memoryMonitor.refreshMetrics()
+                            }
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("All registered preview caches and disposable disk caches are removed. Projects and imported media are preserved.")
                     }
                 }
 
@@ -230,6 +287,13 @@ struct SettingsView: View {
             .frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
         .background(AetherTheme.background)
+        .task {
+            memoryMonitor.refreshMemoryAvailability()
+            while !Task.isCancelled {
+                memoryMonitor.refreshMetrics()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
         .sheet(isPresented: $showingSupport) {
             NavigationStack {
                 HelpSupportView()
