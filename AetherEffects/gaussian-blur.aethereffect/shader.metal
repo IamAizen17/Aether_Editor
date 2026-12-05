@@ -46,15 +46,15 @@ kernel void aether_main(
             if (dimensions == 2 && x != 0) continue;
             int2 samplePosition = origin + int2(round(float2(x, y) * stepSize));
             bool inside = all(samplePosition >= int2(0)) && all(samplePosition < sourceSize);
-            if (!inside && !repeatEdges) continue;
-            samplePosition = clamp(samplePosition, int2(0), sourceSize - 1);
             float weight = weights[x + 2] * weights[y + 2];
             if (dimensions == 1) weight = weights[x + 2];
             if (dimensions == 2) weight = weights[y + 2];
-            accumulated += float4(inputTexture.read(uint2(samplePosition))) * weight;
             weightSum += weight;
+            if (!inside && !repeatEdges) continue;
+            samplePosition = clamp(samplePosition, int2(0), sourceSize - 1);
+            accumulated += float4(inputTexture.read(uint2(samplePosition))) * weight;
         }
     }
     float4 result = weightSum > 0.0 ? accumulated / weightSum : float4(inputTexture.read(position));
-    outputTexture.write(half4(result), position);
+    outputTexture.write(half4(half3(result.rgb), half(result.a)), position);
 }

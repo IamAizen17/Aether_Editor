@@ -470,3 +470,5 @@ User-requested acceptance criteria, in priority order:
 - [x] Fix Brightness & Contrast Metal output constructor so the package compiles on the iOS Simulator.
 - [x] Replace async-context DirectoryEnumerator iteration with explicit nextObject() traversal and remove redundant await in import progress reporting.
 - [ ] Re-run full simulator suite after the transform and Metal shader fixes; investigate any remaining failures before completion.
+- [x] Normalize Metal texture output construction across Gaussian Blur, Invert, Hue/Saturation and Radial Blur to use explicit half-vector conversions.
+- [x] Correct Gaussian Blur Repeat Edge Pixels=false behavior to include out-of-bounds zero samples in the kernel weight.

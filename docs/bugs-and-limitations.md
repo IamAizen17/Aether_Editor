@@ -74,3 +74,4 @@ This document reflects the current `test-flight` implementation and distinguishe
 - The composition transform golden test found a coordinate-system conversion bug for combined anchor, position, non-uniform scale and rotation. The Core Image affine transform now uses the same bottom-left coordinate basis as the layer-space transform; the golden test must pass on the next run before this is considered verified.
 - PreviewFrameCache's directory enumeration produced a Swift 6 concurrency warning in an async context; iteration now uses DirectoryEnumerator.nextObject().
 - ProjectStore's thumbnail progress callback had a redundant await; removed.
+- Gaussian Blur now models Repeat Edge Pixels=false as zero-valued out-of-bounds samples; simulator shader compilation and render regression tests are pending.

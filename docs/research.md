@@ -353,3 +353,5 @@ Primary references:
 - Adobe Community, Radial Blur Center/Amount/Spin discussion: https://community.adobe.com/questions-712/radial-blur-problem-1063532
 
 These sources establish public-facing controls and observed workflows. They do not provide Adobe's proprietary shader implementation or pixel-exact reference output. Aether's kernels are independent implementations and must be validated against legally available reference renders before claiming render parity.
+
+The Gaussian Blur shader now includes the weight of out-of-bounds taps while leaving their sample contribution at zero when Repeat Edge Pixels is disabled. When enabled, it clamps each sample to the nearest edge pixel. This matches Adobe's documented edge-sampling semantics.

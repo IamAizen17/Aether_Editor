@@ -35,5 +35,6 @@ kernel void aether_main(
     else if (channel == 4) inverted.a = 1.0 - source.a;
 
     float blend = clamp(parameters->records[1].value.x / 100.0, 0.0, 1.0);
-    outputTexture.write(half4(mix(source, inverted, blend)), position);
+    float4 result = mix(source, inverted, blend);
+    outputTexture.write(half4(half3(result.rgb), half(result.a)), position);
 }

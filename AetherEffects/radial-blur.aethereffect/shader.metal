@@ -57,5 +57,6 @@ kernel void aether_main(
         accumulated += float4(inputTexture.read(uint2(bounded)));
     }
 
-    outputTexture.write(half4(accumulated / float(sampleCount)), position);
+    const float4 result = accumulated / float(sampleCount);
+    outputTexture.write(half4(half3(result.rgb), half(result.a)), position);
 }

@@ -75,5 +75,5 @@ kernel void aether_main(
         hsl.z += parameters->records[2].value.x / 100.0;
     }
     float3 result = hslToRgb(hsl);
-    outputTexture.write(half4(result * source.a, source.a), position);
+    outputTexture.write(half4(half3(result * source.a), half(source.a)), position);
 }
