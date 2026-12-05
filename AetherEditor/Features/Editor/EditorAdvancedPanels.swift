@@ -122,6 +122,7 @@ struct CompositionExportPanel: View {
     @State private var smoothedSecondsPerProgress: Double?
     @State private var renderClock = Date()
     @State private var availableStorageBytes: Int64?
+    @State private var isCheckingStorage = true
     @State private var estimatedOutputBytes: Int64 = 0
 
     private let resolutions = ["Original", "480p", "720p", "1080p", "1440p", "2160p"]
@@ -236,7 +237,7 @@ struct CompositionExportPanel: View {
             .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
             VStack(spacing: 8) {
                 metricRow("AVAILABLE STORAGE", value: availableStorageLabel)
-                metricRow("ESTIMATED OUTPUT", value: ByteCountFormatter.string(fromByteCount: estimatedOutputBytes, countStyle: .file))
+                metricRow("ESTIMATED OUTPUT", value: estimatedOutputBytes > 0 ? ByteCountFormatter.string(fromByteCount: estimatedOutputBytes, countStyle: .file) : "Calculating…")
                 metricRow("RENDER TIME", value: "Live estimate during render")
             }
             .padding(12)
@@ -476,6 +477,7 @@ struct CompositionExportPanel: View {
     }
 
     private var availableStorageLabel: String {
+        if isCheckingStorage { return "Checking…" }
         guard let availableStorageBytes else { return "Unavailable" }
         return ByteCountFormatter.string(fromByteCount: availableStorageBytes, countStyle: .file)
     }
@@ -491,6 +493,7 @@ struct CompositionExportPanel: View {
             }
         }.value
         availableStorageBytes = capacity
+        isCheckingStorage = false
     }
 
     private func calculateEstimatedOutputBytes() -> Int64 {
@@ -614,6 +617,10 @@ struct CompositionExportPanel: View {
 
     private func queueRender() {
         errorMessage = nil
+        guard !isCheckingStorage else {
+            errorMessage = "Checking available storage. Try again in a moment."
+            return
+        }
         let requiredStorage = calculateEstimatedOutputBytes() * 2
         if let availableStorageBytes, availableStorageBytes < requiredStorage {
             errorMessage = "Not enough free storage for the estimated render and temporary audio files."
@@ -632,6 +639,10 @@ struct CompositionExportPanel: View {
 
     private func startExport() {
         errorMessage = nil
+        guard !isCheckingStorage else {
+            errorMessage = "Checking available storage. Try again in a moment."
+            return
+        }
         let requiredStorage = calculateEstimatedOutputBytes() * 2
         if let availableStorageBytes, availableStorageBytes < requiredStorage {
             errorMessage = "Not enough free storage for the estimated render and temporary audio files."
