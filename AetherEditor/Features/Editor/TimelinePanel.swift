@@ -372,7 +372,7 @@ struct TimelinePanel: View {
                         let target = min(max(anchor + delta, 0), layerRows.count - 1)
                         let lower = min(anchor, target)
                         let upper = max(anchor, target)
-                        let rangeIDs = layerRows[lower...upper].map(\\.id)
+                        let rangeIDs = layerRows[lower...upper].map(\.id)
                         selectedAssetIDs = rangeSelectionBaseIDs.union(rangeIDs)
                         selectedAssetID = asset.id
                     }
