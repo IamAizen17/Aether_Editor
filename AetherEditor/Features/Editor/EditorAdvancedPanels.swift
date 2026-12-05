@@ -780,7 +780,6 @@ struct ElementsPanel: View {
     @State private var includeMedia = true
     private let items: [(String, String, TimelineLayerSource?)] = [
         ("Null", "point.3.connected.trianglepath.dotted", .null),
-        ("Adjustment Layer", "slider.horizontal.3", .adjustment),
         ("Empty Group", "folder.badge.plus", .group),
         ("Project", "square.stack.3d.up", nil),
     ]
@@ -809,7 +808,7 @@ struct ElementsPanel: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Text("Nulls are non-rendering control layers. Adjustment layers are prepared for effects on lower tracks. Empty groups organize related layers.")
+                Text("Nulls are non-rendering control layers. Empty groups organize related layers.")
                     .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
                 Spacer()
             }
