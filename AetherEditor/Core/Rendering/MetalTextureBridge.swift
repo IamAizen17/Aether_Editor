@@ -594,7 +594,7 @@ final class MetalPackageEffectExecutor {
 
     private func makePipeline(
         for package: CompiledEffectPackage,
-        cache: MetalComputePipelineCache
+        cache: MetalPipelineCache
     ) throws -> MTLComputePipelineState {
         let key = "\(package.manifest.id):\(package.manifest.version):\(package.shaderDigest)"
         return try cache.pipeline(
