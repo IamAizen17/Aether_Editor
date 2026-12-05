@@ -198,3 +198,11 @@
 - Rebuilt timeline coordinate mapping around one center-locked transform shared by ruler, cache strip, markers and lanes.
 - Added primary visual-track styling, bottom audio grouping, duration-scaled clips, draggable trim handles, in-row keyframe diamonds and asynchronous memory/disk cache coverage.
 - Added regression tests for preview display policy and ruler/lane coordinate alignment. Simulator and physical-device Instruments validation are pending.
+
+
+## 2026-12-05: Effect package ABI v2 and Effects UI
+- Added typed effect parameter definitions and per-instance typed-value persistence while retaining the ABI v1 scalar path.
+- Added a 16-byte ABI v2 header, 32-byte typed records and a separate bounded path-point buffer, plus manifest validation for typed parameters and render-contract limits.
+- Migrated all eight bundled effect shaders/manifests to ABI v2 and declared compatibility with existing v1.0.0 project references.
+- Reworked the Effect Browser into an adaptive card grid and added grouped typed controls for toggles, enums, colours, points, paths, layer references and parameter reset actions.
+- Added ABI v2 buffer-layout, typed-value validation, path packing, manifest validation and legacy decode regression tests. Simulator verification is pending.

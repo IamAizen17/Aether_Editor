@@ -157,3 +157,12 @@ TimelinePanel measures its available width once and creates a TimelineCoordinate
 Track presentation orders the primary visual layer first, remaining visual layers below it, and audio layers in a distinct bottom group. Each row renders frame-scaled clip bars and keyframes at their composition-frame positions. The cache strip consumes compact cache ranges from PreviewFrameCache; directory enumeration is asynchronous, and green/blue indicate memory/disk residency respectively.
 
 EditorPreviewCanvas follows an explicit display policy: a valid composite always wins; a raw source is permitted only while a selected layer is deliberately soloed/isolated; otherwise an active composition with no ready composite displays a rendering state. The workspace retains the last valid composite for the current composition/revision/effect/quality identity while a newer frame is loading. A CompositionPreviewPublished signpost records requested frame, displayed frame, staleness and isolation state for Instruments correlation. This instrumentation does not substitute for physical-device trace validation.
+
+
+## Effect package ABI and UI
+
+Effect packages remain independently compiled Metal modules. Shader contract v1 continues to use the legacy 32-float scalar buffer and remains supported for installed packages and saved project instances. Shader contract v2 uses a 16-byte header, 32-byte typed parameter records and a separate path-point buffer. The manifest defines typed numeric, discrete, colour, point, path and layer-reference parameters; group and button entries are presentation metadata. Timeline package instances persist typed values separately from the legacy scalar dictionary.
+
+All eight shipped .aethereffect packages now declare shader contract v2. Their legacy scalar parameter definitions remain in the manifest as a migration bridge for existing project instances and keyframes. Each migrated package declares v1.0.0 as a compatible reference version, so old project instances continue resolving after the package ABI upgrade. The Effects browser uses an adaptive card grid, Adobe-style category labels, and manifest-driven typed controls.
+
+The optional v2 render contract is validated at package installation. Its layer-input and temporal-frame declarations, plus input-padding/output-expansion values, are not yet consumed by the composition scheduler or Metal texture allocator. Do not advertise those as operational until render-graph dependencies, temporal frame checkout/cache identity and bounds-aware texture execution are connected and tested.

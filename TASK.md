@@ -431,9 +431,13 @@ User-requested acceptance criteria, in priority order:
 - [x] Keep ABI v1 packages and scalar packing intact while adding explicit ABI v2 validation and typed parameter serialization.
 - [x] Add a 16-byte header, 32-byte typed records, path-point buffer and declared v2 dependency limits.
 - [x] Persist typed parameter values separately from legacy scalar values.
-- [ ] Complete typed parameter controls in the Effects panel.
-- [ ] Implement layer-reference texture binding, input-region/output-bounds planning and temporal frame dependencies.
-- [ ] Rebuild built-in effects with verified After Effects-compatible names, parameters and behaviors.
+- [x] Add grouped typed parameter controls for numeric, boolean, enum, colour, point, path, layer and reset-button parameters; typed keyframe interpolation remains open.
+- [x] Add and validate the v2 render-contract schema and its layer, temporal and region limits.
+- [ ] Connect layer-reference texture binding and render-graph dependency scheduling.
+- [ ] Apply input-padding/output-expansion metadata to texture allocation and coordinate mapping.
+- [ ] Add temporal frame checkout, dependency revisioning and temporal cache identity.
+- [x] Migrate all eight shipped GPU effect packages to ABI v2 and align their display names/categories with Adobe's public taxonomy.
+- [ ] Audit each built-in effect's exact Adobe property set, defaults, ranges, units and render semantics; keep Aether-specific effects explicitly labelled.
 - [ ] Pass the full simulator suite after the complete effects/UI migration.
 
 - [x] Verify public After Effects effect names/categories against Adobe's effect list and community discussions; document the reference set and compatibility boundary.

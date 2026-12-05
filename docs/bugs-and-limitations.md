@@ -53,3 +53,13 @@ This document reflects the current `test-flight` implementation and distinguishe
 
 - Physical iPhone/iPad layout, accessibility, memory, sustained playback and export validation remain outstanding.
 - The manual IPA workflow produces an unsigned IPA. Apple signing and provisioning are required for TestFlight distribution.
+
+
+## Effects ABI v2 and After Effects compatibility
+
+- ABI v1 remains supported with its original 32-float parameter layout. ABI v2 adds typed parameter records, path-point payloads, per-instance typed-value persistence, validation limits and manifest-driven inspector controls.
+- The eight bundled effect packages have been migrated to shader contract v2. Their legacy scalar definitions remain as a bridge for old project values and keyframes, and each declares compatibility with package version 1.0.0.
+- The Effect Browser now uses adaptive effect cards and Adobe-aligned public category names. The inspector has typed controls for numeric values, toggles, enums, colours, points, paths and layer references.
+- The v2 render contract currently validates layer inputs, temporal offsets, input padding and output expansion, but the compositor does not yet schedule layer dependencies or temporal frame requests, bind referenced-layer textures, or allocate expanded output bounds. Those declarations are not yet executable features.
+- Typed parameter keyframe evaluation is not yet complete. Existing scalar parameter keyframes continue through the legacy dictionary bridge.
+- The shipped effects are not a 1:1 After Effects effect suite. Brightness & Contrast, Invert, Gaussian Blur and Radial Blur use recognizable public names, but exact parameter parity and pixel-level behavior still require effect-by-effect verification. Hue Shift, Saturation, Soft Glow and Vignette remain Aether implementations, not claims of Adobe implementation parity.
