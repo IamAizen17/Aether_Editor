@@ -735,14 +735,13 @@ final class TimelineFrameCompositor {
         let d = cos(radians) * scaleY
         let tx = anchorX + positionX - a * anchorX - c * anchorY
         let ty = anchorY + positionY - b * anchorX - d * anchorY
-        let height = outputBounds.height
         let ciTransform = CGAffineTransform(
             a: a,
-            b: -b,
-            c: -c,
+            b: b,
+            c: c,
             d: d,
-            tx: tx + c * height,
-            ty: (1 - d) * height - ty
+            tx: tx,
+            ty: ty
         )
         layerImage = layerImage.transformed(by: ciTransform).cropped(to: outputBounds)
 

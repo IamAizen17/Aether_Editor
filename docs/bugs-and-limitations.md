@@ -66,3 +66,11 @@ This document reflects the current `test-flight` implementation and distinguishe
 
 - Gaussian Blur now exposes Blurriness, Blur Dimensions and Repeat Edge Pixels and implements the selected axis/edge behavior. The numeric range and sampling quality still need comparison against Adobe output.
 - Hue/Saturation now exposes Master Hue, Master Saturation, Master Lightness and Colorize controls. The HSL implementation is independently written and has not yet passed pixel-level parity tests.
+
+
+## 2026-12-05: Effect ABI v2 verification findings
+
+- The first full simulator run after the ABI v2 package migration found an invalid Metal half4 constructor in the Brightness & Contrast shader. The shader output now explicitly converts its RGB vector and alpha scalar to half values.
+- The composition transform golden test found a coordinate-system conversion bug for combined anchor, position, non-uniform scale and rotation. The Core Image affine transform now uses the same bottom-left coordinate basis as the layer-space transform; the golden test must pass on the next run before this is considered verified.
+- PreviewFrameCache's directory enumeration produced a Swift 6 concurrency warning in an async context; iteration now uses DirectoryEnumerator.nextObject().
+- ProjectStore's thumbnail progress callback had a redundant await; removed.

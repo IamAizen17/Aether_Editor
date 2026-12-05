@@ -464,7 +464,8 @@ final class PreviewFrameCache: ObservableObject {
         let keepRange = range
         await Task.detached(priority: .utility) {
             guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil) else { return }
-            for case let file as URL in enumerator where file.pathExtension.lowercased() == "jpg" {
+            while let file = enumerator.nextObject() as? URL {
+                guard file.pathExtension.lowercased() == "jpg" else { continue }
                 guard let frame = Int(file.deletingPathExtension().lastPathComponent) else {
                     try? FileManager.default.removeItem(at: file)
                     continue

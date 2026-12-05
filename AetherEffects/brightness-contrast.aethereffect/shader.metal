@@ -35,5 +35,5 @@ kernel void aether_main(
     } else {
         adjusted = (source.rgb + brightness - 0.5) * contrast + 0.5;
     }
-    outputTexture.write(half4(clamp(adjusted, 0.0, 1.0), source.a), position);
+    outputTexture.write(half4(half3(clamp(adjusted, 0.0, 1.0)), half(source.a)), position);
 }

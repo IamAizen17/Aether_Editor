@@ -466,3 +466,7 @@ User-requested acceptance criteria, in priority order:
 - [x] Add Glow Operation menu and Metal blend modes for Add, Screen, Color Dodge, Lighten, Multiply, Overlay, Soft Light and Hard Light.
 - [x] Correct Glow Radius to scale the shader's sample footprint in pixel units.
 - [ ] Complete Adobe Glow Operation choices, arbitrary maps and Color Looping/Loops/Phase/A & B Midpoint.
+- [x] Fix composition layer affine transform coordinate conversion; the combined anchor/position/non-uniform scale/rotation golden case had exposed a horizontal translation error.
+- [x] Fix Brightness & Contrast Metal output constructor so the package compiles on the iOS Simulator.
+- [x] Replace async-context DirectoryEnumerator iteration with explicit nextObject() traversal and remove redundant await in import progress reporting.
+- [ ] Re-run full simulator suite after the transform and Metal shader fixes; investigate any remaining failures before completion.

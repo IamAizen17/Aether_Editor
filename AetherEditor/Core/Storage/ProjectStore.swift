@@ -381,7 +381,7 @@ final class ProjectStore: ObservableObject {
             updateSavedProject(updated)
             lastError = failures.isEmpty ? nil : failures.map { "\($0.key.lastPathComponent): \($0.value)" }.sorted().joined(separator: "\n")
             for asset in importedAssets {
-                await progress(MediaImportProgress(filename: asset.originalName, stage: .generatingThumbnail))
+                progress(MediaImportProgress(filename: asset.originalName, stage: .generatingThumbnail))
                 var thumbnailProject = updated
                 thumbnailProject.media = [asset]
                 _ = await ProjectThumbnailService().thumbnailData(for: thumbnailProject)

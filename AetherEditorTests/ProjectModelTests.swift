@@ -2150,7 +2150,7 @@ final class CompositionExportTests: XCTestCase {
         let exportedAsset = AVURLAsset(url: result)
         let audioTracks = try await exportedAsset.loadTracks(withMediaType: .audio)
         XCTAssertEqual(audioTracks.count, 1)
-        XCTAssertGreaterThan(exportedAsset.duration.seconds, 1.5)
+        XCTAssertGreaterThan(try await exportedAsset.load(.duration).seconds, 1.5)
     }
 
     func testCompositionExportWritesH264MP4() async throws {

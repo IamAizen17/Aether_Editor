@@ -325,3 +325,31 @@ Primary references:
 - https://guide.alightmotion.com/effects/motion-blur
 - https://guide.alightmotion.com/effects/soft-glow
 - https://guide.alightmotion.com/effects/light-glow
+
+
+## 2026-12-05: Effect property and rendering parity research
+
+### Public effect controls
+
+- **Radial Blur**: Adobe documents Amount, Center and Type (Spin/Zoom). Spin Amount is degrees; Zoom Amount controls blur length. Adobe's documented antialiasing is tied to layer quality (Draft/Best), not a Low/Medium/High effect parameter. Aether exposes Low/Medium/High as a deliberate quality extension with 8/16/32 radial samples.
+- **Gaussian Blur**: Repeat Edge Pixels means sampling outside the layer with the nearest edge pixel; when disabled, out-of-bounds samples are zero. The shader must include those zero samples in the blur normalization instead of dropping them.
+- **Invert**: Channel includes RGB/Red/Green/Blue, HLS/Hue/Lightness/Saturation, YIQ/Luminance/In Phase Chrominance/Quadrature Chrominance, and Alpha. Blend With Original is effect transparency: 0% is full effect and 100% is original only.
+- **Glow**: the public controls include Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Operation, Glow Colors, Color Looping, Color Loops, Color Phase, A & B Midpoint, Color A, Color B and Glow Dimensions. Aether currently implements the main controls and a subset of Glow Operation modes; arbitrary maps and full color-loop behavior remain open.
+- **Hue/Saturation**: Channel Control includes Master and individual color ranges; Master Hue/Saturation/Lightness and Colorize Hue/Saturation/Lightness are separate property groups. The current implementation still lacks selectable per-color ranges and range graph editing.
+
+### Observed community behavior
+
+- Adobe Community's Hue/Saturation discussions confirm Channel Control is a stateful dropdown that changes which range's Saturation/Lightness controls are active; users also report the Channel Range graph as an editable range control. Aether should model channel selection and per-channel controls as distinct stable parameter keys, not one opaque arbitrary-data blob.
+- Community examples confirm the practical distinction between Radial Blur Spin and Zoom, with Center controlling the radial origin and Amount controlling degree/length.
+
+### References
+
+- Adobe, Blur & Sharpen effects: https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/blur-sharpen-effects.html
+- Adobe, Channel effects / Invert: https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/channel-effects.html
+- Adobe, Stylize effects / Glow: https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html
+- Adobe, archived After Effects reference with Hue/Saturation controls: https://helpx.adobe.com/archive/en/after-effects/cc/2015/after_effects_reference.pdf
+- Adobe Community, Hue/Saturation Channel Control discussion: https://community.adobe.com/questions-534/hue-saturation-missing-functionality-314139
+- Adobe Community, Hue/Saturation Channel Range interaction: https://community.adobe.com/bug-reports-528/hue-saturation-channel-range-does-not-clicable-1216415
+- Adobe Community, Radial Blur Center/Amount/Spin discussion: https://community.adobe.com/questions-712/radial-blur-problem-1063532
+
+These sources establish public-facing controls and observed workflows. They do not provide Adobe's proprietary shader implementation or pixel-exact reference output. Aether's kernels are independent implementations and must be validated against legally available reference renders before claiming render parity.
