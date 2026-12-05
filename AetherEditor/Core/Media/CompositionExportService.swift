@@ -159,41 +159,42 @@ final class CompositionExportService: ObservableObject {
         let exportCache = PreviewFrameCache()
         let exportPreviewBudget = 8 * 1_024 * 1_024
         let exportMetalBudget = 16 * 1_024 * 1_024
+        let exportCompositor = compositor
         exportCache.updateMemoryBudget(bytes: exportPreviewBudget)
         let exportRegistration = memoryMonitor.register(MemoryPressureParticipant(
             applyBudgets: { budgets in
                 exportCache.updateMemoryBudget(bytes: min(exportPreviewBudget, budgets.previewFrameBytes))
-                compositor.updateMemoryBudget(metalPoolBytes: min(exportMetalBudget, budgets.metalTextureBytes))
+                exportCompositor.updateMemoryBudget(metalPoolBytes: min(exportMetalBudget, budgets.metalTextureBytes))
             },
             handleWarning: {
                 exportCache.trimMemory(to: min(exportPreviewBudget, memoryMonitor.currentBudgets.previewFrameBytes))
-                compositor.reduceForMemoryPressure(metalPoolBytes: min(exportMetalBudget, memoryMonitor.currentBudgets.metalTextureBytes))
+                exportCompositor.reduceForMemoryPressure(metalPoolBytes: min(exportMetalBudget, memoryMonitor.currentBudgets.metalTextureBytes))
             },
-            handleCritical: {
-                self.cancel()
+            handleCritical: { [weak self] in
+                self?.cancel()
                 exportCache.clearMemory()
-                compositor.releaseResources()
+                exportCompositor.releaseResources()
             },
             prepareForExport: {},
             restoreAfterExport: {
                 exportCache.updateMemoryBudget(bytes: min(exportPreviewBudget, memoryMonitor.currentBudgets.previewFrameBytes))
                 compositor.updateMemoryBudget(metalPoolBytes: min(exportMetalBudget, memoryMonitor.currentBudgets.metalTextureBytes))
             },
-            purgePreviewCaches: {
-                self.cancel()
+            purgePreviewCaches: { [weak self] in
+                self?.cancel()
                 exportCache.clearMemory()
-                compositor.releaseResources()
+                exportCompositor.releaseResources()
             },
-            purgeAllCaches: {
-                self.cancel()
+            purgeAllCaches: { [weak self] in
+                self?.cancel()
                 await exportCache.clearAll()
-                compositor.releaseResources()
+                exportCompositor.releaseResources()
             },
             cacheUsage: {
                 MemoryCacheUsage(
                     previewFrameBytes: exportCache.memoryCostBytes,
                     decodedFrameBytes: 0,
-                    metalTextureBytes: compositor.pooledMetalTextureBytes
+                    metalTextureBytes: exportCompositor.pooledMetalTextureBytes
                 )
             }
         ))
