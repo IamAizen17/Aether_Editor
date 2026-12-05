@@ -26,7 +26,7 @@ struct MediaAsset: Codable, Identifiable, Equatable {
     var textContent: String?
     var previewProxyPath: String?
 
-    init(id: UUID = UUID(), originalName: String, relativePath: String, kind: MediaKind, labelColor: String = "Green", compositionID: UUID? = nil, shape: TimelineShape? = nil, textContent: String? = nil, previewProxyPath: String? = nil, importedAt: Date = Date() {
+    init(id: UUID = UUID(), originalName: String, relativePath: String, kind: MediaKind, labelColor: String = "Green", compositionID: UUID? = nil, shape: TimelineShape? = nil, textContent: String? = nil, previewProxyPath: String? = nil, importedAt: Date = Date()) {
         self.id = id
         self.originalName = originalName
         self.relativePath = relativePath
