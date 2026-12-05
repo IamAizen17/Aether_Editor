@@ -2699,6 +2699,26 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(restored.jobs.first?.project.name, "Queued Project")
     }
 
+    func testRenderQueueReordersAndCancelsQueuedJobs() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherRenderQueueActions-\\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = EditorProject.make(name: "Queue Actions")
+        let composition = try XCTUnwrap(project.compositions.first)
+        let queue = RenderQueueService(
+            queueFileURL: root.appendingPathComponent("queue.json"),
+            outputDirectory: root.appendingPathComponent("renders", isDirectory: true),
+            automaticallyStarts: false
+        )
+        let firstID = try queue.enqueue(project: project, compositionID: composition.id, settings: .recommended(for: composition))
+        let secondID = try queue.enqueue(project: project, compositionID: composition.id, settings: .recommended(for: composition))
+        queue.move(secondID, to: 0)
+        XCTAssertEqual(queue.jobs.map(\\.id), [secondID, firstID])
+        queue.cancel(secondID)
+        XCTAssertEqual(queue.jobs.first?.state, .cancelled)
+        XCTAssertEqual(queue.jobs.last?.state, .queued)
+    }
+
     func testInterruptedRenderIsRequeuedAndPartialOutputRemoved() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AetherRenderRecovery-\(UUID().uuidString)", isDirectory: true)
