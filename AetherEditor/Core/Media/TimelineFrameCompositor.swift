@@ -146,7 +146,8 @@ final class TimelineFrameCompositor {
                 compositionID: composition.id,
                 revision: composition.revision,
                 frame: frame,
-                cacheVariant: cacheVariant
+                cacheVariant: cacheVariant,
+                persistToDisk: !isRealTimePlayback
             )
         }
     }
