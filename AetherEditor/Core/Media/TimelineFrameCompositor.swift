@@ -504,11 +504,6 @@ final class TimelineFrameCompositor {
         return min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
     }
 
-    func recordForegroundRender(duration: TimeInterval, frameRate: Int, project: EditorProject) {
-        guard project.previewSettings.quality == "Auto" else { return }
-        previewQualityController.record(renderDuration: duration, frameRate: frameRate)
-    }
-
     func activeCacheVariant(
         for composition: TimelineComposition,
         project: EditorProject,
