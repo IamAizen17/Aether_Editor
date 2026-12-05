@@ -122,6 +122,7 @@ struct CompositionExportPanel: View {
     @State private var smoothedSecondsPerProgress: Double?
     @State private var renderClock = Date()
     @State private var availableStorageBytes: Int64?
+    @State private var estimatedOutputBytes: Int64 = 0
 
     private let resolutions = ["Original", "480p", "720p", "1080p", "1440p", "2160p"]
     private let qualities = ["Low", "Medium", "High", "Ultra"]
@@ -488,7 +489,7 @@ struct CompositionExportPanel: View {
         availableStorageBytes = capacity
     }
 
-    private var estimatedOutputBytes: Int64 {
+    private func calculateEstimatedOutputBytes() -> Int64 {
         let outputComposition = TimelineComposition(
             id: composition.id,
             name: composition.name,
@@ -511,6 +512,10 @@ struct CompositionExportPanel: View {
         let frames = TimelineEngine.timelineDurationFrames(for: composition)
         let seconds = Double(frames) / Double(max(composition.frameRate, 1))
         return Int64((((baseBitrate * multiplier + audioBitrate) * seconds / 8) * 1.08).rounded(.up))
+    }
+
+    private func updateEstimatedOutputSize() {
+        estimatedOutputBytes = calculateEstimatedOutputBytes()
     }
 
     private var remainingRenderLabel: String {
@@ -605,7 +610,8 @@ struct CompositionExportPanel: View {
 
     private func queueRender() {
         errorMessage = nil
-        if let availableStorageBytes, availableStorageBytes < estimatedOutputBytes * 2 {
+        let requiredStorage = calculateEstimatedOutputBytes() * 2
+        if let availableStorageBytes, availableStorageBytes < requiredStorage {
             errorMessage = "Not enough free storage for the estimated render and temporary audio files."
             return
         }
@@ -622,7 +628,8 @@ struct CompositionExportPanel: View {
 
     private func startExport() {
         errorMessage = nil
-        if let availableStorageBytes, availableStorageBytes < estimatedOutputBytes * 2 {
+        let requiredStorage = calculateEstimatedOutputBytes() * 2
+        if let availableStorageBytes, availableStorageBytes < requiredStorage {
             errorMessage = "Not enough free storage for the estimated render and temporary audio files."
             return
         }
