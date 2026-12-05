@@ -4,13 +4,97 @@
   "id": "com.aether.builtin.color-invert",
   "name": "Invert",
   "category": "Channel",
-  "version": "2.0.0",
-  "description": "Inverts RGB channels while preserving alpha.",
+  "version": "2.1.0",
+  "description": "Inverts selected RGB, HLS, YIQ or alpha channels and blends the result with the original image.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
   "previewFile": null,
   "parameters": [],
-  "typedParameters": [],
+  "typedParameters": [
+    {
+      "key": "channel",
+      "title": "Channel",
+      "type": "enumeration",
+      "defaultValue": {
+        "type": "enumeration",
+        "string": "rgb"
+      },
+      "animatable": false,
+      "interpolation": "hold",
+      "group": "Invert",
+      "options": [
+        {
+          "id": "rgb",
+          "title": "RGB"
+        },
+        {
+          "id": "red",
+          "title": "Red"
+        },
+        {
+          "id": "green",
+          "title": "Green"
+        },
+        {
+          "id": "blue",
+          "title": "Blue"
+        },
+        {
+          "id": "hls",
+          "title": "HLS"
+        },
+        {
+          "id": "hue",
+          "title": "Hue"
+        },
+        {
+          "id": "lightness",
+          "title": "Lightness"
+        },
+        {
+          "id": "saturation",
+          "title": "Saturation"
+        },
+        {
+          "id": "yiq",
+          "title": "YIQ"
+        },
+        {
+          "id": "luminance",
+          "title": "Luminance"
+        },
+        {
+          "id": "inPhase",
+          "title": "In Phase Chrominance"
+        },
+        {
+          "id": "quadrature",
+          "title": "Quadrature Chrominance"
+        },
+        {
+          "id": "alpha",
+          "title": "Alpha"
+        }
+      ]
+    },
+    {
+      "key": "blendWithOriginal",
+      "title": "Blend With Original",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": 0,
+      "maximum": 100,
+      "step": 1,
+      "unit": "%",
+      "animatable": true,
+      "group": "Invert"
+    }
+  ],
   "rendering": {
     "inputPadding": 0,
     "outputExpansion": 0,
@@ -18,6 +102,7 @@
     "layerInputs": []
   },
   "compatibleVersions": [
+    "2.0.0",
     "1.0.0"
   ]
 }
