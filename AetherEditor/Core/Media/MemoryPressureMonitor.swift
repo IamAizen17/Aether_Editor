@@ -2,6 +2,7 @@ import Combine
 import Dispatch
 import Foundation
 import os
+import UIKit
 
 enum MemoryPressureLevel: String {
     case normal
@@ -37,6 +38,7 @@ struct MemoryCacheBudgets: Equatable {
             case ..<(1_024 * 1_024 * 1_024): availableScale = 0.65
             case ..<(1_536 * 1_024 * 1_024): availableScale = 0.80
             default: availableScale = 1
+                }
             }
         } else {
             availableScale = 1
@@ -90,6 +92,7 @@ final class MemoryPressureMonitor: ObservableObject {
     @Published private(set) var isPreparingForExport = false
 
     private var memoryPressureSource: DispatchSourceMemoryPressure?
+    private var foregroundObserver: NSObjectProtocol?
     private var participants: [UUID: MemoryPressureParticipant] = [:]
     private(set) var currentBudgets = MemoryCacheBudgets.fallback()
 
@@ -106,6 +109,15 @@ final class MemoryPressureMonitor: ObservableObject {
             }
         }
         source.resume()
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshMemoryAvailability()
+            }
+        }
         refreshMemoryAvailability()
     }
 
@@ -137,8 +149,7 @@ final class MemoryPressureMonitor: ObservableObject {
     }
 
     func refreshMemoryAvailability() {
-        let available = Int(os_proc_available_memory())
-        let updatedAvailable = available > 0 ? available : nil
+        let updatedAvailable = Int(os_proc_available_memory())
         if availableMemoryBytes != updatedAvailable {
             availableMemoryBytes = updatedAvailable
         }
@@ -205,8 +216,7 @@ final class MemoryPressureMonitor: ObservableObject {
         }
 
         pressureLevel = level
-        let available = Int(os_proc_available_memory())
-        availableMemoryBytes = available > 0 ? available : nil
+        availableMemoryBytes = Int(os_proc_available_memory())
         currentBudgets = .live(
             availableMemoryBytes: availableMemoryBytes,
             pressure: level
