@@ -125,6 +125,8 @@ final class PreviewFrameCache: ObservableObject {
             metadata.projectID == projectID && metadata.compositionID == compositionID && (metadata.revision != revision || metadata.cacheVariant != variant || !range.contains(metadata.frame)) ? key : nil
         }
         for key in staleKeys {
+            diskWriteTasks[key]?.task.cancel()
+            diskWriteTasks.removeValue(forKey: key)
             memory.removeObject(forKey: key as NSString)
             precompositionFrameKeys.removeValue(forKey: key)
         }
@@ -415,6 +417,8 @@ final class PreviewFrameCache: ObservableObject {
             metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision != revision ? key : nil
         }
         for key in staleKeys {
+            diskWriteTasks[key]?.task.cancel()
+            diskWriteTasks.removeValue(forKey: key)
             memory.removeObject(forKey: key as NSString)
             precompositionFrameKeys.removeValue(forKey: key)
         }
@@ -541,6 +545,8 @@ final class PreviewFrameCache: ObservableObject {
             metadata.projectID == projectID && metadata.mediaID == mediaID && !range.contains(metadata.frame) ? key : nil
         }
         for key in staleKeys {
+            diskWriteTasks[key]?.task.cancel()
+            diskWriteTasks.removeValue(forKey: key)
             memory.removeObject(forKey: key as NSString)
             mediaFrameKeys.removeValue(forKey: key)
         }
