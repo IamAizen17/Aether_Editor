@@ -1018,45 +1018,56 @@ struct EffectsPanel: View {
                     if let package = installedPackages.first(where: {
                         $0.manifest.id == effect.packageID && $0.manifest.version == effect.packageVersion
                     }) {
-                        ForEach(package.manifest.parameters, id: \.key) { parameter in
-                            let definition = EffectParameterDefinition(
-                                key: parameter.key,
-                                title: parameter.title,
-                                range: parameter.minimum...parameter.maximum,
-                                step: parameter.step,
-                                suffix: parameter.unit ?? ""
-                            )
-                            let evaluated = EffectParameterEvaluator.evaluate(
-                                definitions: package.manifest.parameters,
-                                baseValues: effect.parameters,
-                                keyframes: effect.keyframes ?? [],
-                                atFrame: currentFrame
-                            )
-                            HStack(alignment: .center, spacing: 8) {
-                                EffectParameterControl(parameter: definition, value: evaluated[parameter.key] ?? parameter.defaultValue) { value in
-                                    setPackageParameter(effect.id, parameter: parameter, value: value, atFrame: currentFrame)
-                                }
-                                if parameter.supportsAnimation {
-                                    let isKeyframed = effect.keyframes?.contains {
-                                        $0.property == parameter.key && $0.frame == currentFrame
-                                    } ?? false
-                                    Button {
-                                        togglePackageKeyframe(effect.id, parameter: parameter, package: package, atFrame: currentFrame)
-                                    } label: {
-                                        Image(systemName: isKeyframed ? "diamond.fill" : "diamond")
-                                            .font(.system(size: 15, weight: .semibold))
-                                            .foregroundStyle(isKeyframed ? AetherTheme.accent : AetherTheme.secondaryText)
-                                            .frame(width: 30, height: 34)
+                        if package.manifest.shaderContractVersion == 2 {
+                            ForEach(package.manifest.typedParameters ?? []) { parameter in
+                                typedPackageParameterControl(parameter, effect: effect)
+                            }
+                            if (package.manifest.typedParameters ?? []).isEmpty {
+                                Text("This package has no adjustable parameters.")
+                                    .font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        } else {
+                            ForEach(package.manifest.parameters, id: \.key) { parameter in
+                                let definition = EffectParameterDefinition(
+                                    key: parameter.key,
+                                    title: parameter.title,
+                                    range: parameter.minimum...parameter.maximum,
+                                    step: parameter.step,
+                                    suffix: parameter.unit ?? ""
+                                )
+                                let evaluated = EffectParameterEvaluator.evaluate(
+                                    definitions: package.manifest.parameters,
+                                    baseValues: effect.parameters,
+                                    keyframes: effect.keyframes ?? [],
+                                    atFrame: currentFrame
+                                )
+                                HStack(alignment: .center, spacing: 8) {
+                                    EffectParameterControl(parameter: definition, value: evaluated[parameter.key] ?? parameter.defaultValue) { value in
+                                        setPackageParameter(effect.id, parameter: parameter, value: value, atFrame: currentFrame)
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(isKeyframed ? "Remove parameter keyframe" : "Add parameter keyframe")
+                                    if parameter.supportsAnimation {
+                                        let isKeyframed = effect.keyframes?.contains {
+                                            $0.property == parameter.key && $0.frame == currentFrame
+                                        } ?? false
+                                        Button {
+                                            togglePackageKeyframe(effect.id, parameter: parameter, package: package, atFrame: currentFrame)
+                                        } label: {
+                                            Image(systemName: isKeyframed ? "diamond.fill" : "diamond")
+                                                .font(.system(size: 15, weight: .semibold))
+                                                .foregroundStyle(isKeyframed ? AetherTheme.accent : AetherTheme.secondaryText)
+                                                .frame(width: 30, height: 34)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(isKeyframed ? "Remove parameter keyframe" : "Add parameter keyframe")
+                                    }
                                 }
                             }
-                        }
-                        if package.manifest.parameters.isEmpty {
-                            Text("This package has no adjustable parameters.")
-                                .font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if package.manifest.parameters.isEmpty {
+                                Text("This package has no adjustable parameters.")
+                                    .font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
                     } else {
                         Text("This package version is not installed. Reinstall the required package to render this effect.")
@@ -1066,6 +1077,127 @@ struct EffectsPanel: View {
                 }
                 .padding(16)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func typedPackageParameterControl(_ parameter: EffectPackageTypedParameter, effect: TimelinePackageEffect) -> some View {
+        let current = effect.typedParameters?[parameter.key] ?? parameter.defaultValue
+        if let group = parameter.group, !group.isEmpty {
+            Text(group.uppercased())
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                .tracking(0.9)
+                .foregroundStyle(AetherTheme.accent)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        switch parameter.type {
+        case .group:
+            Text(parameter.title.uppercased())
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(AetherTheme.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 5)
+        case .button:
+            Label(parameter.title, systemImage: "bolt")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AetherTheme.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        case .float, .angle, .integer:
+            let fallback = current?.components?.first ?? Double(current?.integer ?? 0)
+            let lower = parameter.minimum ?? (fallback - 100)
+            let upper = parameter.maximum ?? (fallback + 100)
+            let definition = EffectParameterDefinition(
+                key: parameter.key,
+                title: parameter.title,
+                range: min(lower, upper - 0.0001)...max(upper, lower + 0.0001),
+                step: parameter.step ?? (parameter.type == .integer ? 1 : 0.01),
+                suffix: parameter.unit ?? (parameter.type == .angle ? "°" : "")
+            )
+            EffectParameterControl(parameter: definition, value: fallback) { value in
+                let typed: EffectParameterValue = parameter.type == .integer
+                    ? .integer(Int(value.rounded()))
+                    : parameter.type == .angle ? .angle(value) : .float(value)
+                setTypedPackageParameter(effect.id, key: parameter.key, value: typed)
+            }
+        case .boolean:
+            Toggle(parameter.title, isOn: Binding(
+                get: { current?.boolean ?? false },
+                set: { setTypedPackageParameter(effect.id, key: parameter.key, value: .boolean($0)) }
+            ))
+            .font(.system(size: 11, weight: .semibold))
+            .tint(AetherTheme.accent)
+            .padding(12)
+            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        case .enumeration:
+            Picker(parameter.title, selection: Binding(
+                get: { current?.string ?? parameter.options?.first?.id ?? "" },
+                set: { setTypedPackageParameter(effect.id, key: parameter.key, value: .enumeration($0)) }
+            )) {
+                ForEach(parameter.options ?? []) { option in
+                    Text(option.title).tag(option.id)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(AetherTheme.accent)
+            .padding(10)
+            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+        case .color:
+            let components = current?.components ?? [1, 1, 1, 1]
+            ColorPicker(parameter.title, selection: Binding(
+                get: { Color(.sRGB, red: components[0], green: components[1], blue: components[2], opacity: components[3]) },
+                set: { color in
+                    let uiColor = UIColor(color)
+                    var red: CGFloat = 1, green: CGFloat = 1, blue: CGFloat = 1, alpha: CGFloat = 1
+                    uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                    setTypedPackageParameter(effect.id, key: parameter.key, value: .color(Double(red), Double(green), Double(blue), Double(alpha)))
+                }
+            ))
+            .font(.system(size: 11, weight: .semibold))
+            .padding(12)
+            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        case .point, .point3D:
+            let components = current?.components ?? (parameter.type == .point ? [0, 0] : [0, 0, 0])
+            HStack(spacing: 8) {
+                Text(parameter.title).font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                ForEach(components.indices, id: \.self) { index in
+                    TextField(["X", "Y", "Z"][index], value: Binding(
+                        get: { (current?.components ?? components)[index] },
+                        set: { value in
+                            var next = current?.components ?? components
+                            next[index] = value
+                            let typed = parameter.type == .point ? EffectParameterValue.point(next[0], next[1]) : EffectParameterValue.point3D(next[0], next[1], next[2])
+                            setTypedPackageParameter(effect.id, key: parameter.key, value: typed)
+                        }
+                    ), format: .number.precision(.fractionLength(0...2)))
+                    .keyboardType(.decimalPad)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(10)
+            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+        case .path:
+            Text("\(parameter.title) · \(current?.points?.count ?? 0) points")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AetherTheme.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+        case .layer:
+            TextField(parameter.title, text: Binding(
+                get: { current?.string ?? "" },
+                set: { setTypedPackageParameter(effect.id, key: parameter.key, value: .layer($0.isEmpty ? nil : $0)) }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .font(.system(size: 10))
+        }
+    }
+
+    private func setTypedPackageParameter(_ id: UUID, key: String, value: EffectParameterValue) {
+        updatePackage(id) { effect in
+            var values = effect.typedParameters ?? [:]
+            values[key] = value
+            effect.typedParameters = values
         }
     }
 
