@@ -101,6 +101,9 @@ final class RenderQueueService: ObservableObject {
               settings.isValid else {
             throw CompositionExportError.invalidSettings
         }
+        guard jobs.count < 50 else {
+            throw CompositionExportError.writerSetupFailed("The render queue is limited to 50 jobs. Remove completed or cancelled jobs to continue.")
+        }
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         let id = UUID()
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
