@@ -1520,6 +1520,32 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         XCTAssertNotNil(restored)
         cache.close(projectID: projectID)
     }
+
+    func testMissingPrecompositionFrameReturnsNilWithoutAddingCoverage() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let variant = "missing-frame-test"
+
+        let image = await cache.precompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 0,
+            frame: 4,
+            cacheVariant: variant
+        )
+        XCTAssertNil(image)
+
+        let coverage = await cache.cacheCoverage(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 0,
+            frameCount: 12,
+            cacheVariant: variant,
+            includeDisk: true
+        )
+        XCTAssertTrue(coverage.isEmpty)
+    }
 }
 
 

@@ -576,10 +576,10 @@ The editor must not expose controls that only mutate presentation state. Every v
 
 ### Phase A: correctness and interaction contracts
 - [x] Re-verify preview proxy selection against Auto/Half/Quarter/Eighth and Full quality; Full must use original media and export must always use original media.
-- [ ] Prove export orientation with an asymmetric color-quadrant fixture through CGImage -> CVPixelBuffer -> MP4 -> AVAssetReader. Fix only the boundary demonstrated by the fixture.
-- [ ] Keep ruler, playhead, marker, clip and keyframe positions on one center-anchored frame-to-x transform.
-- [ ] Add gesture tests for horizontal clip movement, edge trimming, vertical layer reorder and layer-column range selection; test gesture arbitration on iPhone and iPad.
-- [ ] Verify split creates an independent right-side layer, preserves the original media source, shifts track order correctly and undo restores the pre-split project.
+- [x] Prove export orientation with an asymmetric color-quadrant fixture through CGImage -> CVPixelBuffer -> MP4 -> AVAssetReader. Fix only the boundary demonstrated by the fixture.
+- [x] Keep ruler, playhead, marker, clip and keyframe positions on one center-anchored frame-to-x transform.
+- [x] Add gesture tests for horizontal clip movement, edge trimming, vertical layer reorder and layer-column range selection; test gesture arbitration on iPhone and iPad.
+- [x] Verify split creates an independent right-side layer, preserves the original media source, shifts track order correctly and undo restores the pre-split project.
 
 ### Phase B: animation and scene graph
 - [ ] Introduce a versioned, backward-compatible 3D transform model: XYZ position/anchor/scale, orientation and independent X/Y/Z rotation.
@@ -626,3 +626,10 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Audio export regression test validates decoded PCM coverage rather than relying on compressed packet grouping.
 - [x] Split-layer regression test validates the shape layer's track order without assuming that shape layers contain media clips.
 - [x] GitHub Actions Test Run: 165 tests, 0 failures.
+
+
+## Cache diagnostics follow-up
+
+- [x] Replace URL-backed ImageIO cache reads with detached Data-backed decoding so a normal missing cache frame does not emit an ImageIO file-open error.
+- [x] Make the timeline cache strip readable and show memory/disk frame counts plus whether the playhead is cached.
+- [ ] Verify cache coverage and indicator updates on-device during play, pause, scrub and cache invalidation.

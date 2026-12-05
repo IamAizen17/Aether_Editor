@@ -297,45 +297,72 @@ struct TimelinePanel: View {
 
     private func cacheStatusStrip(layout: TimelineCoordinateSpace) -> some View {
         let memoryFrames = cacheRanges.filter { $0.level == .memory }
-            .reduce(0) { $0 + max($1.endFrame - $1.startFrame, 0) }
+            .reduce(0) { $0 + max($1.endFrame - $1.startFrame + 1, 0) }
         let diskFrames = cacheRanges.filter { $0.level == .disk }
-            .reduce(0) { $0 + max($1.endFrame - $1.startFrame, 0) }
-        return HStack(spacing: 0) {
-            HStack(spacing: 3) {
-                Circle().fill(Color.green).frame(width: 4, height: 4)
-                Text("M\(memoryFrames)")
-                    .font(.system(size: 5.5, weight: .bold, design: .monospaced))
+            .reduce(0) { $0 + max($1.endFrame - $1.startFrame + 1, 0) }
+        let playheadFrame = TimelineTimebase.frame(for: currentTime, frameRate: frameRate)
+        let memoryAtPlayhead = cacheRanges.contains {
+            $0.level == .memory && playheadFrame >= $0.startFrame && playheadFrame <= $0.endFrame
+        }
+        let diskAtPlayhead = cacheRanges.contains {
+            $0.level == .disk && playheadFrame >= $0.startFrame && playheadFrame <= $0.endFrame
+        }
+        let playheadStatus = memoryAtPlayhead ? "READY" : (diskAtPlayhead ? "DISK" : "MISS")
+
+        return HStack(spacing: 8) {
+            Text("CACHE")
+                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .foregroundStyle(AetherTheme.secondaryText)
+
+            HStack(spacing: 4) {
+                Circle().fill(Color.green).frame(width: 6, height: 6)
+                Text("MEM \(memoryFrames)")
+                    .font(.system(size: 8, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Color.green)
-                Circle().fill(Color.blue).frame(width: 4, height: 4)
-                Text("D\(diskFrames)")
-                    .font(.system(size: 5.5, weight: .bold, design: .monospaced))
+            }
+
+            HStack(spacing: 4) {
+                Circle().fill(Color.blue).frame(width: 6, height: 6)
+                Text("DISK \(diskFrames)")
+                    .font(.system(size: 8, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Color.blue)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .frame(width: labelWidth, alignment: .leading)
-            .padding(.leading, 8)
 
+            Spacer(minLength: 4)
+
+            Text("PLAYHEAD \(playheadStatus)")
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                .foregroundStyle(memoryAtPlayhead || diskAtPlayhead ? AetherTheme.primaryText : AetherTheme.secondaryText)
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .frame(height: 18)
+        .background(AetherTheme.elevated.opacity(0.6))
+        .overlay(alignment: .bottom) {
             Canvas { context, size in
                 let width = max(size.width, 1)
                 for range in cacheRanges {
                     let startX = layout.x(forFrame: range.startFrame, frameRate: frameRate)
-                    let endX = layout.x(forFrame: range.endFrame, frameRate: frameRate)
+                    let endX = layout.x(forFrame: range.endFrame + 1, frameRate: frameRate)
                     let left = max(min(startX, endX), 0)
                     let right = min(max(startX, endX), width)
                     guard right > left else { continue }
-                    let rect = CGRect(x: left, y: 2, width: right - left, height: 6)
+                    let rect = CGRect(x: left, y: 0, width: right - left, height: 2)
                     let color = range.level == .memory ? Color.green : Color.blue
                     context.fill(Path(rect), with: .color(color))
                 }
+                let playheadX = layout.x(forSeconds: currentTime)
+                if playheadX >= 0 && playheadX <= width {
+                    var marker = Path()
+                    marker.move(to: CGPoint(x: playheadX, y: 0))
+                    marker.addLine(to: CGPoint(x: playheadX, y: 3))
+                    context.stroke(marker, with: .color(AetherTheme.primaryText), lineWidth: 1)
+                }
             }
-            .frame(width: layout.laneWidth, height: 10)
-            .background(AetherTheme.elevated.opacity(0.55))
-            .clipped()
+            .frame(height: 3)
         }
-        .frame(height: 12)
-        .background(AetherTheme.background)
-        .accessibilityLabel("Preview cache coverage: \(memoryFrames) frames in memory, \(diskFrames) frames on disk. Green is memory, blue is disk.")
+        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 
     private func trackRow(

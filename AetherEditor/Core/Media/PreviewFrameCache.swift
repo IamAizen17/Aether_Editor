@@ -249,16 +249,7 @@ final class PreviewFrameCache: ObservableObject {
         if let image = memory.object(forKey: key as NSString) { return image }
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return nil }
         let url = directory.appendingPathComponent("\(normalizedFrame).jpg")
-        let image = await Task.detached(priority: .userInitiated) {
-            autoreleasepool {
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, [
-                        kCGImageSourceShouldCache: true,
-                        kCGImageSourceShouldCacheImmediately: true
-                      ] as CFDictionary) else { return nil as UIImage? }
-                return UIImage(cgImage: cgImage)
-            }
-        }.value
+        let image = await Self.decodeImage(at: url, priority: .userInitiated)
         guard let image else { return nil }
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
         precompositionFrameKeys[key] = (projectID, compositionID, revision, normalizedFrame, variant)
@@ -553,7 +544,8 @@ final class PreviewFrameCache: ObservableObject {
     private static func decodeImage(at url: URL, priority: TaskPriority) async -> UIImage? {
         await Task.detached(priority: priority) {
             autoreleasepool {
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+                      let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let cgImage = CGImageSourceCreateImageAtIndex(source, 0, [
                         kCGImageSourceShouldCache: true,
                         kCGImageSourceShouldCacheImmediately: true
