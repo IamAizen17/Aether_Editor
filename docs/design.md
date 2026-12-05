@@ -284,6 +284,10 @@ Organize settings into:
 
 Only the Format and Preview tabs are currently exposed in Project Settings. Editing and import controls remain hidden until each setting is connected to a working engine path; inactive controls must not imply functionality.
 
+### Performance and cache visibility
+
+The Performance settings surface reports current process memory headroom, preview-frame cache RAM, decoded-frame cache RAM, pooled Metal texture bytes and their combined occupancy. It exposes separate **Purge Preview Cache** and **Purge All Caches** actions. Preview purge releases in-memory preview/decoder/GPU resources while retaining disk cache data; all-cache purge additionally removes disposable disk caches. Neither action removes projects or imported source media.
+
 ## 14. Accessibility and responsive behavior
 
 - Respect safe areas and system navigation.
