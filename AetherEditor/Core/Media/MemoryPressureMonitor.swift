@@ -31,13 +31,16 @@ struct MemoryCacheBudgets: Equatable {
     ) -> MemoryCacheBudgets {
         let base = fallback(physicalMemory: physicalMemory)
         let availableScale: Double
-        if let availableMemoryBytes, availableMemoryBytes > 0 {
-            switch availableMemoryBytes {
-            case ..<(512 * 1_024 * 1_024): availableScale = 0.35
-            case ..<(768 * 1_024 * 1_024): availableScale = 0.50
-            case ..<(1_024 * 1_024 * 1_024): availableScale = 0.65
-            case ..<(1_536 * 1_024 * 1_024): availableScale = 0.80
-            default: availableScale = 1
+        if let availableMemoryBytes {
+            if availableMemoryBytes == 0 {
+                availableScale = 0.15
+            } else {
+                switch availableMemoryBytes {
+                case ..<(512 * 1_024 * 1_024): availableScale = 0.35
+                case ..<(768 * 1_024 * 1_024): availableScale = 0.50
+                case ..<(1_024 * 1_024 * 1_024): availableScale = 0.65
+                case ..<(1_536 * 1_024 * 1_024): availableScale = 0.80
+                default: availableScale = 1
                 }
             }
         } else {
@@ -153,7 +156,7 @@ final class MemoryPressureMonitor: ObservableObject {
         if availableMemoryBytes != updatedAvailable {
             availableMemoryBytes = updatedAvailable
         }
-        if let updatedAvailable, updatedAvailable >= 1_536 * 1_024 * 1_024 {
+        if updatedAvailable >= 1_536 * 1_024 * 1_024 {
             pressureLevel = .normal
         }
         let updatedBudgets = MemoryCacheBudgets.live(
