@@ -1288,13 +1288,25 @@ struct EditorWorkspaceView: View {
                     hiddenLayerID: hidden
                 )
                 var result: (frame: Int, image: UIImage)?
-                if let exact = await previewCache.precompositionFrame(
-                    projectID: projectID,
-                    compositionID: compositionID,
-                    revision: revision,
-                    frame: frameToLoad,
-                    cacheVariant: cacheVariant
-                ) {
+                let exactCachedFrame: UIImage?
+                if playbackDriver.isPlaying {
+                    exactCachedFrame = previewCache.cachedPrecompositionFrame(
+                        projectID: projectID,
+                        compositionID: compositionID,
+                        revision: revision,
+                        frame: frameToLoad,
+                        cacheVariant: cacheVariant
+                    )
+                } else {
+                    exactCachedFrame = await previewCache.precompositionFrame(
+                        projectID: projectID,
+                        compositionID: compositionID,
+                        revision: revision,
+                        frame: frameToLoad,
+                        cacheVariant: cacheVariant
+                    )
+                }
+                if let exact = exactCachedFrame {
                     result = (frameToLoad, exact)
                 } else {
                     // A cache miss is a foreground render request, not permission to
