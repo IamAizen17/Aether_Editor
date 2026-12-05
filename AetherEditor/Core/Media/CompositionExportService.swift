@@ -4,6 +4,7 @@ import CoreGraphics
 import CoreVideo
 import Foundation
 import UIKit
+import os
 
 struct CompositionExportSettings: Equatable {
     let width: Int
@@ -103,6 +104,10 @@ enum CompositionPixelBufferConverter {
 
 @MainActor
 final class CompositionExportService: ObservableObject {
+    private static let performanceLog = OSLog(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
+        category: "RenderPerformance"
+    )
     private let compositor = TimelineFrameCompositor()
     private var activeWriter: AVAssetWriter?
     private var activeAudioExportSession: AVAssetExportSession?
@@ -234,6 +239,7 @@ final class CompositionExportService: ObservableObject {
                     TimelineTimebase.frame(for: outputTime, frameRate: composition.frameRate),
                     composition.durationFrames - 1
                 )
+                let renderStart = DispatchTime.now().uptimeNanoseconds
                 guard let rendered = await compositor.render(
                     composition: composition,
                     project: project,
@@ -251,12 +257,19 @@ final class CompositionExportService: ObservableObject {
                     try checkCancellation()
                     throw CompositionExportError.frameRenderFailed(outputFrame)
                 }
+                let renderDuration = Double(DispatchTime.now().uptimeNanoseconds - renderStart) / 1_000_000
+                os_signpost(.event, log: Self.performanceLog, name: "ExportFrameRendered",
+                            "frame=%d duration_ms=%.3f", outputFrame, renderDuration)
 
+                let appendStart = DispatchTime.now().uptimeNanoseconds
                 let pixelBuffer = try makePixelBuffer(from: cgImage, adaptor: adaptor)
                 let presentationTime = CMTime(value: Int64(outputFrame), timescale: Int32(exportSettings.frameRate))
                 guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
                     throw CompositionExportError.writerAppendFailed(writer.error?.localizedDescription ?? "Unknown append error.")
                 }
+                let appendDuration = Double(DispatchTime.now().uptimeNanoseconds - appendStart) / 1_000_000
+                os_signpost(.event, log: Self.performanceLog, name: "ExportFrameAppended",
+                            "frame=%d duration_ms=%.3f", outputFrame, appendDuration)
 
                 progress = Double(outputFrame + 1) / Double(frameCount) * videoProgressWeight
                 onProgress?(progress)
