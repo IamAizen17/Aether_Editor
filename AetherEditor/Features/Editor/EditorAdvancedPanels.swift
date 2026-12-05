@@ -107,6 +107,7 @@ struct CompositionExportPanel: View {
     let composition: TimelineComposition
     let repository: ProjectRepository
     @ObservedObject var service: CompositionExportService
+    @ObservedObject var queueService: RenderQueueService
     @Environment(\.dismiss) private var dismiss
     @State private var selectedResolution = "Original"
     @State private var selectedFrameRate: Int
@@ -246,7 +247,117 @@ struct CompositionExportPanel: View {
                 .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 13))
             }
             .buttonStyle(.plain)
+            Button(action: queueRender) {
+                Label("Add to Render Queue", systemImage: "text.badge.plus")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(13)
+                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(AetherTheme.primaryText)
+            }
+            .buttonStyle(.plain)
+            renderQueueContent
         }
+    }
+
+    private var renderQueueContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("RENDER QUEUE")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(0.8)
+                    .foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Button(queueService.isPaused ? "Resume" : "Pause after current") {
+                    if queueService.isPaused { queueService.resume() }
+                    else { queueService.pauseAfterCurrentRender() }
+                }
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(AetherTheme.accent)
+                .disabled(queueService.jobs.allSatisfy { $0.state != .queued && $0.state != .rendering })
+            }
+            if queueService.jobs.isEmpty {
+                Text("No renders queued yet.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AetherTheme.subtleText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+            } else {
+                ForEach(queueService.jobs) { job in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(job.name)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(AetherTheme.primaryText)
+                                .lineLimit(1)
+                            HStack(spacing: 6) {
+                                Text(job.state.title.uppercased())
+                                    .font(.system(size: 7, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(job.state == .failed ? Color.red : AetherTheme.secondaryText)
+                                Text("\(job.settings.width) × \(job.settings.height) · \(job.settings.frameRate) FPS")
+                                    .font(.system(size: 7, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(AetherTheme.subtleText)
+                            }
+                            if job.state == .rendering {
+                                ProgressView(value: job.progress)
+                                    .tint(AetherTheme.accent)
+                            }
+                            if let error = job.errorMessage {
+                                Text(error)
+                                    .font(.system(size: 8))
+                                    .foregroundStyle(Color.red)
+                                    .lineLimit(2)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        if job.state == .queued {
+                            Button {
+                                let index = queueService.jobs.firstIndex(where: { $0.id == job.id }) ?? 0
+                                queueService.move(job.id, to: max(index - 1, 0))
+                            } label: { Image(systemName: "arrow.up").font(.system(size: 9, weight: .bold)) }
+                                .accessibilityLabel("Move render up")
+                            Button { queueService.cancel(job.id) } label: {
+                                Image(systemName: "xmark.circle").font(.system(size: 12))
+                            }
+                            .accessibilityLabel("Cancel queued render")
+                        } else if job.state == .rendering {
+                            Button { queueService.cancel(job.id) } label: {
+                                Image(systemName: "stop.circle").font(.system(size: 13))
+                            }
+                            .accessibilityLabel("Cancel render")
+                        } else if job.state == .done {
+                            ShareLink(item: job.outputURL) {
+                                Image(systemName: "square.and.arrow.up").font(.system(size: 12))
+                            }
+                            .accessibilityLabel("Share rendered video")
+                            Button { queueService.remove(job.id) } label: {
+                                Image(systemName: "xmark").font(.system(size: 9))
+                            }
+                            .accessibilityLabel("Remove render from history")
+                        } else {
+                            Button { queueService.retry(job.id) } label: {
+                                Image(systemName: "arrow.clockwise").font(.system(size: 12))
+                            }
+                            .accessibilityLabel("Retry render")
+                            Button { queueService.remove(job.id) } label: {
+                                Image(systemName: "xmark").font(.system(size: 9))
+                            }
+                            .accessibilityLabel("Remove render")
+                        }
+                    }
+                    .foregroundStyle(AetherTheme.secondaryText)
+                    .padding(10)
+                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            if let error = queueService.persistenceError {
+                Text("Queue persistence: \(error)")
+                    .font(.system(size: 8))
+                    .foregroundStyle(Color.red)
+            }
+        }
+        .padding(12)
+        .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 13))
     }
 
     private var exportingContent: some View {
@@ -439,16 +550,7 @@ struct CompositionExportPanel: View {
         return (width, height)
     }
 
-    private func startExport() {
-        errorMessage = nil
-        if let availableStorageBytes, availableStorageBytes < estimatedOutputBytes * 2 {
-            errorMessage = "Not enough free storage for the estimated render and temporary audio files."
-            return
-        }
-        renderStartedAt = Date()
-        lastProgressAt = renderStartedAt
-        lastProgress = 0
-        smoothedSecondsPerProgress = nil
+    private func makeSettings() -> CompositionExportSettings {
         let outputComposition = TimelineComposition(
             id: composition.id,
             name: composition.name,
@@ -467,12 +569,43 @@ struct CompositionExportPanel: View {
         case "Ultra": multiplier = 1.5
         default: multiplier = 1
         }
-        let settings = CompositionExportSettings(
+        return CompositionExportSettings(
             width: dimensions.width,
             height: dimensions.height,
             frameRate: selectedFrameRate,
             averageBitRate: Int(Double(recommended.averageBitRate) * multiplier)
         )
+    }
+
+    private func queueRender() {
+        errorMessage = nil
+        if let availableStorageBytes, availableStorageBytes < estimatedOutputBytes * 2 {
+            errorMessage = "Not enough free storage for the estimated render and temporary audio files."
+            return
+        }
+        do {
+            try queueService.enqueue(
+                project: project,
+                compositionID: composition.id,
+                settings: makeSettings()
+            )
+            queueService.resume()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func startExport() {
+        errorMessage = nil
+        if let availableStorageBytes, availableStorageBytes < estimatedOutputBytes * 2 {
+            errorMessage = "Not enough free storage for the estimated render and temporary audio files."
+            return
+        }
+        renderStartedAt = Date()
+        lastProgressAt = renderStartedAt
+        lastProgress = 0
+        smoothedSecondsPerProgress = nil
+        let settings = makeSettings()
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Aether-\(UUID().uuidString).mp4")
         Task {
