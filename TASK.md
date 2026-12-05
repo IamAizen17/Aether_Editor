@@ -647,7 +647,7 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 
 - [ ] Verify DispatchSource warning/critical delivery and iOS memory-warning coexistence in Simulator and on-device.
 - [ ] Verify live available-memory budget recalculation, including zero headroom and foreground recovery, preserves physical-memory fallback tiers and updates all three cache limits.
-- [ ] Verify warning pressure performs bounded LRU trimming and one-tier preview-quality reduction without invoking the full teardown.
+- [ ] Verify warning pressure performs bounded LRU trimming and one-tier preview-quality reduction without cancelling foreground playback or invoking the full teardown.
 - [ ] Verify critical pressure and didReceiveMemoryWarningNotification preserve the existing cancel/releaseResources/videoFrameDecoder.cancelAll teardown chain.
 - [ ] Verify Settings reports preview-frame, decoded-frame and pooled-Metal occupancy and both manual purge actions preserve project files and imported media.
 - [ ] Verify export trims editor and export caches before rendering and restores the current live budgets after success, failure and cancellation.
