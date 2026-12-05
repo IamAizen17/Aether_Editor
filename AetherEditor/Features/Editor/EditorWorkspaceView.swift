@@ -687,15 +687,6 @@ struct EditorWorkspaceView: View {
         ))
     }
 
-    private func handleMemoryWarning() {
-        compositionPreviewPump.cancelAll()
-        frameCompositor.cancelActiveRender()
-        previewCache.cancelPrefetch()
-        previewCache.clearMemory()
-        frameCache.removeAll()
-        frameCompositor.releaseResources()
-    }
-
     private func handleSelectionChange(_ selectedID: UUID?) {
         configurePlayer()
         layerHidden = false
