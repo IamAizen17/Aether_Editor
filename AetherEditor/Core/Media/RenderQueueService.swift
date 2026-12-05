@@ -327,7 +327,7 @@ final class RenderQueueService: ObservableObject {
             try data.write(to: queueFileURL, options: .atomic)
             persistenceError = nil
         } catch {
-            assertionFailure("Could not persist render queue: \(error.localizedDescription)")
+            persistenceError = error.localizedDescription
         }
     }
 }
