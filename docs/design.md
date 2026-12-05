@@ -282,6 +282,8 @@ Organize settings into:
 - Notifications.
 - About, diagnostics, and version information.
 
+Only the Format and Preview tabs are currently exposed in Project Settings. Editing and import controls remain hidden until each setting is connected to a working engine path; inactive controls must not imply functionality.
+
 ## 14. Accessibility and responsive behavior
 
 - Respect safe areas and system navigation.
