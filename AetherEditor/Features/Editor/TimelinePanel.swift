@@ -366,12 +366,13 @@ struct TimelinePanel: View {
                             rangeSelectionBaseIDs = selectedAssetIDs
                             isSelectionMode = true
                         }
-                        guard let anchor = rangeSelectionAnchorIndex, !rows.isEmpty else { return }
+                        let layerRows = orderedMedia
+                        guard let anchor = rangeSelectionAnchorIndex, !layerRows.isEmpty else { return }
                         let delta = Int((value.translation.height / rowHeight).rounded())
-                        let target = min(max(anchor + delta, 0), rows.count - 1)
+                        let target = min(max(anchor + delta, 0), layerRows.count - 1)
                         let lower = min(anchor, target)
                         let upper = max(anchor, target)
-                        let rangeIDs = rows[lower...upper].map(\\.id)
+                        let rangeIDs = layerRows[lower...upper].map(\\.id)
                         selectedAssetIDs = rangeSelectionBaseIDs.union(rangeIDs)
                         selectedAssetID = asset.id
                     }
