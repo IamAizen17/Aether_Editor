@@ -24,6 +24,9 @@ enum TimelineEffectCategory: String, CaseIterable, Identifiable, Hashable {
     case utility = "Utility"
 
     var id: String { rawValue }
+
+    static var colorAndLight: TimelineEffectCategory { .colorCorrection }
+    static var temporal: TimelineEffectCategory { .time }
     var symbol: String {
         switch self {
         case .threeDChannel: return "cube"
