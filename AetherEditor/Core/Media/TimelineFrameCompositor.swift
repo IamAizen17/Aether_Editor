@@ -11,6 +11,7 @@ final class TimelineFrameCompositor {
         subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
         category: "PreviewPerformance"
     )
+    private static var isMainThreadForDiagnostics: Bool { Thread.isMainThread }
     private let generatorLock = NSLock()
     private var generators: [String: AVAssetImageGenerator] = [:]
     private var generatorAccessOrder: [String] = []
@@ -38,12 +39,16 @@ final class TimelineFrameCompositor {
         isRealTimePlayback: Bool = true
     ) async {
         let signpostID = OSSignpostID(log: Self.performanceLog)
-        os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.preRender", signpostID: signpostID, "startFrame=%d mainThread=%d", startFrame, Thread.isMainThread ? 1 : 0)
+        os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.preRender", signpostID: signpostID, "startFrame=%d mainThread=%d", startFrame, Self.isMainThreadForDiagnostics ? 1 : 0)
         defer {
             os_signpost(.end, log: Self.performanceLog, name: "TimelineFrameCompositor.preRender", signpostID: signpostID)
         }
-        let start = min(max(startFrame, 0), max(composition.durationFrames - 1, 0))
-        let end = min(start + max(frameCount, 1), composition.durationFrames)
+        let durationFrames = max(composition.durationFrames, 0)
+        guard durationFrames > 0 else { return }
+        let maximumFrame = durationFrames - 1
+        let start = min(max(startFrame, 0), maximumFrame)
+        let (candidateEnd, endOverflow) = start.addingReportingOverflow(max(frameCount, 1))
+        let end = endOverflow ? durationFrames : min(candidateEnd, durationFrames)
         guard start < end else { return }
         let dimension = previewDimension(for: project.previewSettings.quality)
         let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
@@ -58,7 +63,9 @@ final class TimelineFrameCompositor {
         )
         defer { requestCoordinator.finish(requestID) }
         let cacheVariant = Self.cacheVariant(for: composition, project: project, renderScaleOverride: scale, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
-        await cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 6, 0)...min(end + 6, max(composition.durationFrames - 1, 0)), cacheVariant: cacheVariant)
+        let (retainedEndCandidate, retainedEndOverflow) = end.addingReportingOverflow(6)
+        let retainedEnd = min(retainedEndOverflow ? Int.max : retainedEndCandidate, maximumFrame)
+        await cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 6, 0)...retainedEnd, cacheVariant: cacheVariant)
         for layer in composition.layers where layer.source == .media {
             guard let mediaID = layer.sourceMediaID,
                   let asset = project.media.first(where: { $0.id == mediaID }),
@@ -79,7 +86,8 @@ final class TimelineFrameCompositor {
                 sourceEnd = overflow ? 0 : max(candidate, 0)
             } else {
                 let (candidate, overflow) = sourceFrame.addingReportingOverflow(sourceDelta)
-                let upperSourceBound = max((activeClip?.sourceDurationFrames ?? Int.max) - 1, 0)
+                let sourceDuration = max(activeClip?.sourceDurationFrames ?? Int.max, 1)
+                let upperSourceBound = sourceDuration - 1
                 sourceEnd = overflow ? upperSourceBound : min(candidate, upperSourceBound)
             }
             let lowerBound = min(sourceFrame, sourceEnd)
@@ -153,7 +161,7 @@ final class TimelineFrameCompositor {
         textureQuality: MetalTextureQuality = .preview
     ) async -> UIImage? {
         let signpostID = OSSignpostID(log: Self.performanceLog)
-        os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID, "frame=%d depth=%d mainThread=%d", frame, depth, Thread.isMainThread ? 1 : 0)
+        os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID, "frame=%d depth=%d mainThread=%d", frame, depth, Self.isMainThreadForDiagnostics ? 1 : 0)
         defer {
             os_signpost(.end, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID)
         }

@@ -40,10 +40,15 @@ struct ProjectThumbnailService {
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 512, height: 512)
-            let frame = try generator.copyCGImage(
-                at: CMTime(seconds: 0.5, preferredTimescale: 600),
-                actualTime: nil
-            )
+            let frame: CGImage
+            do {
+                frame = try generator.copyCGImage(
+                    at: CMTime(seconds: 0.5, preferredTimescale: 600),
+                    actualTime: nil
+                )
+            } catch {
+                frame = try generator.copyCGImage(at: .zero, actualTime: nil)
+            }
             image = UIImage(cgImage: frame)
         } else {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),

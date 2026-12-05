@@ -379,7 +379,12 @@ User-requested acceptance criteria, in priority order:
 - [x] Saturate extreme finite seconds-to-frame conversions and protect clip/layer end-frame arithmetic from integer overflow.
 - [x] Respect transient solo/hidden layer selection in the synchronized audio preview mix.
 - [x] Preserve disk-backed preview and project-thumbnail caches across application launches.
-- [ ] Run and pass the complete iOS Simulator suite on the final preview-pipeline commit.
+- [x] Move project-package reads, decoding, media packaging, encoding and import copies off the Projects UI path with visible activity feedback.
+- [x] Download iCloud placeholders before duplicate fingerprinting so duplicate reuse is not skipped for cloud-only files.
+- [x] Fall back to a video's first frame when the preferred thumbnail timestamp is outside a short clip.
+- [x] Remove obsolete duplicate font-library initialization and clean Swift concurrency/deprecation warnings in the preview/audio path.
+- [x] Reject stale timeline-cache coverage results when the active preview variant changes.
+- [ ] Run and pass the complete iOS Simulator suite on the final combined audit commit.
 - [ ] Capture Instruments signpost traces and compare per-frame render/cache costs on physical iPhone X/A11 hardware and a newer iPhone.
 - [ ] Validate image orientation, transform/matte/blend parity and memory behavior on representative projects.
 
@@ -395,7 +400,7 @@ User-requested acceptance criteria, in priority order:
 - [x] Audit compositor synchronization and preview-cache I/O; serialize generator access and move cache file maintenance off the main actor.
 - [ ] Add semantic validation for decoded project manifests and package payloads before accepting their model graph.
 - [ ] Move large .aetherpjf reads, decode/encode and media packaging off the project-library UI path.
-- [ ] Ensure duplicate detection downloads iCloud placeholders before computing the fingerprint.
+- [x] Ensure duplicate detection downloads iCloud placeholders before computing the fingerprint.
 - [x] Align implementation and limitation documentation.
 - [ ] Run and wait for the iOS Simulator workflow after the full implementation batch.
 

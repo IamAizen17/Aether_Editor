@@ -101,17 +101,26 @@ final class ProjectStore: ObservableObject {
         lastError = failures.isEmpty ? nil : "Some projects could not be deleted: \(failures.joined(separator: "; "))"
     }
 
-    func exportProject(_ project: EditorProject, includeMedia: Bool) -> Data? {
+    func exportProject(_ project: EditorProject, includeMedia: Bool) async -> Data? {
         do {
-            let media = includeMedia ? try repository.exportMediaFiles(for: project) : []
-            return try ProjectPackageService.encode(project: project, includeMedia: includeMedia, mediaFiles: media)
+            let data = try await Task.detached(priority: .userInitiated) {
+                let repository = ProjectRepository()
+                let media = includeMedia ? try repository.exportMediaFiles(for: project) : []
+                return try ProjectPackageService.encode(
+                    project: project,
+                    includeMedia: includeMedia,
+                    mediaFiles: media
+                )
+            }.value
+            lastError = nil
+            return data
         } catch {
             lastError = "Unable to export project: \(error.localizedDescription)"
             return nil
         }
     }
 
-    func importProject(data: Data, fileName: String, password: String? = nil) {
+    func importProject(data: Data, fileName: String, password: String? = nil) async {
         guard fileName.lowercased().hasSuffix(".aetherpjf") else {
             let extensionName = (fileName as NSString).pathExtension.lowercased()
             switch extensionName {
@@ -125,13 +134,17 @@ final class ProjectStore: ObservableObject {
             return
         }
         do {
-            let package = try ProjectPackageService.decode(data, password: password)
+            let package = try await Task.detached(priority: .userInitiated) {
+                try ProjectPackageService.decode(data, password: password)
+            }.value
             var project = package.project
             project.id = UUID()
             project.name = availableName(for: project.name)
             project.createdAt = Date()
             project.modifiedAt = project.createdAt
-            try repository.importPackagedProject(project, mediaFiles: package.mediaFiles)
+            try await Task.detached(priority: .utility) {
+                try ProjectRepository().importPackagedProject(project, mediaFiles: package.mediaFiles)
+            }.value
             projects.insert(project, at: 0)
             lastError = package.mediaFiles.isEmpty ? "Project imported without media." : "Project and \(package.mediaFiles.count) media file(s) imported."
         } catch {
@@ -327,7 +340,13 @@ final class ProjectStore: ObservableObject {
 
         for url in urls {
             do {
-                if let existing = await importer.duplicateMatch(for: url, in: updated.media, projectID: project.id, repository: repository) {
+                if let existing = try await importer.duplicateMatch(
+                    for: url,
+                    in: updated.media,
+                    projectID: project.id,
+                    repository: repository,
+                    progress: progress
+                ) {
                     switch duplicateDecisions[url] {
                     case .reuse:
                         reusedAssets.append(existing)

@@ -15,7 +15,10 @@ struct TimelineAudioSegment: Identifiable, Equatable {
     let fadeInFrames: Int
     let fadeOutFrames: Int
 
-    var destinationEndFrame: Int { destinationStartFrame + durationFrames }
+    var destinationEndFrame: Int {
+        let (end, overflow) = max(destinationStartFrame, 0).addingReportingOverflow(max(durationFrames, 0))
+        return overflow ? Int.max : end
+    }
 }
 
 enum TimelineAudioScheduler {

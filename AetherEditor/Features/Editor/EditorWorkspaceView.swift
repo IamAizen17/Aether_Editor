@@ -2470,6 +2470,7 @@ struct EditorWorkspaceView: View {
             soloLayerID: soloLayerID,
             hiddenLayerID: hiddenLayerID
         )
+        let previewIdentity = activeCompositionPreviewIdentityKey
         Task { @MainActor in
             let ranges = await previewCache.cacheCoverage(
                 projectID: projectID,
@@ -2480,7 +2481,16 @@ struct EditorWorkspaceView: View {
             )
             guard project.id == projectID,
                   activeComposition?.id == compositionID,
-                  activeComposition?.revision == revision else { return }
+                  activeComposition?.revision == revision,
+                  activeComposition?.durationFrames == frameCount,
+                  activeCompositionPreviewIdentityKey == previewIdentity,
+                  let currentComposition = activeComposition,
+                  TimelineFrameCompositor.cacheVariant(
+                    for: currentComposition,
+                    project: project,
+                    soloLayerID: soloLayerID,
+                    hiddenLayerID: hiddenLayerID
+                  ) == variant else { return }
             timelineCacheRanges = ranges
         }
     }

@@ -59,7 +59,7 @@ Audio scheduling emits source/destination frame segments for visible audio-beari
 ## AVFoundation audio mix construction
 `TimelineAudioMixer` turns the deterministic audio schedule into an `AVMutableComposition` with one destination audio track per scheduled source segment, clamps source ranges to the asset track, scales each segment to its destination playback rate, and applies gain/mute/fade automation through `AVMutableAudioMix`. The resulting `AVPlayerItem` is connected to a dedicated AVPlayer synchronized with the composition clock for play, pause, seek and loop transitions. App backgrounding and AVAudioSession interruption/route-change notifications pause playback, with conditional resume after interruptions.
 
-Audio-mix construction is keyed by a deterministic signature of media identity, clip timing, playback rate, gain, mute, fade and transient solo/hidden selection. Solo and hidden layer changes rebuild only the audio mix; visual-only transform/effect edits do not. Nested precomposition audio remains included when the selected solo layer is the precomposition parent.
+Audio-mix construction is keyed by a deterministic signature of media identity, clip timing, playback rate, gain, mute, fade and transient solo/hidden selection. Solo and hidden layer changes rebuild only the audio mix; visual-only transform/effect edits do not. Nested precomposition audio remains included when the selected solo layer is the precomposition parent. AVFoundation player-item creation and audio-mix mutation are main-actor isolated; source track time ranges are loaded asynchronously.
 
 
 ## Effect package UI
@@ -106,7 +106,7 @@ Each TimelinePackageEffect stores its own parameter keyframes. Manifest paramete
 
 
 ## Project package format v2
-New .aetherpjf files use a versioned container with a binary property-list payload, LZFSE compression, Base64 transport encoding, declared uncompressed length and SHA-256 corruption detection. This is reversible encoding, not encryption or access control. The format is intentionally not described as protection against reverse engineering. The decoder enforces a bounded package size, validates media paths and checks that every referenced packaged media file is present. Version 1 AES-GCM files remain importable through a legacy-only password prompt; new exports never request or store a password.
+New .aetherpjf files use a versioned container with a binary property-list payload, LZFSE compression, Base64 transport encoding, declared uncompressed length and SHA-256 corruption detection. This is reversible encoding, not encryption or access control. The format is intentionally not described as protection against reverse engineering. The decoder enforces a bounded package size, validates media paths and checks that every referenced packaged media file is present. Package reads, decode, media copying, media enumeration and encode/compression run away from the Projects UI executor with visible activity state. The current v2 format still materializes the complete package payload in memory, so large bundles can have high peak memory use. Version 1 AES-GCM files remain importable through a legacy-only password prompt; new exports never request or store a password.
 
 ## Media inspection and installed fonts
 Media Information asynchronously reads file size, dimensions, display aspect ratio, nominal video frame rate, codec FourCC and estimated track bitrate from AVFoundation/ImageIO. Imported fonts are copied into app-owned Application Support storage, registered through Core Text for the current process and indexed in a persistent metadata file. Text layers persist the selected font family and PostScript name so the renderer can resolve the same installed font after app restart.
@@ -139,7 +139,7 @@ Layer presets are stored as versioned Codable model records in app-owned Applica
 
 
 ## Project thumbnail generation
-Home and Projects cards request a thumbnail from the first image/video asset in a project. Image thumbnails are orientation-corrected and downsampled through ImageIO; video thumbnails use AVAssetImageGenerator with preferred track transform. JPEG thumbnails are cached under Caches using asset identity, path, file size and modification time. Generation runs at utility priority and returns a small data payload to the UI.
+Home and Projects cards request a thumbnail from the first image/video asset in a project. Image thumbnails are orientation-corrected and downsampled through ImageIO; video thumbnails use AVAssetImageGenerator with preferred track transform. JPEG thumbnails are cached under Caches using asset identity, path, file size and modification time. Generation runs at utility priority and returns a small data payload to the UI. Video thumbnail generation falls back to time zero when the preferred sample time is outside a short clip.
 
 
 ## Media import and project persistence

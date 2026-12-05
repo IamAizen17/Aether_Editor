@@ -474,6 +474,26 @@ final class TimelineEngineTests: XCTestCase {
         XCTAssertEqual(TimelineTimebase.frame(for: 1.5, frameRate: 30), 45)
         XCTAssertEqual(TimelineTimebase.seconds(for: 45, frameRate: 30), 1.5)
         XCTAssertEqual(TimelineTimebase.timecode(for: 45, frameRate: 30), "00:00:01:15")
+        XCTAssertEqual(TimelineTimebase.frame(for: Double.greatestFiniteMagnitude, frameRate: 30), Int.max)
+        XCTAssertEqual(TimelineTimebase.frame(for: .infinity, frameRate: 30), 0)
+    }
+
+    func testClipAndLayerEndFramesSaturateInsteadOfOverflowing() {
+        let clip = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: Int.max - 1,
+            durationFrames: 4
+        )
+        let layer = TimelineLayer(
+            name: "Overflow Guard",
+            trackIndex: 0,
+            source: .shape,
+            startFrame: Int.max - 1,
+            durationFrames: 4
+        )
+        XCTAssertEqual(clip.endFrame, Int.max)
+        XCTAssertEqual(layer.endFrame, Int.max)
     }
 
     func testMarkerToggleAddsAndRemovesOnlyTheSameFrame() {
@@ -2015,6 +2035,7 @@ final class TimelineAudioMixSignatureTests: XCTestCase {
     }
 }
 
+@MainActor
 final class TimelineAudioMixerIntegrationTests: XCTestCase {
     func testMixerBuildsPlayerItemFromProjectAudioMedia() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherAudioMix-\(UUID().uuidString)", isDirectory: true)
@@ -2058,8 +2079,10 @@ final class TimelineAudioMixerIntegrationTests: XCTestCase {
             repository: repository
         )
         let playerItem = try XCTUnwrap(item)
-        XCTAssertEqual(playerItem.audioMix?.inputParameters.count, 2)
-        XCTAssertGreaterThan(playerItem.duration.seconds, 1.4)
+        let audioInputCount = playerItem.audioMix?.inputParameters.count
+        let playerDuration = try await playerItem.asset.load(.duration)
+        XCTAssertEqual(audioInputCount, 2)
+        XCTAssertGreaterThan(playerDuration.seconds, 1.4)
     }
 }
 
@@ -2149,10 +2172,13 @@ final class CompositionExportTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.path))
         XCTAssertGreaterThan((try FileManager.default.attributesOfItem(atPath: result.path)[.size] as? NSNumber)?.intValue ?? 0, 0)
         let asset = AVURLAsset(url: result)
-        let videoTrack = try XCTUnwrap(asset.tracks(withMediaType: .video).first)
-        XCTAssertEqual(videoTrack.naturalSize.width, 128, accuracy: 1)
-        XCTAssertEqual(videoTrack.naturalSize.height, 128, accuracy: 1)
-        XCTAssertEqual(CMTimeGetSeconds(asset.duration), 2, accuracy: 0.2)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let videoTrack = try XCTUnwrap(videoTracks.first)
+        let naturalSize = try await videoTrack.load(.naturalSize)
+        let assetDuration = try await asset.load(.duration)
+        XCTAssertEqual(naturalSize.width, 128, accuracy: 1)
+        XCTAssertEqual(naturalSize.height, 128, accuracy: 1)
+        XCTAssertEqual(CMTimeGetSeconds(assetDuration), 2, accuracy: 0.2)
     }
 
     func testRecommendedExportSettingsUseEvenDimensionsAndResolutionBitrate() {

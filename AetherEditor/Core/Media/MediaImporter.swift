@@ -116,7 +116,12 @@ struct MediaImporter {
             await progress(MediaImportProgress(filename: source.lastPathComponent, stage: .copying))
             let filename = UUID().uuidString + (source.pathExtension.isEmpty ? "" : ".\(source.pathExtension)")
             let destination = mediaDirectory.appendingPathComponent(filename)
-            try fileManager.copyItem(at: source, to: destination)
+            do {
+                try fileManager.copyItem(at: source, to: destination)
+            } catch {
+                try? fileManager.removeItem(at: destination)
+                throw error
+            }
 
             return MediaAsset(originalName: source.lastPathComponent, relativePath: "Media/\(filename)", kind: kind)
         }.value
@@ -126,8 +131,10 @@ struct MediaImporter {
         for source: URL,
         in assets: [MediaAsset],
         projectID: UUID,
-        repository: ProjectRepository
-    ) async -> MediaAsset? {
+        repository: ProjectRepository,
+        progress: @escaping @MainActor @Sendable (MediaImportProgress) -> Void
+    ) async throws -> MediaAsset? {
+        try await ensureDownloadedForFingerprint(source, progress: progress)
         guard let sourceFingerprint = try? await fingerprint(source) else { return nil }
         for asset in assets {
             guard let existingURL = try? repository.mediaURL(for: asset, projectID: projectID),
@@ -136,6 +143,35 @@ struct MediaImporter {
             return asset
         }
         return nil
+    }
+
+    private func ensureDownloadedForFingerprint(
+        _ source: URL,
+        progress: @escaping @MainActor @Sendable (MediaImportProgress) -> Void
+    ) async throws {
+        try await Task.detached(priority: .utility) {
+            let hasAccess = source.startAccessingSecurityScopedResource()
+            defer {
+                if hasAccess { source.stopAccessingSecurityScopedResource() }
+            }
+            let values = try source.resourceValues(forKeys: [
+                .isUbiquitousItemKey,
+                .ubiquitousItemDownloadingStatusKey
+            ])
+            guard values.isUbiquitousItem == true,
+                  values.ubiquitousItemDownloadingStatus != .current else { return }
+            await progress(MediaImportProgress(filename: source.lastPathComponent, stage: .downloadingFromICloud))
+            try FileManager.default.startDownloadingUbiquitousItem(at: source)
+            let deadline = Date().addingTimeInterval(300)
+            while Date() < deadline {
+                try Task.checkCancellation()
+                let status = try source.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+                    .ubiquitousItemDownloadingStatus
+                if status == .current { return }
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            throw MediaImporterError.iCloudDownloadTimedOut
+        }.value
     }
 
     private func fingerprint(_ url: URL) async throws -> Data {

@@ -1,8 +1,6 @@
 name: Test Run
 
 on:
-  push:
-    branches: [main, test-flight]
   pull_request:
     branches: [main]
   workflow_dispatch:

@@ -20,6 +20,7 @@ struct TimelineAudioComposition {
     let audioMix: AVMutableAudioMix
 }
 
+@MainActor
 final class TimelineAudioMixer {
     func makePlayerItem(
         project: EditorProject,
@@ -80,13 +81,14 @@ final class TimelineAudioMixer {
 
             for sourceTrack in tracks {
                 try Task.checkCancellation()
-                guard CMTIME_IS_NUMERIC(sourceTrack.timeRange.start),
-                      CMTIME_IS_NUMERIC(sourceTrack.timeRange.duration) else { continue }
+                let sourceTimeRange = try await sourceTrack.load(.timeRange)
+                guard CMTIME_IS_NUMERIC(sourceTimeRange.start),
+                      CMTIME_IS_NUMERIC(sourceTimeRange.duration) else { continue }
                 let sourceStart = CMTimeAdd(
-                    sourceTrack.timeRange.start,
+                    sourceTimeRange.start,
                     CMTime(value: Int64(segment.sourceStartFrame), timescale: frameRate)
                 )
-                let sourceEnd = CMTimeRangeGetEnd(sourceTrack.timeRange)
+                let sourceEnd = CMTimeRangeGetEnd(sourceTimeRange)
                 guard CMTIME_IS_NUMERIC(sourceStart),
                       CMTIME_IS_NUMERIC(sourceEnd),
                       CMTimeCompare(sourceStart, sourceEnd) < 0 else { continue }

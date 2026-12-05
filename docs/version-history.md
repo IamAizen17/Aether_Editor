@@ -1,5 +1,15 @@
 # Version history
 
+## 2026-12-05
+- Fixed both external track-matte precomposition modes and added regression coverage for explicit exclude-top-layer selection.
+- Corrected asynchronous Metal pipeline cache identity and retained asynchronous GPU completion with preview BGRA8 textures.
+- Added compositor/cache signposts, moved preview-cache pruning off the main actor and rejected stale cache-coverage publication.
+- Serialized project-save flushes, preserved persistent preview/project-thumbnail caches on launch and hardened frame arithmetic against overflow.
+- Applied transient solo/hidden state to audio preview and added scheduler regression coverage.
+- Moved project-package import/export work off the Projects UI path, handled iCloud downloads before duplicate detection and added short-video thumbnail fallback.
+- Last verified full Simulator run: 122 tests, 0 failures on commit 22a4d76. The combined audit commit requires a fresh Simulator run.
+
+
 ## 0.1.0
 - Initial modular SwiftUI app foundation.
 - Added project model, JSON persistence and app-owned media importing.

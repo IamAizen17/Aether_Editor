@@ -5,12 +5,14 @@ This document reflects the current `test-flight` implementation and distinguishe
 ## Project storage and packages
 
 - Project manifests use a versioned JSON wrapper, migrate legacy unwrapped manifests and quarantine unreadable manifests. Editing autosaves are debounced, and editor background/close paths flush pending snapshots through a utility task. Pending flushes wait for active writes and serialize newer snapshots after older writes to prevent stale-manifest overwrite.
+- .aetherpjf file reads, package decoding/encoding, media enumeration and import copying run off the Projects UI executor with visible activity feedback. Package data is still assembled in memory by the current package format, so very large bundles can still have high peak memory usage.
+- iCloud placeholders are downloaded before duplicate fingerprinting. A failed iCloud download becomes a per-file import failure instead of triggering a second five-minute download attempt.
 - Background project writes preserve one rotating `.json.bak` copy. A corrupt current manifest can be restored from that backup.
 - Some less frequent repository operations, including project creation, duplication, merge and media removal, still use the synchronous repository save path. These should be migrated to the background save path.
 - The current `.aetherpjf` v2 package uses a binary property-list payload, LZFSE compression, Base64 transport encoding, a declared uncompressed size and SHA-256 corruption detection. This is reversible encoding, not encryption, authenticity or anti-tampering protection.
 - Legacy v1 AES-GCM packages remain importable with their original password. New v2 exports do not use passwords.
 - Package media entries are file-backed and read one at a time during property-list encoding. The encoder and compressed package still materialize the complete payload in memory, so very large packages remain memory constrained.
-- Package import validates media paths and checks that referenced media is present. Full semantic validation of every decoded composition, layer and timeline invariant remains incomplete. Extremely large frame-time conversion and end-frame arithmetic now saturate rather than overflowing.
+- Package import validates media paths and checks that referenced media is present. Full semantic validation of every decoded composition, layer and timeline invariant remains incomplete. Frame/time conversion and clip/layer/audio end-frame calculations now saturate instead of overflowing.
 
 ## Media import and project library
 

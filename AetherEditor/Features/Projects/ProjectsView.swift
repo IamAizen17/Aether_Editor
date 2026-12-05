@@ -26,6 +26,7 @@ struct ProjectsView: View {
     @State private var pendingImportData: Data?
     @State private var pendingImportFileName = ""
     @State private var requiresLegacyPackagePassword = false
+    @State private var packageActivity: String?
 
     private var visibleProjects: [EditorProject] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -128,19 +129,46 @@ struct ProjectsView: View {
         }
         .background(AetherTheme.background)
         .scrollDismissesKeyboard(.interactively)
+        .overlay {
+            if let packageActivity {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text(packageActivity)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(AetherTheme.primaryText)
+                }
+                .padding(18)
+                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AetherTheme.separator, lineWidth: 1))
+            }
+        }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [
-            UTType(filenameExtension: "aetherpjf") ?? .data,
-            UTType(filenameExtension: "aep") ?? .data
+            UTType(filenameExtension: "aetherpjf") ?? .data
         ], allowsMultipleSelection: false) { result in
-            do {
-                guard let url = try result.get().first else { return }
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                pendingImportData = try Data(contentsOf: url)
-                pendingImportFileName = url.lastPathComponent
-                requiresLegacyPackagePassword = ProjectPackageService.requiresLegacyPassword(pendingImportData ?? Data())
-                showingPackageImport = true
-            } catch { store.lastError = "Project import failed: \(error.localizedDescription)" }
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let fileName = url.lastPathComponent
+                packageActivity = "Reading project package…"
+                Task { @MainActor in
+                    do {
+                        let data = try await Task.detached(priority: .userInitiated) {
+                            let access = url.startAccessingSecurityScopedResource()
+                            defer { if access { url.stopAccessingSecurityScopedResource() } }
+                            return try Data(contentsOf: url, options: .mappedIfSafe)
+                        }.value
+                        pendingImportData = data
+                        pendingImportFileName = fileName
+                        requiresLegacyPackagePassword = ProjectPackageService.requiresLegacyPassword(data)
+                        showingPackageImport = true
+                    } catch {
+                        store.lastError = "Project import failed: \(error.localizedDescription)"
+                    }
+                    packageActivity = nil
+                }
+            case .failure(let error):
+                store.lastError = "Project import failed: \(error.localizedDescription)"
+            }
         }
         .alert("Rename Project", isPresented: $showingRename) {
             TextField("Project name", text: $renameText)
@@ -166,18 +194,28 @@ struct ProjectsView: View {
         .sheet(isPresented: $showingPackageExport) {
             if let project = selectedProject {
                 ProjectPackageExportSheet(projectName: project.name) { includeMedia in
-                    guard let data = store.exportProject(project, includeMedia: includeMedia) else { return }
-                    exportDocument = AetherProjectDocument(data: data)
-                    showingExporter = true
+                    packageActivity = includeMedia ? "Preparing project and media…" : "Preparing project…"
+                    Task { @MainActor in
+                        let data = await store.exportProject(project, includeMedia: includeMedia)
+                        packageActivity = nil
+                        guard let data else { return }
+                        exportDocument = AetherProjectDocument(data: data)
+                        showingExporter = true
+                    }
                 }
             }
         }
         .sheet(isPresented: $showingPackageImport) {
             ProjectPackageImportSheet(requiresLegacyPassword: requiresLegacyPackagePassword) { legacyPassword in
                 guard let data = pendingImportData else { return }
-                store.importProject(data: data, fileName: pendingImportFileName, password: legacyPassword)
-                pendingImportData = nil
-                pendingImportFileName = ""
+                let fileName = pendingImportFileName
+                packageActivity = "Importing project…"
+                Task { @MainActor in
+                    await store.importProject(data: data, fileName: fileName, password: legacyPassword)
+                    pendingImportData = nil
+                    pendingImportFileName = ""
+                    packageActivity = nil
+                }
             }
         }
     }
