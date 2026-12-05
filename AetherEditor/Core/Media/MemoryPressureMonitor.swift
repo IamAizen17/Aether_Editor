@@ -109,10 +109,6 @@ final class MemoryPressureMonitor: ObservableObject {
         refreshMemoryAvailability()
     }
 
-    deinit {
-        memoryPressureSource?.cancel()
-    }
-
     @discardableResult
     func register(_ participant: MemoryPressureParticipant) -> UUID {
         let id = UUID()
