@@ -269,3 +269,8 @@ Adobe documents these properties and Composite Original behavior in its [Glow ef
 
 
 Glow Threshold uses the After Effects percentage scale (0–100). The v2.0.0 package stored this value normalized from 0–1, so the compositor converts saved v1/v2.0.0 instance values and keyframes to the v2.1.0 percentage scale before packing. New v2.1.0 instances store the native percentage value directly.
+
+
+### Radial Blur controls
+
+The bundled Radial Blur exposes Amount, Center, Type (Spin or Zoom), and Antialiasing (Best Quality) with Low, Medium and High quality levels. The Metal implementation maps those levels to 8, 16 and 32 radial samples per output pixel. This is Aether's quality mapping; Adobe's effect reference defines the public controls, but does not prescribe these internal sample counts.

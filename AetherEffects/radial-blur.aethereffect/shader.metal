@@ -32,7 +32,7 @@ kernel void aether_main(
     const float2 center = normalizedCenter * (float2(float(width), float(height)) - 1.0);
     const uint blurType = uint(max(parameters->records[2].value.x, 0.0) + 0.5);
     const uint antialiasing = uint(max(parameters->records[3].value.x, 0.0) + 0.5);
-    const uint sampleCount = antialiasing == 1 ? 32 : 8;
+    const uint sampleCount = antialiasing == 2 ? 32 : (antialiasing == 1 ? 16 : 8);
     const float2 origin = float2(position);
     const float2 radial = origin - center;
     float4 accumulated = float4(0.0);
