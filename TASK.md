@@ -476,3 +476,5 @@ User-requested acceptance criteria, in priority order:
 - [x] Migrate saved Invert blend values from the previous inverted scale while preserving old package versions.
 - [x] Resetting all or one effect parameter group now clears the affected keyframes as well as values.
 - [x] Order Effect Browser categories by Adobe's public category order, with Aether-specific categories after them.
+- [x] Replace the GLSL-only radians() helper in Radial Blur with an explicit Metal-compatible degree-to-radian conversion.
+- [ ] Re-run the simulator suite after the Radial Blur Metal compiler fix.

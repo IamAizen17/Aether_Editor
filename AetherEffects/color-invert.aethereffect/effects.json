@@ -92,8 +92,7 @@
       "step": 1,
       "unit": "%",
       "animatable": true,
-      "group": "Invert",
-      "description": "0% applies the full effect; 100% shows the original image."
+      "group": "Invert"
     }
   ],
   "rendering": {

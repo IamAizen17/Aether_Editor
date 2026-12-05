@@ -42,7 +42,7 @@ kernel void aether_main(
         const float progress = sampleCount > 1 ? float(index) / float(sampleCount - 1) : 0.0;
         float2 samplePosition = origin;
         if (blurType == 0) {
-            const float angle = radians(amount * progress);
+            const float angle = amount * progress * 0.017453292519943295;
             const float cosine = cos(angle);
             const float sine = sin(angle);
             const float2 rotated = float2(
