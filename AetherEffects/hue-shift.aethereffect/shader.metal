@@ -16,14 +16,63 @@ struct AetherEffectParameterBufferV2 {
     AetherEffectParameterRecordV2 records[64];
 };
 
-kernel void aether_main(texture2d<half, access::read> inputTexture [[texture(0)]], texture2d<half, access::write> outputTexture [[texture(1)]], constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
-    device const float2 *pathPoints [[buffer(1)]], uint2 position [[thread_position_in_grid]]) {
+float hueChannel(float p, float q, float t) {
+    if (t < 0.0) t += 1.0;
+    if (t > 1.0) t -= 1.0;
+    if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
+    if (t < 1.0 / 2.0) return q;
+    if (t < 2.0 / 3.0) return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+    return p;
+}
+
+float3 rgbToHsl(float3 color) {
+    float maximum = max(color.r, max(color.g, color.b));
+    float minimum = min(color.r, min(color.g, color.b));
+    float lightness = (maximum + minimum) * 0.5;
+    if (maximum - minimum < 0.00001) return float3(0.0, 0.0, lightness);
+    float delta = maximum - minimum;
+    float saturation = lightness > 0.5 ? delta / (2.0 - maximum - minimum) : delta / (maximum + minimum);
+    float hue;
+    if (maximum == color.r) hue = (color.g - color.b) / delta + (color.g < color.b ? 6.0 : 0.0);
+    else if (maximum == color.g) hue = (color.b - color.r) / delta + 2.0;
+    else hue = (color.r - color.g) / delta + 4.0;
+    return float3(hue / 6.0, saturation, lightness);
+}
+
+float3 hslToRgb(float3 hsl) {
+    float h = fract(hsl.x);
+    float s = clamp(hsl.y, 0.0, 1.0);
+    float l = clamp(hsl.z, 0.0, 1.0);
+    if (s < 0.00001) return float3(l);
+    float q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
+    float p = 2.0 * l - q;
+    return float3(
+        hueChannel(p, q, h + 1.0 / 3.0),
+        hueChannel(p, q, h),
+        hueChannel(p, q, h - 1.0 / 3.0)
+    );
+}
+
+kernel void aether_main(
+    texture2d<half, access::read> inputTexture [[texture(0)]],
+    texture2d<half, access::write> outputTexture [[texture(1)]],
+    constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
+    device const float2 *pathPoints [[buffer(1)]],
+    uint2 position [[thread_position_in_grid]]
+) {
     if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
-    const float4 source = float4(inputTexture.read(position));
-    const float angle = clamp(parameters->records[0].value.x, -180.0, 180.0) * M_PI_F / 180.0;
-    const float3 axis = normalize(float3(1.0, 1.0, 1.0));
-    const float cosine = cos(angle);
-    const float sine = sin(angle);
-    const float3 rotated = source.rgb * cosine + cross(axis, source.rgb) * sine + axis * dot(axis, source.rgb) * (1.0 - cosine);
-    outputTexture.write(half4(half3(max(rotated, float3(0.0))), half(source.a)), position);
+    float4 source = float4(inputTexture.read(position));
+    float3 hsl = rgbToHsl(clamp(source.rgb, 0.0, 1.0));
+    bool colorize = parameters->records[3].value.x >= 0.5;
+    if (colorize) {
+        hsl.x = parameters->records[4].value.x / 360.0;
+        hsl.y = parameters->records[5].value.x / 100.0;
+        hsl.z = 0.5 + parameters->records[6].value.x / 100.0;
+    } else {
+        hsl.x += parameters->records[0].value.x / 360.0;
+        hsl.y *= 1.0 + parameters->records[1].value.x / 100.0;
+        hsl.z += parameters->records[2].value.x / 100.0;
+    }
+    float3 result = hslToRgb(hsl);
+    outputTexture.write(half4(result, source.a), position);
 }

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "shaderContractVersion": 2,
   "id": "com.aether.builtin.hue-shift",
-  "name": "Hue Shift",
+  "name": "Hue/Saturation",
   "category": "Color Correction",
   "version": "2.0.0",
   "description": "Rotates hue around the neutral RGB axis.",
@@ -23,7 +23,7 @@
   "typedParameters": [
     {
       "key": "angle",
-      "title": "Angle",
+      "title": "Master Hue",
       "type": "angle",
       "defaultValue": {
         "type": "angle",
@@ -36,7 +36,103 @@
       "step": 1,
       "unit": "°",
       "animatable": true,
-      "group": "Basic"
+      "group": "Master"
+    },
+    {
+      "key": "masterSaturation",
+      "title": "Master Saturation",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -100,
+      "maximum": 100,
+      "step": 1,
+      "unit": "%",
+      "animatable": true,
+      "group": "Master"
+    },
+    {
+      "key": "masterLightness",
+      "title": "Master Lightness",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -100,
+      "maximum": 100,
+      "step": 1,
+      "unit": "%",
+      "animatable": true,
+      "group": "Master"
+    },
+    {
+      "key": "colorize",
+      "title": "Colorize",
+      "type": "boolean",
+      "defaultValue": {
+        "type": "boolean",
+        "boolean": false
+      },
+      "animatable": false,
+      "group": "Colorize"
+    },
+    {
+      "key": "colorizeHue",
+      "title": "Colorize Hue",
+      "type": "angle",
+      "defaultValue": {
+        "type": "angle",
+        "components": [
+          0
+        ]
+      },
+      "minimum": 0,
+      "maximum": 360,
+      "step": 1,
+      "unit": "°",
+      "animatable": true,
+      "group": "Colorize"
+    },
+    {
+      "key": "colorizeSaturation",
+      "title": "Colorize Saturation",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          25
+        ]
+      },
+      "minimum": 0,
+      "maximum": 100,
+      "step": 1,
+      "unit": "%",
+      "animatable": true,
+      "group": "Colorize"
+    },
+    {
+      "key": "colorizeLightness",
+      "title": "Colorize Lightness",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -100,
+      "maximum": 100,
+      "step": 1,
+      "unit": "%",
+      "animatable": true,
+      "group": "Colorize"
     }
   ],
   "rendering": {

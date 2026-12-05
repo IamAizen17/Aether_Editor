@@ -16,25 +16,45 @@ struct AetherEffectParameterBufferV2 {
     AetherEffectParameterRecordV2 records[64];
 };
 
-kernel void aether_main(texture2d<half, access::read> inputTexture [[texture(0)]], texture2d<half, access::write> outputTexture [[texture(1)]], constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
-    device const float2 *pathPoints [[buffer(1)]], uint2 position [[thread_position_in_grid]]) {
+kernel void aether_main(
+    texture2d<half, access::read> inputTexture [[texture(0)]],
+    texture2d<half, access::write> outputTexture [[texture(1)]],
+    constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
+    device const float2 *pathPoints [[buffer(1)]],
+    uint2 position [[thread_position_in_grid]]
+) {
     if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
-    const uint width = inputTexture.get_width();
-    const uint height = inputTexture.get_height();
-    const float radius = clamp(parameters->records[0].value.x, 0.0, 80.0);
-    const float stepSize = radius * 0.125;
-    const float sigma = max(radius * 0.25, 0.5);
-    float4 total = float4(0.0);
-    float weightTotal = 0.0;
+
+    float radius = max(parameters->records[0].value.x, 0.0);
+    uint dimensions = uint(max(parameters->records[1].value.x, 0.0));
+    bool repeatEdges = parameters->records[2].value.x >= 0.5;
+    if (radius <= 0.001) {
+        outputTexture.write(inputTexture.read(position), position);
+        return;
+    }
+
+    constexpr float weights[5] = {0.06136, 0.24477, 0.38774, 0.24477, 0.06136};
+    float2 stepSize = float2(radius * 0.5);
+    float4 accumulated = float4(0.0);
+    float weightSum = 0.0;
+    int2 sourceSize = int2(inputTexture.get_width(), inputTexture.get_height());
+    int2 origin = int2(position);
+
     for (int y = -2; y <= 2; ++y) {
         for (int x = -2; x <= 2; ++x) {
-            const int2 offset = int2(round(float2(float(x), float(y)) * stepSize));
-            const int2 samplePosition = clamp(int2(position) + offset, int2(0), int2(int(width) - 1, int(height) - 1));
-            const float distanceSquared = float(x * x + y * y);
-            const float weight = exp(-distanceSquared / (2.0 * sigma * sigma));
-            total += float4(inputTexture.read(uint2(samplePosition))) * weight;
-            weightTotal += weight;
+            if (dimensions == 1 && y != 0) continue;
+            if (dimensions == 2 && x != 0) continue;
+            int2 samplePosition = origin + int2(round(float2(x, y) * stepSize));
+            bool inside = all(samplePosition >= int2(0)) && all(samplePosition < sourceSize);
+            if (!inside && !repeatEdges) continue;
+            samplePosition = clamp(samplePosition, int2(0), sourceSize - 1);
+            float weight = weights[x + 2] * weights[y + 2];
+            if (dimensions == 1) weight = weights[x + 2];
+            if (dimensions == 2) weight = weights[y + 2];
+            accumulated += float4(inputTexture.read(uint2(samplePosition))) * weight;
+            weightSum += weight;
         }
     }
-    outputTexture.write(half4(total / max(weightTotal, 0.0001)), position);
+    float4 result = weightSum > 0.0 ? accumulated / weightSum : float4(inputTexture.read(position));
+    outputTexture.write(half4(result), position);
 }

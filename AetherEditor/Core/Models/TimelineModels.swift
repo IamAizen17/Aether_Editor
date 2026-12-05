@@ -373,7 +373,7 @@ enum TimelineEffectKind: String, Codable, CaseIterable, Identifiable {
         case .brightnessContrast: return "Brightness & Contrast"
         case .saturation: return "Saturation"
         case .vignette: return "Vignette"
-        case .hueShift: return "Hue Shift"
+        case .hueShift: return "Hue/Saturation"
         case .colorInvert: return "Invert"
         }
     }

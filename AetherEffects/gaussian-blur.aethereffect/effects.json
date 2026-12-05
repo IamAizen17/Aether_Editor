@@ -36,7 +36,43 @@
       "step": 0.5,
       "unit": "px",
       "animatable": true,
-      "group": "Basic"
+      "group": "Blur"
+    },
+    {
+      "key": "blurDimensions",
+      "title": "Blur Dimensions",
+      "type": "enumeration",
+      "defaultValue": {
+        "type": "enumeration",
+        "string": "both"
+      },
+      "animatable": false,
+      "group": "Blur",
+      "options": [
+        {
+          "id": "both",
+          "title": "Horizontal and Vertical"
+        },
+        {
+          "id": "horizontal",
+          "title": "Horizontal"
+        },
+        {
+          "id": "vertical",
+          "title": "Vertical"
+        }
+      ]
+    },
+    {
+      "key": "repeatEdgePixels",
+      "title": "Repeat Edge Pixels",
+      "type": "boolean",
+      "defaultValue": {
+        "type": "boolean",
+        "boolean": true
+      },
+      "animatable": false,
+      "group": "Blur"
     }
   ],
   "rendering": {
