@@ -65,3 +65,32 @@ final class MemoryPressureBudgetTests: XCTestCase {
         XCTAssertEqual(usage.totalBytes, 22 * megabyte)
     }
 }
+
+@MainActor
+final class MemoryPressureMonitorLifecycleTests: XCTestCase {
+    func testExportLeasePreparesAndRestoresRegisteredEditorResources() {
+        let monitor = MemoryPressureMonitor.shared
+        var didPrepare = false
+        var didRestore = false
+
+        let registration = monitor.register(MemoryPressureParticipant(
+            applyBudgets: { _ in },
+            handleWarning: {},
+            handleCritical: {},
+            prepareForExport: { didPrepare = true },
+            restoreAfterExport: { didRestore = true },
+            purgePreviewCaches: {},
+            purgeAllCaches: { await Task.yield() },
+            cacheUsage: { .zero }
+        ))
+
+        let lease = monitor.prepareForExport()
+        XCTAssertTrue(didPrepare)
+        XCTAssertTrue(monitor.isPreparingForExport)
+
+        monitor.restoreAfterExport(lease)
+        XCTAssertTrue(didRestore)
+        XCTAssertFalse(monitor.isPreparingForExport)
+        monitor.unregister(registration)
+    }
+}
