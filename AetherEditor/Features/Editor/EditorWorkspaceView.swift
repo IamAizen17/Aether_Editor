@@ -1276,6 +1276,9 @@ struct EditorWorkspaceView: View {
         var snapshot = initialComposition
         snapshot.durationFrames = TimelineEngine.timelineDurationFrames(for: snapshot)
         var projectSnapshot = project
+        for index in projectSnapshot.compositions.indices {
+            projectSnapshot.compositions[index].durationFrames = TimelineEngine.timelineDurationFrames(for: projectSnapshot.compositions[index])
+        }
         if let compositionIndex = projectSnapshot.compositions.firstIndex(where: { $0.id == snapshot.id }) {
             projectSnapshot.compositions[compositionIndex].durationFrames = snapshot.durationFrames
         }
