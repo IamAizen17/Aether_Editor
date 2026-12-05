@@ -729,7 +729,7 @@ extension ProjectModelTests {
         XCTAssertEqual(hue.manifest.typedParameters?.first(where: { $0.key == "channelControl" })?.options?.map(\.id), [
             "master", "reds", "yellows", "greens", "cyans", "blues", "magenta"
         ])
-        XCTAssertEqual(hue.manifest.typedParameters?.filter { $0.visibleWhen != nil }.count, 21)
+        XCTAssertEqual(hue.manifest.typedParameters?.filter { $0.visibleWhen != nil }.count, 24)
         let invert = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.color-invert" })
         XCTAssertEqual(invert.manifest.version, "2.2.0")
         XCTAssertEqual(invert.manifest.typedParameters?.map(\.key), ["channel", "blendWithOriginal"])
@@ -1445,6 +1445,7 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         XCTAssertNil(otherVariant)
         XCTAssertNotNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
+        await cache.waitForPendingWrites()
         cache.clearMemory()
         XCTAssertNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
