@@ -149,3 +149,12 @@ The asymmetric CGImage -> CVPixelBuffer -> encoded MP4 fixtures established that
 ### Remaining diagnostic
 
 One simulator test emits an ImageIO file-open diagnostic for a precomposition frame-cache JPEG that does not yet exist. The suite passes, but the cache-miss path should be inspected to avoid unnecessary ImageIO errors and verify that concurrent cache invalidation cannot race with reads.
+
+## Proactive memory management implementation
+
+- Added a shared Dispatch memory-pressure source for warning and critical events. The UIKit `didReceiveMemoryWarningNotification` path remains active and still invokes the existing full workspace teardown.
+- Warning events apply reduced live budgets, trim PreviewFrameCache and DecodedFrameCache using tracked access order, reduce the Metal texture-pool ceiling and invoke the existing preview-quality pressure reduction. Critical events use the existing full teardown path.
+- PreviewFrameCache, DecodedFrameCache and MetalTexturePool now expose tracked occupancy and accept live budget updates. Device-class limits remain their fallback values.
+- Settings displays available process memory and the combined tracked preview-frame, decoded-frame and Metal-pool footprint. Manual preview purge and all-cache purge actions are available separately.
+- CompositionExportService temporarily reduces the active editor's cache footprint before creating export resources, caps its own frame cache, and restores the editor's current live budgets in its defer path.
+- The new budget-calculation regression tests and the full Simulator workflow must pass before this implementation is considered verified. Real-device memory-pressure and peak-export profiling remain outstanding.
