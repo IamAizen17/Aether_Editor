@@ -61,6 +61,9 @@ final class PreviewFrameCache: ObservableObject {
         memoryWarningObserver = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.clearMemory()
+                self?.mediaFrameKeys.removeAll()
+                self?.precompositionFrameKeys.removeAll()
+                self?.precompositionFrameIndex.removeAll()
             }
         }
     }
@@ -504,9 +507,6 @@ final class PreviewFrameCache: ObservableObject {
         memory.removeAllObjects()
         memoryCosts.removeAll()
         memoryAccessOrder.removeAll()
-        mediaFrameKeys.removeAll()
-        precompositionFrameKeys.removeAll()
-        precompositionFrameIndex.removeAll()
     }
 
     func updateMemoryBudget(bytes: Int) {
@@ -520,12 +520,11 @@ final class PreviewFrameCache: ObservableObject {
     func trimMemory(to bytes: Int) {
         let budget = max(bytes, 0)
         memory.totalCostLimit = max(budget, 1)
+        pruneEvictedMemoryAccounting()
         while memoryCostBytes > budget, !memoryAccessOrder.isEmpty {
             let oldestKey = memoryAccessOrder.removeFirst()
             memory.removeObject(forKey: oldestKey as NSString)
             memoryCosts.removeValue(forKey: oldestKey)
-            mediaFrameKeys.removeValue(forKey: oldestKey)
-            precompositionFrameKeys.removeValue(forKey: oldestKey)
         }
     }
 
@@ -534,7 +533,16 @@ final class PreviewFrameCache: ObservableObject {
         memoryAccessOrder.append(key)
     }
 
+    private func pruneEvictedMemoryAccounting() {
+        let staleKeys = memoryCosts.keys.filter { memory.object(forKey: $0 as NSString) == nil }
+        for key in staleKeys {
+            memoryCosts.removeValue(forKey: key)
+            memoryAccessOrder.removeAll { $0 == key }
+        }
+    }
+
     private func cacheMemory(_ image: UIImage, forKey key: String) {
+        pruneEvictedMemoryAccounting()
         let cost = imageCost(image)
         memory.setObject(image, forKey: key as NSString, cost: cost)
         memoryCosts[key] = cost
