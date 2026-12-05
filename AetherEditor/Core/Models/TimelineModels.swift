@@ -1,49 +1,1268 @@
 import Foundation
 
-enum TimelineEffectCategory: String, CaseIterable, Identifiable, Hashable {
-    case blurAndSharpen = "Blur & Sharpen"
-    case colorAndLight = "Color & Light"
-    case distortion = "Distortion"
-    case stylize = "Stylize"
-    case keying = "Keying"
-    case temporal = "Temporal"
-    case utility = "Utility"
+struct TimelineClip: Codable, Identifiable, Equatable {
+    var id: UUID
+    var mediaID: UUID
+    var trackIndex: Int
+    var startFrame: Int
+    var sourceStartFrame: Int
+    var durationFrames: Int
+    var playbackRate: Double
+    var isReversed: Bool?
+    var isHoldFrame: Bool?
+    var sourceDurationFrames: Int?
+
+    var reversesPlayback: Bool { isReversed == true }
+    var holdsSourceFrame: Bool { isHoldFrame == true }
+    var endFrame: Int {
+        let (end, overflow) = max(startFrame, 0).addingReportingOverflow(max(durationFrames, 0))
+        return overflow ? Int.max : end
+    }
+
+    func sourceFrame(atDestinationOffset offset: Int) -> Int? {
+        guard offset >= 0 else { return nil }
+        if holdsSourceFrame {
+            guard sourceDurationFrames.map({ sourceStartFrame < $0 }) ?? true else { return nil }
+            return sourceStartFrame
+        }
+        let scaledOffset = (Double(offset) * playbackRate).rounded()
+        guard scaledOffset.isFinite, scaledOffset >= 0, scaledOffset < Double(Int.max) else { return nil }
+        let sourceDelta = Int(scaledOffset)
+        if reversesPlayback {
+            let (frame, overflow) = sourceStartFrame.subtractingReportingOverflow(sourceDelta)
+            guard !overflow, frame >= 0, sourceDurationFrames.map({ frame < $0 }) ?? true else { return nil }
+            return frame
+        }
+        let (frame, overflow) = sourceStartFrame.addingReportingOverflow(sourceDelta)
+        guard !overflow, sourceDurationFrames.map({ frame < $0 }) ?? true else { return nil }
+        return max(frame, 0)
+    }
+
+    var maximumPlayableDurationFrames: Int {
+        var lower = 0
+        var upper = max(durationFrames, 0)
+        while lower < upper {
+            let midpoint = lower + (upper - lower) / 2
+            if sourceFrame(atDestinationOffset: midpoint) != nil {
+                lower = midpoint + 1
+            } else {
+                upper = midpoint
+            }
+        }
+        return lower
+    }
+
+    var maximumSourceBoundedDurationFrames: Int {
+        guard let sourceDurationFrames else { return max(durationFrames, 0) }
+        if holdsSourceFrame {
+            return sourceFrame(atDestinationOffset: 0) == nil ? 0 : max(durationFrames, 0)
+        }
+        let availableSourceFrames: Int
+        if reversesPlayback {
+            let (available, overflow) = sourceStartFrame.addingReportingOverflow(1)
+            guard !overflow else { return max(durationFrames, 0) }
+            availableSourceFrames = available
+        } else {
+            availableSourceFrames = sourceDurationFrames - sourceStartFrame
+        }
+        guard availableSourceFrames > 0 else { return 0 }
+        let estimate = ceil(Double(availableSourceFrames) / playbackRate) + 2
+        guard estimate.isFinite, estimate < Double(Int.max) else { return max(durationFrames, 0) }
+        var boundedClip = self
+        boundedClip.durationFrames = max(Int(estimate), 1)
+        return boundedClip.maximumPlayableDurationFrames
+    }
+
+    init(
+        id: UUID = UUID(),
+        mediaID: UUID,
+        trackIndex: Int,
+        startFrame: Int = 0,
+        sourceStartFrame: Int = 0,
+        durationFrames: Int,
+        playbackRate: Double = 1,
+        isReversed: Bool = false,
+        isHoldFrame: Bool = false,
+        sourceDurationFrames: Int? = nil
+    ) {
+        self.id = id
+        self.mediaID = mediaID
+        self.trackIndex = max(trackIndex, 0)
+        self.startFrame = max(startFrame, 0)
+        self.sourceStartFrame = max(sourceStartFrame, 0)
+        self.durationFrames = max(durationFrames, 1)
+        self.playbackRate = playbackRate.isFinite ? min(max(playbackRate, 0.05), 16) : 1
+        self.isReversed = isReversed ? true : nil
+        self.isHoldFrame = isHoldFrame ? true : nil
+        self.sourceDurationFrames = sourceDurationFrames.map { max($0, 1) }
+    }
+}
+
+struct TimelineMarker: Codable, Identifiable, Equatable {
+    var id: UUID
+    var frame: Int
+    var title: String
+    var color: String
+
+    var positionInFrames: Int { frame }
+
+    init(id: UUID = UUID(), frame: Int, title: String = "", color: String = "Orange") {
+        self.id = id
+        self.frame = max(frame, 0)
+        self.title = title
+        self.color = color
+    }
+
+    func timeSeconds(frameRate: Int) -> Double {
+        TimelineTimebase.seconds(for: frame, frameRate: frameRate)
+    }
+}
+
+enum TimelineTimebase {
+    static func normalizedFrameRate(_ frameRate: Int) -> Int {
+        min(max(frameRate, 1), 240)
+    }
+
+    static func frame(for seconds: Double, frameRate: Int) -> Int {
+        guard seconds.isFinite else { return 0 }
+        let scaledFrame = max(seconds, 0) * Double(normalizedFrameRate(frameRate))
+        guard scaledFrame.isFinite, scaledFrame < Double(Int.max) else { return Int.max }
+        return max(Int(scaledFrame.rounded()), 0)
+    }
+
+    static func seconds(for frame: Int, frameRate: Int) -> Double {
+        Double(max(frame, 0)) / Double(normalizedFrameRate(frameRate))
+    }
+
+    static func timecode(for frame: Int, frameRate: Int) -> String {
+        let fps = normalizedFrameRate(frameRate)
+        let safeFrame = max(frame, 0)
+        let totalSeconds = safeFrame / fps
+        return String(format: "%02d:%02d:%02d:%02d", totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, safeFrame % fps)
+    }
+}
+
+enum TimelineInterpolation: String, Codable, CaseIterable {
+    case hold
+    case linear
+    case easeIn
+    case easeOut
+    case easeInOut
+}
+
+struct TimelineKeyframe: Codable, Identifiable, Equatable {
+    var id: UUID
+    var frame: Int
+    var property: String
+    var values: [Double]
+    var interpolation: TimelineInterpolation
+
+    init(
+        id: UUID = UUID(),
+        frame: Int,
+        property: String,
+        values: [Double],
+        interpolation: TimelineInterpolation = .linear
+    ) {
+        self.id = id
+        self.frame = max(frame, 0)
+        self.property = property
+        self.values = values.map { $0.isFinite ? $0 : 0 }
+        self.interpolation = interpolation
+    }
+}
+
+struct TimelineTransform: Codable, Equatable {
+    var anchorX: Double = 0.5
+    var anchorY: Double = 0.5
+    var positionX: Double = 0
+    var positionY: Double = 0
+    var scaleX: Double = 100
+    var scaleY: Double = 100
+    var rotation: Double = 0
+    var opacity: Double = 100
+
+    static let identity = TimelineTransform()
+}
+
+enum TimelineShapeKind: String, Codable, CaseIterable, Identifiable {
+    case rectangle
+    case roundedRectangle
+    case ellipse
+    case triangle
+    case rightTriangle
+    case diamond
+    case pentagon
+    case hexagon
+    case octagon
+    case star
+    case starburst
+    case heart
+    case arrow
+    case chevron
+    case cross
+    case plus
+    case ring
+    case line
+    case speechBubble
+    case trapezoid
+    case parallelogram
+    case polygon
+    case path
 
     var id: String { rawValue }
 
-    var symbol: String {
+    var title: String {
         switch self {
-        case .blurAndSharpen: return "drop.halffull"
-        case .colorCorrection: return "sun.max"
-        case .distortion: return "waveform.path"
-        case .stylize: return "sparkles"
-        case .keying: return "person.crop.rectangle"
-        case .temporal: return "clock.arrow.circlepath"
-        case .utility: return "wrench.and.screwdriver"
+        case .rectangle: return "Rectangle"
+        case .roundedRectangle: return "Rounded Rectangle"
+        case .ellipse: return "Ellipse"
+        case .triangle: return "Triangle"
+        case .rightTriangle: return "Right Triangle"
+        case .diamond: return "Diamond"
+        case .pentagon: return "Pentagon"
+        case .hexagon: return "Hexagon"
+        case .octagon: return "Octagon"
+        case .star: return "Star"
+        case .starburst: return "Starburst"
+        case .heart: return "Heart"
+        case .arrow: return "Arrow"
+        case .chevron: return "Chevron"
+        case .cross: return "Cross"
+        case .plus: return "Plus"
+        case .ring: return "Ring"
+        case .line: return "Line"
+        case .speechBubble: return "Speech Bubble"
+        case .trapezoid: return "Trapezoid"
+        case .parallelogram: return "Parallelogram"
+        case .polygon: return "Polygon"
+        case .path: return "Path"
         }
     }
 
-    var description: String {
+    var defaultPoints: [[Double]] {
+        func regular(_ count: Int, radius: Double = 0.48, rotation: Double = -.pi / 2) -> [[Double]] {
+            (0..<count).map { index in
+                let angle = Double(index) * 2 * .pi / Double(count) + rotation
+                return [0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius]
+            }
+        }
         switch self {
-        case .blurAndSharpen: return "Focus, soften and sharpen image detail."
-        case .colorCorrection: return "Adjust tone, colour, exposure and light."
-        case .distortion: return "Warp pixels and transform image geometry."
-        case .stylize: return "Create graphic and artistic treatments."
-        case .keying: return "Isolate subjects and remove backgrounds."
-        case .temporal: return "Process multiple frames for retiming and motion effects."
-        case .utility: return "General-purpose image processing tools."
+        case .triangle: return [[0.5, 0.02], [0.98, 0.96], [0.02, 0.96]]
+        case .rightTriangle: return [[0.04, 0.04], [0.04, 0.96], [0.96, 0.96]]
+        case .diamond: return [[0.5, 0.02], [0.98, 0.5], [0.5, 0.98], [0.02, 0.5]]
+        case .pentagon: return regular(5)
+        case .hexagon, .polygon: return regular(6)
+        case .octagon: return regular(8)
+        case .star:
+            return (0..<10).map { index in
+                let angle = Double(index) * .pi / 5 - .pi / 2
+                let radius = index.isMultiple(of: 2) ? 0.49 : 0.21
+                return [0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius]
+            }
+        case .starburst:
+            return (0..<24).map { index in
+                let angle = Double(index) * .pi / 12 - .pi / 2
+                let radius = index.isMultiple(of: 2) ? 0.49 : 0.32
+                return [0.5 + cos(angle) * radius, 0.5 + sin(angle) * radius]
+            }
+        case .heart: return [[0.5, 0.92], [0.08, 0.52], [0.05, 0.28], [0.18, 0.08], [0.36, 0.08], [0.5, 0.27], [0.64, 0.08], [0.82, 0.08], [0.95, 0.28], [0.92, 0.52]]
+        case .arrow: return [[0.5, 0.02], [0.98, 0.48], [0.68, 0.48], [0.68, 0.98], [0.32, 0.98], [0.32, 0.48], [0.02, 0.48]]
+        case .chevron: return [[0.12, 0.02], [0.58, 0.02], [0.98, 0.5], [0.58, 0.98], [0.12, 0.98], [0.52, 0.5]]
+        case .cross, .plus: return [[0.38, 0.02], [0.62, 0.02], [0.62, 0.38], [0.98, 0.38], [0.98, 0.62], [0.62, 0.62], [0.62, 0.98], [0.38, 0.98], [0.38, 0.62], [0.02, 0.62], [0.02, 0.38], [0.38, 0.38]]
+        case .speechBubble: return [[0.08, 0.08], [0.92, 0.08], [0.92, 0.72], [0.58, 0.72], [0.38, 0.98], [0.38, 0.72], [0.08, 0.72]]
+        case .trapezoid: return [[0.25, 0.04], [0.75, 0.04], [0.98, 0.96], [0.02, 0.96]]
+        case .parallelogram: return [[0.25, 0.04], [0.98, 0.04], [0.75, 0.96], [0.02, 0.96]]
+        case .rectangle, .roundedRectangle, .ellipse, .ring, .line, .path: return regular(6)
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .rectangle: return "square"
+        case .roundedRectangle: return "rectangle.roundedtop"
+        case .ellipse: return "circle"
+        case .triangle: return "triangle"
+        case .rightTriangle: return "triangle.lefthalf.filled"
+        case .diamond: return "diamond"
+        case .pentagon: return "pentagon"
+        case .hexagon: return "hexagon"
+        case .octagon: return "octagon"
+        case .star: return "star"
+        case .starburst: return "sun.max"
+        case .heart: return "heart"
+        case .arrow: return "arrow.up"
+        case .chevron: return "chevron.right"
+        case .cross, .plus: return "plus"
+        case .ring: return "circle"
+        case .line: return "line.diagonal"
+        case .speechBubble: return "bubble.left"
+        case .trapezoid: return "trapezoid.and.line.vertical"
+        case .parallelogram: return "parallelogram"
+        case .polygon, .path: return "point.topleft.down.to.point.bottomright.curvepath"
         }
     }
 }
 
-enum TimelineEffectCatalog {
-    static var availableCategories: [TimelineEffectCategory] {
-        TimelineEffectCategory.allCases.filter { category in
-            TimelineEffectKind.allCases.contains { $0.categoryGroup == category }
+struct TimelineShape: Codable, Equatable {
+    var kind: TimelineShapeKind
+    var width: Double
+    var height: Double
+    var fillHex: String
+    var strokeHex: String?
+    var strokeWidth: Double
+    var cornerRadius: Double
+    var points: [[Double]]
+
+    init(
+        kind: TimelineShapeKind,
+        width: Double = 400,
+        height: Double = 400,
+        fillHex: String = "#57E99A",
+        strokeHex: String? = nil,
+        strokeWidth: Double = 0,
+        cornerRadius: Double = 24,
+        points: [[Double]] = []
+    ) {
+        self.kind = kind
+        self.width = max(width, 1)
+        self.height = max(height, 1)
+        self.fillHex = fillHex
+        self.strokeHex = strokeHex
+        self.strokeWidth = max(strokeWidth, 0)
+        self.cornerRadius = max(cornerRadius, 0)
+        self.points = points.filter { $0.count >= 2 && $0.allSatisfy(\.isFinite) }
+    }
+}
+
+enum TimelineLayerSource: String, Codable {
+    case media
+    case shape
+    case text
+    case precomposition
+    case null
+    case adjustment
+    case group
+    case camera
+}
+
+enum TimelineEffectKind: String, Codable, CaseIterable, Identifiable {
+    case radialBlur
+    case gaussianBlur
+    case brightnessContrast
+    case saturation
+    case vignette
+    case hueShift
+    case colorInvert
+
+    var id: String { rawValue }
+
+    var builtInPackageID: String {
+        let slug = rawValue.replacingOccurrences(
+            of: "([a-z0-9])([A-Z])",
+            with: "$1-$2",
+            options: .regularExpression
+        ).lowercased()
+        return "com.aether.builtin.\(slug)"
+    }
+
+    var title: String {
+        switch self {
+        case .radialBlur: return "Radial Blur"
+        case .gaussianBlur: return "Gaussian Blur"
+        case .brightnessContrast: return "Brightness & Contrast"
+        case .saturation: return "Saturation"
+        case .vignette: return "Vignette"
+        case .hueShift: return "Hue Shift"
+        case .colorInvert: return "Invert"
         }
     }
 
-    static func effects(in category: TimelineEffectCategory) -> [TimelineEffectKind] {
-        TimelineEffectKind.allCases.filter { $0.categoryGroup == category }
+    var categoryGroup: TimelineEffectCategory {
+        switch self {
+        case .radialBlur, .gaussianBlur: return .blurAndSharpen
+        case .colorInvert: return .channel
+        case .vignette: return .stylize
+        case .brightnessContrast, .saturation, .hueShift: return .colorCorrection
+        }
+    }
+
+    var category: String { categoryGroup.rawValue }
+
+    var symbol: String {
+        switch self {
+        case .radialBlur: return "camera.filters"
+        case .gaussianBlur: return "drop.halffull"
+        case .brightnessContrast: return "sun.max"
+        case .saturation: return "slider.horizontal.3"
+        case .vignette: return "circle.dashed"
+        case .hueShift: return "paintpalette"
+        case .colorInvert: return "circle.lefthalf.filled"
+        }
+    }
+
+    var defaultParameters: [String: Double] {
+        switch self {
+        case .radialBlur: return ["radius": 18]
+        case .gaussianBlur: return ["radius": 8]
+        case .brightnessContrast: return ["brightness": 0, "contrast": 1]
+        case .saturation: return ["saturation": 1]
+        case .vignette: return ["intensity": 0.7, "radius": 1.2]
+        case .hueShift: return ["angle": 0]
+        case .colorInvert: return [:]
+        }
+    }
+
+    var parameterDefinitions: [EffectParameterDefinition] {
+        switch self {
+        case .radialBlur: return [.init(key: "radius", title: "Amount", range: 0...100, step: 1, suffix: "")]
+        case .gaussianBlur: return [.init(key: "radius", title: "Blur Radius", range: 0...80, step: 0.5, suffix: " px")]
+        case .brightnessContrast:
+            return [.init(key: "brightness", title: "Brightness", range: -1...1, step: 0.01, suffix: ""),
+                    .init(key: "contrast", title: "Contrast", range: 0...3, step: 0.01, suffix: "")]
+        case .saturation: return [.init(key: "saturation", title: "Saturation", range: 0...2, step: 0.01, suffix: "")]
+        case .vignette:
+            return [.init(key: "intensity", title: "Intensity", range: 0...2, step: 0.01, suffix: ""),
+                    .init(key: "radius", title: "Radius", range: 0...3, step: 0.01, suffix: "")]
+        case .hueShift: return [.init(key: "angle", title: "Angle", range: -180...180, step: 1, suffix: "°")]
+        case .colorInvert: return []
+        }
+    }
+}
+
+struct EffectParameterDefinition: Identifiable {
+    let key: String
+    let title: String
+    let range: ClosedRange<Double>
+    let step: Double
+    let suffix: String
+    var id: String { key }
+}
+
+struct TimelineEffect: Codable, Identifiable, Equatable {
+    var id: UUID
+    var kind: TimelineEffectKind
+    var isEnabled: Bool
+    var parameters: [String: Double]
+
+    init(id: UUID = UUID(), kind: TimelineEffectKind, isEnabled: Bool = true, parameters: [String: Double]? = nil) {
+        self.id = id
+        self.kind = kind
+        self.isEnabled = isEnabled
+        self.parameters = parameters ?? kind.defaultParameters
+    }
+}
+
+enum TimelineTextAlignment: String, Codable, CaseIterable, Hashable {
+    case left
+    case center
+    case right
+}
+
+struct TimelineTextStyle: Codable, Equatable {
+    var fontSize: Double = 72
+    var fontFamilyName: String? = nil
+    var fontPostScriptName: String? = nil
+    var colorHex: String = "#FFFFFF"
+    var isBold = true
+    var isItalic = false
+    var alignment: TimelineTextAlignment = .center
+    var letterSpacing: Double = 0
+    var lineSpacing: Double = 1
+    var shadowEnabled = false
+}
+
+enum TimelineMatteMode: String, Codable {
+    case alpha
+    case alphaInverted
+    case luma
+    case lumaInverted
+}
+
+struct TimelineAudioSettings: Codable, Equatable {
+    var volume: Double
+    var isMuted: Bool
+    var fadeInFrames: Int
+    var fadeOutFrames: Int
+
+    init(volume: Double = 1, isMuted: Bool = false, fadeInFrames: Int = 0, fadeOutFrames: Int = 0) {
+        self.volume = volume.isFinite ? min(max(volume, 0), 4) : 1
+        self.isMuted = isMuted
+        self.fadeInFrames = max(fadeInFrames, 0)
+        self.fadeOutFrames = max(fadeOutFrames, 0)
+    }
+}
+
+struct TimelinePackageEffect: Codable, Identifiable, Equatable {
+    var id: UUID
+    var packageID: String
+    var packageVersion: String
+    var isEnabled: Bool
+    var parameters: [String: Double]
+    var typedParameters: [String: EffectParameterValue]?
+    var keyframes: [TimelineKeyframe]?
+
+    init(
+        id: UUID = UUID(),
+        packageID: String,
+        packageVersion: String,
+        isEnabled: Bool = true,
+        parameters: [String: Double] = [:],
+        typedParameters: [String: EffectParameterValue]? = nil,
+        keyframes: [TimelineKeyframe] = []
+    ) {
+        self.id = id
+        self.packageID = packageID
+        self.packageVersion = packageVersion
+        self.isEnabled = isEnabled
+        self.parameters = parameters
+        self.typedParameters = typedParameters
+        self.keyframes = keyframes.isEmpty ? nil : keyframes
+    }
+}
+
+enum TimelineBlendMode: String, Codable, CaseIterable, Identifiable {
+    case normal
+    case multiply
+    case screen
+    case overlay
+    case darken
+    case lighten
+    case difference
+    case add
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .normal: return "Normal"
+        case .multiply: return "Multiply"
+        case .screen: return "Screen"
+        case .overlay: return "Overlay"
+        case .darken: return "Darken"
+        case .lighten: return "Lighten"
+        case .difference: return "Difference"
+        case .add: return "Add"
+        }
+    }
+}
+
+struct TimelineLayerBorder: Codable, Equatable {
+    var colorHex: String
+    var width: Double
+    var cornerRadius: Double
+
+    init(colorHex: String = "#FFFFFF", width: Double = 2, cornerRadius: Double = 0) {
+        self.colorHex = colorHex
+        self.width = max(width.isFinite ? width : 0, 0)
+        self.cornerRadius = max(cornerRadius.isFinite ? cornerRadius : 0, 0)
+    }
+}
+
+struct TimelineLayerShadow: Codable, Equatable {
+    var colorHex: String
+    var opacity: Double
+    var blurRadius: Double
+    var offsetX: Double
+    var offsetY: Double
+    var isEnabled: Bool
+
+    init(colorHex: String = "#000000", opacity: Double = 0.65, blurRadius: Double = 18, offsetX: Double = 0, offsetY: Double = 8, isEnabled: Bool = true) {
+        self.colorHex = colorHex
+        self.opacity = min(max(opacity.isFinite ? opacity : 0.65, 0), 1)
+        self.blurRadius = max(blurRadius.isFinite ? blurRadius : 0, 0)
+        self.offsetX = offsetX.isFinite ? offsetX : 0
+        self.offsetY = offsetY.isFinite ? offsetY : 0
+        self.isEnabled = isEnabled
+    }
+}
+
+struct TimelineLayerPreset: Codable, Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var transform: TimelineTransform
+    var border: TimelineLayerBorder?
+    var shadow: TimelineLayerShadow?
+    var blendMode: TimelineBlendMode?
+    var effects: [TimelineEffect]?
+    var packageEffects: [TimelinePackageEffect]?
+    var shape: TimelineShape?
+    var textStyle: TimelineTextStyle?
+    var createdAt: Date
+
+    init(name: String, from layer: TimelineLayer) {
+        self.id = UUID()
+        self.name = name
+        self.transform = layer.transform
+        self.border = layer.border
+        self.shadow = layer.shadow
+        self.blendMode = layer.blendMode
+        self.effects = layer.effects
+        self.packageEffects = layer.packageEffects
+        self.shape = layer.source == .shape ? layer.shape : nil
+        self.textStyle = layer.source == .text ? layer.textStyle : nil
+        self.createdAt = Date()
+    }
+}
+
+struct TimelineLayer: Codable, Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var trackIndex: Int
+    var source: TimelineLayerSource
+    var sourceMediaID: UUID?
+    var precompositionID: UUID?
+    var shape: TimelineShape?
+    var text: String?
+    var clips: [TimelineClip]
+    var transform: TimelineTransform
+    var keyframes: [TimelineKeyframe]
+    var startFrame: Int
+    var durationFrames: Int
+    var isVisible: Bool
+    var isLocked: Bool
+    var parentLayerID: UUID?
+    var matteSourceLayerID: UUID?
+    var matteMode: TimelineMatteMode?
+    var effects: [TimelineEffect]?
+    var packageEffects: [TimelinePackageEffect]?
+    var audioSettings: TimelineAudioSettings?
+    var textStyle: TimelineTextStyle?
+    var blendMode: TimelineBlendMode?
+    var border: TimelineLayerBorder?
+    var shadow: TimelineLayerShadow?
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        trackIndex: Int,
+        source: TimelineLayerSource,
+        sourceMediaID: UUID? = nil,
+        precompositionID: UUID? = nil,
+        shape: TimelineShape? = nil,
+        text: String? = nil,
+        clips: [TimelineClip] = [],
+        transform: TimelineTransform = .identity,
+        keyframes: [TimelineKeyframe] = [],
+        startFrame: Int = 0,
+        durationFrames: Int = 900,
+        isVisible: Bool = true,
+        isLocked: Bool = false,
+        parentLayerID: UUID? = nil,
+        matteSourceLayerID: UUID? = nil,
+        matteMode: TimelineMatteMode? = nil,
+        effects: [TimelineEffect]? = [],
+        packageEffects: [TimelinePackageEffect]? = [],
+        audioSettings: TimelineAudioSettings? = nil,
+        textStyle: TimelineTextStyle? = nil,
+        blendMode: TimelineBlendMode? = nil,
+        border: TimelineLayerBorder? = nil,
+        shadow: TimelineLayerShadow? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.trackIndex = max(trackIndex, 0)
+        self.source = source
+        self.sourceMediaID = sourceMediaID
+        self.precompositionID = precompositionID
+        self.shape = shape
+        self.text = text
+        self.clips = clips
+        self.transform = transform
+        self.keyframes = keyframes.sorted { $0.frame < $1.frame }
+        self.startFrame = max(startFrame, 0)
+        self.durationFrames = max(durationFrames, 1)
+        self.isVisible = isVisible
+        self.isLocked = isLocked
+        self.parentLayerID = parentLayerID
+        self.matteSourceLayerID = matteSourceLayerID
+        self.matteMode = matteMode
+        self.effects = effects
+        self.packageEffects = packageEffects
+        self.audioSettings = audioSettings
+        self.textStyle = textStyle
+        self.blendMode = blendMode
+        self.border = border
+        self.shadow = shadow
+    }
+
+    var endFrame: Int {
+        let (end, overflow) = max(startFrame, 0).addingReportingOverflow(max(durationFrames, 0))
+        return overflow ? Int.max : end
+    }
+
+    var displayKeyframes: [TimelineKeyframe] {
+        let effectKeyframes = (packageEffects ?? []).flatMap { effect in
+            (effect.keyframes ?? []).map { keyframe in
+                var displayKeyframe = keyframe
+                displayKeyframe.property = "effect:\(effect.id.uuidString):\(effect.packageID):\(keyframe.property)"
+                return displayKeyframe
+            }
+        }
+        return (keyframes + effectKeyframes).sorted {
+            if $0.frame == $1.frame { return $0.property < $1.property }
+            return $0.frame < $1.frame
+        }
+    }
+
+}
+
+struct TimelineComposition: Codable, Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var width: Int
+    var height: Int
+    var frameRate: Int
+    var durationFrames: Int
+    var revision: Int
+    var layers: [TimelineLayer]
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        width: Int,
+        height: Int,
+        frameRate: Int,
+        durationFrames: Int,
+        revision: Int = 0,
+        layers: [TimelineLayer] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.width = min(max(width, 1), 3840)
+        self.height = min(max(height, 1), 3840)
+        self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
+        self.durationFrames = max(durationFrames, 1)
+        self.revision = max(revision, 0)
+        self.layers = layers.sorted { $0.trackIndex < $1.trackIndex }
+    }
+}
+
+enum TimelineEngine {
+    static func ensureClips(
+        media: [MediaAsset],
+        existing: [TimelineClip],
+        frameRate: Int,
+        defaultDurationFrames: Int
+    ) -> [TimelineClip] {
+        let fps = TimelineTimebase.normalizedFrameRate(frameRate)
+        let duration = max(defaultDurationFrames, fps)
+        let validMediaIDs = Set(media.map(\.id))
+        let retained = existing.filter { validMediaIDs.contains($0.mediaID) }
+        let grouped = Dictionary(grouping: retained, by: \.mediaID)
+        return media.enumerated().flatMap { index, asset -> [TimelineClip] in
+            guard let existingClips = grouped[asset.id], !existingClips.isEmpty else {
+                return [TimelineClip(mediaID: asset.id, trackIndex: index, durationFrames: duration)]
+            }
+            return existingClips.map { clip in
+                var normalized = clip
+                normalized.trackIndex = index
+                normalized.durationFrames = max(normalized.durationFrames, 1)
+                normalized.playbackRate = normalized.playbackRate.isFinite ? min(max(normalized.playbackRate, 0.05), 16) : 1
+                return normalized
+            }
+        }
+    }
+
+    static func toggleMarker(_ markers: [TimelineMarker], at frame: Int) -> [TimelineMarker] {
+        let target = max(frame, 0)
+        if markers.contains(where: { $0.frame == target }) {
+            return markers.filter { $0.frame != target }.sorted { $0.frame < $1.frame }
+        }
+        return (markers + [TimelineMarker(frame: target)]).sorted { $0.frame < $1.frame }
+    }
+
+    static func move(_ clip: TimelineClip, to startFrame: Int) -> TimelineClip {
+        var moved = clip
+        moved.startFrame = max(startFrame, 0)
+        return moved
+    }
+
+    static func trimStart(_ clip: TimelineClip, to frame: Int) -> TimelineClip? {
+        let delta = max(frame, clip.startFrame) - clip.startFrame
+        guard delta < clip.durationFrames,
+              let sourceStartFrame = clip.sourceFrame(atDestinationOffset: delta) else { return nil }
+        var trimmed = clip
+        trimmed.startFrame += delta
+        trimmed.sourceStartFrame = sourceStartFrame
+        trimmed.durationFrames = min(clip.durationFrames - delta, trimmed.maximumPlayableDurationFrames)
+        guard trimmed.durationFrames > 0 else { return nil }
+        return trimmed
+    }
+
+    static func trimEnd(_ clip: TimelineClip, to frame: Int) -> TimelineClip? {
+        let newDuration = frame - clip.startFrame
+        guard newDuration > 0 else { return nil }
+        var trimmed = clip
+        trimmed.durationFrames = min(min(newDuration, clip.durationFrames), clip.maximumPlayableDurationFrames)
+        guard trimmed.durationFrames > 0 else { return nil }
+        return trimmed
+    }
+
+    static func split(_ clip: TimelineClip, at frame: Int) -> (TimelineClip, TimelineClip)? {
+        guard frame > clip.startFrame, frame < clip.endFrame else { return nil }
+        let leftDuration = frame - clip.startFrame
+        var left = clip
+        left.durationFrames = leftDuration
+        var right = clip
+        guard let rightSourceStart = clip.sourceFrame(atDestinationOffset: leftDuration) else { return nil }
+        right.id = UUID()
+        right.startFrame = frame
+        right.sourceStartFrame = rightSourceStart
+        right.durationFrames = min(clip.durationFrames - leftDuration, right.maximumPlayableDurationFrames)
+        guard right.durationFrames > 0 else { return nil }
+        return (left, right)
+    }
+
+    static func pullToPlayhead(_ clips: [TimelineClip], frame: Int, preserveSpacing: Bool) -> [TimelineClip] {
+        guard let earliest = clips.map(\.startFrame).min() else { return clips }
+        let delta = max(frame, 0) - earliest
+        return clips.map { clip in
+            move(clip, to: preserveSpacing ? clip.startFrame + delta : frame)
+        }
+    }
+
+    static func align(_ clips: [TimelineClip], edge: String) -> [TimelineClip] {
+        guard !clips.isEmpty else { return clips }
+        let overallLeft = clips.map(\.startFrame).min() ?? 0
+        let overallRight = clips.map(\.endFrame).max() ?? overallLeft
+        let overallCenter = (overallLeft + overallRight) / 2
+        let groups = Dictionary(grouping: clips, by: \.mediaID)
+        var result: [TimelineClip] = []
+
+        for layerClips in groups.values {
+            let left = layerClips.map(\.startFrame).min() ?? 0
+            let right = layerClips.map(\.endFrame).max() ?? left
+            let center = (left + right) / 2
+            var offset = 0
+            if edge == "left" { offset = overallLeft - left }
+            if edge == "center" { offset = overallCenter - center }
+            if edge == "right" { offset = overallRight - right }
+            offset = max(offset, -left)
+
+            for clip in layerClips {
+                result.append(move(clip, to: clip.startFrame + offset))
+            }
+        }
+
+        result.sort { first, second in
+            if first.trackIndex != second.trackIndex { return first.trackIndex < second.trackIndex }
+            return first.startFrame < second.startFrame
+        }
+        return result
+    }
+
+    static func snappedFrame(_ frame: Int, candidates: [Int], tolerance: Int) -> Int {
+        let threshold = max(tolerance, 0)
+        guard let nearest = candidates.min(by: { abs($0 - frame) < abs($1 - frame) }),
+              abs(nearest - frame) <= threshold else { return max(frame, 0) }
+        return max(nearest, 0)
+    }
+}
+
+enum TimelineGraphEngine {
+    static func evaluate(
+        keyframes: [TimelineKeyframe],
+        property: String,
+        at frame: Int,
+        fallback: [Double]
+    ) -> [Double] {
+        let points = keyframes.filter { $0.property == property }.sorted { $0.frame < $1.frame }
+        guard let first = points.first else { return fallback }
+        if frame <= first.frame { return first.values }
+        guard let last = points.last else { return fallback }
+        if frame >= last.frame { return last.values }
+
+        for index in 0..<(points.count - 1) {
+            let start = points[index]
+            let end = points[index + 1]
+            guard frame >= start.frame, frame <= end.frame else { continue }
+            guard start.interpolation != .hold else { return start.values }
+            let span = max(end.frame - start.frame, 1)
+            var progress = Double(frame - start.frame) / Double(span)
+            switch start.interpolation {
+            case .hold: progress = 0
+            case .linear: break
+            case .easeIn: progress *= progress
+            case .easeOut: progress = 1 - pow(1 - progress, 2)
+            case .easeInOut:
+                progress = progress < 0.5 ? 2 * progress * progress : 1 - pow(-2 * progress + 2, 2) / 2
+            }
+            let count = min(start.values.count, end.values.count)
+            var values: [Double] = []
+            for component in 0..<count {
+                let from = start.values[component]
+                let to = end.values[component]
+                values.append(from + (to - from) * progress)
+            }
+            return values.isEmpty ? fallback : values
+        }
+        return fallback
+    }
+
+    static func addKeyframe(
+        _ keyframes: [TimelineKeyframe],
+        property: String,
+        frame: Int,
+        values: [Double],
+        interpolation: TimelineInterpolation = .linear
+    ) -> [TimelineKeyframe] {
+        var result = keyframes.filter { !($0.property == property && $0.frame == frame) }
+        result.append(TimelineKeyframe(frame: frame, property: property, values: values, interpolation: interpolation))
+        return result.sorted { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
+    }
+
+    static func makeShapeLayer(
+        name: String,
+        kind: TimelineShapeKind,
+        trackIndex: Int,
+        durationFrames: Int,
+        width: Double,
+        height: Double
+    ) -> TimelineLayer {
+        let shape = TimelineShape(kind: kind, width: width, height: height)
+        return TimelineLayer(name: name, trackIndex: trackIndex, source: .shape, shape: shape, durationFrames: durationFrames)
+    }
+
+    static func precompose(
+        parent: inout TimelineComposition,
+        selectedLayerIDs: Set<UUID>,
+        name: String,
+        matteMode: TimelineMatteMode? = nil,
+        excludeTopLayer: Bool = false
+    ) -> TimelineComposition? {
+        let selected = parent.layers.filter { selectedLayerIDs.contains($0.id) }.sorted { $0.trackIndex > $1.trackIndex }
+        guard selected.count >= 2 else { return nil }
+
+        let nestedLayers: [TimelineLayer]
+        if excludeTopLayer {
+            nestedLayers = Array(selected.dropFirst())
+        } else if matteMode != nil {
+            nestedLayers = Array(selected.dropLast())
+        } else {
+            nestedLayers = selected
+        }
+        guard !nestedLayers.isEmpty else { return nil }
+
+        let start = nestedLayers.map(\.startFrame).min() ?? 0
+        let end = nestedLayers.map(\.endFrame).max() ?? start + 1
+        let nestedLayerIDs = Set(nestedLayers.map(\.id))
+        let rebasedLayers = nestedLayers.map { source -> TimelineLayer in
+            var layer = source
+            layer.startFrame = max(layer.startFrame - start, 0)
+            layer.keyframes = layer.keyframes.map { keyframe in
+                var adjusted = keyframe
+                adjusted.frame = max(keyframe.frame - start, 0)
+                return adjusted
+            }
+            layer.clips = layer.clips.map { clip in
+                var adjusted = clip
+                adjusted.startFrame = max(clip.startFrame - start, 0)
+                return adjusted
+            }
+            if let parentID = layer.parentLayerID, !nestedLayerIDs.contains(parentID) {
+                layer.parentLayerID = nil
+            }
+            if let matteID = layer.matteSourceLayerID, !nestedLayerIDs.contains(matteID) {
+                layer.matteSourceLayerID = nil
+                layer.matteMode = nil
+            }
+            return layer
+        }
+        let nested = TimelineComposition(
+            name: name,
+            width: parent.width,
+            height: parent.height,
+            frameRate: parent.frameRate,
+            durationFrames: max(end - start, 1),
+            layers: rebasedLayers
+        )
+
+        let replacementTrack = nestedLayers.map(\.trackIndex).min() ?? selected.map(\.trackIndex).min() ?? 0
+        var replacement = TimelineLayer(
+            name: name,
+            trackIndex: replacementTrack,
+            source: .precomposition,
+            precompositionID: nested.id,
+            startFrame: start,
+            durationFrames: max(end - start, 1),
+            matteSourceLayerID: matteMode == nil ? nil : (excludeTopLayer ? selected.first?.id : selected.last?.id),
+            matteMode: matteMode
+        )
+
+        let removedIDs = Set(nestedLayers.map(\.id))
+        parent.layers.removeAll { removedIDs.contains($0.id) }
+        if matteMode == nil && !excludeTopLayer, let first = selected.first {
+            replacement.trackIndex = first.trackIndex
+        }
+        parent.layers.append(replacement)
+        parent.layers.sort { $0.trackIndex < $1.trackIndex }
+        parent.revision += 1
+        return nested
+    }
+
+    static func synchronizeRoot(project: inout EditorProject) {
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return }
+        var root = project.compositions[rootIndex]
+        let existing = Dictionary(uniqueKeysWithValues: root.layers.filter { $0.source == .media }.compactMap { layer in
+            layer.sourceMediaID.map { ($0, layer) }
+        })
+        let nestedMediaIDs = Set(project.compositions.filter { $0.id != project.rootCompositionID }.flatMap { composition in
+            composition.layers.compactMap(\.sourceMediaID)
+        })
+        let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
+        var mediaLayers: [TimelineLayer] = []
+        var nextTrackIndex = (root.layers.map(\.trackIndex).max() ?? -1) + 1
+
+        for asset in project.media where !nestedMediaIDs.contains(asset.id) {
+            let assetClips = (groupedClips[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
+            let start = assetClips.map(\.startFrame).min() ?? 0
+            let end = assetClips.map(\.endFrame).max() ?? max(root.durationFrames, 1)
+            let existingLayer = existing[asset.id]
+            var layer = existingLayer ?? TimelineLayer(
+                id: asset.id,
+                name: asset.originalName,
+                trackIndex: nextTrackIndex,
+                source: .media,
+                sourceMediaID: asset.id,
+                clips: assetClips,
+                startFrame: start,
+                durationFrames: max(end - start, 1)
+            )
+            if existingLayer == nil { nextTrackIndex += 1 }
+            layer.name = asset.originalName
+            layer.trackIndex = existingLayer?.trackIndex ?? (nextTrackIndex - 1)
+            layer.clips = assetClips
+            layer.startFrame = start
+            layer.durationFrames = max(end - start, 1)
+            mediaLayers.append(layer)
+        }
+
+        let otherLayers = root.layers.filter { $0.source != .media }
+        let combined = (mediaLayers + otherLayers).sorted { $0.trackIndex < $1.trackIndex }
+        if combined != root.layers {
+            root.layers = combined
+            root.revision += 1
+        }
+        root.width = project.width
+        root.height = project.height
+        root.frameRate = TimelineTimebase.normalizedFrameRate(project.frameRate)
+        root.durationFrames = max(TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate), project.clips.map(\.endFrame).max() ?? 1)
+        project.compositions[rootIndex] = root
+    }
+
+    static func precomposeProject(
+        _ project: inout EditorProject,
+        selectedLayerIDs: Set<UUID>,
+        name: String,
+        compositionID: UUID? = nil,
+        matteMode: TimelineMatteMode? = nil,
+        excludeTopLayer: Bool = false
+    ) -> UUID? {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
+        var parent = project.compositions[rootIndex]
+        guard let nested = precompose(
+            parent: &parent,
+            selectedLayerIDs: selectedLayerIDs,
+            name: name,
+            matteMode: matteMode,
+            excludeTopLayer: excludeTopLayer
+        ) else { return nil }
+        project.compositions[rootIndex] = parent
+        project.compositions.append(nested)
+        invalidateCompositionAndAncestors(project: &project, compositionID: nested.id)
+        return nested.id
+    }
+
+    static func addShape(
+        to project: inout EditorProject,
+        kind: TimelineShapeKind,
+        name: String,
+        compositionID: UUID? = nil
+    ) -> UUID? {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
+        var root = project.compositions[rootIndex]
+        let nextTrack = (root.layers.map(\.trackIndex).max() ?? -1) + 1
+        let layer = makeShapeLayer(
+            name: name,
+            kind: kind,
+            trackIndex: nextTrack,
+            durationFrames: root.durationFrames,
+            width: Double(root.width) * 0.35,
+            height: Double(root.height) * 0.35
+        )
+        root.layers.append(layer)
+        root.revision += 1
+        project.compositions[rootIndex] = root
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return layer.id
+    }
+
+
+
+
+    static func addElement(
+        to project: inout EditorProject,
+        source: TimelineLayerSource,
+        name: String,
+        compositionID: UUID? = nil
+    ) -> UUID? {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
+        var composition = project.compositions[index]
+        let layer = TimelineLayer(
+            name: name,
+            trackIndex: (composition.layers.map(\.trackIndex).max() ?? -1) + 1,
+            source: source,
+            durationFrames: composition.durationFrames
+        )
+        composition.layers.append(layer)
+        composition.revision += 1
+        project.compositions[index] = composition
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return layer.id
+    }
+
+
+    static func groupLayers(
+        in project: inout EditorProject,
+        selectedLayerIDs: Set<UUID>,
+        name: String = "Group",
+        compositionID: UUID? = nil
+    ) -> UUID? {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard selectedLayerIDs.count >= 2,
+              let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
+        var composition = project.compositions[index]
+        let selected = composition.layers.filter { selectedLayerIDs.contains($0.id) }
+        guard selected.count >= 2 else { return nil }
+        let start = selected.map(\.startFrame).min() ?? 0
+        let end = selected.map(\.endFrame).max() ?? start + 1
+        let group = TimelineLayer(
+            name: name,
+            trackIndex: (selected.map(\.trackIndex).min() ?? 0) - 1,
+            source: .group,
+            startFrame: start,
+            durationFrames: max(end - start, 1)
+        )
+        for layerIndex in composition.layers.indices where selectedLayerIDs.contains(composition.layers[layerIndex].id) {
+            composition.layers[layerIndex].parentLayerID = group.id
+        }
+        composition.layers.append(group)
+        composition.layers.sort {
+            if $0.trackIndex != $1.trackIndex { return $0.trackIndex < $1.trackIndex }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+        composition.revision += 1
+        project.compositions[index] = composition
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return group.id
+    }
+
+    static func parentLayers(
+        in project: inout EditorProject,
+        childLayerIDs: Set<UUID>,
+        to parentLayerID: UUID,
+        compositionID: UUID? = nil
+    ) -> Bool {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard !childLayerIDs.isEmpty,
+              !childLayerIDs.contains(parentLayerID),
+              let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return false }
+        var composition = project.compositions[index]
+        guard composition.layers.contains(where: { $0.id == parentLayerID }),
+              childLayerIDs.allSatisfy({ id in composition.layers.contains(where: { $0.id == id }) }) else { return false }
+
+        for childID in childLayerIDs {
+            var ancestorID: UUID? = parentLayerID
+            var visited = Set<UUID>()
+            while let current = ancestorID {
+                if current == childID { return false }
+                guard visited.insert(current).inserted else { return false }
+                ancestorID = composition.layers.first(where: { $0.id == current })?.parentLayerID
+            }
+        }
+
+        for layerIndex in composition.layers.indices where childLayerIDs.contains(composition.layers[layerIndex].id) {
+            composition.layers[layerIndex].parentLayerID = parentLayerID
+        }
+        composition.revision += 1
+        project.compositions[index] = composition
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return true
+    }
+
+    static func unparentLayers(
+        in project: inout EditorProject,
+        layerIDs: Set<UUID>,
+        compositionID: UUID? = nil
+    ) {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return }
+        for layerIndex in project.compositions[index].layers.indices where layerIDs.contains(project.compositions[index].layers[layerIndex].id) {
+            project.compositions[index].layers[layerIndex].parentLayerID = nil
+        }
+        project.compositions[index].revision += 1
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+    }
+
+    static func addVectorPath(
+        to project: inout EditorProject,
+        points: [[Double]],
+        name: String = "Vector Path",
+        compositionID: UUID? = nil
+    ) -> UUID? {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == targetID }), points.count >= 2 else { return nil }
+        var composition = project.compositions[index]
+        let shape = TimelineShape(kind: .path, width: Double(composition.width), height: Double(composition.height), fillHex: "#57E99A", strokeHex: "#FFFFFF", strokeWidth: 5, points: points)
+        let layer = TimelineLayer(name: name, trackIndex: (composition.layers.map(\.trackIndex).max() ?? -1) + 1, source: .shape, shape: shape, durationFrames: composition.durationFrames)
+        composition.layers.append(layer)
+        composition.revision += 1
+        project.compositions[index] = composition
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return layer.id
+    }
+
+    static func addTextLayer(to project: inout EditorProject, text: String, compositionID: UUID? = nil) -> UUID? {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
+        var root = project.compositions[rootIndex]
+        let nextTrack = (root.layers.map(\.trackIndex).max() ?? -1) + 1
+        let layer = TimelineLayer(
+            name: text.isEmpty ? "Text" : text,
+            trackIndex: nextTrack,
+            source: .text,
+            text: text,
+            durationFrames: root.durationFrames
+        )
+        root.layers.append(layer)
+        root.revision += 1
+        project.compositions[rootIndex] = root
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return layer.id
+    }
+
+    static func invalidate(_ composition: inout TimelineComposition) {
+        composition.revision += 1
+    }
+
+    static func invalidateCompositionAndAncestors(project: inout EditorProject, compositionID: UUID) {
+        var invalidated = Set<UUID>([compositionID])
+        var changed = true
+        while changed {
+            changed = false
+            for composition in project.compositions where !invalidated.contains(composition.id) {
+                if composition.layers.contains(where: { $0.precompositionID.map(invalidated.contains) ?? false }) {
+                    invalidated.insert(composition.id)
+                    changed = true
+                }
+            }
+        }
+        for index in project.compositions.indices where invalidated.contains(project.compositions[index].id) {
+            project.compositions[index].revision += 1
+        }
     }
 }
