@@ -1,0 +1,69 @@
+import Foundation
+
+/// Bounds concurrent composition-frame work and retains only the newest waiting frame.
+@MainActor
+final class CompositionPreviewFramePump {
+    static let maxInFlight = 2
+
+    private struct Request {
+        let frame: Int
+        let generation: UUID
+        let operation: @MainActor (Int, UUID) async -> Void
+    }
+
+    private var tasks: [UUID: Task<Void, Never>] = [:]
+    private var activeFrames: Set<Int> = []
+    private var pendingRequest: Request?
+    private var generation = UUID()
+    private(set) var droppedFrameCount = 0
+    private(set) var peakInFlightCount = 0
+
+    var inFlightCount: Int { tasks.count }
+
+    func submit(
+        frame: Int,
+        operation: @escaping @MainActor (Int, UUID) async -> Void
+    ) {
+        let normalizedFrame = max(frame, 0)
+        guard !activeFrames.contains(normalizedFrame),
+              pendingRequest?.frame != normalizedFrame else { return }
+        if pendingRequest != nil {
+            droppedFrameCount += 1
+        }
+        pendingRequest = Request(
+            frame: normalizedFrame,
+            generation: generation,
+            operation: operation
+        )
+        drain()
+    }
+
+    func cancelAll() {
+        generation = UUID()
+        pendingRequest = nil
+        for task in tasks.values {
+            task.cancel()
+        }
+    }
+
+    func isCurrent(_ candidate: UUID) -> Bool {
+        generation == candidate
+    }
+
+    private func drain() {
+        while tasks.count < Self.maxInFlight, let request = pendingRequest {
+            pendingRequest = nil
+            let taskID = UUID()
+            activeFrames.insert(request.frame)
+            let task = Task { @MainActor [weak self] in
+                await request.operation(request.frame, request.generation)
+                guard let self else { return }
+                self.activeFrames.remove(request.frame)
+                self.tasks.removeValue(forKey: taskID)
+                self.drain()
+            }
+            tasks[taskID] = task
+            peakInFlightCount = max(peakInFlightCount, tasks.count)
+        }
+    }
+}

@@ -1,6 +1,11 @@
 # Version history
 
 ## 2026-12-05
+- Added bounded multi-layer composition preview scheduling with a fixed two-request ceiling and latest-pending-frame replacement; retained AVAssetImageGenerator/CIImage rendering as the compatibility fallback.
+- Added independent render-request token tracking so two concurrent preview frames do not cancel one another.
+- Added pump concurrency/drop regression tests. Simulator verification is pending.
+
+## 2026-12-05
 - Fixed both external track-matte precomposition modes and added regression coverage for explicit exclude-top-layer selection.
 - Corrected asynchronous Metal pipeline cache identity and retained asynchronous GPU completion with preview BGRA8 textures.
 - Added compositor/cache signposts, moved preview-cache pruning off the main actor and rejected stale cache-coverage publication.

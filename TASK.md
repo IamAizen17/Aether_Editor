@@ -61,6 +61,16 @@
 - [ ] Validate accessibility labels, Dynamic Type, VoiceOver and landscape layout.
 - [ ] Complete physical iPhone/iPad UI review.
 
+## Preview performance implementation (3GB RAM floor)
+- [ ] Step 1: bounded composition-frame pump with maxInFlight=2, newest-pending-frame replacement, stale-result rejection and legacy fallback.
+- [ ] Step 2: preview-resolution NV12 decode path with AVAssetImageGenerator fallback.
+- [ ] Step 3: reusable AVAssetReader sessions per active clip segment, cancelled on seek and segment boundary.
+- [ ] Step 4: GPU-first multi-layer composition target and bounded CVPixelBufferPool/CVMetalTextureCache path; retain current CI/UIKit compositor as fallback.
+- [ ] Step 5: frame-time Auto quality policy (3GB cap, 30-frame degrade, 120-frame recover, memory-warning emergency 1/4).
+- [ ] Step 6: profile existing synchronized multi-track audio before deciding whether AVAudioEngine clock migration is justified.
+- [ ] Preserve multi-layer ordering, mattes, adjustment layers, nested compositions, blend modes, effects and transform semantics in preview. Never replace a missing composite with a raw source except explicit isolation mode.
+- [ ] Validate on 3GB floor and 4GB iPhone 11 at 1080p; simulator tests do not establish physical-device 60fps.
+
 ## Engine implementation
 - [x] Add persisted frame-based timeline clip and marker models with backward-compatible project decoding.
 - [x] Replace the selected-source preview with a composition-level frame compositor, deterministic playback clock, multi-track layer scheduler and cache-backed preview path.

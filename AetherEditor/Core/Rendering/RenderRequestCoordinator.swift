@@ -13,13 +13,13 @@ struct RenderRequestIdentity: Hashable {
 
 final class RenderRequestCoordinator {
     private let lock = NSLock()
-    private var activeRequest: (id: UUID, identity: RenderRequestIdentity)?
+    private var activeRequests: [UUID: RenderRequestIdentity] = [:]
 
     @discardableResult
     func begin(_ identity: RenderRequestIdentity) -> UUID {
         let id = UUID()
         lock.lock()
-        activeRequest = (id, identity)
+        activeRequests[id] = identity
         lock.unlock()
         return id
     }
@@ -27,25 +27,24 @@ final class RenderRequestCoordinator {
     func isCurrent(_ id: UUID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return activeRequest?.id == id
+        return activeRequests[id] != nil
     }
 
     func identity(for id: UUID) -> RenderRequestIdentity? {
         lock.lock()
         defer { lock.unlock() }
-        guard activeRequest?.id == id else { return nil }
-        return activeRequest?.identity
+        return activeRequests[id]
     }
 
     func finish(_ id: UUID) {
         lock.lock()
-        if activeRequest?.id == id { activeRequest = nil }
+        activeRequests.removeValue(forKey: id)
         lock.unlock()
     }
 
     func cancel() {
         lock.lock()
-        activeRequest = nil
+        activeRequests.removeAll(keepingCapacity: true)
         lock.unlock()
     }
 }

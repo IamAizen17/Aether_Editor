@@ -155,8 +155,7 @@ struct EditorWorkspaceView: View {
     @State private var activeCompositionPreviewImage: UIImage?
     @State private var activeCompositionPreviewFrameIndex: Int?
     @State private var activeCompositionPreviewIdentity: String?
-    @State private var activeCompositionPreviewLoadTask: Task<Void, Never>?
-    @State private var pendingActiveCompositionPreviewFrame: Int?
+    @State private var compositionPreviewPump = CompositionPreviewFramePump()
     @State private var timelineCacheRanges: [PreviewFrameCacheRange] = []
 
     private let repository = ProjectRepository()
@@ -665,6 +664,8 @@ struct EditorWorkspaceView: View {
         if phase == .background {
             Task { await store.flushPendingSaves(project) }
             playbackDriver.pause()
+            compositionPreviewPump.cancelAll()
+            frameCompositor.cancelActiveRender()
             audioMixPlayer?.pause()
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             frameCompositor.releaseResources()
@@ -1248,6 +1249,7 @@ struct EditorWorkspaceView: View {
     private func scheduleActiveCompositionPreviewFrameLoad() {
         guard let initialComposition = activeComposition else {
             activeCompositionPreviewImage = nil
+            compositionPreviewPump.cancelAll()
             return
         }
         let displayedFrame = activeCompositionPreviewIdentity == activeCompositionPreviewIdentityKey
@@ -1267,10 +1269,6 @@ struct EditorWorkspaceView: View {
             isolatedSourceVisible ? 1 : 0,
             soloLayerID == nil ? 0 : 1
         )
-        guard activeCompositionPreviewLoadTask == nil else {
-            pendingActiveCompositionPreviewFrame = currentFrame
-            return
-        }
 
         let projectID = project.id
         let compositionID = initialComposition.id
@@ -1287,115 +1285,132 @@ struct EditorWorkspaceView: View {
         let identityKey = activeCompositionPreviewIdentityKey
         let solo = soloLayerID
         let hidden = hiddenLayerID
-        activeCompositionPreviewLoadTask = Task { @MainActor in
-            var frameToLoad = currentFrame
-            repeat {
-                pendingActiveCompositionPreviewFrame = nil
-                let cacheVariant = frameCompositor.activeCacheVariant(
-                    for: snapshot,
-                    project: projectSnapshot,
-                    soloLayerID: solo,
-                    hiddenLayerID: hidden
+        compositionPreviewPump.submit(frame: currentFrame) { [weak self] frameToLoad, generation in
+            guard let self else { return }
+            await self.loadCompositionPreviewFrame(
+                frameToLoad,
+                generation: generation,
+                projectID: projectID,
+                compositionID: compositionID,
+                revision: revision,
+                composition: snapshot,
+                projectSnapshot: projectSnapshot,
+                identityKey: identityKey,
+                soloLayerID: solo,
+                hiddenLayerID: hidden
+            )
+        }
+    }
+
+    private func loadCompositionPreviewFrame(
+        _ frameToLoad: Int,
+        generation: UUID,
+        projectID: UUID,
+        compositionID: UUID,
+        revision: Int,
+        composition snapshot: TimelineComposition,
+        projectSnapshot: EditorProject,
+        identityKey: String,
+        soloLayerID solo: UUID?,
+        hiddenLayerID hidden: UUID?
+    ) async {
+        guard compositionPreviewPump.isCurrent(generation), !Task.isCancelled else { return }
+        let cacheVariant = frameCompositor.activeCacheVariant(
+            for: snapshot,
+            project: projectSnapshot,
+            soloLayerID: solo,
+            hiddenLayerID: hidden
+        )
+        var result: (frame: Int, image: UIImage)?
+        let exactCachedFrame: UIImage?
+        if playbackDriver.isPlaying {
+            exactCachedFrame = previewCache.cachedPrecompositionFrame(
+                projectID: projectID,
+                compositionID: compositionID,
+                revision: revision,
+                frame: frameToLoad,
+                cacheVariant: cacheVariant
+            )
+        } else {
+            exactCachedFrame = await previewCache.precompositionFrame(
+                projectID: projectID,
+                compositionID: compositionID,
+                revision: revision,
+                frame: frameToLoad,
+                cacheVariant: cacheVariant
+            )
+        }
+        if let exact = exactCachedFrame {
+            result = (frameToLoad, exact)
+        } else {
+            // Foreground playhead frames outrank look-ahead cache work.
+            compositionPrefetchTask?.cancel()
+            let renderScale = frameCompositor.previewRenderScale(
+                for: snapshot,
+                project: projectSnapshot,
+                soloLayerID: solo,
+                hiddenLayerID: hidden
+            )
+            let rendered = await frameCompositor.render(
+                composition: snapshot,
+                project: projectSnapshot,
+                repository: repository,
+                cache: previewCache,
+                frame: frameToLoad,
+                depth: 0,
+                outputSize: CGSize(
+                    width: CGFloat(snapshot.width) * renderScale,
+                    height: CGFloat(snapshot.height) * renderScale
+                ),
+                renderScaleOverride: renderScale,
+                soloLayerID: solo,
+                hiddenLayerID: hidden,
+                isRealTimePlayback: playbackDriver.isPlaying
+            )
+            if let rendered, compositionPreviewPump.isCurrent(generation), !Task.isCancelled {
+                await previewCache.cachePrecompositionFrame(
+                    rendered,
+                    projectID: projectID,
+                    compositionID: compositionID,
+                    revision: revision,
+                    frame: frameToLoad,
+                    cacheVariant: cacheVariant,
+                    persistToDisk: !playbackDriver.isPlaying
                 )
-                var result: (frame: Int, image: UIImage)?
-                let exactCachedFrame: UIImage?
-                if playbackDriver.isPlaying {
-                    exactCachedFrame = previewCache.cachedPrecompositionFrame(
-                        projectID: projectID,
-                        compositionID: compositionID,
-                        revision: revision,
-                        frame: frameToLoad,
-                        cacheVariant: cacheVariant
-                    )
-                } else {
-                    exactCachedFrame = await previewCache.precompositionFrame(
-                        projectID: projectID,
-                        compositionID: compositionID,
-                        revision: revision,
-                        frame: frameToLoad,
-                        cacheVariant: cacheVariant
-                    )
-                }
-                if let exact = exactCachedFrame {
-                    result = (frameToLoad, exact)
-                } else {
-                    // A cache miss is a foreground render request, not permission to
-                    // leave the playhead displaying an arbitrarily old frame.
-                    compositionPrefetchTask?.cancel()
-                    frameCompositor.cancelActiveRender()
-                    let renderScale = frameCompositor.previewRenderScale(
-                        for: snapshot,
-                        project: projectSnapshot,
-                        soloLayerID: solo,
-                        hiddenLayerID: hidden
-                    )
-                    let rendered = await frameCompositor.render(
-                        composition: snapshot,
-                        project: projectSnapshot,
-                        repository: repository,
-                        cache: previewCache,
-                        frame: frameToLoad,
-                        depth: 0,
-                        outputSize: CGSize(
-                            width: CGFloat(snapshot.width) * renderScale,
-                            height: CGFloat(snapshot.height) * renderScale
-                        ),
-                        renderScaleOverride: renderScale,
-                        soloLayerID: solo,
-                        hiddenLayerID: hidden,
-                        isRealTimePlayback: playbackDriver.isPlaying
-                    )
-                    if let rendered {
-                        await previewCache.cachePrecompositionFrame(
-                            rendered,
-                            projectID: projectID,
-                            compositionID: compositionID,
-                            revision: revision,
-                            frame: frameToLoad,
-                            cacheVariant: cacheVariant,
-                            persistToDisk: !playbackDriver.isPlaying
-                        )
-                        result = (frameToLoad, rendered)
-                    }
-                }
-
-                guard project.id == projectID,
-                      activeComposition?.id == compositionID,
-                      activeComposition?.revision == revision,
-                      identityKey == activeCompositionPreviewIdentityKey else { break }
-                if let result,
-                   TimelineEngine.isPreviewFrameFresh(
-                    renderedFrame: result.frame,
-                    playheadFrame: currentFrame,
-                    frameRate: activeComposition?.frameRate ?? project.frameRate
-                   ) {
-                    activeCompositionPreviewImage = result.image
-                    activeCompositionPreviewFrameIndex = result.frame
-                    activeCompositionPreviewIdentity = identityKey
-                    os_signpost(
-                        .event,
-                        log: Self.previewDisplayLog,
-                        name: "CompositionPreviewPublished",
-                        "requestedFrame=%d displayedFrame=%d staleFrames=%d isolated=%d",
-                        frameToLoad,
-                        result.frame,
-                        max(currentFrame - result.frame, 0),
-                        solo == nil ? 0 : 1
-                    )
-                }
-                guard let pending = pendingActiveCompositionPreviewFrame else { break }
-                frameToLoad = pending
-            } while !Task.isCancelled
-
-            activeCompositionPreviewLoadTask = nil
-            if !playbackDriver.isPlaying {
-                refreshTimelineCacheCoverage()
+                result = (frameToLoad, rendered)
             }
-            if pendingActiveCompositionPreviewFrame != nil {
-                scheduleActiveCompositionPreviewFrameLoad()
-            } else if playbackDriver.isPlaying {
-                schedulePrecompositionPrefetch(idle: false)
-            }
+        }
+
+        guard compositionPreviewPump.isCurrent(generation),
+              !Task.isCancelled,
+              project.id == projectID,
+              activeComposition?.id == compositionID,
+              activeComposition?.revision == revision,
+              identityKey == activeCompositionPreviewIdentityKey else { return }
+        if let result,
+           TimelineEngine.isPreviewFrameFresh(
+            renderedFrame: result.frame,
+            playheadFrame: currentFrame,
+            frameRate: activeComposition?.frameRate ?? project.frameRate
+           ) {
+            activeCompositionPreviewImage = result.image
+            activeCompositionPreviewFrameIndex = result.frame
+            activeCompositionPreviewIdentity = identityKey
+            os_signpost(
+                .event,
+                log: Self.previewDisplayLog,
+                name: "CompositionPreviewPublished",
+                "requestedFrame=%d displayedFrame=%d staleFrames=%d isolated=%d",
+                frameToLoad,
+                result.frame,
+                max(currentFrame - result.frame, 0),
+                solo == nil ? 0 : 1
+            )
+        }
+        if !playbackDriver.isPlaying {
+            refreshTimelineCacheCoverage()
+        } else {
+            schedulePrecompositionPrefetch(idle: false)
         }
     }
 
@@ -2128,6 +2143,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func seekTimeline(to seconds: Double) {
+        compositionPreviewPump.cancelAll()
         frameCompositor.cancelActiveRender()
         playbackDriver.pause()
         let frameRate = activeComposition?.frameRate ?? project.frameRate
@@ -2147,6 +2163,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func configurePlayer() {
+        compositionPreviewPump.cancelAll()
         playbackDriver.pause()
         isPlaying = false
         frameCompositor.cancelActiveRender()
@@ -2469,6 +2486,7 @@ struct EditorWorkspaceView: View {
             currentFrame,
             activeComposition?.revision ?? -1
         )
+        compositionPreviewPump.cancelAll()
         frameCompositor.cancelActiveRender()
         cancelCompositionPrefetch()
         schedulePrecompositionPrefetch(idle: idle)

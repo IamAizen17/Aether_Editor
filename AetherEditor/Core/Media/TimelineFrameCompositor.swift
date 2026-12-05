@@ -475,7 +475,6 @@ final class TimelineFrameCompositor {
     }
 
     private func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> UUID {
-        cancelActiveRender()
         return requestCoordinator.begin(RenderRequestIdentity(projectID: projectID, compositionID: composition.id,
             compositionRevision: composition.revision, frame: max(frame, 0), width: max(width, 1), height: max(height, 1),
             colourSpace: "linear-srgb-premultiplied-v1",
