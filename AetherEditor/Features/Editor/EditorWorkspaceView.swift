@@ -2274,56 +2274,44 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
 
+        let composition = project.compositions[compositionIndex]
         let isAudioLayer: (TimelineLayer) -> Bool = { layer in
             guard let mediaID = layer.sourceMediaID,
                   let asset = project.media.first(where: { $0.id == mediaID }) else { return false }
             return asset.kind == .audio
         }
-        var composition = project.compositions[compositionIndex]
         guard let sourceLayer = composition.layers.first(where: { $0.id == sourceID }),
               let targetLayer = composition.layers.first(where: { $0.id == targetID }),
               isAudioLayer(sourceLayer) == isAudioLayer(targetLayer) else { return }
 
-        var visualLayers = composition.layers.filter { !isAudioLayer($0) }.sorted {
-            $0.trackIndex == $1.trackIndex ? $0.id.uuidString < $1.id.uuidString : $0.trackIndex > $1.trackIndex
-        }
-        var audioLayers = composition.layers.filter(isAudioLayer).sorted {
-            $0.trackIndex == $1.trackIndex ? $0.id.uuidString < $1.id.uuidString : $0.trackIndex > $1.trackIndex
-        }
-        var group = isAudioLayer(sourceLayer) ? audioLayers : visualLayers
-        guard let sourceIndex = group.firstIndex(where: { $0.id == sourceID }),
-              let targetIndex = group.firstIndex(where: { $0.id == targetID }) else { return }
-        let moved = group.remove(at: sourceIndex)
-        group.insert(moved, at: targetIndex)
+        let visualOrder = composition.layers.filter { !isAudioLayer($0) }
+            .sorted { $0.trackIndex == $1.trackIndex ? $0.id.uuidString < $1.id.uuidString : $0.trackIndex > $1.trackIndex }
+            .map(\.id)
+        let audioOrder = composition.layers.filter(isAudioLayer)
+            .sorted { $0.trackIndex == $1.trackIndex ? $0.id.uuidString < $1.id.uuidString : $0.trackIndex > $1.trackIndex }
+            .map(\.id)
+        let displayOrder = visualOrder + audioOrder
+        let groupOrder = isAudioLayer(sourceLayer) ? audioOrder : visualOrder
+        guard let targetIndex = groupOrder.firstIndex(of: targetID) else { return }
+        let destinationIndex = isAudioLayer(sourceLayer) ? visualOrder.count + targetIndex : targetIndex
+        let reordered = TimelineEngine.reorderLayers(
+            composition.layers,
+            displayOrder: displayOrder,
+            movingLayerID: sourceID,
+            toIndex: destinationIndex
+        )
+        project.compositions[compositionIndex].layers = reordered
 
-        if isAudioLayer(sourceLayer) {
-            audioLayers = group
-        } else {
-            visualLayers = group
-        }
-
-        var trackByLayerID: [UUID: Int] = [:]
-        for (index, layer) in audioLayers.enumerated() {
-            trackByLayerID[layer.id] = audioLayers.count - index - 1
-        }
-        for (index, layer) in visualLayers.enumerated() {
-            trackByLayerID[layer.id] = audioLayers.count + visualLayers.count - index - 1
-        }
-
-        for layerIndex in composition.layers.indices {
-            guard let track = trackByLayerID[composition.layers[layerIndex].id] else { continue }
-            composition.layers[layerIndex].trackIndex = track
-            for clipIndex in composition.layers[layerIndex].clips.indices {
-                let clipID = composition.layers[layerIndex].clips[clipIndex].id
-                composition.layers[layerIndex].clips[clipIndex].trackIndex = track
-                if compositionID == project.rootCompositionID,
-                   let projectClipIndex = project.clips.firstIndex(where: { $0.id == clipID }) {
-                    project.clips[projectClipIndex].trackIndex = track
-                }
+        if compositionID == project.rootCompositionID {
+            let clipTrackIndices = Dictionary(
+                uniqueKeysWithValues: reordered.flatMap(\.clips).map { ($0.id, $0.trackIndex) }
+            )
+            project.clips = project.clips.map { clip in
+                var updated = clip
+                updated.trackIndex = clipTrackIndices[clip.id] ?? clip.trackIndex
+                return updated
             }
         }
-        composition.layers.sort { $0.trackIndex < $1.trackIndex }
-        project.compositions[compositionIndex] = composition
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
