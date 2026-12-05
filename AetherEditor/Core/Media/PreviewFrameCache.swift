@@ -45,7 +45,7 @@ final class PreviewFrameCache: ObservableObject {
 
     init() {
         let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
-        memory.countLimit = lowMemoryDevice ? 18 : 32
+        memory.countLimit = lowMemoryDevice ? 28 : 48
         memory.totalCostLimit = lowMemoryDevice ? 40 * 1_024 * 1_024 : 72 * 1_024 * 1_024
         memoryWarningObserver = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -79,8 +79,33 @@ final class PreviewFrameCache: ObservableObject {
         return image
     }
 
-    func cacheMediaFrame(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int, renderSize: CGSize = CGSize(width: 540, height: 540)) async {
-        await store(image, projectID: projectID, mediaID: mediaID, frame: frame, renderSize: normalizedRenderSize(renderSize))
+    func cacheMediaFrame(
+        _ image: UIImage,
+        projectID: UUID,
+        mediaID: UUID,
+        frame: Int,
+        renderSize: CGSize = CGSize(width: 540, height: 540),
+        persistToDisk: Bool = true
+    ) async {
+        await store(
+            image,
+            projectID: projectID,
+            mediaID: mediaID,
+            frame: frame,
+            renderSize: normalizedRenderSize(renderSize),
+            persistToDisk: persistToDisk
+        )
+    }
+
+    func cachedMediaFrame(
+        projectID: UUID,
+        mediaID: UUID,
+        sourceFrame: Int,
+        renderSize: CGSize = CGSize(width: 540, height: 540)
+    ) -> UIImage? {
+        let size = normalizedRenderSize(renderSize)
+        let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: sourceFrame, renderSize: size)
+        return memory.object(forKey: key as NSString)
     }
 
     func retainMediaFrames(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) async {
@@ -440,24 +465,41 @@ final class PreviewFrameCache: ObservableObject {
         }.value
     }
 
-    private func store(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int, renderSize: CGSize) async {
+    private func store(
+        _ image: UIImage,
+        projectID: UUID,
+        mediaID: UUID,
+        frame: Int,
+        renderSize: CGSize,
+        persistToDisk: Bool
+    ) async {
         let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize)
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
         mediaFrameKeys[key] = (projectID, mediaID, frame)
-        guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize) else { return }
-        let saved = await Task.detached(priority: .utility) {
-            autoreleasepool {
-                guard let data = image.jpegData(compressionQuality: 0.80) else { return false }
+        guard persistToDisk,
+              let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize) else { return }
+
+        diskWriteTasks[key]?.task.cancel()
+        let writeTask = Task.detached(priority: .utility) { [weak self] in
+            let saved = autoreleasepool {
+                guard !Task.isCancelled, let data = image.jpegData(compressionQuality: 0.80),
+                      !Task.isCancelled else { return false }
                 do {
                     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    guard !Task.isCancelled else { return false }
                     try data.write(to: url, options: .atomic)
                     return true
                 } catch {
                     return false
                 }
             }
-        }.value
-        if saved { cachedFrameCount += 1 }
+            await MainActor.run {
+                guard let self else { return }
+                self.diskWriteTasks.removeValue(forKey: key)
+                if saved { self.cachedFrameCount += 1 }
+            }
+        }
+        diskWriteTasks[key] = (projectID, writeTask)
     }
 
     private static func decodeImage(at url: URL, priority: TaskPriority) async -> UIImage? {
