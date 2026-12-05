@@ -3,16 +3,12 @@ import SwiftUI
 private enum ProjectSettingsTab: String, CaseIterable, Identifiable {
     case format = "Format"
     case preview = "Preview"
-    case editing = "Editing"
-    case importing = "Import"
 
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .format: return "rectangle.expand"
         case .preview: return "eye"
-        case .editing: return "slider.horizontal.3"
-        case .importing: return "square.and.arrow.down"
         }
     }
 }
@@ -20,8 +16,6 @@ private enum ProjectSettingsTab: String, CaseIterable, Identifiable {
 struct ProjectSettingsPanel: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var project: EditorProject
-    let onImportFFX: () -> Void
-    let onImportPreset: () -> Void
     @State private var selectedTab: ProjectSettingsTab = .format
     @State private var customWidth = ""
     @State private var customHeight = ""
@@ -70,8 +64,6 @@ struct ProjectSettingsPanel: View {
                     switch selectedTab {
                     case .format: formatContent
                     case .preview: previewContent
-                    case .editing: editingContent
-                    case .importing: importContent
                     }
                 }
                 .padding(18)
@@ -174,12 +166,12 @@ struct ProjectSettingsPanel: View {
         VStack(alignment: .leading, spacing: 17) {
             VStack(alignment: .leading, spacing: 5) {
                 sectionTitle("PREVIEW QUALITY")
-                Text("Choose the preview resolution independently of final export quality. These preferences are saved now; preview-renderer integration is part of the deferred engine work.")
+                Text("Choose the preview resolution independently of final render quality. Auto adapts the preview scale using measured render cost and device headroom.")
                     .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 8) {
-                previewQualityOption("Auto", subtitle: "Planned: select a preview scale based on available device performance.", symbol: "sparkles")
+                previewQualityOption("Auto", subtitle: "Adapts preview scale to render time and available device headroom.", symbol: "sparkles")
                 previewQualityOption("Full", subtitle: "100% of the composition resolution. Sharpest preview, highest workload.", symbol: "viewfinder")
                 previewQualityOption("Half", subtitle: "50% width and height. A balanced choice for most projects.", symbol: "square.resize")
                 previewQualityOption("Quarter", subtitle: "25% width and height. Faster interaction on demanding compositions.", symbol: "square")
@@ -189,16 +181,9 @@ struct ProjectSettingsPanel: View {
             .background(AetherTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
             settingsToggle("Lock Composition Scale", detail: "Disable pinch zoom and double-tap reset in the composition viewer.", value: $project.previewSettings.lockCompositionScale)
             settingsToggle("Use 540p Video Proxies", detail: "Generate disk-backed proxies for 1080p and high-bitrate clips. Preview uses proxies; export always uses original media.", value: $project.previewSettings.useVideoProxies)
-            sectionTitle("MOTION BLUR")
-            settingsToggle("Composition Motion Blur", detail: "Blend motion across a simulated shutter interval. Rendering support is planned.", value: $project.previewSettings.motionBlurEnabled)
-            AetherRulerSlider(title: "Shutter Angle", value: $project.previewSettings.shutterAngle, range: 0...360, step: 1, suffix: "°")
-            AetherRulerSlider(title: "Shutter Phase", value: $project.previewSettings.shutterPhase, range: -180...180, step: 1, suffix: "°")
-            AetherRulerSlider(title: "Center Exposure", value: $project.previewSettings.centerExposure, range: -5...5, step: 0.1, suffix: " EV")
-            AetherRulerSlider(title: "Samples Per Frame", value: Binding(
-                get: { Double(project.previewSettings.samplesPerFrame) },
-                set: { project.previewSettings.samplesPerFrame = Int($0) }
-            ), range: 1...128, step: 1, suffix: "", tickCount: 17)
-            AetherRulerSlider(title: "Adaptive Limits", value: $project.previewSettings.adaptiveLimits, range: 0...10, step: 0.1, suffix: "", tickCount: 21)
+            Text("Motion blur controls will appear when shutter-sampled rendering is available.")
+                .font(.system(size: 10))
+                .foregroundStyle(AetherTheme.subtleText)
         }
     }
 
@@ -230,40 +215,10 @@ struct ProjectSettingsPanel: View {
         .buttonStyle(.plain)
     }
 
-    private var editingContent: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            sectionTitle("TIMELINE BEHAVIOUR")
-            settingsToggle("Clip Snapping", detail: "Align clips to nearby edges and markers.", value: $project.editingSettings.clipSnapping)
-            settingsToggle("Keyframe on All Layers", detail: "Apply keyframe commands across eligible layers.", value: $project.editingSettings.keyframeAllLayers)
-            settingsToggle("Magnetic Timeline", detail: "Close gaps when clips are moved.", value: $project.editingSettings.magneticTimeline)
-            settingsToggle("Remove Empty Gaps", detail: "Ripple-remove empty timeline spaces.", value: $project.editingSettings.removeEmptyGaps)
-        }
-    }
-
-    private var importContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("IMPORT FROM AFTER EFFECTS")
-            importButton("Import After Effects FFX", subtitle: "Load an animation preset", symbol: "fx", action: onImportFFX)
-            importButton("Import Aether Preset", subtitle: "Load an .aetherpreset package", symbol: "square.stack.3d.up", action: onImportPreset)
-            Text("Project interchange and preset decoding will be enabled as their format readers are completed.")
-                .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
-        }
-    }
-
     private var isCustomAspect: Bool {
         !["16:9", "9:16", "4:5", "1:1", "4:3"].contains {
             abs(Double(project.width) / Double(max(project.height, 1)) - aspectValue($0)) < 0.015
         }
-    }
-
-    private var previewQualityOptions: [(name: String, symbol: String, detail: String, performance: String)] {
-        [
-            ("Auto", "sparkles", "Chooses a preview resolution based on available performance.", "Balanced quality and responsiveness"),
-            ("Full", "viewfinder", "Displays the composition at its full working resolution.", "Highest detail · Most GPU and memory use"),
-            ("Half", "circle.lefthalf.filled", "Renders each dimension at 50%, using one quarter of the pixels.", "Good balance for everyday editing"),
-            ("Quarter", "square.inset.filled", "Renders each dimension at 25%, using one sixteenth of the pixels.", "Faster interaction on demanding projects"),
-            ("Eighth", "square.dashed", "Renders each dimension at 12.5%, using one sixty-fourth of the pixels.", "Fastest response · Lowest preview detail")
-        ]
     }
 
     private var resolutionLabel: String {
@@ -356,24 +311,6 @@ struct ProjectSettingsPanel: View {
             }
         }
         .tint(AetherTheme.accent)
-    }
-
-    private func importButton(_ title: String, subtitle: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol == "fx" ? "wand.and.stars" : symbol)
-                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(AetherTheme.accent)
-                    .frame(width: 38, height: 38).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                    Text(subtitle).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(AetherTheme.secondaryText)
-            }
-            .padding(12).background(AetherTheme.elevated.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
     }
 
     private func sectionTitle(_ title: String) -> some View {
