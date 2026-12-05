@@ -274,7 +274,7 @@ struct EditorWorkspaceView: View {
             workspaceLayout(geometry: geometry)
         }
         .background(AetherTheme.background.ignoresSafeArea())
-        .onChange(of: project, perform: handleProjectHistoryChange)
+        .modifier(EditorProjectChangeObserver(project: project, action: handleProjectHistoryChange))
         .task(id: activeCompositionPreviewRequestKey) {
             scheduleActiveCompositionPreviewFrameLoad()
         }
@@ -3374,5 +3374,14 @@ private struct MoreEditorToolsPanel: View {
             Spacer(minLength: 0)
         }
         .background(AetherTheme.surface).preferredColorScheme(.dark)
+    }
+}
+
+private struct EditorProjectChangeObserver: ViewModifier {
+    let project: EditorProject
+    let action: (EditorProject) -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: project, perform: action)
     }
 }
