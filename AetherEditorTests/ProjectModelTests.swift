@@ -2348,7 +2348,7 @@ final class CompositionExportTests: XCTestCase {
 
     func testEncodedMP4PreservesAsymmetricFrameOrientation() async throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AetherOrientation-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AetherOrientation-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -2560,7 +2560,7 @@ final class TimelineInteractionRegressionTests: XCTestCase {
         let rightLayer = try XCTUnwrap(composition.layers.first(where: { $0.id == splitLayerID }))
         let shiftedTop = try XCTUnwrap(composition.layers.first(where: { $0.id == top.id }))
 
-        XCTAssertEqual(leftLayer.clips.map(\\.id), [originalClip.id, otherClip.id])
+        XCTAssertEqual(leftLayer.clips.map(\.id), [originalClip.id, otherClip.id])
         XCTAssertEqual(leftLayer.clips.first?.durationFrames, 40)
         XCTAssertEqual(rightLayer.trackIndex, source.trackIndex + 1)
         XCTAssertEqual(rightLayer.clips.count, 1)
@@ -2638,7 +2638,7 @@ private struct RenderQueueSnapshotFixture: Encodable {
 final class RenderQueuePersistenceTests: XCTestCase {
     func testRenderQueuePersistsJobsAndPausedState() throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AetherRenderQueue-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AetherRenderQueue-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let queueURL = root.appendingPathComponent("render-queue.json")
         let outputDirectory = root.appendingPathComponent("renders", isDirectory: true)
@@ -2662,7 +2662,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
             outputDirectory: outputDirectory,
             automaticallyStarts: false
         )
-        XCTAssertEqual(restored.jobs.map(\\.id), [jobID])
+        XCTAssertEqual(restored.jobs.map(\.id), [jobID])
         XCTAssertEqual(restored.jobs.first?.state, .queued)
         XCTAssertTrue(restored.isPaused)
         XCTAssertEqual(restored.jobs.first?.project.name, "Queued Project")
@@ -2670,7 +2670,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
 
     func testInterruptedRenderIsRequeuedAndPartialOutputRemoved() throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AetherRenderRecovery-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AetherRenderRecovery-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let queueURL = root.appendingPathComponent("render-queue.json")
         let outputURL = root.appendingPathComponent("partial.mp4")
