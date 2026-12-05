@@ -525,3 +525,28 @@ User-requested acceptance criteria, in priority order:
 - [x] Use a single compositor-owned render-timing path for Auto quality adaptation.
 - [x] Replace repeated per-layer media scans with an ID-indexed lookup; keep the movement grip independent of the selection button.
 - [x] Confirm all simulator tests green after these fixes (CI run #1172: 139 tests, 0 failures).
+
+
+## User issue sweep: 2026-12-05
+
+- [x] [P1] Prevent 960x540 preview proxies from being selected when the requested preview raster exceeds the proxy's maximum long edge; preserve original media for Full/high-resolution preview and all export.
+- [x] [P3] Use a shared center-anchor coordinate helper for ruler labels, markers and keyframe diamonds.
+- [ ] [P13] Verify orientation with asymmetric source/output fixtures through decoded source, compositor output, pixel buffer and encoded MP4; only change transforms at the boundary proven incorrect.
+- [ ] [P2] Audit and refresh every existing screen while keeping unavailable engine capabilities hidden or disabled with an explicit reason.
+- [ ] [P5] Add layer-info-column swipe range selection with additive selection and gesture arbitration against row taps/reordering.
+- [x] [P4]/[P16] Existing horizontal clip-body drag and frame-zero clamping retained; add focused regression coverage and verify snap/commit behavior.
+- [ ] [P14] Split the right-hand clip segment into a new media layer immediately above the original; preserve source in/out and layer rendering state; add undo/redo coverage.
+- [ ] [P15] Verify leading/trailing trim frame bounds and snapping; prevent zero/negative duration.
+- [ ] [P6] Make RAM/disk cache coverage status readable and ensure updates track the active preview identity.
+- [ ] [P7] Reduce SwiftUI ruler view churn with a bounded drawing path and improve visible tick density at all zoom levels.
+- [ ] [P8] Add available storage, estimated output size, elapsed/remaining render time and a live countdown.
+- [ ] [P9] Profile the current compositor/encoder path before changing scheduling or encoder strategy.
+- [ ] [P10] Rename user-facing Export workflow to Render and introduce a persistent render queue with truthful states.
+- [x] [P12] Audio mixdown and MP4 muxing are already implemented; correct stale UI/documentation that claims otherwise and add A/V regression checks.
+- [ ] [P11] Do not add a separate rendering engine unless P9 profiling identifies a concrete bottleneck that the current AVFoundation/VideoToolbox path cannot address.
+
+### Batch verification
+- [ ] Batch A simulator suite after [P1], [P3], [P13].
+- [ ] Batch B simulator suite after [P4], [P5], [P14], [P15], [P16].
+- [ ] Batch C simulator suite after [P2], [P6], [P7].
+- [ ] Batch D simulator suite after [P8], [P9], [P10], [P12]; [P11] only if profiling justifies it.

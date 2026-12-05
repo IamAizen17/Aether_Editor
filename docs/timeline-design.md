@@ -51,3 +51,8 @@ Preview uses BGRA8Unorm for Metal package textures; final/export uses RGBA16Floa
 ## Frame freshness and layer-grip behavior
 
 The preview accepts a completed frame only while it remains within the compositor's bounded freshness budget (frame-rate divided by 15, with a one-frame minimum). This prevents a render that completes just after the next display tick from being discarded indefinitely. The visible clip-end movement grip uses a high-priority vertical drag gesture, while the clip body continues to support horizontal time movement and vertical layer reordering.
+
+
+## 2026-12-05 timeline issue pass
+
+The ruler, marker and keyframe artwork must use center-anchored positions derived from the same frame-to-x mapping. Horizontal clip-body dragging moves a segment in time; edge handles trim the source/destination range; the independent right-side handle reorders the layer. Layer-info-column range selection must remain distinct from vertical scrolling and the reorder handle. A split at the playhead creates a right-side layer above the source while preserving the original segment and undo snapshot.

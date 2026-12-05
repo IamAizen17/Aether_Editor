@@ -97,3 +97,12 @@ Sustained 60 fps playback is not yet a verified claim. It requires Instruments t
 ## Preview regression follow-up
 
 The first simulator pass exposed two test-only failures: the cache restoration test inspected disk before the asynchronous write finished, and the Hue/Saturation test expected 21 conditional properties although the shipped manifest defines 24. A cache-write barrier now makes disk-tier tests deterministic, and the expected property count matches the actual manifest. The latest code also extends layer end time through its final clip and uses that duration for nested preview and export.
+
+
+## User issue sweep: 2026-12-05
+
+- Preview proxy selection previously ignored requested raster size. A 960x540 proxy could be upscaled into a Full-resolution preview. Selection is now constrained to requests whose long edge is at most 960 pixels; export continues to bypass proxies.
+- Marker and keyframe positions share the ruler's frame-to-x transform. Their artwork is centered on the calculated frame coordinate rather than placing its leading edge there.
+- The export writer's pixel-buffer rasterization is an orientation boundary. An asymmetric four-corner regression fixture now checks the pixel-buffer output; the simulator result is required before this boundary is considered verified.
+- Timeline horizontal clip-body movement and trim handles already exist. Split currently creates two segments on one layer; the requested separate upper layer and undo behavior remain open.
+- The export panel still contains stale copy saying audio muxing is in development. The actual service already mixes scheduled audio to M4A and muxes it into MP4.

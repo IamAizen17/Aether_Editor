@@ -231,3 +231,9 @@
 - Added ABI v2 buffer-layout, typed-value validation, path packing, manifest validation and legacy decode regression tests. Simulator verification is pending.
 
 - Expanded Gaussian Blur to Blurriness, Blur Dimensions and Repeat Edge Pixels, and replaced the old Hue Shift package presentation with Hue/Saturation Master and Colorize groups.
+
+
+## 2026-12-05: Preview and timeline regression pass
+- Prevented low-resolution preview proxies from being upscaled into higher-resolution preview output.
+- Centralized center-anchor timeline positioning for ruler labels, markers and keyframe diamonds.
+- Added an asymmetric four-corner export pixel-buffer orientation regression fixture.
