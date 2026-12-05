@@ -1140,7 +1140,7 @@ struct EditorWorkspaceView: View {
                     .foregroundStyle(AetherTheme.background).frame(width: 40, height: 38)
                     .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 12))
             }
-            .accessibilityLabel("Export")
+            .accessibilityLabel("Render")
         }
         .foregroundStyle(AetherTheme.primaryText).padding(.horizontal, 13).padding(.vertical, 8)
         .background(AetherTheme.background)
