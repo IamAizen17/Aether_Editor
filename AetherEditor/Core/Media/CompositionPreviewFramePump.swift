@@ -8,13 +8,15 @@ final class CompositionPreviewFramePump {
     private struct Request {
         let frame: Int
         let generation: UUID
-        let operation: @MainActor (Int, UUID) async -> Void
+        let sequence: UInt64
+        let operation: @MainActor (Int, UUID, UInt64) async -> Void
     }
 
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private var activeFrames: Set<String> = []
     private var pendingRequest: Request?
     private var generation = UUID()
+    private var nextSequence: UInt64 = 0
     private(set) var droppedFrameCount = 0
     private(set) var peakInFlightCount = 0
 
@@ -22,7 +24,7 @@ final class CompositionPreviewFramePump {
 
     func submit(
         frame: Int,
-        operation: @escaping @MainActor (Int, UUID) async -> Void
+        operation: @escaping @MainActor (Int, UUID, UInt64) async -> Void
     ) {
         let normalizedFrame = max(frame, 0)
         let activeKey = frameKey(normalizedFrame, generation: generation)
@@ -31,9 +33,11 @@ final class CompositionPreviewFramePump {
         if pendingRequest != nil {
             droppedFrameCount += 1
         }
+        nextSequence &+= 1
         pendingRequest = Request(
             frame: normalizedFrame,
             generation: generation,
+            sequence: nextSequence,
             operation: operation
         )
         drain()
@@ -62,7 +66,7 @@ final class CompositionPreviewFramePump {
             let activeKey = frameKey(request.frame, generation: request.generation)
             activeFrames.insert(activeKey)
             let task = Task { @MainActor [weak self] in
-                await request.operation(request.frame, request.generation)
+                await request.operation(request.frame, request.generation, request.sequence)
                 guard let self else { return }
                 self.activeFrames.remove(activeKey)
                 self.tasks.removeValue(forKey: taskID)

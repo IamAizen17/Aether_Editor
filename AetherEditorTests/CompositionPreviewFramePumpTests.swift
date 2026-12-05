@@ -8,7 +8,7 @@ final class CompositionPreviewFramePumpTests: XCTestCase {
         var startedFrames: [Int] = []
         var maximumObservedInFlight = 0
 
-        let operation: @MainActor (Int, UUID) async -> Void = { frame, _ in
+        let operation: @MainActor (Int, UUID, UInt64) async -> Void = { frame, _, _ in
             startedFrames.append(frame)
             maximumObservedInFlight = max(maximumObservedInFlight, pump.inFlightCount)
             try? await Task.sleep(nanoseconds: 40_000_000)
@@ -32,7 +32,7 @@ final class CompositionPreviewFramePumpTests: XCTestCase {
         let pump = CompositionPreviewFramePump()
         var completedFrames: [Int] = []
         var submittedGeneration: UUID?
-        pump.submit(frame: 1) { frame, generation in
+        pump.submit(frame: 1) { frame, generation, _ in
             submittedGeneration = generation
             try? await Task.sleep(nanoseconds: 80_000_000)
             guard !Task.isCancelled else { return }

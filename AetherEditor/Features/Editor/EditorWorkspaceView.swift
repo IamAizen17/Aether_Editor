@@ -156,6 +156,7 @@ struct EditorWorkspaceView: View {
     @State private var activeCompositionPreviewFrameIndex: Int?
     @State private var activeCompositionPreviewIdentity: String?
     @State private var compositionPreviewPump = CompositionPreviewFramePump()
+    @State private var activeCompositionPreviewSequence: UInt64 = 0
     @State private var timelineCacheRanges: [PreviewFrameCacheRange] = []
 
     private let repository = ProjectRepository()
@@ -1288,10 +1289,11 @@ struct EditorWorkspaceView: View {
         let identityKey = activeCompositionPreviewIdentityKey
         let solo = soloLayerID
         let hidden = hiddenLayerID
-        compositionPreviewPump.submit(frame: currentFrame) { frameToLoad, generation in
+        compositionPreviewPump.submit(frame: currentFrame) { frameToLoad, generation, sequence in
             await self.loadCompositionPreviewFrame(
                 frameToLoad,
                 generation: generation,
+                requestSequence: sequence,
                 projectID: projectID,
                 compositionID: compositionID,
                 revision: revision,
@@ -1307,6 +1309,7 @@ struct EditorWorkspaceView: View {
     private func loadCompositionPreviewFrame(
         _ frameToLoad: Int,
         generation: UUID,
+        requestSequence: UInt64,
         projectID: UUID,
         compositionID: UUID,
         revision: Int,
@@ -1390,11 +1393,13 @@ struct EditorWorkspaceView: View {
               activeComposition?.revision == revision,
               identityKey == activeCompositionPreviewIdentityKey else { return }
         if let result,
+           requestSequence >= activeCompositionPreviewSequence,
            TimelineEngine.isPreviewFrameFresh(
             renderedFrame: result.frame,
             playheadFrame: currentFrame,
             frameRate: activeComposition?.frameRate ?? project.frameRate
            ) {
+            activeCompositionPreviewSequence = requestSequence
             activeCompositionPreviewImage = result.image
             activeCompositionPreviewFrameIndex = result.frame
             activeCompositionPreviewIdentity = identityKey
