@@ -1281,7 +1281,7 @@ struct EditorWorkspaceView: View {
             var frameToLoad = currentFrame
             repeat {
                 pendingActiveCompositionPreviewFrame = nil
-                let cacheVariant = TimelineFrameCompositor.cacheVariant(
+                let cacheVariant = frameCompositor.cacheVariant(
                     for: snapshot,
                     project: projectSnapshot,
                     soloLayerID: solo,
@@ -1404,7 +1404,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: TimelineFrameCompositor.cacheVariant(for: $0, project: project)) } } : nil, compositionFrame: activeCompositionFrame, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.cacheVariant(for: $0, project: project)) } } : nil, compositionFrame: activeCompositionFrame, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -2558,7 +2558,7 @@ struct EditorWorkspaceView: View {
         let revision = composition.revision
         let frameCount = max(composition.durationFrames, 1)
         let snapshot = project
-        let variant = TimelineFrameCompositor.cacheVariant(
+        let variant = frameCompositor.cacheVariant(
             for: composition,
             project: snapshot,
             soloLayerID: soloLayerID,
@@ -2579,7 +2579,7 @@ struct EditorWorkspaceView: View {
                   activeComposition?.durationFrames == frameCount,
                   activeCompositionPreviewIdentityKey == previewIdentity,
                   let currentComposition = activeComposition,
-                  TimelineFrameCompositor.cacheVariant(
+                  frameCompositor.cacheVariant(
                     for: currentComposition,
                     project: project,
                     soloLayerID: soloLayerID,
