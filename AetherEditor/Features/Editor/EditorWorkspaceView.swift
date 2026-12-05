@@ -1273,8 +1273,12 @@ struct EditorWorkspaceView: View {
         let projectID = project.id
         let compositionID = initialComposition.id
         let revision = initialComposition.revision
-        let snapshot = initialComposition
-        let projectSnapshot = project
+        var snapshot = initialComposition
+        snapshot.durationFrames = TimelineEngine.timelineDurationFrames(for: snapshot)
+        var projectSnapshot = project
+        if let compositionIndex = projectSnapshot.compositions.firstIndex(where: { $0.id == snapshot.id }) {
+            projectSnapshot.compositions[compositionIndex].durationFrames = snapshot.durationFrames
+        }
         let identityKey = activeCompositionPreviewIdentityKey
         let solo = soloLayerID
         let hidden = hiddenLayerID
@@ -2473,7 +2477,11 @@ struct EditorWorkspaceView: View {
             return
         }
         let cacheEnabled = cacheFramesWhenIdle
-        let snapshot = project
+        var snapshot = project
+        for index in snapshot.compositions.indices {
+            snapshot.compositions[index].durationFrames = TimelineEngine.timelineDurationFrames(for: snapshot.compositions[index])
+        }
+        guard let active = snapshot.compositions.first(where: { $0.id == active.id }) else { return }
         let projectID = project.id
         let rootID = project.rootCompositionID
         let activeID = active.id
