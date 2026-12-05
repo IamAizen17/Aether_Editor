@@ -65,10 +65,11 @@ final class PreviewFrameCache: ObservableObject {
         activeProjectID = projectID
     }
 
-    func image(projectID: UUID, mediaID: UUID, sourceFrame: Int) async -> UIImage? {
-        let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: sourceFrame)
+    func image(projectID: UUID, mediaID: UUID, sourceFrame: Int, renderSize: CGSize = CGSize(width: 540, height: 540)) async -> UIImage? {
+        let size = normalizedRenderSize(renderSize)
+        let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: sourceFrame, renderSize: size)
         if let image = memory.object(forKey: key as NSString) { return image }
-        guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: sourceFrame) else { return nil }
+        guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: sourceFrame, renderSize: size) else { return nil }
         let image = await Self.decodeImage(at: url, priority: .userInitiated)
         guard let image else { return nil }
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
@@ -76,8 +77,8 @@ final class PreviewFrameCache: ObservableObject {
         return image
     }
 
-    func cacheMediaFrame(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int) async {
-        await store(image, projectID: projectID, mediaID: mediaID, frame: frame)
+    func cacheMediaFrame(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int, renderSize: CGSize = CGSize(width: 540, height: 540)) async {
+        await store(image, projectID: projectID, mediaID: mediaID, frame: frame, renderSize: normalizedRenderSize(renderSize))
     }
 
     func retainMediaFrames(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) async {
@@ -125,56 +126,6 @@ final class PreviewFrameCache: ObservableObject {
                 }
             }
         }.value
-    }
-
-    func prefetchAhead(
-        url: URL,
-        projectID: UUID,
-        mediaID: UUID,
-        sourceStartFrame: Int,
-        frameRate: Int,
-        frameCount: Int = 36,
-        idleDelay: UInt64 = 0
-    ) {
-        guard activeProjectID == projectID else { return }
-        guard prefetchTask == nil else { return }
-        let fps = TimelineTimebase.normalizedFrameRate(frameRate)
-        let firstFrame = max(sourceStartFrame, 0)
-        let count = min(max(frameCount, 1), 90)
-        prefetchTask = Task { [weak self] in
-            guard let self else { return }
-            if idleDelay > 0 {
-                try? await Task.sleep(nanoseconds: idleDelay)
-            }
-            guard !Task.isCancelled else {
-                self.prefetchTask = nil
-                return
-            }
-
-            let asset = AVURLAsset(url: url)
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 540, height: 540)
-            generator.requestedTimeToleranceBefore = .zero
-            generator.requestedTimeToleranceAfter = .zero
-
-            await self.prune(projectID: projectID, mediaID: mediaID, keeping: max(firstFrame - 3, 0)...(firstFrame + count + 3))
-
-            for offset in 0..<count {
-                if Task.isCancelled { break }
-                let frame = firstFrame + offset
-                if await self.image(projectID: projectID, mediaID: mediaID, sourceFrame: frame) != nil { continue }
-                do {
-                    let time = CMTime(value: Int64(frame), timescale: Int32(fps))
-                    let result = try await generator.image(at: time)
-                    let image = UIImage(cgImage: result.image)
-                    await self.store(image, projectID: projectID, mediaID: mediaID, frame: frame)
-                } catch {
-                    continue
-                }
-            }
-            self.prefetchTask = nil
-        }
     }
 
     func cachePrecompositionFrame(
@@ -468,11 +419,11 @@ final class PreviewFrameCache: ObservableObject {
         }.value
     }
 
-    private func store(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int) async {
-        let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: frame)
+    private func store(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int, renderSize: CGSize) async {
+        let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize)
         memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
         mediaFrameKeys[key] = (projectID, mediaID, frame)
-        guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame) else { return }
+        guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize) else { return }
         let saved = await Task.detached(priority: .utility) {
             autoreleasepool {
                 guard let data = image.jpegData(compressionQuality: 0.80) else { return false }
@@ -512,10 +463,13 @@ final class PreviewFrameCache: ObservableObject {
         guard let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("Media/\(mediaID.uuidString)", isDirectory: true) else { return }
         let keepRange = range
         await Task.detached(priority: .utility) {
-            let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.pathExtension.lowercased() == "jpg" {
-                guard let frame = Int(file.deletingPathExtension().lastPathComponent), !keepRange.contains(frame) else { continue }
-                try? FileManager.default.removeItem(at: file)
+            guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil) else { return }
+            for case let file as URL in enumerator where file.pathExtension.lowercased() == "jpg" {
+                guard let frame = Int(file.deletingPathExtension().lastPathComponent) else {
+                    try? FileManager.default.removeItem(at: file)
+                    continue
+                }
+                if !keepRange.contains(frame) { try? FileManager.default.removeItem(at: file) }
             }
         }.value
     }
@@ -525,9 +479,9 @@ final class PreviewFrameCache: ObservableObject {
         return caches.appendingPathComponent("Aether/TimelineFrames/\(projectID.uuidString)", isDirectory: true)
     }
 
-    private func frameURL(projectID: UUID, mediaID: UUID, frame: Int) -> URL? {
+    private func frameURL(projectID: UUID, mediaID: UUID, frame: Int, renderSize: CGSize) -> URL? {
         cacheRoot(projectID: projectID)?
-            .appendingPathComponent("Media/\(mediaID.uuidString)", isDirectory: true)
+            .appendingPathComponent("Media/\(mediaID.uuidString)/\(Int(renderSize.width))x\(Int(renderSize.height))", isDirectory: true)
             .appendingPathComponent("\(max(frame, 0)).jpg")
     }
 
@@ -537,11 +491,16 @@ final class PreviewFrameCache: ObservableObject {
     }
 
     private func normalizedCacheVariant(_ value: String) -> String {
-        value.range(of: "^[A-Za-z0-9._-]{1,64}$", options: .regularExpression) == nil ? "default" : value
+        value.range(of: "^[A-Za-z0-9._-]{1,192}$", options: .regularExpression) == nil ? "default" : value
     }
 
-    private func memoryKey(projectID: UUID, mediaID: UUID, frame: Int) -> String {
-        "\(projectID.uuidString)-\(mediaID.uuidString)-\(max(frame, 0))"
+    private func normalizedRenderSize(_ size: CGSize) -> CGSize {
+        CGSize(width: min(max(size.width.isFinite ? size.width.rounded(.up) : 1, 1), 16_384),
+               height: min(max(size.height.isFinite ? size.height.rounded(.up) : 1, 1), 16_384))
+    }
+
+    private func memoryKey(projectID: UUID, mediaID: UUID, frame: Int, renderSize: CGSize) -> String {
+        "\(projectID.uuidString)-\(mediaID.uuidString)-\(Int(renderSize.width))x\(Int(renderSize.height))-\(max(frame, 0))"
     }
 
     private func precompositionKey(_ projectID: UUID, _ compositionID: UUID, _ revision: Int, _ frame: Int, variant: String = "default") -> String {

@@ -417,3 +417,12 @@ User-requested acceptance criteria, in priority order:
 - [ ] Run and pass the complete iOS Simulator suite on the final timeline/preview commit.
 - [ ] Capture Instruments playback/effect traces and validate the approximately 220 ms interactive refresh target on physical hardware.
 - [ ] Review touch gesture arbitration, trim behavior and layout on iPhone X/iOS 16 and a newer device.
+
+
+## Active task: preview cache and rasterization regression fixes
+- [ ] Fix long visibility/quality cache variants and include render dimensions in decoded media-frame cache identity.
+- [ ] Downsample and cache image layers; cache shape and text raster output by serialized content/style and render dimensions.
+- [ ] Skip unsupported package effects on CPU and preserve unaffected layer rendering.
+- [ ] Remove confirmed unreferenced compositor/cache prefetch implementations.
+- [ ] Add pixel-level golden transform regression coverage for anchor, position, rotation and scale combinations.
+- [ ] Run the iOS Simulator build/test workflow and inspect the result; capture physical-device os_signpost traces before claiming frame-time improvements.

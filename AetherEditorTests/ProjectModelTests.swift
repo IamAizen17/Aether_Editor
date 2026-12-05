@@ -2192,4 +2192,45 @@ final class CompositionExportTests: XCTestCase {
         XCTAssertEqual(settings.averageBitRate, 12_000_000)
         XCTAssertTrue(settings.isValid)
     }
+
+    func testCompositionLayerTransformGoldenImages() throws {
+        let compositor = TimelineFrameCompositor()
+        let canvas = CGSize(width: 100, height: 100)
+        let composition = TimelineComposition(name: "Transform Golden", width: 100, height: 100, frameRate: 30, durationFrames: 1)
+        let source = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 20, height: 10))
+        let cases: [(String, TimelineTransform, CGPoint, CGSize)] = [
+            ("center", TimelineTransform(), CGPoint(x: 50, y: 50), CGSize(width: 20, height: 10)),
+            ("off-center-anchor", TimelineTransform(anchorX: 0.25, anchorY: 0.75), CGPoint(x: 25, y: 75), CGSize(width: 20, height: 10)),
+            ("rotation-0", TimelineTransform(rotation: 0), CGPoint(x: 50, y: 50), CGSize(width: 20, height: 10)),
+            ("rotation-90", TimelineTransform(rotation: 90), CGPoint(x: 50, y: 50), CGSize(width: 10, height: 20)),
+            ("rotation-180", TimelineTransform(rotation: 180), CGPoint(x: 50, y: 50), CGSize(width: 20, height: 10)),
+            ("rotation-270", TimelineTransform(rotation: 270), CGPoint(x: 50, y: 50), CGSize(width: 10, height: 20)),
+            ("non-uniform", TimelineTransform(scaleX: 200, scaleY: 50), CGPoint(x: 50, y: 50), CGSize(width: 40, height: 5)),
+            ("combined", TimelineTransform(anchorX: 0.25, anchorY: 0.75, positionX: 8, positionY: -6, scaleX: 150, scaleY: 50, rotation: 90), CGPoint(x: 33, y: 69), CGSize(width: 5, height: 30))
+        ]
+        let ciContext = CIContext(options: [.cacheIntermediates: false])
+        for (name, transform, center, size) in cases {
+            let layer = TimelineLayer(name: name, trackIndex: 0, source: .shape,
+                shape: TimelineShape(kind: .rectangle, width: 20, height: 10), transform: transform, durationFrames: 1)
+            let image = try XCTUnwrap(compositor.makeCompositionLayerImage(source, for: layer, composition: composition,
+                frame: 0, renderScale: 1, outputBounds: CGRect(origin: .zero, size: canvas)), name)
+            let cg = try XCTUnwrap(ciContext.createCGImage(image, from: CGRect(origin: .zero, size: canvas)), name)
+            let data = try XCTUnwrap(cg.dataProvider?.data, name) as Data
+            let bytes = CFDataGetBytePtr(data as CFData)!
+            let bpp = cg.bitsPerPixel / 8
+            var minX = cg.width, minY = cg.height, maxX = -1, maxY = -1
+            var sx = 0.0, sy = 0.0, count = 0.0
+            for y in 0..<cg.height { for x in 0..<cg.width {
+                if bytes[y * cg.bytesPerRow + x * bpp + 3] > 200 {
+                    minX = min(minX,x); maxX = max(maxX,x); minY = min(minY,y); maxY = max(maxY,y)
+                    sx += Double(x); sy += Double(y); count += 1
+                }
+            }}
+            XCTAssertGreaterThan(count, 0, name)
+            XCTAssertEqual(sx / count + 0.5, Double(center.x), accuracy: 1.5, name)
+            XCTAssertEqual(Double(cg.height) - (sy / count + 0.5), Double(center.y), accuracy: 1.5, name)
+            XCTAssertEqual(Double(maxX - minX + 1), Double(size.width), accuracy: 2, name)
+            XCTAssertEqual(Double(maxY - minY + 1), Double(size.height), accuracy: 2, name)
+        }
+    }
 }

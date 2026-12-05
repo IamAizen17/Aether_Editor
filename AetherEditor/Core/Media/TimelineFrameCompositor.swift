@@ -2,6 +2,7 @@ import AVFoundation
 import CoreImage
 import Foundation
 import UIKit
+import ImageIO
 import os
 
 final class TimelineFrameCompositor {
@@ -26,6 +27,12 @@ final class TimelineFrameCompositor {
     private let packageService = try? EffectPackageService()
     private let packageCacheLock = NSLock()
     private var compiledPackages: [String: CompiledEffectPackage]?
+    private let rasterLayerCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 128
+        cache.totalCostLimit = 64 * 1_024 * 1_024
+        return cache
+    }()
 
     func preRender(
         composition: TimelineComposition,
@@ -216,7 +223,7 @@ final class TimelineFrameCompositor {
         ) {
             if layer.source == .adjustment {
                 let packageEffects: [PackageEffectNode]
-                do { packageEffects = try packageEffectNodes(for: layer, atFrame: frame) } catch { return nil }
+                packageEffects = (try? packageEffectNodes(for: layer, atFrame: frame)) ?? []
                 do {
                     composite = try await effectRenderer.renderImageThrowing(
                         image: composite,
@@ -225,7 +232,7 @@ final class TimelineFrameCompositor {
                         textureQuality: textureQuality
                     ).cropped(to: bounds)
                 } catch {
-                    return nil
+                    continue
                 }
                 continue
             }
@@ -247,8 +254,7 @@ final class TimelineFrameCompositor {
             ) else { continue }
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
-            let packageEffects: [PackageEffectNode]
-            do { packageEffects = try packageEffectNodes(for: layer, atFrame: frame) } catch { return nil }
+            let packageEffects = (try? packageEffectNodes(for: layer, atFrame: frame)) ?? []
             let effected: CIImage
             do {
                 guard let cgImage = rendered.cgImage else { continue }
@@ -259,7 +265,8 @@ final class TimelineFrameCompositor {
                     textureQuality: textureQuality
                 )
             } catch {
-                return nil
+                guard let cgImage = rendered.cgImage else { continue }
+                effected = CIImage(cgImage: cgImage)
             }
             guard var layerImage = makeCompositionLayerImage(
                 effected,
@@ -508,10 +515,20 @@ final class TimelineFrameCompositor {
                   let url = try? repository.mediaURL(for: asset, projectID: project.id) else { return nil }
             switch asset.kind {
             case .image:
-                return UIImage(contentsOfFile: url.path)
+                let renderSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
+                let attributes = (try? FileManager.default.attributesOfItem(atPath: url.path)) ?? [:]
+                let fileSize = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+                let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+                let key = "image-\(mediaID.uuidString)-\(url.path)-\(Int(renderSize.width))x\(Int(renderSize.height))-\(fileSize)-\(modified)"
+                if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
+                let decoded = await Self.decodeImageThumbnail(at: url, maximumPixelSize: Int(max(renderSize.width, renderSize.height)))
+                guard requestCoordinator.isCurrent(requestID), let decoded else { return nil }
+                rasterLayerCache.setObject(decoded, forKey: key as NSString, cost: Self.imageCost(decoded))
+                return decoded
             case .video:
                 guard let sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: localFrame + layer.startFrame) else { return nil }
-                if let cached = await cache.image(projectID: project.id, mediaID: mediaID, sourceFrame: sourceFrame) {
+                let renderSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
+                if let cached = await cache.image(projectID: project.id, mediaID: mediaID, sourceFrame: sourceFrame, renderSize: renderSize) {
                     return requestCoordinator.isCurrent(requestID) ? cached : nil
                 }
                 let maximumSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
@@ -529,7 +546,7 @@ final class TimelineFrameCompositor {
                     let result = try await generator.image(at: time)
                     guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
                     let decoded = UIImage(cgImage: result.image)
-                    await cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame)
+                    await cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame, renderSize: maximumSize)
                     return decoded
                 } catch {
                     return nil
@@ -539,9 +556,23 @@ final class TimelineFrameCompositor {
             }
         case .shape:
             guard let shape = layer.shape else { return nil }
-            return renderShape(shape)
+            let width = max(Int((CGFloat(composition.width) * renderScale).rounded(.up)), 1)
+            let height = max(Int((CGFloat(composition.height) * renderScale).rounded(.up)), 1)
+            let key = "shape-\(Self.cacheFingerprint(shape))-\(width)x\(height)"
+            if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
+            let rendered = renderShape(shape, scale: renderScale)
+            rasterLayerCache.setObject(rendered, forKey: key as NSString, cost: Self.imageCost(rendered))
+            return rendered
         case .text:
-            return renderText(layer.text ?? layer.name, style: layer.textStyle, size: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)))
+            let text = layer.text ?? layer.name
+            let style = layer.textStyle ?? TimelineTextStyle()
+            let width = max(Int((CGFloat(composition.width) * renderScale).rounded(.up)), 1)
+            let height = max(Int((CGFloat(composition.height) * renderScale).rounded(.up)), 1)
+            let key = "text-\(Self.cacheFingerprint(TextRasterDescriptor(text: text, style: style, width: width, height: height)))"
+            if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
+            let rendered = renderText(text, style: style, size: CGSize(width: width, height: height))
+            rasterLayerCache.setObject(rendered, forKey: key as NSString, cost: Self.imageCost(rendered))
+            return rendered
         case .precomposition:
             guard let id = layer.precompositionID,
                   let nested = project.compositions.first(where: { $0.id == id }) else { return nil }
@@ -581,7 +612,7 @@ final class TimelineFrameCompositor {
     }
 
 
-    private func makeCompositionLayerImage(
+    func makeCompositionLayerImage(
         _ source: CIImage,
         for layer: TimelineLayer,
         composition: TimelineComposition,
@@ -789,53 +820,6 @@ final class TimelineFrameCompositor {
         return result
     }
 
-    private func draw(
-        _ image: UIImage,
-        for layer: TimelineLayer,
-        composition: TimelineComposition,
-        frame: Int,
-        in context: CGContext,
-        canvas: CGSize
-    ) {
-        let transform = resolvedTransform(for: layer, composition: composition, frame: frame)
-        context.saveGState()
-        context.translateBy(x: canvas.width * CGFloat(transform.anchorX) + CGFloat(transform.positionX), y: canvas.height * CGFloat(transform.anchorY) + CGFloat(transform.positionY))
-        context.rotate(by: CGFloat(transform.rotation * .pi / 180))
-        context.scaleBy(x: CGFloat(transform.scaleX / 100), y: CGFloat(transform.scaleY / 100))
-        context.translateBy(x: -canvas.width * CGFloat(transform.anchorX), y: -canvas.height * CGFloat(transform.anchorY))
-        context.setAlpha(CGFloat(min(max(transform.opacity / 100, 0), 1)))
-        let drawRect: CGRect
-        if layer.source == .shape, let shape = layer.shape {
-            drawRect = CGRect(
-                x: canvas.width * CGFloat(transform.anchorX) - CGFloat(shape.width) / 2,
-                y: canvas.height * CGFloat(transform.anchorY) - CGFloat(shape.height) / 2,
-                width: CGFloat(shape.width),
-                height: CGFloat(shape.height)
-            )
-        } else {
-            drawRect = CGRect(origin: .zero, size: canvas)
-        }
-        if let shadow = layer.shadow, shadow.isEnabled, shadow.opacity > 0 {
-            let shadowColor = color(shadow.colorHex).withAlphaComponent(CGFloat(shadow.opacity))
-            context.setShadow(
-                offset: CGSize(width: shadow.offsetX, height: shadow.offsetY),
-                blur: CGFloat(shadow.blurRadius),
-                color: shadowColor.cgColor
-            )
-        }
-        image.draw(in: drawRect)
-        context.setShadow(offset: .zero, blur: 0, color: nil)
-        if let border = layer.border, border.width > 0 {
-            let borderRect = drawRect.insetBy(dx: CGFloat(border.width / 2), dy: CGFloat(border.width / 2))
-            let borderPath = UIBezierPath(roundedRect: borderRect, cornerRadius: CGFloat(border.cornerRadius))
-            context.setStrokeColor(color(border.colorHex).cgColor)
-            context.setLineWidth(CGFloat(border.width))
-            context.addPath(borderPath.cgPath)
-            context.strokePath()
-        }
-        context.restoreGState()
-    }
-
     private static func cgBlendMode(for mode: TimelineBlendMode) -> CGBlendMode {
         switch mode {
         case .normal: return .normal
@@ -849,15 +833,20 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func renderShape(_ shape: TimelineShape) -> UIImage {
-        let size = CGSize(width: CGFloat(shape.width), height: CGFloat(shape.height))
+    private func renderShape(_ shape: TimelineShape, scale: CGFloat) -> UIImage {
+        let scale = max(scale.isFinite ? scale : 1, 0.01)
+        let size = CGSize(width: CGFloat(shape.width) * scale, height: CGFloat(shape.height) * scale)
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { output in
-            let rect = CGRect(origin: .zero, size: size).insetBy(dx: CGFloat(shape.strokeWidth / 2), dy: CGFloat(shape.strokeWidth / 2))
-            let path = shapePath(shape, rect: rect)
+            let strokeWidth = CGFloat(shape.strokeWidth) * scale
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: strokeWidth / 2, dy: strokeWidth / 2)
+            var scaledShape = shape
+            scaledShape.cornerRadius *= Double(scale)
+            scaledShape.strokeWidth *= Double(scale)
+            let path = shapePath(scaledShape, rect: rect)
             if shape.kind == .ring || shape.kind == .line || shape.kind == .path {
                 output.cgContext.setStrokeColor(color(shape.strokeHex ?? shape.fillHex).cgColor)
-                output.cgContext.setLineWidth(max(CGFloat(shape.strokeWidth), min(size.width, size.height) * 0.10))
+                output.cgContext.setLineWidth(max(strokeWidth, min(size.width, size.height) * 0.10))
                 output.cgContext.setLineCap(.round)
                 output.cgContext.addPath(path.cgPath)
                 output.cgContext.strokePath()
@@ -868,7 +857,7 @@ final class TimelineFrameCompositor {
             output.cgContext.drawPath(using: .fill)
             if let stroke = shape.strokeHex, shape.strokeWidth > 0 {
                 output.cgContext.setStrokeColor(color(stroke).cgColor)
-                output.cgContext.setLineWidth(CGFloat(shape.strokeWidth))
+                output.cgContext.setLineWidth(strokeWidth)
                 output.cgContext.addPath(path.cgPath)
                 output.cgContext.strokePath()
             }
@@ -911,8 +900,7 @@ final class TimelineFrameCompositor {
 
 
 
-    private func renderText(_ text: String, style: TimelineTextStyle?, size: CGSize) -> UIImage {
-        let style = style ?? TimelineTextStyle()
+    private func renderText(_ text: String, style: TimelineTextStyle, size: CGSize) -> UIImage {
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
             let paragraph = NSMutableParagraphStyle()
@@ -947,6 +935,43 @@ final class TimelineFrameCompositor {
             let bounds = CGRect(x: 24, y: 24, width: size.width - 48, height: size.height - 48)
             (text as NSString).draw(in: bounds, withAttributes: attributes)
         }
+    }
+
+    private struct TextRasterDescriptor: Codable {
+        let text: String
+        let style: TimelineTextStyle
+        let width: Int
+        let height: Int
+    }
+
+    private static func cacheFingerprint<Value: Encodable>(_ value: Value) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = (try? encoder.encode(value)) ?? Data()
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in data { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        return String(hash, radix: 16)
+    }
+
+    private static func imageCost(_ image: UIImage) -> Int {
+        guard let cgImage = image.cgImage else { return 1 }
+        return cgImage.bytesPerRow * cgImage.height
+    }
+
+    private static func decodeImageThumbnail(at url: URL, maximumPixelSize: Int) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) {
+            autoreleasepool {
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: max(maximumPixelSize, 1),
+                        kCGImageSourceShouldCache: true,
+                        kCGImageSourceShouldCacheImmediately: true
+                      ] as CFDictionary) else { return nil as UIImage? }
+                return UIImage(cgImage: image)
+            }
+        }.value
     }
 
     private func color(_ hex: String) -> UIColor {

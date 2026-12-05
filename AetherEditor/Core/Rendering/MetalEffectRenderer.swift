@@ -74,10 +74,7 @@ final class MetalEffectRenderer {
         context: RenderContext
     ) throws -> RenderGraph {
         let useMetalPackages = context.backend != .cpu && deviceManager.isGPUAvailable
-        if !packageEffects.isEmpty && !useMetalPackages {
-            throw EffectPackageError.missingMetalDevice
-        }
-        var graph = RenderGraph()
+var graph = RenderGraph()
         if useMetalPackages {
             let enabledEffects = effects.filter(\.isEnabled)
             if !enabledEffects.isEmpty {
@@ -96,8 +93,10 @@ final class MetalEffectRenderer {
         } else {
             appendLegacyCoreImageEffects(effects, to: &graph)
         }
-        for packageEffect in packageEffects {
-            graph.appendPackageEffect(packageEffect.package, overrides: packageEffect.parameterOverrides)
+        if useMetalPackages {
+            for packageEffect in packageEffects {
+                graph.appendPackageEffect(packageEffect.package, overrides: packageEffect.parameterOverrides)
+            }
         }
         return graph
     }
