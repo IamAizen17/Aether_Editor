@@ -2570,6 +2570,15 @@ final class TimelineInteractionRegressionTests: XCTestCase {
         XCTAssertEqual(moved.trackIndex, clip.trackIndex)
     }
 
+    func testMarkerCenterAlignsWithRulerTimeCoordinate() {
+        let layout = TimelineCoordinateSpace(laneWidth: 320, pointsPerSecond: 24, playheadTime: 2.5)
+        let frame = 75
+        let markerLeft = layout.centeredX(forFrame: frame, frameRate: 30, itemWidth: 16)
+        let markerCenter = markerLeft + 8
+        let rulerTick = layout.x(forSeconds: Double(frame) / 30)
+        XCTAssertEqual(markerCenter, rulerTick, accuracy: 0.001)
+    }
+
     func testTimelineSnappingUsesNearestFrameBoundaryWithinTolerance() {
         XCTAssertEqual(TimelineEngine.snappedFrame(98, candidates: [40, 100, 160], tolerance: 3), 100)
         XCTAssertEqual(TimelineEngine.snappedFrame(96, candidates: [40, 100, 160], tolerance: 3), 96)
