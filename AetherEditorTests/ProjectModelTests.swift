@@ -2438,6 +2438,38 @@ final class TimelineInteractionRegressionTests: XCTestCase {
         XCTAssertEqual(TimelineEngine.move(clip, to: -30).startFrame, 0)
     }
 
+    func testSplitClipCreatesRightSegmentOnLayerImmediatelyAboveSource() throws {
+        let mediaID = UUID()
+        let originalClip = TimelineClip(mediaID: mediaID, trackIndex: 2, startFrame: 10,
+            sourceStartFrame: 5, durationFrames: 100, playbackRate: 1)
+        let otherClip = TimelineClip(mediaID: mediaID, trackIndex: 2, startFrame: 140, durationFrames: 20)
+        let source = TimelineLayer(name: "Source", trackIndex: 2, source: .media,
+            sourceMediaID: mediaID, clips: [originalClip, otherClip], startFrame: 10,
+            durationFrames: 150, transform: TimelineTransform(positionX: 12, positionY: -4, scaleX: 125))
+        let top = TimelineLayer(name: "Top", trackIndex: 3, source: .shape, durationFrames: 200)
+        let bottom = TimelineLayer(name: "Bottom", trackIndex: 0, source: .shape, durationFrames: 200)
+        var composition = TimelineComposition(name: "Split", width: 100, height: 100,
+            frameRate: 30, durationFrames: 200, layers: [bottom, source, top])
+
+        let splitLayerID = try XCTUnwrap(TimelineEngine.splitClipIntoNewLayer(
+            originalClip.id, at: 50, in: &composition
+        ))
+        let leftLayer = try XCTUnwrap(composition.layers.first(where: { $0.id == source.id }))
+        let rightLayer = try XCTUnwrap(composition.layers.first(where: { $0.id == splitLayerID }))
+        let shiftedTop = try XCTUnwrap(composition.layers.first(where: { $0.id == top.id }))
+
+        XCTAssertEqual(leftLayer.clips.map(\\.id), [originalClip.id, otherClip.id])
+        XCTAssertEqual(leftLayer.clips.first?.durationFrames, 40)
+        XCTAssertEqual(rightLayer.trackIndex, source.trackIndex + 1)
+        XCTAssertEqual(rightLayer.clips.count, 1)
+        XCTAssertEqual(rightLayer.clips.first?.startFrame, 50)
+        XCTAssertEqual(rightLayer.clips.first?.sourceStartFrame, 45)
+        XCTAssertEqual(rightLayer.clips.first?.durationFrames, 60)
+        XCTAssertEqual(rightLayer.transform, source.transform)
+        XCTAssertEqual(shiftedTop.trackIndex, top.trackIndex + 1)
+        XCTAssertEqual(shiftedTop.clips.first?.trackIndex, shiftedTop.trackIndex)
+    }
+
     func testPreviewFrameFreshnessAllowsBoundedLateFrames() {
         XCTAssertTrue(TimelineEngine.isPreviewFrameFresh(renderedFrame: 56, playheadFrame: 60, frameRate: 60))
         XCTAssertFalse(TimelineEngine.isPreviewFrameFresh(renderedFrame: 55, playheadFrame: 60, frameRate: 60))
