@@ -420,9 +420,9 @@ User-requested acceptance criteria, in priority order:
 
 
 ## Active task: preview cache and rasterization regression fixes
-- [ ] Fix long visibility/quality cache variants and include render dimensions in decoded media-frame cache identity.
-- [ ] Downsample and cache image layers; cache shape and text raster output by serialized content/style and render dimensions.
-- [ ] Skip unsupported package effects on CPU and preserve unaffected layer rendering.
-- [ ] Remove confirmed unreferenced compositor/cache prefetch implementations.
-- [ ] Add pixel-level golden transform regression coverage for anchor, position, rotation and scale combinations.
+- [x] Fix long visibility/quality cache variants and include render dimensions in decoded media-frame cache identity.
+- [x] Downsample and cache image layers; cache shape and text raster output by serialized content/style and render dimensions.
+- [x] Skip unsupported package effects on CPU and preserve unaffected layer rendering.
+- [x] Remove confirmed unreferenced compositor/cache prefetch implementations.
+- [x] Add pixel-level golden transform regression coverage for anchor, position, rotation and scale combinations.
 - [ ] Run the iOS Simulator build/test workflow and inspect the result; capture physical-device os_signpost traces before claiming frame-time improvements.

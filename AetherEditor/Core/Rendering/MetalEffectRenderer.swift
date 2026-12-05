@@ -74,7 +74,7 @@ final class MetalEffectRenderer {
         context: RenderContext
     ) throws -> RenderGraph {
         let useMetalPackages = context.backend != .cpu && deviceManager.isGPUAvailable
-var graph = RenderGraph()
+        var graph = RenderGraph()
         if useMetalPackages {
             let enabledEffects = effects.filter(\.isEnabled)
             if !enabledEffects.isEmpty {
