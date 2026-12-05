@@ -115,6 +115,11 @@ struct CompositionExportPanel: View {
     @State private var errorMessage: String?
     @State private var saveMessage: String?
     @State private var isSaving = false
+    @State private var renderStartedAt: Date?
+    @State private var lastProgressAt: Date?
+    @State private var lastProgress = 0.0
+    @State private var smoothedSecondsPerProgress: Double?
+    @State private var renderClock = Date()
 
     private let resolutions = ["Original", "480p", "720p", "1080p", "1440p", "2160p"]
     private let qualities = ["Low", "Medium", "High", "Ultra"]
@@ -157,7 +162,7 @@ struct CompositionExportPanel: View {
                 .padding(16)
             }
             .background(AetherTheme.background)
-            .navigationTitle("Export Composition")
+            .navigationTitle("Render Composition")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -168,6 +173,13 @@ struct CompositionExportPanel: View {
         }
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(service.isExporting)
+        .onChange(of: service.progress, perform: updateRenderEstimate)
+        .task(id: service.isExporting) {
+            while service.isExporting {
+                renderClock = Date()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
         .onDisappear { if service.isExporting { service.cancel() } }
     }
 
@@ -206,16 +218,23 @@ struct CompositionExportPanel: View {
             HStack(spacing: 10) {
                 Image(systemName: "info.circle")
                     .foregroundStyle(AetherTheme.accent)
-                Text("H.264 MP4 · Video only. Audio muxing is still in development.")
+                Text("H.264 MP4 · Timeline audio is mixed and included when present.")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(AetherTheme.secondaryText)
+            }
+            .padding(12)
+            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+            VStack(spacing: 8) {
+                metricRow("AVAILABLE STORAGE", value: availableStorageLabel)
+                metricRow("ESTIMATED OUTPUT", value: ByteCountFormatter.string(fromByteCount: estimatedOutputBytes, countStyle: .file))
+                metricRow("RENDER TIME", value: "Live estimate during render")
             }
             .padding(12)
             .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
             Button(action: startExport) {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.up.right.video")
-                    Text("Start Export")
+                    Text("Start Render")
                     Spacer()
                     Text("\(dimensions.width) × \(dimensions.height)")
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
@@ -250,13 +269,18 @@ struct CompositionExportPanel: View {
                 }
             }
             .frame(height: 7)
-            Text("Rendering each composition frame and encoding H.264.")
+            HStack {
+                metricRow("ELAPSED", value: renderStartedAt.map { formatDuration(renderClock.timeIntervalSince($0)) } ?? "—")
+                Spacer()
+                metricRow("REMAINING", value: remainingRenderLabel)
+            }
+            Text("Rendering composition frames, encoding H.264 and muxing timeline audio when present.")
                 .font(.system(size: 11))
                 .foregroundStyle(AetherTheme.secondaryText)
             Button(role: .destructive) {
                 service.cancel()
             } label: {
-                Label("Cancel Export", systemImage: "xmark.circle")
+                Label("Cancel Render", systemImage: "xmark.circle")
                     .font(.system(size: 12, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(13)
@@ -274,7 +298,7 @@ struct CompositionExportPanel: View {
                     .font(.system(size: 24))
                     .foregroundStyle(AetherTheme.accent)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Export complete")
+                    Text("Render complete")
                         .font(.system(size: 14, weight: .bold))
                     Text(url.lastPathComponent)
                         .font(.system(size: 10, weight: .medium))
@@ -306,7 +330,7 @@ struct CompositionExportPanel: View {
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(AetherTheme.secondaryText)
             }
-            Button("Export Another") {
+            Button("Render Another") {
                 exportedURL = nil
                 errorMessage = nil
                 saveMessage = nil
@@ -316,6 +340,87 @@ struct CompositionExportPanel: View {
         }
         .padding(14)
         .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 15))
+    }
+
+    private var availableStorageBytes: Int64? {
+        try? URL(fileURLWithPath: NSHomeDirectory())
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            .volumeAvailableCapacityForImportantUsage
+    }
+
+    private var availableStorageLabel: String {
+        guard let availableStorageBytes else { return "Unavailable" }
+        return ByteCountFormatter.string(fromByteCount: availableStorageBytes, countStyle: .file)
+    }
+
+    private var estimatedOutputBytes: Int64 {
+        let outputComposition = TimelineComposition(
+            id: composition.id,
+            name: composition.name,
+            width: dimensions.width,
+            height: dimensions.height,
+            frameRate: composition.frameRate,
+            durationFrames: composition.durationFrames,
+            revision: composition.revision,
+            layers: composition.layers
+        )
+        let baseBitrate = Double(CompositionExportSettings.recommended(for: outputComposition).averageBitRate)
+        let multiplier: Double
+        switch selectedQuality {
+        case "Low": multiplier = 0.5
+        case "Medium": multiplier = 0.75
+        case "Ultra": multiplier = 1.5
+        default: multiplier = 1
+        }
+        let audioBitrate = TimelineAudioScheduler.segments(in: composition, project: project).isEmpty ? 0.0 : 256_000.0
+        let frames = TimelineEngine.timelineDurationFrames(for: composition)
+        let seconds = Double(frames) / Double(max(composition.frameRate, 1))
+        return Int64((((baseBitrate * multiplier + audioBitrate) * seconds / 8) * 1.08).rounded(.up))
+    }
+
+    private var remainingRenderLabel: String {
+        guard let secondsPerProgress = smoothedSecondsPerProgress,
+              service.progress < 1 else { return service.progress >= 1 ? "00:00" : "Calculating…" }
+        return formatDuration(secondsPerProgress * (1 - service.progress))
+    }
+
+    private func formatDuration(_ seconds: TimeInterval) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "—" }
+        let total = Int(seconds.rounded(.up))
+        return String(format: "%02d:%02d:%02d", total / 3600, (total / 60) % 60, total % 60)
+    }
+
+    private func metricRow(_ title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                .tracking(0.6)
+                .foregroundStyle(AetherTheme.secondaryText)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(AetherTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+    }
+
+    private func updateRenderEstimate(_ progress: Double) {
+        let now = Date()
+        guard let previousDate = lastProgressAt, progress > lastProgress, progress < 1 else {
+            lastProgress = progress
+            lastProgressAt = now
+            renderClock = now
+            return
+        }
+        let delta = progress - lastProgress
+        let sample = now.timeIntervalSince(previousDate) / delta
+        if sample.isFinite, sample > 0 {
+            smoothedSecondsPerProgress = smoothedSecondsPerProgress.map { $0 * 0.75 + sample * 0.25 } ?? sample
+        }
+        lastProgress = progress
+        lastProgressAt = now
+        renderClock = now
     }
 
     private var dimensions: (width: Int, height: Int) {
@@ -336,6 +441,14 @@ struct CompositionExportPanel: View {
 
     private func startExport() {
         errorMessage = nil
+        if let availableStorageBytes, availableStorageBytes < estimatedOutputBytes * 2 {
+            errorMessage = "Not enough free storage for the estimated render and temporary audio files."
+            return
+        }
+        renderStartedAt = Date()
+        lastProgressAt = renderStartedAt
+        lastProgress = 0
+        smoothedSecondsPerProgress = nil
         let outputComposition = TimelineComposition(
             id: composition.id,
             name: composition.name,
