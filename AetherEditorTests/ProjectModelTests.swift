@@ -2333,7 +2333,7 @@ final class CompositionExportTests: XCTestCase {
         XCTAssertFalse(audioSampleRanges.isEmpty)
         XCTAssertLessThanOrEqual(audioSampleRanges.first?.start.seconds ?? .infinity, 0.05)
         let midpoint = CMTime(seconds: 1, preferredTimescale: 600)
-        XCTAssertTrue(audioSampleRanges.contains { CMTimeRangeContainsTime($0, midpoint) })
+        XCTAssertTrue(audioSampleRanges.contains { CMTimeRangeContainsTime($0, time: midpoint) })
         XCTAssertGreaterThanOrEqual(audioSampleRanges.last.map(CMTimeRangeGetEnd)?.seconds ?? 0, 1.9)
         let exportedDuration = try await exportedAsset.load(.duration)
         XCTAssertGreaterThan(exportedDuration.seconds, 1.5)
