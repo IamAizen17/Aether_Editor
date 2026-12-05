@@ -177,8 +177,12 @@ struct CompositionExportPanel: View {
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(service.isExporting)
         .onChange(of: service.progress, perform: updateRenderEstimate)
+        .onChange(of: selectedResolution) { _ in updateEstimatedOutputSize() }
+        .onChange(of: selectedQuality) { _ in updateEstimatedOutputSize() }
+        .onChange(of: selectedFrameRate) { _ in updateEstimatedOutputSize() }
         .task {
             await refreshAvailableStorage()
+            updateEstimatedOutputSize()
         }
         .task(id: service.isExporting || queueService.isWorking) {
             while service.isExporting || queueService.isWorking {
