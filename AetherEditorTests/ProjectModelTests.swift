@@ -727,7 +727,7 @@ extension ProjectModelTests {
         let hue = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.hue-shift" })
         XCTAssertEqual(hue.manifest.name, "Hue/Saturation")
         XCTAssertEqual(hue.manifest.typedParameters?.first(where: { $0.key == "channelControl" })?.options?.map(\.id), [
-            "master", "reds", "yellows", "greens", "cyans", "blues", "mაგენტas"
+            "master", "reds", "yellows", "greens", "cyans", "blues", "magenta"
         ])
         XCTAssertEqual(hue.manifest.typedParameters?.filter { $0.visibleWhen != nil }.count, 21)
         let invert = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.color-invert" })

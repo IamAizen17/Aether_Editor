@@ -58,7 +58,7 @@
           "title": "Blues"
         },
         {
-          "id": "mაგენტas",
+          "id": "magenta",
           "title": "Magentas"
         }
       ]
@@ -549,7 +549,7 @@
       "group": "Magentas",
       "visibleWhen": {
         "parameter": "channelControl",
-        "equals": "mაგენტas"
+        "equals": "magenta"
       }
     },
     {
@@ -571,7 +571,7 @@
       "group": "Magentas",
       "visibleWhen": {
         "parameter": "channelControl",
-        "equals": "mაგენტas"
+        "equals": "magenta"
       }
     },
     {
@@ -593,7 +593,7 @@
       "group": "Magentas",
       "visibleWhen": {
         "parameter": "channelControl",
-        "equals": "mაგენტas"
+        "equals": "magenta"
       }
     }
   ],
