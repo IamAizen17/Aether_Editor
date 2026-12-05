@@ -630,8 +630,6 @@ struct EditorWorkspaceView: View {
                 compositor.updateMemoryBudget(metalPoolBytes: budgets.metalTextureBytes)
             },
             handleWarning: {
-                previewPump.cancelAll()
-                compositor.cancelActiveRender()
                 previewFrames.cancelPrefetch()
                 previewFrames.trimMemory(to: monitor.currentBudgets.previewFrameBytes)
                 decodedFrames.trimMemory(to: monitor.currentBudgets.decodedFrameBytes)
