@@ -43,7 +43,7 @@ This document reflects the current `test-flight` implementation and distinguishe
 
 - Audio extraction creates a linked audio layer and mutes the source video's audio settings to avoid duplicate playback.
 - PCM peak waveform generation and timeline display are implemented for separate audio layers. Video-layer audio does not show a waveform until extracted. Beat/transient detection and waveform zoom/detail levels remain open.
-- Composition export renders H.264 MP4 frames, mixes scheduled audio through an intermediate M4A and muxes it into the final MP4. Nested precomposition audio flattening, background export recovery, persistent render queue/history and physical-device performance validation remain incomplete.
+- Composition export renders H.264 MP4 frames, mixes scheduled audio through an intermediate M4A and muxes it into the final MP4. Nested precomposition audio flattening, background execution while the app is suspended or terminated, and physical-device performance validation remain incomplete. The persistent render queue and completed-job history are implemented.
 - The Render sheet estimates output size from configured bitrates and composition duration, checks available storage, and derives a remaining-time estimate from measured progress. Estimates are approximate; the audio mix/mux tail can vary by source complexity.
 - Export frame rendering and writer append stages now emit separate RenderPerformance signposts. No physical-device Instruments profile has yet established a bottleneck or measured throughput.
 - Full-resolution export and large-project memory use have not been profiled on representative physical devices.
@@ -110,4 +110,4 @@ The first simulator pass exposed two test-only failures: the cache restoration t
 - Splitting a media clip now places its right segment on a new layer with its own media identity, retains the shared source file, and records an in-session undo/redo snapshot. Undo history is not yet persisted across application relaunch.
 - The layer-info column now supports vertical range selection with additive selection. Gesture behavior still requires physical-device review against ScrollView movement and row taps.
 - The timeline ruler draws bounded visible ticks in Canvas instead of creating a SwiftUI view per tick; the cache strip reports memory/disk frame counts.
-- The Render sheet no longer claims audio muxing is in development. A persistent, reorderable render queue remains open.
+- The Render sheet no longer claims audio muxing is in development. The persistent render queue is implemented; background rendering while the app is suspended remains unsupported.
