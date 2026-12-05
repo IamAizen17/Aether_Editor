@@ -454,6 +454,14 @@ final class PreviewFrameCache: ObservableObject {
         prefetchTask = nil
     }
 
+    func waitForPendingWrites() async {
+        let pending = diskWriteTasks.values.map(\.task)
+        for task in pending {
+            _ = await task.value
+        }
+        await Task.yield()
+    }
+
     func clearMemory() {
         memory.removeAllObjects()
     }
