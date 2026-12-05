@@ -59,6 +59,19 @@ final class MemoryPressureBudgetTests: XCTestCase {
         XCTAssertLessThan(constrained.metalTextureBytes, ample.metalTextureBytes)
     }
 
+    func testZeroAvailableMemoryUsesConservativeBudgets() {
+        let exhausted = MemoryCacheBudgets.live(
+            physicalMemory: 6 * 1_024 * 1_024 * 1_024,
+            availableMemoryBytes: 0
+        )
+        let fallback = MemoryCacheBudgets.fallback(physicalMemory: 6 * 1_024 * 1_024 * 1_024)
+
+        XCTAssertLessThan(exhausted.previewFrameBytes, fallback.previewFrameBytes)
+        XCTAssertLessThan(exhausted.decodedFrameBytes, fallback.decodedFrameBytes)
+        XCTAssertLessThan(exhausted.metalTextureBytes, fallback.metalTextureBytes)
+        XCTAssertGreaterThanOrEqual(exhausted.previewFrameBytes, 2 * megabyte)
+    }
+
     func testCacheUsageReportsCombinedOccupancy() {
         let usage = MemoryCacheUsage(
             previewFrameBytes: 10 * megabyte,
