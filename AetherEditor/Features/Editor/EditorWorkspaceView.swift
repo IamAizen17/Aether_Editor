@@ -112,7 +112,6 @@ struct EditorWorkspaceView: View {
     @State private var copiedAsset: MediaAsset?
     @State private var copiedStyleColor: String?
 
-    @State private var layerMotionBlurEnabled = false
     @State private var layerLocked = false
     @State private var layerHidden = false
     @State private var layerSolo = false
@@ -946,11 +945,7 @@ struct EditorWorkspaceView: View {
     }
 
     private var projectSettingsSheet: some View {
-        ProjectSettingsPanel(
-            project: $project,
-            onImportFFX: { showNotice("FFX preset decoding is not connected yet.") },
-            onImportPreset: { showNotice("Aether Preset decoding is not connected yet.") }
-        )
+        ProjectSettingsPanel(project: $project)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.hidden)
     }
@@ -1177,10 +1172,6 @@ struct EditorWorkspaceView: View {
                 Image(systemName: "plus.circle").frame(width: 31, height: 34)
             }
             .accessibilityLabel("Select multiple layers")
-            Button { showNotice("3D conversion will be enabled with the 3D scene and camera engine.") } label: {
-                Image(systemName: "cube.transparent").frame(width: 31, height: 34)
-            }
-            .accessibilityLabel("Convert to 3D")
             Menu {
                 Button { createNullParentForSelectedLayer() } label: { Label("Create Null and Parent", systemImage: "point.3.connected.trianglepath.dotted") }
                 Button { unparentSelectedLayers() } label: { Label("Unparent Layer", systemImage: "arrow.uturn.backward") }
@@ -1193,7 +1184,6 @@ struct EditorWorkspaceView: View {
             }
             .accessibilityLabel("Delete layer")
             Menu {
-                Toggle("Motion Blur", isOn: $layerMotionBlurEnabled)
                 Toggle("Lock Layer", isOn: $layerLocked)
                 Toggle("Hide Layer", isOn: $layerHidden)
                 Toggle("Solo", isOn: $layerSolo)
@@ -1220,7 +1210,6 @@ struct EditorWorkspaceView: View {
                     }
                 } label: { Label("Label", systemImage: "tag") }
                 Divider()
-                Button { showNotice("Pre-compose creates a nested composition from selected layers, replacing them with one composition layer. This requires the composition and clip engine.") } label: { Label("Precompose", systemImage: "square.stack.3d.up") }
                 Button { replaceSelectedMedia() } label: { Label("Replace Media", systemImage: "arrow.triangle.2.circlepath") }
                 Button { showMediaInformation() } label: { Label("Media Information", systemImage: "info.circle") }
                 Button { extractAudioFromSelectedVideo() } label: { Label("Extract Audio", systemImage: "waveform.badge.plus") }.disabled(selectedAsset?.kind != .video)
