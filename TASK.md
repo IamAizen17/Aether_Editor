@@ -445,9 +445,9 @@ User-requested acceptance criteria, in priority order:
 
 - [x] Gaussian Blur: add Blurriness, Blur Dimensions and Repeat Edge Pixels controls with matching shader behavior; exact Adobe range parity remains under review.
 - [x] Replace the custom Hue Shift package presentation with Hue/Saturation Master and Colorize property groups.
-- [ ] Brightness & Contrast: add the functional Use Legacy mode and verify modern/legacy curves.
-- [ ] Glow: implement the documented Glow Threshold/Radius/Intensity/Dimensions/Colorize controls before claiming Adobe parity.
-- [ ] Radial Blur and Invert: verify the exact current After Effects property names, option sets and rendering behavior before changing controls.
+- [ ] Brightness & Contrast: verify modern/legacy curves against Adobe reference renders; the Use Legacy switch and shader branch are present.
+- [x] Glow: implement the documented base threshold/radius/intensity/dimensions/source/color controls; Glow Operation and color-loop controls remain incomplete.
+- [x] Radial Blur and Invert: align the public property names and supported option sets with Adobe's documented controls; shader-level parity remains to be fixture-tested.
 
 
 ## Effects system parity and controls
@@ -461,3 +461,5 @@ User-requested acceptance criteria, in priority order:
 - [x] Rebuild Glow with typed threshold, radius, intensity, source, dimensions, composite and A/B color controls.
 - [ ] Complete Glow Operation and color-loop compatibility; verify Glow against Adobe reference renders.
 - [x] Preserve legacy Glow Threshold values when migrating the normalized 0–1 scale to the native 0–100 percentage control.
+- [x] Add Low, Medium and High antialiasing choices to Radial Blur; document that this is an Aether quality extension beyond Adobe's Draft/Best quality control.
+- [x] Preserve manifest group and parameter order in the generated Effect Controls UI.

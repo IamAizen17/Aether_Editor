@@ -106,3 +106,8 @@ Limits: 64 shader parameters, 256 path points per effect instance, 8 layer input
 ## Package version compatibility
 
 ABI upgrades may change a package's semantic version without breaking projects that reference an earlier package version. The optional manifest field `compatibleVersions` lists exact older package versions that the current package can safely load. The compositor and Effects inspector resolve a saved package reference when either the installed version matches exactly or the required version appears in this allowlist. Compatibility must be explicit; do not automatically accept arbitrary older versions.
+
+
+## Generated control layout
+
+For ABI v2, typed parameters are presented in manifest order. Group sections are ordered by the first parameter that declares each group; controls within a group retain their manifest order. Boolean values render as native switch toggles. Two-option enumerations render as segmented choices; enumerations with more options render as menus. Effect-instance enable/disable remains separate from parameter toggles.

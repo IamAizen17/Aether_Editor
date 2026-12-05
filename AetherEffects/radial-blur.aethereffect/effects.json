@@ -76,7 +76,7 @@
     },
     {
       "key": "antialiasing",
-      "title": "Antialiasing (Best Quality)",
+      "title": "Antialiasing",
       "type": "enumeration",
       "defaultValue": {
         "type": "enumeration",

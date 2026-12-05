@@ -274,3 +274,12 @@ Glow Threshold uses the After Effects percentage scale (0–100). The v2.0.0 pac
 ### Radial Blur controls
 
 The bundled Radial Blur exposes Amount, Center, Type (Spin or Zoom), and Antialiasing (Best Quality) with Low, Medium and High quality levels. The Metal implementation maps those levels to 8, 16 and 32 radial samples per output pixel. This is Aether's quality mapping; Adobe's effect reference defines the public controls, but does not prescribe these internal sample counts.
+
+
+## After Effects reference notes
+
+The shipped effects follow the public names and property conventions documented by Adobe. For example, the official [Radial Blur reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/blur-sharpen-effects.html) describes Amount, Center and Type (Spin/Zoom); Spin Amount is measured in degrees, while Zoom Amount controls blur length. It describes Draft/Best quality behavior rather than three native quality levels. Aether's Low/Medium/High Antialiasing selector is therefore an intentional Aether extension, not an Adobe-identical property.
+
+The official [Glow reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html) lists Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Operation, Glow Colors, Color Looping, Color Loops, Color Phase, A & B Midpoint, Color A, Color B and Glow Dimensions. The current package implements only a subset. Missing controls and render behavior must remain tracked as incomplete rather than being represented as full Glow parity.
+
+The [Hue/Saturation reference](https://helpx.adobe.com/archive/en/after-effects/cc/2015/after_effects_reference.pdf) documents Channel Control, Channel Range, Master Hue, Master Saturation, Master Lightness and Colorize controls. The current implementation has the Master and Colorize groups but not per-color channel ranges; full parity remains incomplete.

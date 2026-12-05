@@ -1095,8 +1095,12 @@ struct EffectsPanel: View {
         package: CompiledEffectPackage
     ) -> some View {
         let groups = Dictionary(grouping: parameters, by: { ($0.group?.isEmpty == false ? $0.group! : "General") })
+        let groupOrder = parameters.reduce(into: [String]()) { order, parameter in
+            let group = parameter.group?.isEmpty == false ? parameter.group! : "General"
+            if !order.contains(group) { order.append(group) }
+        }
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(groups.keys.sorted(), id: \.self) { group in
+            ForEach(groupOrder, id: \.self) { group in
                 VStack(alignment: .leading, spacing: 10) {
                     Button {
                         if collapsedTypedGroups.contains(group) {
