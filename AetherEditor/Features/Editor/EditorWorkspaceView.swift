@@ -190,12 +190,14 @@ struct EditorWorkspaceView: View {
 
     private var timelineMedia: [MediaAsset] {
         guard let activeComposition else { return project.media }
+        let mediaByID = Dictionary(uniqueKeysWithValues: project.media.map { ($0.id, $0) })
         let visibleLayers = activeComposition.layers
             .sorted { $0.trackIndex > $1.trackIndex }
             .compactMap { layer -> MediaAsset? in
                 switch layer.source {
                 case .media:
-                    return project.media.first { $0.id == layer.sourceMediaID }
+                    guard let mediaID = layer.sourceMediaID else { return nil }
+                    return mediaByID[mediaID]
                 case .precomposition:
                     return MediaAsset(id: layer.id, originalName: layer.name, relativePath: "", kind: .precomposition, compositionID: layer.precompositionID, importedAt: project.createdAt)
                 case .shape:
@@ -1327,7 +1329,6 @@ struct EditorWorkspaceView: View {
                         soloLayerID: solo,
                         hiddenLayerID: hidden
                     )
-                    let renderStartedAt = ProcessInfo.processInfo.systemUptime
                     let rendered = await frameCompositor.render(
                         composition: snapshot,
                         project: projectSnapshot,
@@ -1342,12 +1343,7 @@ struct EditorWorkspaceView: View {
                         renderScaleOverride: renderScale,
                         soloLayerID: solo,
                         hiddenLayerID: hidden,
-                        isRealTimePlayback: true
-                    )
-                    frameCompositor.recordForegroundRender(
-                        duration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
-                        frameRate: snapshot.frameRate,
-                        project: projectSnapshot
+                        isRealTimePlayback: playbackDriver.isPlaying
                     )
                     if let rendered {
                         await previewCache.cachePrecompositionFrame(
