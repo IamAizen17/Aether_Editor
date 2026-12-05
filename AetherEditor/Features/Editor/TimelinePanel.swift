@@ -462,7 +462,8 @@ struct TimelinePanel: View {
                             }
                             .onEnded { value in
                                 if abs(value.translation.height) > abs(value.translation.width) {
-                                    if let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
+                                    if !isSelectedLayerLocked,
+                                       let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
                                         onReorderLayer(asset.id, targetID)
                                     }
                                     draggingLayerID = nil
