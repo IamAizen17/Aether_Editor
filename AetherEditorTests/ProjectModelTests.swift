@@ -2607,8 +2607,9 @@ final class TimelineInteractionRegressionTests: XCTestCase {
             sourceStartFrame: 5, durationFrames: 100, playbackRate: 1)
         let otherClip = TimelineClip(mediaID: mediaID, trackIndex: 2, startFrame: 140, durationFrames: 20)
         let source = TimelineLayer(name: "Source", trackIndex: 2, source: .media,
-            sourceMediaID: mediaID, clips: [originalClip, otherClip], startFrame: 10,
-            durationFrames: 150, transform: TimelineTransform(positionX: 12, positionY: -4, scaleX: 125))
+            sourceMediaID: mediaID, clips: [originalClip, otherClip],
+            transform: TimelineTransform(positionX: 12, positionY: -4, scaleX: 125),
+            startFrame: 10, durationFrames: 150)
         let top = TimelineLayer(name: "Top", trackIndex: 3, source: .shape, durationFrames: 200)
         let bottom = TimelineLayer(name: "Bottom", trackIndex: 0, source: .shape, durationFrames: 200)
         var composition = TimelineComposition(name: "Split", width: 100, height: 100,
