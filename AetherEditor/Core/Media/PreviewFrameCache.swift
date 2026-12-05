@@ -496,12 +496,12 @@ final class PreviewFrameCache: ObservableObject {
                 }
             }
             await MainActor.run {
-                guard let self else { return }
+                guard let self, self.diskWriteTasks[key]?.writeID == writeID else { return }
                 self.diskWriteTasks.removeValue(forKey: key)
                 if saved { self.cachedFrameCount += 1 }
             }
         }
-        diskWriteTasks[key] = (projectID, writeTask)
+        diskWriteTasks[key] = (projectID, writeID, writeTask)
     }
 
     private static func decodeImage(at url: URL, priority: TaskPriority) async -> UIImage? {
