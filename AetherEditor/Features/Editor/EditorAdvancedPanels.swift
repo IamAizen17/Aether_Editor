@@ -1106,10 +1106,12 @@ struct EffectsPanel: View {
             keyframes: effect.keyframes ?? [],
             atFrame: currentFrame
         )
-        let currentValues = Dictionary(uniqueKeysWithValues: parameters.compactMap { parameter in
-            guard let value = evaluated[parameter.key] ?? parameter.defaultValue else { return nil }
-            return (parameter.key, value)
-        })
+        let currentValues: [String: EffectParameterValue] = Dictionary(
+            uniqueKeysWithValues: parameters.compactMap { parameter -> (String, EffectParameterValue)? in
+                guard let value = evaluated[parameter.key] ?? parameter.defaultValue else { return nil }
+                return (parameter.key, value)
+            }
+        )
         let visibleParameters = parameters.filter { parameter in
             guard let condition = parameter.visibleWhen,
                   let value = currentValues[condition.parameter] else { return parameter.visibleWhen == nil }
