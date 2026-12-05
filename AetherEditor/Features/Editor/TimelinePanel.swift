@@ -103,7 +103,7 @@ struct TimelinePanel: View {
 
             VStack(spacing: 0) {
                 ruler(layout: layout, duration: safeDuration)
-                cacheStatusStrip(layout: layout, durationFrames: durationFrames)
+                cacheStatusStrip(layout: layout)
                 if orderedMedia.isEmpty {
                     emptyState
                 } else {
@@ -256,7 +256,7 @@ struct TimelinePanel: View {
         .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
     }
 
-    private func cacheStatusStrip(layout: TimelineCoordinateSpace, durationFrames: Int) -> some View {
+    private func cacheStatusStrip(layout: TimelineCoordinateSpace) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 4) {
                 Text("CACHE").font(.system(size: 6, weight: .bold, design: .monospaced)).tracking(0.6)
@@ -269,11 +269,13 @@ struct TimelinePanel: View {
 
             Canvas { context, size in
                 let width = max(size.width, 1)
-                let total = CGFloat(max(durationFrames, 1))
                 for range in cacheRanges {
-                    let x = CGFloat(range.startFrame) / total * width
-                    let endX = CGFloat(range.endFrame) / total * width
-                    let rect = CGRect(x: x, y: 2, width: max(endX - x, 1), height: 6)
+                    let startX = layout.x(forFrame: range.startFrame, frameRate: frameRate)
+                    let endX = layout.x(forFrame: range.endFrame, frameRate: frameRate)
+                    let left = max(min(startX, endX), 0)
+                    let right = min(max(startX, endX), width)
+                    guard right > left else { continue }
+                    let rect = CGRect(x: left, y: 2, width: right - left, height: 6)
                     let color = range.level == .memory ? Color.green : Color.blue
                     context.fill(Path(rect), with: .color(color))
                 }

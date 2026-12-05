@@ -44,7 +44,7 @@ struct EditorPreviewCanvas: View {
         EditorPreviewContentMode.resolve(
             hasComposite: compositionFrame != nil,
             isIsolatedLayerMode: isIsolatedLayerMode,
-            hasIsolatedSource: selectedAsset != nil && mediaURL != nil,
+            hasIsolatedSource: selectedAsset != nil && (mediaURL != nil || cachedImage != nil),
             isCompositionRendering: isCompositionRendering
         )
     }
@@ -71,6 +71,8 @@ struct EditorPreviewCanvas: View {
                         if let asset = selectedAsset, let mediaURL {
                             mediaContent(for: asset, at: mediaURL, cachedFrame: cachedFrame)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
+                        } else if let cachedImage {
+                            Image(uiImage: cachedImage).resizable().scaledToFit()
                         } else {
                             renderingPreview
                         }

@@ -804,12 +804,12 @@ struct EditorWorkspaceView: View {
                     cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
                     compositionFrame: activeCompositionFrame,
                     textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
-                    scale: $compositionScale,
-                    isScaleLocked: project.previewSettings.lockCompositionScale,
-                    showGrid: showGrid,
                     isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
                     isolatedLayerName: selectedAsset?.originalName,
-                    isCompositionRendering: activeComposition?.layers.isEmpty == false
+                    isCompositionRendering: activeComposition?.layers.isEmpty == false,
+                    scale: $compositionScale,
+                    isScaleLocked: project.previewSettings.lockCompositionScale,
+                    showGrid: showGrid
                 )
                 .padding(.horizontal, 18)
                 .frame(maxHeight: .infinity)
@@ -1225,7 +1225,7 @@ struct EditorWorkspaceView: View {
 
 
     private var activeCompositionPreviewRequestKey: String {
-        guard let composition = activeComposition else { return "none" }
+        guard activeComposition != nil else { return "none" }
         return "\(activeCompositionPreviewIdentityKey):\(currentFrame):\(project.previewSettings.quality)"
     }
 
@@ -1244,6 +1244,23 @@ struct EditorWorkspaceView: View {
             activeCompositionPreviewImage = nil
             return
         }
+        let displayedFrame = activeCompositionPreviewIdentity == activeCompositionPreviewIdentityKey
+            ? (activeCompositionPreviewFrameIndex ?? -1)
+            : -1
+        let isolatedSourceVisible = soloLayerID != nil
+            && activeCompositionFrame == nil
+            && selectedAsset != nil
+            && selectedURL != nil
+        os_signpost(
+            .event,
+            log: Self.previewDisplayLog,
+            name: "CompositionPreviewRequested",
+            "requestedFrame=%d displayedFrame=%d rawSourceVisible=%d isolated=%d",
+            currentFrame,
+            displayedFrame,
+            isolatedSourceVisible ? 1 : 0,
+            soloLayerID == nil ? 0 : 1
+        )
         guard activeCompositionPreviewLoadTask == nil else {
             pendingActiveCompositionPreviewFrame = currentFrame
             return
@@ -2324,6 +2341,15 @@ struct EditorWorkspaceView: View {
     }
 
     private func refreshCompositionPreview(idle: Bool = true) {
+        os_signpost(
+            .event,
+            log: Self.previewDisplayLog,
+            name: "CompositionPreviewRefreshRequested",
+            "idle=%d frame=%d revision=%d",
+            idle ? 1 : 0,
+            currentFrame,
+            activeComposition?.revision ?? -1
+        )
         frameCompositor.cancelActiveRender()
         compositionPrefetchTask?.cancel()
         compositionPrefetchTask = nil
