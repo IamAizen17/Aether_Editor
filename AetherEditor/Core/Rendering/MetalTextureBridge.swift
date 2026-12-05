@@ -109,10 +109,19 @@ final class MetalPackageEffectExecutor {
                 guard let records = payload.records.withUnsafeBytes({ bytes -> MTLBuffer? in
                     guard let base = bytes.baseAddress else { return nil }
                     return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
-                }), let paths = payload.pathPoints.withUnsafeBytes({ bytes -> MTLBuffer? in
-                    guard let base = bytes.baseAddress else { return nil }
-                    return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
-                }) else { throw MetalExecutionError.commandExecutionFailed("Unable to allocate ABI v2 parameter buffers.") }
+                }) else { throw MetalExecutionError.commandExecutionFailed("Unable to allocate ABI v2 parameter records.") }
+                let paths: MTLBuffer?
+                if payload.pathPoints.isEmpty {
+                    paths = device.makeBuffer(length: MemoryLayout<SIMD2<Float>>.stride, options: .storageModeShared)
+                } else {
+                    paths = payload.pathPoints.withUnsafeBytes { bytes in
+                        guard let base = bytes.baseAddress else { return nil }
+                        return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
+                    }
+                }
+                guard let paths else {
+                    throw MetalExecutionError.commandExecutionFailed("Unable to allocate ABI v2 path buffer.")
+                }
                 effectBuffers = [0: records, 1: paths]
                 parameterBuffers.append(records); parameterBuffers.append(paths)
             } else {
@@ -189,10 +198,19 @@ final class MetalPackageEffectExecutor {
                 guard let records = payload.records.withUnsafeBytes({ bytes -> MTLBuffer? in
                     guard let base = bytes.baseAddress else { return nil }
                     return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
-                }), let paths = payload.pathPoints.withUnsafeBytes({ bytes -> MTLBuffer? in
-                    guard let base = bytes.baseAddress else { return nil }
-                    return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
-                }) else { throw MetalExecutionError.commandExecutionFailed("Unable to allocate ABI v2 parameter buffers.") }
+                }) else { throw MetalExecutionError.commandExecutionFailed("Unable to allocate ABI v2 parameter records.") }
+                let paths: MTLBuffer?
+                if payload.pathPoints.isEmpty {
+                    paths = device.makeBuffer(length: MemoryLayout<SIMD2<Float>>.stride, options: .storageModeShared)
+                } else {
+                    paths = payload.pathPoints.withUnsafeBytes { bytes in
+                        guard let base = bytes.baseAddress else { return nil }
+                        return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
+                    }
+                }
+                guard let paths else {
+                    throw MetalExecutionError.commandExecutionFailed("Unable to allocate ABI v2 path buffer.")
+                }
                 effectBuffers = [0: records, 1: paths]
                 parameterBuffers.append(records); parameterBuffers.append(paths)
             } else {
