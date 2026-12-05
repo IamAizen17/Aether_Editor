@@ -687,8 +687,9 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     }
 
     var endFrame: Int {
-        let (end, overflow) = max(startFrame, 0).addingReportingOverflow(max(durationFrames, 0))
-        return overflow ? Int.max : end
+        let (durationEnd, overflow) = max(startFrame, 0).addingReportingOverflow(max(durationFrames, 0))
+        let baseEnd = overflow ? Int.max : durationEnd
+        return max(baseEnd, clips.map(\.endFrame).max() ?? baseEnd)
     }
 
     var displayKeyframes: [TimelineKeyframe] {
@@ -770,6 +771,11 @@ enum TimelineEngine {
             return markers.filter { $0.frame != target }.sorted { $0.frame < $1.frame }
         }
         return (markers + [TimelineMarker(frame: target)]).sorted { $0.frame < $1.frame }
+    }
+
+    static func isPreviewFrameFresh(renderedFrame: Int, playheadFrame: Int, frameRate: Int) -> Bool {
+        guard renderedFrame >= 0, renderedFrame <= playheadFrame else { return false }
+        return playheadFrame - renderedFrame <= max(frameRate / 15, 1)
     }
 
     static func timelineDurationFrames(for composition: TimelineComposition, minimumFrames: Int = 0) -> Int {

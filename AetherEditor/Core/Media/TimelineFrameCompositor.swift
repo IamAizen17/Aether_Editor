@@ -62,6 +62,13 @@ final class TimelineFrameCompositor {
         let dimension = previewDimension(for: project.previewSettings.quality)
         let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         rememberPreviewScale(scale, for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
+        defer {
+            if project.previewSettings.quality == "Auto" {
+                let nextDimension = previewDimension(for: project.previewSettings.quality)
+                let nextScale = min(1, nextDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+                rememberPreviewScale(nextScale, for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
+            }
+        }
         let requestID = beginRequest(
             projectID: project.id,
             composition: composition,
@@ -342,11 +349,14 @@ final class TimelineFrameCompositor {
         }
 
         guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
-        if project.previewSettings.quality == "Auto", outputSize == nil, renderScaleOverride == nil {
+        if project.previewSettings.quality == "Auto", requestID == nil {
             previewQualityController.record(
                 renderDuration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
                 frameRate: composition.frameRate
             )
+            let nextDimension = previewDimension(for: project.previewSettings.quality)
+            let nextScale = min(1, nextDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+            rememberPreviewScale(nextScale, for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         }
         guard let cgImage = context.createCGImage(composite.cropped(to: bounds), from: bounds) else { return nil }
         return UIImage(cgImage: cgImage)
@@ -717,7 +727,7 @@ final class TimelineFrameCompositor {
         case .precomposition:
             guard let id = layer.precompositionID,
                   let nested = project.compositions.first(where: { $0.id == id }) else { return nil }
-            let nestedFrame = TimelineFrameScheduler.nestedCompositionFrame(parentLocalFrame: localFrame, parentFrameRate: composition.frameRate, nestedFrameRate: nested.frameRate, nestedDurationFrames: nested.durationFrames)
+            let nestedFrame = TimelineFrameScheduler.nestedCompositionFrame(parentLocalFrame: localFrame, parentFrameRate: composition.frameRate, nestedFrameRate: nested.frameRate, nestedDurationFrames: TimelineEngine.timelineDurationFrames(for: nested))
             let nestedOutputSize = CGSize(width: max(CGFloat(nested.width) * renderScale, 1), height: max(CGFloat(nested.height) * renderScale, 1))
             let nestedCacheVariant = Self.cacheVariant(for: nested, project: project, renderScaleOverride: renderScale)
             if usePrecompositionCache {

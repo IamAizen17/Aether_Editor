@@ -132,7 +132,8 @@ final class CompositionExportService: ObservableObject {
 
         let hasAudioSegments = !TimelineAudioScheduler.segments(in: composition, project: project).isEmpty
         let videoProgressWeight = hasAudioSegments ? 0.9 : 1.0
-        let frameDuration = Double(composition.durationFrames) / Double(composition.frameRate)
+        let exportDurationFrames = TimelineEngine.timelineDurationFrames(for: composition)
+        let frameDuration = Double(exportDurationFrames) / Double(composition.frameRate)
         let frameCount = max(Int(ceil(frameDuration * Double(exportSettings.frameRate))), 1)
         let outputSize = CGSize(width: exportSettings.width, height: exportSettings.height)
         let renderScale = min(

@@ -1447,6 +1447,7 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         XCTAssertNotNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
         await cache.waitForPendingWrites()
+        await cache.waitForPendingDiskWrites(projectID: projectID)
         cache.clearMemory()
         XCTAssertNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
             revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
@@ -2343,9 +2344,10 @@ final class TimelineInteractionRegressionTests: XCTestCase {
         let lateClip = TimelineClip(mediaID: UUID(), trackIndex: 1,
             startFrame: 90, sourceStartFrame: 0, durationFrames: 80, playbackRate: 1)
         let late = TimelineLayer(name: "Late", trackIndex: 1, source: .media,
-            clips: [lateClip], startFrame: 90, durationFrames: 80)
+            clips: [lateClip], startFrame: 90, durationFrames: 20)
         let composition = TimelineComposition(name: "Duration", width: 100, height: 100,
             frameRate: 30, durationFrames: 60, layers: [early, late])
+        XCTAssertEqual(late.endFrame, 170)
         XCTAssertEqual(TimelineEngine.timelineDurationFrames(for: composition), 170)
         XCTAssertEqual(TimelineEngine.timelineDurationFrames(for: composition, minimumFrames: 240), 240)
     }
@@ -2370,5 +2372,47 @@ final class TimelineInteractionRegressionTests: XCTestCase {
     func testTimelineClipMoveClampsBeforeZero() {
         let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 12, durationFrames: 20)
         XCTAssertEqual(TimelineEngine.move(clip, to: -30).startFrame, 0)
+    }
+
+    func testPreviewFrameFreshnessAllowsBoundedLateFrames() {
+        XCTAssertTrue(TimelineEngine.isPreviewFrameFresh(renderedFrame: 56, playheadFrame: 60, frameRate: 60))
+        XCTAssertFalse(TimelineEngine.isPreviewFrameFresh(renderedFrame: 55, playheadFrame: 60, frameRate: 60))
+        XCTAssertTrue(TimelineEngine.isPreviewFrameFresh(renderedFrame: 58, playheadFrame: 60, frameRate: 30))
+        XCTAssertFalse(TimelineEngine.isPreviewFrameFresh(renderedFrame: 61, playheadFrame: 60, frameRate: 60))
+    }
+}
+
+
+@MainActor
+final class PlaybackCacheCoverageRegressionTests: XCTestCase {
+    func testMemoryOnlyCompositionFramesAppearInMemoryCoverage() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.green.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        await cache.cachePrecompositionFrame(
+            image,
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            frame: 12,
+            cacheVariant: "playback-memory",
+            persistToDisk: false
+        )
+        let ranges = await cache.cacheCoverage(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            frameCount: 30,
+            cacheVariant: "playback-memory",
+            includeDisk: false
+        )
+        XCTAssertEqual(ranges.first?.startFrame, 12)
+        XCTAssertEqual(ranges.first?.endFrame, 13)
+        XCTAssertEqual(ranges.first?.level, .memory)
+        cache.close(projectID: projectID)
     }
 }
