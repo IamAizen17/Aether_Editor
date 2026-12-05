@@ -98,7 +98,9 @@ The preview resolves the exact playhead frame first. During playback it performs
 CompositionExportService renders every output frame through TimelineFrameCompositor and writes H.264 MP4 using AVAssetWriter and a pixel-buffer adaptor. Export settings validate even dimensions, frame rate and bitrate; recommended bitrates scale by output resolution. Export rendering propagates its output scale through nested compositions and AVAssetImageGenerator, and resolution is included in nested-frame cache variants. The service reports progress, supports cancellation and removes partial files on failure. When scheduled audio segments exist, TimelineAudioMixer builds the multi-track gain/fade mix, exports an intermediate M4A and muxes it into the MP4. Audio-free compositions retain the video-only file.
 
 
-The editor's export sheet exposes Original, 480p, 720p, 1080p, 1440p and 2160p long-edge presets, 24/30/60/120 FPS plus the composition's current rate, and four bitrate quality levels. Completed MP4 files can be shared or saved through Photos add-only authorization. The sheet cancels an active export when dismissed.
+The editor's Render sheet exposes Original, 480p, 720p, 1080p, 1440p and 2160p long-edge presets, 24/30/60/120 FPS plus the composition's current rate, and four bitrate quality levels. It estimates output size, displays available storage and derives remaining time from render progress. Completed MP4 files can be shared or saved through Photos add-only authorization. The sheet cancels a direct render when dismissed.
+
+RenderQueueService persists job snapshots in Application Support, executes jobs sequentially, supports queued/rendering/done/failed/cancelled states, reordering, pause-after-current, cancellation and retry, and recovers interrupted jobs by removing partial output and requeueing them. Completed output remains shareable from the queue. Rendering is not guaranteed to continue while the app is suspended or terminated.
 
 
 ## Animated package parameters
