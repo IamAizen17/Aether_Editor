@@ -416,9 +416,16 @@ final class TimelineFrameCompositor {
     func reloadInstalledEffectPackages() {
         packageCacheLock.lock()
         compiledPackages = nil
+        bundledPackagesForCache = nil
         packageCacheLock.unlock()
+        Self.signatureLock.lock()
+        Self.signatureCache.removeAll(keepingCapacity: true)
+        Self.signatureLock.unlock()
+        effectTemporalFrameCache.removeAll()
         effectRenderer.reloadBundledEffectPackages()
     }
+
+
 
     private func coreImage(from image: UIImage) -> CIImage? {
         if let converted = CIImage(image: image) { return converted }
@@ -797,16 +804,7 @@ final class TimelineFrameCompositor {
         previewQualityController.reduceForMemoryPressure()
     }
 
-    func reloadInstalledEffectPackages() {
-        packageCacheLock.lock()
-        compiledPackages = nil
-        bundledPackagesForCache = nil
-        packageCacheLock.unlock()
-        Self.signatureLock.lock()
-        Self.signatureCache.removeAll(keepingCapacity: true)
-        Self.signatureLock.unlock()
-        effectRenderer.reloadBundledEffectPackages()
-    }
+
 
     func cancelActiveRender() {
         requestCoordinator.cancel()
