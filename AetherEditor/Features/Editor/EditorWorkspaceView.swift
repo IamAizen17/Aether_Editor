@@ -2788,10 +2788,8 @@ struct EditorWorkspaceView: View {
                 splitAsset.originalName = "\(sourceAsset.originalName) Split"
                 project.media.append(splitAsset)
             }
-            let splitClips = project.compositions[compositionIndex].layers
-                .first(where: { $0.id == splitLayerID })?.clips ?? []
             if compositionID == project.rootCompositionID {
-                project.clips.append(contentsOf: splitClips)
+                project.clips = project.compositions[compositionIndex].layers.flatMap(\\.clips)
             }
             selectedAssetID = splitLayerID
             selectedAssetIDs = [splitLayerID]
