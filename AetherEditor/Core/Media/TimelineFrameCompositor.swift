@@ -472,6 +472,20 @@ final class TimelineFrameCompositor {
         return created
     }
 
+    var pooledMetalTextureBytes: Int {
+        effectRenderer.pooledTextureBytes
+    }
+
+    func updateMemoryBudget(metalPoolBytes: Int) {
+        effectRenderer.updateMemoryBudget(maximumPooledBytes: metalPoolBytes)
+    }
+
+    func reduceForMemoryPressure(metalPoolBytes: Int) {
+        rasterLayerCache.totalCostLimit = max(4 * 1_024 * 1_024, metalPoolBytes)
+        effectRenderer.updateMemoryBudget(maximumPooledBytes: metalPoolBytes)
+        previewQualityController.reduceForMemoryPressure()
+    }
+
     func cancelActiveRender() {
         requestCoordinator.cancel()
         generatorLock.lock()
