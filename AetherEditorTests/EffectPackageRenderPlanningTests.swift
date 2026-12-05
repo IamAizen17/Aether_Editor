@@ -8,7 +8,8 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
         outputExpansion: Int = 0,
         temporalOffsets: [Int] = [],
         layerInputs: [EffectPackageLayerInput] = [],
-        typedParameters: [EffectPackageTypedParameter] = []
+        typedParameters: [EffectPackageTypedParameter] = [],
+        requiresFullFrame: Bool = false
     ) -> EffectPackageManifest {
         EffectPackageManifest(
             schemaVersion: 1,
@@ -27,7 +28,8 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
                 inputPadding: inputPadding,
                 outputExpansion: outputExpansion,
                 temporalFrameOffsets: temporalOffsets,
-                layerInputs: layerInputs
+                layerInputs: layerInputs,
+                requiresFullFrame: requiresFullFrame
             )
         )
     }
