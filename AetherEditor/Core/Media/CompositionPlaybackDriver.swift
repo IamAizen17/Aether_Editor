@@ -37,6 +37,11 @@ final class CompositionPlaybackDriver: NSObject {
         clock.play(at: CACurrentMediaTime())
         state.isPlaying = true
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(
+            minimum: 24,
+            maximum: 60,
+            preferred: Float(min(max(clock.frameRate, 24), 60))
+        )
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
