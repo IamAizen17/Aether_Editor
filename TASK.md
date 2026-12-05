@@ -371,6 +371,10 @@ User-requested acceptance criteria, in priority order:
 - [x] Memoize effect-stack signatures by composition revision.
 - [x] Use BGRA8Unorm for preview Metal textures and RGBA16Float for final/export, preserving conservative low-memory limits.
 - [x] Serialize AVAssetImageGenerator dictionary access across concurrent render/cancel/release and separate exact/realtime generator identities.
+- [x] Correct track-matte precomposition ordering so the matte remains in the parent composition and the fill is nested.
+- [x] Fix async Metal package pipeline cache-key interpolation so each package version and shader digest resolves to its own pipeline.
+- [x] Move media-frame cache pruning and full cache deletion off the main actor.
+- [x] Serialize debounced project writes and background flushes so an older in-flight write cannot overwrite the latest snapshot.
 - [ ] Run and pass the complete iOS Simulator suite on the final preview-pipeline commit.
 - [ ] Capture Instruments signpost traces and compare per-frame render/cache costs on physical iPhone X/A11 hardware and a newer iPhone.
 - [ ] Validate image orientation, transform/matte/blend parity and memory behavior on representative projects.
@@ -384,6 +388,7 @@ User-requested acceptance criteria, in priority order:
 - [x] Move the asynchronous save path's JSON encoding and atomic write off the main actor; add rotating .json.bak recovery.
 - [x] Reduce duplicate package-export buffers with file-backed media entries while preserving the v2 package schema and compression/checksum behavior. The final payload remains memory-resident.
 - [x] Fix partial media-copy rollback in project merge.
-- [ ] Audit compositor synchronization, preview-cache I/O and decoded-project semantic validation.
+- [x] Audit compositor synchronization and preview-cache I/O; serialize generator access and move cache file maintenance off the main actor.
+- [ ] Add semantic validation for decoded project manifests and package payloads before accepting their model graph.
 - [x] Align implementation and limitation documentation.
 - [ ] Run and wait for the iOS Simulator workflow after the full implementation batch.

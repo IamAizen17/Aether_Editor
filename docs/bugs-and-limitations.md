@@ -4,7 +4,7 @@ This document reflects the current `test-flight` implementation and distinguishe
 
 ## Project storage and packages
 
-- Project manifests use a versioned JSON wrapper, migrate legacy unwrapped manifests and quarantine unreadable manifests. Editing autosaves are debounced, and editor background/close paths flush pending snapshots through a utility task.
+- Project manifests use a versioned JSON wrapper, migrate legacy unwrapped manifests and quarantine unreadable manifests. Editing autosaves are debounced, and editor background/close paths flush pending snapshots through a utility task. Pending flushes wait for active writes and serialize newer snapshots after older writes to prevent stale-manifest overwrite.
 - Background project writes preserve one rotating `.json.bak` copy. A corrupt current manifest can be restored from that backup.
 - Some less frequent repository operations, including project creation, duplication, merge and media removal, still use the synchronous repository save path. These should be migrated to the background save path.
 - The current `.aetherpjf` v2 package uses a binary property-list payload, LZFSE compression, Base64 transport encoding, a declared uncompressed size and SHA-256 corruption detection. This is reversible encoding, not encryption, authenticity or anti-tampering protection.
@@ -26,8 +26,8 @@ This document reflects the current `test-flight` implementation and distinguishe
 - Multi-track audio scheduling and AVMutableComposition/AVAudioMix playback are connected to the composition clock. Selected-source AVPlayer remains the video decode fallback; synchronized multi-track visual playback is not yet a fully real-time playback engine.
 - Reverse and held-frame video mapping are supported. Reverse/hold audio and pitch-preserving time stretch are not implemented.
 - Solo/hide preview state is transient and is not persisted. Adjustment-layer solo semantics remain incomplete.
-- The compositor's mutable AVAssetImageGenerator dictionary and access-order list are not yet fully serialized across concurrent render, cancellation and resource-release operations. This remains a concurrency hardening item.
-- Preview-frame and media-frame disk decoding, JPEG encoding/writes, and precomposition cache directory maintenance now run in detached tasks. Cache metadata and NSCache mutations remain main-actor-owned. The SwiftUI preview consumes coalesced @State image results, so its computed property does not synchronously decode or scan the disk.
+- AVAssetImageGenerator instances and their access-order list are protected by a dedicated lock across lookup, cancellation and resource release. The remaining physical-device concurrency and memory-pressure validation is outstanding.
+- Preview-frame and media-frame disk decoding, JPEG encoding/writes, media-frame pruning, full cache deletion and precomposition cache directory maintenance run in detached tasks. Cache metadata and NSCache mutations remain main-actor-owned. The SwiftUI preview consumes coalesced @State image results, so its computed property does not synchronously decode or scan the disk.
 - The compositor still rasterizes shape/text sources and optional border strokes with UIKit. Transform, opacity, shadow, matte and blend composition use CIImage operations, followed by one final CGImage materialization per frame.
 - Package effects in each layer stack share one Metal command buffer and use a completion handler with an async continuation. The preview render task suspends while the GPU finishes instead of blocking its executor thread.
 - AVAssetImageGenerator uses one source-frame tolerance for real-time playback/prefetch and exact zero tolerance for paused/scrubbed frames and export.
