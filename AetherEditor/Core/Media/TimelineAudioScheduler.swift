@@ -177,6 +177,9 @@ enum TimelineAudioScheduler {
                     inheritedMute: isMuted,
                     inheritedFadeInEndTime: combinedFadeInEnd,
                     inheritedFadeOutStartTime: combinedFadeOutStart,
+                    soloLayerID: soloLayerID,
+                    hiddenLayerID: hiddenLayerID,
+                    isWithinSoloScope: childSoloScope,
                     ancestors: &ancestors,
                     into: &result
                 )
