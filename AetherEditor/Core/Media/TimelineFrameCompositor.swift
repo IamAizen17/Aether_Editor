@@ -477,12 +477,13 @@ final class TimelineFrameCompositor {
     }
 
     func updateMemoryBudget(metalPoolBytes: Int) {
+        let budget = max(4 * 1_024 * 1_024, metalPoolBytes)
+        rasterLayerCache.totalCostLimit = budget
         effectRenderer.updateMemoryBudget(maximumPooledBytes: metalPoolBytes)
     }
 
     func reduceForMemoryPressure(metalPoolBytes: Int) {
-        rasterLayerCache.totalCostLimit = max(4 * 1_024 * 1_024, metalPoolBytes)
-        effectRenderer.updateMemoryBudget(maximumPooledBytes: metalPoolBytes)
+        updateMemoryBudget(metalPoolBytes: metalPoolBytes)
         previewQualityController.reduceForMemoryPressure()
     }
 
@@ -502,6 +503,7 @@ final class TimelineFrameCompositor {
         generatorAccessOrder.removeAll()
         generatorLock.unlock()
         context.clearCaches()
+        rasterLayerCache.removeAllObjects()
         effectRenderer.releaseResources()
         previewQualityController.reduceForMemoryPressure()
     }
