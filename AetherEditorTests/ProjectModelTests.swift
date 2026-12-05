@@ -2628,3 +2628,80 @@ final class PlaybackCacheCoverageRegressionTests: XCTestCase {
         cache.close(projectID: projectID)
     }
 }
+
+private struct RenderQueueSnapshotFixture: Encodable {
+    let jobs: [RenderQueueJob]
+    let isPaused: Bool
+}
+
+@MainActor
+final class RenderQueuePersistenceTests: XCTestCase {
+    func testRenderQueuePersistsJobsAndPausedState() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherRenderQueue-\\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let queueURL = root.appendingPathComponent("render-queue.json")
+        let outputDirectory = root.appendingPathComponent("renders", isDirectory: true)
+        let repository = ProjectRepository(rootDirectory: root.appendingPathComponent("projects", isDirectory: true))
+        let project = EditorProject.make(name: "Queued Project")
+        let composition = try XCTUnwrap(project.compositions.first)
+        let settings = CompositionExportSettings.recommended(for: composition)
+
+        let queue = RenderQueueService(
+            repository: repository,
+            queueFileURL: queueURL,
+            outputDirectory: outputDirectory,
+            automaticallyStarts: false
+        )
+        let jobID = try queue.enqueue(project: project, compositionID: composition.id, settings: settings)
+        queue.pauseAfterCurrentRender()
+
+        let restored = RenderQueueService(
+            repository: repository,
+            queueFileURL: queueURL,
+            outputDirectory: outputDirectory,
+            automaticallyStarts: false
+        )
+        XCTAssertEqual(restored.jobs.map(\\.id), [jobID])
+        XCTAssertEqual(restored.jobs.first?.state, .queued)
+        XCTAssertTrue(restored.isPaused)
+        XCTAssertEqual(restored.jobs.first?.project.name, "Queued Project")
+    }
+
+    func testInterruptedRenderIsRequeuedAndPartialOutputRemoved() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherRenderRecovery-\\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let queueURL = root.appendingPathComponent("render-queue.json")
+        let outputURL = root.appendingPathComponent("partial.mp4")
+        try Data([1, 2, 3]).write(to: outputURL)
+        let project = EditorProject.make(name: "Interrupted")
+        let composition = try XCTUnwrap(project.compositions.first)
+        let job = RenderQueueJob(
+            id: UUID(),
+            name: project.name,
+            project: project,
+            compositionID: composition.id,
+            settings: .recommended(for: composition),
+            outputURL: outputURL,
+            createdAt: Date(),
+            state: .rendering,
+            progress: 0.6,
+            errorMessage: nil,
+            startedAt: Date(),
+            finishedAt: nil
+        )
+        let fixture = RenderQueueSnapshotFixture(jobs: [job], isPaused: false)
+        try JSONEncoder().encode(fixture).write(to: queueURL)
+
+        let restored = RenderQueueService(
+            queueFileURL: queueURL,
+            outputDirectory: root.appendingPathComponent("renders", isDirectory: true),
+            automaticallyStarts: false
+        )
+        XCTAssertEqual(restored.jobs.first?.state, .queued)
+        XCTAssertEqual(restored.jobs.first?.progress, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outputURL.path))
+    }
+}
+
