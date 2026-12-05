@@ -33,9 +33,16 @@ final class DecodedFrameCache: ObservableObject {
     }
 
     func insert(_ pixelBuffer: CVPixelBuffer, for frame: Int) {
+        pruneEvictedFrames()
         let key = NSNumber(value: max(frame, 0))
         let cost = CVPixelBufferGetDataSize(pixelBuffer)
         frames.setObject(PixelBufferReference(pixelBuffer), forKey: key, cost: cost)
+        guard frames.object(forKey: key) != nil else {
+            frameCosts.removeValue(forKey: key.intValue)
+            frameAccessOrder.removeAll { $0 == key.intValue }
+            latestFrameIndex = mostRecentResidentFrame()
+            return
+        }
         frameCosts[key.intValue] = cost
         touchFrame(key.intValue)
         latestFrameIndex = key.intValue
@@ -43,7 +50,10 @@ final class DecodedFrameCache: ObservableObject {
 
     func pixelBuffer(for frame: Int) -> CVPixelBuffer? {
         let index = max(frame, 0)
-        guard let value = frames.object(forKey: NSNumber(value: index))?.value else { return nil }
+        guard let value = frames.object(forKey: NSNumber(value: index))?.value else {
+            pruneEvictedFrames()
+            return nil
+        }
         touchFrame(index)
         return value
     }
@@ -55,6 +65,7 @@ final class DecodedFrameCache: ObservableObject {
     }
 
     func trimMemory(to bytes: Int) {
+        pruneEvictedFrames()
         let budget = max(bytes, 0)
         frames.totalCostLimit = max(budget, 1)
         while memoryCostBytes > budget, !frameAccessOrder.isEmpty {
@@ -63,7 +74,7 @@ final class DecodedFrameCache: ObservableObject {
             frameCosts.removeValue(forKey: oldest)
         }
         if let latestFrameIndex, frames.object(forKey: NSNumber(value: latestFrameIndex)) == nil {
-            self.latestFrameIndex = frameAccessOrder.last
+            self.latestFrameIndex = mostRecentResidentFrame()
         }
     }
 
@@ -72,6 +83,25 @@ final class DecodedFrameCache: ObservableObject {
         frameCosts.removeAll()
         frameAccessOrder.removeAll()
         latestFrameIndex = nil
+    }
+
+    private func pruneEvictedFrames() {
+        let staleFrames = frameCosts.keys.filter {
+            frames.object(forKey: NSNumber(value: $0)) == nil
+        }
+        for frame in staleFrames {
+            frameCosts.removeValue(forKey: frame)
+            frameAccessOrder.removeAll { $0 == frame }
+        }
+        if let latestFrameIndex, frames.object(forKey: NSNumber(value: latestFrameIndex)) == nil {
+            self.latestFrameIndex = mostRecentResidentFrame()
+        }
+    }
+
+    private func mostRecentResidentFrame() -> Int? {
+        frameAccessOrder.reversed().first {
+            frames.object(forKey: NSNumber(value: $0)) != nil
+        }
     }
 
     private func touchFrame(_ frame: Int) {
