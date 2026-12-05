@@ -623,7 +623,7 @@ final class TimelineFrameCompositor {
                 let renderSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
                 let cachedSourceFrame: UIImage?
                 if isRealTimePlayback {
-                    cachedSourceFrame = cache.cachedMediaFrame(
+                    cachedSourceFrame = await cache.cachedMediaFrame(
                         projectID: project.id,
                         mediaID: mediaID,
                         sourceFrame: sourceFrame,
