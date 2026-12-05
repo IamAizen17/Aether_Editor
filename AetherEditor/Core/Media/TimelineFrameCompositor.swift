@@ -52,7 +52,7 @@ final class TimelineFrameCompositor {
         defer {
             os_signpost(.end, log: Self.performanceLog, name: "TimelineFrameCompositor.preRender", signpostID: signpostID)
         }
-        let durationFrames = max(composition.durationFrames, 0)
+        let durationFrames = TimelineEngine.timelineDurationFrames(for: composition)
         guard durationFrames > 0 else { return }
         let maximumFrame = durationFrames - 1
         let start = min(max(startFrame, 0), maximumFrame)
@@ -178,7 +178,7 @@ final class TimelineFrameCompositor {
         }
 
         let renderStartedAt = ProcessInfo.processInfo.systemUptime
-        guard depth < 8, frame >= 0, frame < composition.durationFrames else { return nil }
+        guard depth < 8, frame >= 0, frame < TimelineEngine.timelineDurationFrames(for: composition) else { return nil }
         let previewDimension = previewDimension(for: project.previewSettings.quality)
         let previewScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
