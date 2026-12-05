@@ -47,12 +47,15 @@ struct TimelinePanel: View {
     var onScrub: (Double) -> Void
     var onMoveClip: (UUID, Int, Bool) -> Void
     var onTrimClip: (UUID, TimelineTrimEdge, Int) -> Void
+    var onReorderLayer: (UUID, UUID) -> Void
 
     @State private var panStartTime: Double?
     @State private var rulerStartTime: Double?
     @State private var draggingClipID: UUID?
     @State private var clipDragStartFrame: Int?
     @State private var clipDragTranslation: CGFloat = 0
+    @State private var draggingLayerID: UUID?
+    @State private var layerDragTranslation: CGFloat = 0
     @State private var draggingTrimClipID: UUID?
     @State private var draggingTrimEdge: TimelineTrimEdge?
     @State private var trimTranslation: CGFloat = 0
@@ -324,6 +327,25 @@ struct TimelinePanel: View {
                             .foregroundStyle(isPrimary ? AetherTheme.accent : AetherTheme.secondaryText)
                     }
                     Spacer(minLength: 0)
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(AetherTheme.secondaryText.opacity(0.75))
+                        .frame(width: 16, height: 28)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 2)
+                                .onChanged { value in
+                                    draggingLayerID = asset.id
+                                    layerDragTranslation = value.translation.height
+                                }
+                                .onEnded { value in
+                                    if let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
+                                        onReorderLayer(asset.id, targetID)
+                                    }
+                                    draggingLayerID = nil
+                                    layerDragTranslation = 0
+                                }
+                        )
                 }
                 .padding(.horizontal, 5)
                 .frame(width: labelWidth, height: 42)
@@ -358,7 +380,10 @@ struct TimelinePanel: View {
                     let startSeconds = TimelineTimebase.seconds(for: clip.startFrame, frameRate: fps)
                     let durationSeconds = Double(clip.durationFrames) / Double(fps)
                     let clipWidth = max(CGFloat(durationSeconds) * layout.pointsPerSecond, 10)
-                    let clipOffset = layout.x(forSeconds: startSeconds) + (draggingClipID == clip.id ? clipDragTranslation : 0)
+                    let clipOffset = max(
+                        layout.x(forSeconds: startSeconds) + (draggingClipID == clip.id ? clipDragTranslation : 0),
+                        layout.x(forFrame: 0, frameRate: fps)
+                    )
                     let trimming = draggingTrimClipID == clip.id
                     let leadingDelta = trimming && draggingTrimEdge == .leading ? trimTranslation : 0
                     let trailingDelta = trimming && draggingTrimEdge == .trailing ? trimTranslation : 0
@@ -403,13 +428,18 @@ struct TimelinePanel: View {
                     .overlay(alignment: .trailing) {
                         trimHandle(clip: clip, edge: .trailing, layout: layout)
                     }
-                    .offset(x: visibleOffset, y: 4)
+                    .offset(x: max(visibleOffset, layout.x(forFrame: 0, frameRate: fps)), y: 4 + (draggingLayerID == asset.id ? layerDragTranslation : 0))
                     .contentShape(Rectangle())
                     .onTapGesture { selectLayer(asset.id) }
                     .gesture(
                         DragGesture(minimumDistance: 5)
                             .onChanged { value in
                                 guard !isSelectedLayerLocked, draggingTrimClipID == nil else { return }
+                                if abs(value.translation.height) > abs(value.translation.width) {
+                                    draggingLayerID = asset.id
+                                    layerDragTranslation = value.translation.height
+                                    return
+                                }
                                 if draggingClipID != clip.id {
                                     draggingClipID = clip.id
                                     clipDragStartFrame = clip.startFrame
@@ -417,6 +447,14 @@ struct TimelinePanel: View {
                                 clipDragTranslation = value.translation.width
                             }
                             .onEnded { value in
+                                if abs(value.translation.height) > abs(value.translation.width) {
+                                    if let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
+                                        onReorderLayer(asset.id, targetID)
+                                    }
+                                    draggingLayerID = nil
+                                    layerDragTranslation = 0
+                                    return
+                                }
                                 guard let origin = clipDragStartFrame else {
                                     draggingClipID = nil
                                     clipDragTranslation = 0
@@ -424,7 +462,7 @@ struct TimelinePanel: View {
                                 }
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
                                 let candidates = markers.map(\.frame) + self.clips.filter { $0.id != clip.id }.flatMap { [$0.startFrame, $0.endFrame] }
-                                let target = TimelineEngine.snappedFrame(max(origin + delta, 0), candidates: candidates, tolerance: max(fps / 8, 1))
+                                let target = max(TimelineEngine.snappedFrame(max(origin + delta, 0), candidates: candidates, tolerance: max(fps / 8, 1)), 0)
                                 onMoveClip(clip.id, target, true)
                                 draggingClipID = nil
                                 clipDragStartFrame = nil
@@ -453,6 +491,15 @@ struct TimelinePanel: View {
             .clipped()
         }
         .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+        .offset(y: draggingLayerID == asset.id ? layerDragTranslation : 0)
+    }
+
+    private func reorderTargetID(for asset: MediaAsset, translationY: CGFloat) -> UUID? {
+        let group = orderedMedia.filter { ($0.kind == .audio) == (asset.kind == .audio) }
+        guard let currentIndex = group.firstIndex(where: { $0.id == asset.id }), !group.isEmpty else { return nil }
+        let rowDelta = Int((translationY / 42).rounded())
+        let targetIndex = min(max(currentIndex + rowDelta, 0), group.count - 1)
+        return group[targetIndex].id
     }
 
     private func trimHandle(
