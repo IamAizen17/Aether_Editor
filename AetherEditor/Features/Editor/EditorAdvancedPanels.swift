@@ -132,12 +132,14 @@ struct CompositionExportPanel: View {
         project: EditorProject,
         composition: TimelineComposition,
         repository: ProjectRepository,
-        service: CompositionExportService
+        service: CompositionExportService,
+        queueService: RenderQueueService
     ) {
         self.project = project
         self.composition = composition
         self.repository = repository
         self.service = service
+        _queueService = ObservedObject(wrappedValue: queueService)
         _selectedFrameRate = State(initialValue: composition.frameRate)
     }
 
