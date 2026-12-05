@@ -19,6 +19,8 @@ final class TimelineFrameCompositor {
     private let maximumGeneratorCount = 6
     private let effectRenderer = MetalEffectRenderer()
     private let previewQualityController = PreviewQualityController()
+    private let previewScaleLock = NSLock()
+    private var lastPreviewScale: (projectID: UUID, compositionID: UUID, revision: Int, quality: String, soloLayerID: UUID?, hiddenLayerID: UUID?, scale: CGFloat)?
     private let context: CIContext = {
         let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
         return CIContext(options: [.cacheIntermediates: !lowMemoryDevice])
@@ -59,6 +61,7 @@ final class TimelineFrameCompositor {
         guard start < end else { return }
         let dimension = previewDimension(for: project.previewSettings.quality)
         let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+        rememberPreviewScale(scale, for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         let requestID = beginRequest(
             projectID: project.id,
             composition: composition,
@@ -449,14 +452,40 @@ final class TimelineFrameCompositor {
             effectStackRevision: Self.effectStackSignature(for: composition) + (soloLayerID.map { ":solo:\($0.uuidString)" } ?? "") + (hiddenLayerID.map { ":hidden:\($0.uuidString)" } ?? "")))
     }
 
+    func previewRenderScale(
+        for composition: TimelineComposition,
+        project: EditorProject,
+        soloLayerID: UUID? = nil,
+        hiddenLayerID: UUID? = nil
+    ) -> CGFloat {
+        previewScaleLock.lock()
+        let cachedScale = lastPreviewScale.flatMap { cached -> CGFloat? in
+            guard cached.projectID == project.id,
+                  cached.compositionID == composition.id,
+                  cached.revision == composition.revision,
+                  cached.quality == project.previewSettings.quality,
+                  cached.soloLayerID == soloLayerID,
+                  cached.hiddenLayerID == hiddenLayerID else { return nil }
+            return cached.scale
+        }
+        previewScaleLock.unlock()
+        if let cachedScale { return cachedScale }
+        let dimension = previewDimension(for: project.previewSettings.quality)
+        return min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+    }
+
     func activeCacheVariant(
         for composition: TimelineComposition,
         project: EditorProject,
         soloLayerID: UUID? = nil,
         hiddenLayerID: UUID? = nil
     ) -> String {
-        let dimension = previewDimension(for: project.previewSettings.quality)
-        let scale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+        let scale = previewRenderScale(
+            for: composition,
+            project: project,
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID
+        )
         return Self.cacheVariant(
             for: composition,
             project: project,
@@ -464,6 +493,26 @@ final class TimelineFrameCompositor {
             soloLayerID: soloLayerID,
             hiddenLayerID: hiddenLayerID
         )
+    }
+
+    private func rememberPreviewScale(
+        _ scale: CGFloat,
+        for composition: TimelineComposition,
+        project: EditorProject,
+        soloLayerID: UUID?,
+        hiddenLayerID: UUID?
+    ) {
+        previewScaleLock.lock()
+        lastPreviewScale = (
+            project.id,
+            composition.id,
+            composition.revision,
+            project.previewSettings.quality,
+            soloLayerID,
+            hiddenLayerID,
+            scale
+        )
+        previewScaleLock.unlock()
     }
 
     static func cacheVariant(for composition: TimelineComposition, project: EditorProject, renderScaleOverride: CGFloat? = nil, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> String {
