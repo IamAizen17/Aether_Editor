@@ -488,7 +488,7 @@ User-requested acceptance criteria, in priority order:
 - [x] Make composition playback independent of selected-layer AVPlayer availability; enable the transport when a composition is active.
 - [x] Render the requested composition frame on cache miss, coalesce to the latest requested frame and reject stale render publications.
 - [x] Pre-cache a bounded frame window around the playhead and use the compositor's actual adaptive render scale for cache lookup and coverage.
-- [x] Publish frames to memory before asynchronous disk persistence; skip disk writes for transient playback frames.
+- [x] Publish source and composition frames to memory before asynchronous disk persistence; use memory-only source lookups and skip disk writes for transient playback frames.
 - [x] Reorder timeline layers vertically from a dedicated drag handle and clip body, preserving compositor track order and audio/visual grouping.
 - [x] Clamp live clip drag preview and committed positions to frame zero; retain snapping to markers and clip edges.
 - [x] Derive timeline extent from composition duration and the maximum layer/clip end frame.
