@@ -354,7 +354,7 @@ final class TimelineFrameCompositor {
                 renderDuration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
                 frameRate: composition.frameRate
             )
-            let nextDimension = previewDimension(for: project.previewSettings.quality)
+            let nextDimension = self.previewDimension(for: project.previewSettings.quality)
             let nextScale = min(1, nextDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
             rememberPreviewScale(nextScale, for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         }
