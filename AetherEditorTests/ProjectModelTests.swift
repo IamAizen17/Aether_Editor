@@ -1363,6 +1363,43 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         cache.close(projectID: projectID)
     }
 
+    func testTransientPlaybackFrameIsImmediatelyAvailableInMemory() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.green.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+
+        await cache.cachePrecompositionFrame(
+            image,
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 3,
+            frame: 12,
+            cacheVariant: "playback-memory",
+            persistToDisk: false
+        )
+
+        XCTAssertNotNil(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 3,
+            frame: 12,
+            cacheVariant: "playback-memory"
+        ))
+        let coverage = await cache.cacheCoverage(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 3,
+            frameCount: 20,
+            cacheVariant: "playback-memory"
+        )
+        XCTAssertTrue(coverage.contains { $0.level == .memory && $0.startFrame == 12 && $0.endFrame == 13 })
+        cache.close(projectID: projectID)
+    }
+
     func testPrecompositionFramesAreIsolatedByOutputVariant() async {
         let cache = PreviewFrameCache()
         let projectID = UUID()
@@ -1398,6 +1435,16 @@ final class CompositionPlaybackClockTests: XCTestCase {
         clock.play(at: 100)
         XCTAssertEqual(clock.frame(at: 100.5), 15)
         XCTAssertEqual(clock.frame(at: 101), 30)
+    }
+
+    @MainActor
+    func testPlaybackDriverRunsWithoutASelectedSourcePlayer() {
+        let driver = CompositionPlaybackDriver()
+        driver.configure(frameRate: 60, durationFrames: 120, initialFrame: 0, loopEnabled: false)
+        driver.play()
+        XCTAssertTrue(driver.isPlaying)
+        driver.pause()
+        XCTAssertFalse(driver.isPlaying)
     }
 
     func testClockPauseAndSeekPreserveFrameAlignment() {
