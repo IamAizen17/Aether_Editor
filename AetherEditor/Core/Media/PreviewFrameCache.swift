@@ -549,8 +549,10 @@ final class PreviewFrameCache: ObservableObject {
 
     func clearAll() async {
         cancelPrefetch()
-        for entry in diskWriteTasks.values { entry.task.cancel() }
+        let pendingWrites = diskWriteTasks.values.map(\.task)
+        for task in pendingWrites { task.cancel() }
         diskWriteTasks.removeAll()
+        for task in pendingWrites { _ = await task.value }
         clearMemory()
         cachedFrameCount = 0
         guard let root = try? fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
