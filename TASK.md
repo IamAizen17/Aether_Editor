@@ -642,3 +642,14 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Add a remove-empty-gaps engine that preserves source in-points, durations and existing overlaps.
 - [x] Add Editing and Import project-settings tabs; proxy controls now live under Import.
 - [ ] Verify these gestures and settings on iPhone and iPad hardware.
+
+## Proactive memory management
+
+- [ ] Verify DispatchSource warning/critical delivery and iOS memory-warning coexistence in Simulator and on-device.
+- [ ] Verify live available-memory budget recalculation preserves physical-memory fallback tiers and reduces PreviewFrameCache, DecodedFrameCache and MetalTexturePool limits.
+- [ ] Verify warning pressure performs bounded LRU trimming and one-tier preview-quality reduction without invoking the full teardown.
+- [ ] Verify critical pressure and didReceiveMemoryWarningNotification preserve the existing cancel/releaseResources/videoFrameDecoder.cancelAll teardown chain.
+- [ ] Verify Settings reports preview-frame, decoded-frame and pooled-Metal occupancy and both manual purge actions preserve project files and imported media.
+- [ ] Verify export trims the active editor caches before allocating export resources and restores the current live budgets after success, failure and cancellation.
+- [ ] Add regression coverage for cache cost accounting, budget updates, purge behavior and export restoration.
+- [ ] Profile memory headroom, peak export memory and pressure recovery on iPhone X/A11-class and iPhone 11 hardware.
