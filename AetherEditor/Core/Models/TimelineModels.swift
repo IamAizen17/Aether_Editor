@@ -866,17 +866,18 @@ enum TimelineEngine {
 
         var updatedSource = sourceLayer
         updatedSource.clips[clipIndex] = leftClip
-        let sourceStart = updatedSource.clips.map(\\.startFrame).min() ?? leftClip.startFrame
-        let sourceEnd = updatedSource.clips.map(\\.endFrame).max() ?? leftClip.endFrame
+        let sourceStart = updatedSource.clips.map(\.startFrame).min() ?? leftClip.startFrame
+        let sourceEnd = updatedSource.clips.map(\.endFrame).max() ?? leftClip.endFrame
         updatedSource.startFrame = sourceStart
         updatedSource.durationFrames = max(sourceEnd - sourceStart, 1)
 
         let newTrackIndex = sourceLayer.trackIndex + 1
         for index in composition.layers.indices where index != sourceIndex && composition.layers[index].trackIndex >= newTrackIndex {
-            composition.layers[index].trackIndex += 1
+            let shiftedTrackIndex = composition.layers[index].trackIndex + 1
+            composition.layers[index].trackIndex = shiftedTrackIndex
             composition.layers[index].clips = composition.layers[index].clips.map { clip in
                 var updated = clip
-                updated.trackIndex = composition.layers[index].trackIndex
+                updated.trackIndex = shiftedTrackIndex
                 return updated
             }
         }
