@@ -328,30 +328,9 @@ struct TimelinePanel: View {
                             .foregroundStyle(isPrimary ? AetherTheme.accent : AetherTheme.secondaryText)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(AetherTheme.secondaryText.opacity(0.75))
-                        .frame(width: 16, height: 28)
-                        .contentShape(Rectangle())
-                        .highPriorityGesture(
-                            DragGesture(minimumDistance: 2)
-                                .onChanged { value in
-                                    guard !isSelectedLayerLocked else { return }
-                                    draggingLayerID = asset.id
-                                    layerDragTranslation = value.translation.height
-                                }
-                                .onEnded { value in
-                                    if !isSelectedLayerLocked,
-                                       let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
-                                        onReorderLayer(asset.id, targetID)
-                                    }
-                                    draggingLayerID = nil
-                                    layerDragTranslation = 0
-                                }
-                        )
                 }
                 .padding(.horizontal, 5)
-                .frame(width: labelWidth, height: 42)
+                .frame(width: labelWidth - 16, height: 42)
                 .background(isPrimary ? AetherTheme.elevated.opacity(0.95) : (selected ? AetherTheme.elevated : AetherTheme.surface))
                 .overlay(alignment: .leading) {
                     if isPrimary {
@@ -368,6 +347,31 @@ struct TimelinePanel: View {
                     selectedAssetID = asset.id
                 } label: { Label("Select Multiple", systemImage: "checkmark.circle.badge.plus") }
             }
+
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(AetherTheme.secondaryText.opacity(0.75))
+                .frame(width: 16, height: 42)
+                .background(isPrimary ? AetherTheme.elevated.opacity(0.95) : (selected ? AetherTheme.elevated : AetherTheme.surface))
+                .contentShape(Rectangle())
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 2)
+                        .onChanged { value in
+                            guard !isSelectedLayerLocked else { return }
+                            draggingLayerID = asset.id
+                            layerDragTranslation = value.translation.height
+                        }
+                        .onEnded { value in
+                            if !isSelectedLayerLocked,
+                               let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
+                                onReorderLayer(asset.id, targetID)
+                            }
+                            draggingLayerID = nil
+                            layerDragTranslation = 0
+                        }
+                )
+                .accessibilityLabel("Reorder layer")
+                .accessibilityHint("Drag vertically to change layer order")
 
             ZStack(alignment: .topLeading) {
                 Color.clear
