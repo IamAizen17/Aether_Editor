@@ -1479,12 +1479,20 @@ struct EffectsPanel: View {
             guard let package = installedPackages.first(where: { $0.manifest.id == effect.kind.builtInPackageID }) else {
                 return nil
             }
+            let typedParameters: [String: EffectParameterValue]?
+            if effect.kind == .radialBlur {
+                // The legacy Core Image implementation used Zoom Blur.
+                typedParameters = ["type": .enumeration("zoom")]
+            } else {
+                typedParameters = nil
+            }
             return TimelinePackageEffect(
                 id: effect.id,
                 packageID: package.manifest.id,
                 packageVersion: package.manifest.version,
                 isEnabled: effect.isEnabled,
-                parameters: effect.parameters
+                parameters: effect.parameters,
+                typedParameters: typedParameters
             )
         }
         guard migrated.count == stack.count else { return }
