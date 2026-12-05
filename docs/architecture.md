@@ -91,7 +91,7 @@ Media inspection persists the measured source duration on every clip referencing
 
 
 ## Render-stall preview fallback
-The preview resolves the exact cached composition frame first. If it is not ready, it displays the nearest earlier cached frame within a six-frame window, preserving the last valid composition image instead of switching to the selected source or a blank preview. The cache checks memory first and can recover the frame from the variant-specific disk cache. This reduces visible flicker but does not guarantee real-time playback; frame-step controls, explicit render-stall recovery and device profiling remain open.
+The preview resolves the exact playhead frame first. During playback it performs a memory-only lookup; a miss requests an exact foreground render and publishes only when the project, composition revision, preview variant and frame request remain current. When paused, it can recover the exact frame from the variant-specific disk cache. The last valid composited frame remains visible while a newer frame is rendering. Disk persistence is secondary and transient playback frames may remain memory-only.
 
 
 ## Composition export
