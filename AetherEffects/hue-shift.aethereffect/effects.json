@@ -531,7 +531,7 @@
       }
     },
     {
-      "key": "mაგენტasHue",
+      "key": "magentasHue",
       "title": "Magentas Hue",
       "type": "angle",
       "defaultValue": {
@@ -553,7 +553,7 @@
       }
     },
     {
-      "key": "mაგენტasSaturation",
+      "key": "magentasSaturation",
       "title": "Magentas Saturation",
       "type": "float",
       "defaultValue": {
@@ -575,7 +575,7 @@
       }
     },
     {
-      "key": "mაგენტasLightness",
+      "key": "magentasLightness",
       "title": "Magentas Lightness",
       "type": "float",
       "defaultValue": {
