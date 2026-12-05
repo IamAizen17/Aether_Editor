@@ -2540,6 +2540,22 @@ final class TimelineInteractionRegressionTests: XCTestCase {
         XCTAssertEqual(TimelineEngine.move(clip, to: -30).startFrame, 0)
     }
 
+    func testTimelineProjectHistoryRestoresSplitSnapshotsWithUndoAndRedo() throws {
+        let original = EditorProject.make(name: "Before Split")
+        var edited = original
+        edited.name = "After Split"
+        var history = TimelineProjectHistory()
+        history.record(original)
+
+        let undone = try XCTUnwrap(history.undo(current: edited))
+        XCTAssertEqual(undone, original)
+        XCTAssertTrue(history.canRedo)
+        let redone = try XCTUnwrap(history.redo(current: undone))
+        XCTAssertEqual(redone, edited)
+        XCTAssertTrue(history.canUndo)
+        XCTAssertFalse(history.canRedo)
+    }
+
     func testSplitClipCreatesRightSegmentOnLayerImmediatelyAboveSource() throws {
         let mediaID = UUID()
         let originalClip = TimelineClip(mediaID: mediaID, trackIndex: 2, startFrame: 10,
