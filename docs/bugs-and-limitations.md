@@ -43,7 +43,9 @@ This document reflects the current `test-flight` implementation and distinguishe
 
 - Audio extraction creates a linked audio layer and mutes the source video's audio settings to avoid duplicate playback.
 - PCM peak waveform generation and timeline display are implemented for separate audio layers. Video-layer audio does not show a waveform until extracted. Beat/transient detection and waveform zoom/detail levels remain open.
-- Composition export renders H.264 MP4 frames, mixes scheduled direct-layer audio through an intermediate M4A and muxes it into the final MP4. Nested precomposition audio flattening, background export recovery, export queue/history and physical-device performance validation remain incomplete.
+- Composition export renders H.264 MP4 frames, mixes scheduled audio through an intermediate M4A and muxes it into the final MP4. Nested precomposition audio flattening, background export recovery, persistent render queue/history and physical-device performance validation remain incomplete.
+- The Render sheet estimates output size from configured bitrates and composition duration, checks available storage, and derives a remaining-time estimate from measured progress. Estimates are approximate; the audio mix/mux tail can vary by source complexity.
+- Export frame rendering and writer append stages now emit separate RenderPerformance signposts. No physical-device Instruments profile has yet established a bottleneck or measured throughput.
 - Full-resolution export and large-project memory use have not been profiled on representative physical devices.
 - `.aep` parsing is not implemented. Layered PSD parsing is not implemented. SVG import remains limited to supported point/path data.
 - Auto Caption remains disabled until the Whisper runtime and caption-alignment pipeline are integrated.
@@ -103,6 +105,9 @@ The first simulator pass exposed two test-only failures: the cache restoration t
 
 - Preview proxy selection previously ignored requested raster size. A 960x540 proxy could be upscaled into a Full-resolution preview. Selection is now constrained to requests whose long edge is at most 960 pixels; export continues to bypass proxies.
 - Marker and keyframe positions share the ruler's frame-to-x transform. Their artwork is centered on the calculated frame coordinate rather than placing its leading edge there.
-- The export writer's pixel-buffer rasterization is an orientation boundary. An asymmetric four-corner regression fixture now checks the pixel-buffer output; the simulator result is required before this boundary is considered verified.
-- Timeline horizontal clip-body movement and trim handles already exist. Split currently creates two segments on one layer; the requested separate upper layer and undo behavior remain open.
-- The export panel still contains stale copy saying audio muxing is in development. The actual service already mixes scheduled audio to M4A and muxes it into MP4.
+- The export writer's pixel-buffer rasterization is covered by an asymmetric four-corner pixel-buffer test and an encoded-MP4 decode-back test. Simulator results are required before this boundary is considered verified; a portrait/landscape source fixture is still needed to validate preferred-track transforms end to end.
+- Timeline horizontal clip-body movement and trim handles use integer frame deltas. Leading/trailing trims now snap to nearby marker/clip boundaries and clamp to at least one frame.
+- Splitting a media clip now places its right segment on a new layer with its own media identity, retains the shared source file, and records an in-session undo/redo snapshot. Undo history is not yet persisted across application relaunch.
+- The layer-info column now supports vertical range selection with additive selection. Gesture behavior still requires physical-device review against ScrollView movement and row taps.
+- The timeline ruler draws bounded visible ticks in Canvas instead of creating a SwiftUI view per tick; the cache strip reports memory/disk frame counts.
+- The Render sheet no longer claims audio muxing is in development. A persistent, reorderable render queue remains open.
