@@ -426,3 +426,12 @@ User-requested acceptance criteria, in priority order:
 - [x] Remove confirmed unreferenced compositor/cache prefetch implementations.
 - [x] Add pixel-level golden transform regression coverage for anchor, position, rotation and scale combinations.
 - [ ] Run the iOS Simulator build/test workflow and inspect the result; capture physical-device os_signpost traces before claiming frame-time improvements.
+
+### Effects ABI v2
+- [x] Keep ABI v1 packages and scalar packing intact while adding explicit ABI v2 validation and typed parameter serialization.
+- [x] Add a 16-byte header, 32-byte typed records, path-point buffer and declared v2 dependency limits.
+- [x] Persist typed parameter values separately from legacy scalar values.
+- [ ] Complete typed parameter controls in the Effects panel.
+- [ ] Implement layer-reference texture binding, input-region/output-bounds planning and temporal frame dependencies.
+- [ ] Rebuild built-in effects with verified After Effects-compatible names, parameters and behaviors.
+- [ ] Pass the full simulator suite after the complete effects/UI migration.

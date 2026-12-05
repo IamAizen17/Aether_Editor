@@ -93,3 +93,11 @@ Place each built-in package under `AetherEffects/<package-name>.aethereffect/`. 
 Metal source is compiled at runtime on first package load, not by Xcode's default `.metal` compilation phase. This keeps each package's `aether_main` entry point isolated in its own `MTLLibrary` and avoids symbol collisions between independent effects.
 
 Manifest parameters may include `animatable: false` for values that cannot change over time. The field is optional and defaults to `true`, preserving compatibility with existing packages. Each installed effect instance stores its own parameter keyframes; the host evaluates them at the requested composition frame, clamps the value to the manifest range, and packs the result into the shader ABI buffer.
+
+## Shader contract ABI v2
+
+ABI v2 is selected with `shaderContractVersion: 2`; ABI v1 remains supported unchanged. The v2 kernel receives input/output textures at slots 0/1, a constant `AetherEffectParameterBufferV2` at buffer 0, a device float2 path-point array at buffer 1, and the grid position.
+
+The parameter buffer starts with a 16-byte header (magic `0x41455448`, version, record count, path-point count). Each record is 32 bytes and 16-byte aligned: FNV-1a key hash, type tag, flags, path payload offset and float4 payload. Type tags are float=1, integer=2, boolean=3, angle=4, color=5, point=6, point3D=7, enumeration=8, path=9 and layer=10. Groups and buttons are UI-only. Path values use the separate buffer.
+
+Limits: 64 shader parameters, 256 path points per effect instance, 8 layer inputs, temporal offsets within 16 frames in either direction, and 256 pixels for input padding/output expansion. Typed values persist separately from legacy scalar values. The optional render contract is validated at installation. Layer-input and temporal declarations are metadata contracts; their actual composition scheduling and texture binding remain to be integrated before those capabilities can be advertised as executable.

@@ -62,9 +62,11 @@ final class MetalTextureBridge {
 struct PackageEffectNode {
     let package: CompiledEffectPackage
     let parameterOverrides: [String: Double]
-    init(package: CompiledEffectPackage, parameterOverrides: [String: Double] = [:]) {
+    let typedParameterOverrides: [String: EffectParameterValue]
+    init(package: CompiledEffectPackage, parameterOverrides: [String: Double] = [:], typedParameterOverrides: [String: EffectParameterValue] = [:]) {
         self.package = package
         self.parameterOverrides = parameterOverrides
+        self.typedParameterOverrides = typedParameterOverrides
     }
 }
 final class MetalPackageEffectExecutor {
@@ -94,10 +96,34 @@ final class MetalPackageEffectExecutor {
         let commandBuffer = try dispatcher.makeCommandBuffer()
         var current = input
         for effect in packages {
-            let parameters = try EffectShaderABI.packedParameters(
-                for: effect.package.manifest,
-                overrides: effect.parameterOverrides
-            )
+            let effectBuffers: [Int: MTLBuffer]
+            if effect.package.manifest.shaderContractVersion == 2 {
+                var typed = effect.typedParameterOverrides
+                for definition in effect.package.manifest.typedParameters ?? [] where typed[definition.key] == nil {
+                    guard let legacy = effect.parameterOverrides[definition.key] else { continue }
+                    if definition.type == .float { typed[definition.key] = .float(legacy) }
+                    else if definition.type == .angle { typed[definition.key] = .angle(legacy) }
+                    else if definition.type == .integer { typed[definition.key] = .integer(Int(legacy.rounded())) }
+                }
+                let payload = try EffectShaderABIV2.pack(definitions: effect.package.manifest.typedParameters ?? [], overrides: typed)
+                guard let records = payload.records.withUnsafeBytes({ bytes -> MTLBuffer? in
+                    guard let base = bytes.baseAddress else { return nil }
+                    return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
+                }), let paths = payload.pathPoints.withUnsafeBytes({ bytes -> MTLBuffer? in
+                    guard let base = bytes.baseAddress else { return nil }
+                    return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
+                }) else { throw MetalExecutionError.commandExecutionFailed("Unable to allocate ABI v2 parameter buffers.") }
+                effectBuffers = [0: records, 1: paths]
+                parameterBuffers.append(records); parameterBuffers.append(paths)
+            } else {
+                let values = try EffectShaderABI.packedParameters(for: effect.package.manifest, overrides: effect.parameterOverrides)
+                guard let buffer = values.withUnsafeBytes({ bytes -> MTLBuffer? in
+                    guard let base = bytes.baseAddress else { return nil }
+                    return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
+                }) else { throw MetalExecutionError.commandExecutionFailed("Unable to allocate the effect parameter buffer.") }
+                effectBuffers = [0: buffer]
+                parameterBuffers.append(buffer)
+            }
             let key = "\(effect.package.manifest.id):\(effect.package.manifest.version):\(effect.package.shaderDigest)"
             let pipeline = try pipelineCache.pipeline(
                 library: effect.package.library,
@@ -112,19 +138,11 @@ final class MetalPackageEffectExecutor {
                 storageMode: .private
             ) else { throw MetalTextureBridgeError.textureAllocationFailed }
             outputTextures.append(output)
-            let buffer: MTLBuffer? = parameters.withUnsafeBytes { bytes in
-                guard let address = bytes.baseAddress else { return nil }
-                return device.makeBuffer(bytes: address, length: bytes.count, options: .storageModeShared)
-            }
-            guard let buffer else {
-                throw MetalExecutionError.commandExecutionFailed("Unable to allocate the effect parameter buffer.")
-            }
-            parameterBuffers.append(buffer)
             try dispatcher.encode(
                 pipeline: pipeline,
                 threadCount: MTLSize(width: output.width, height: output.height, depth: 1),
                 textures: [0: current, 1: output],
-                buffers: [0: buffer],
+                buffers: effectBuffers,
                 into: commandBuffer
             )
             current = output
@@ -158,10 +176,34 @@ final class MetalPackageEffectExecutor {
         let commandBuffer = try dispatcher.makeCommandBuffer()
         var current = input
         for effect in packages {
-            let parameters = try EffectShaderABI.packedParameters(
-                for: effect.package.manifest,
-                overrides: effect.parameterOverrides
-            )
+            let effectBuffers: [Int: MTLBuffer]
+            if effect.package.manifest.shaderContractVersion == 2 {
+                var typed = effect.typedParameterOverrides
+                for definition in effect.package.manifest.typedParameters ?? [] where typed[definition.key] == nil {
+                    guard let legacy = effect.parameterOverrides[definition.key] else { continue }
+                    if definition.type == .float { typed[definition.key] = .float(legacy) }
+                    else if definition.type == .angle { typed[definition.key] = .angle(legacy) }
+                    else if definition.type == .integer { typed[definition.key] = .integer(Int(legacy.rounded())) }
+                }
+                let payload = try EffectShaderABIV2.pack(definitions: effect.package.manifest.typedParameters ?? [], overrides: typed)
+                guard let records = payload.records.withUnsafeBytes({ bytes -> MTLBuffer? in
+                    guard let base = bytes.baseAddress else { return nil }
+                    return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
+                }), let paths = payload.pathPoints.withUnsafeBytes({ bytes -> MTLBuffer? in
+                    guard let base = bytes.baseAddress else { return nil }
+                    return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
+                }) else { throw MetalExecutionError.commandExecutionFailed("Unable to allocate ABI v2 parameter buffers.") }
+                effectBuffers = [0: records, 1: paths]
+                parameterBuffers.append(records); parameterBuffers.append(paths)
+            } else {
+                let values = try EffectShaderABI.packedParameters(for: effect.package.manifest, overrides: effect.parameterOverrides)
+                guard let buffer = values.withUnsafeBytes({ bytes -> MTLBuffer? in
+                    guard let base = bytes.baseAddress else { return nil }
+                    return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
+                }) else { throw MetalExecutionError.commandExecutionFailed("Unable to allocate the effect parameter buffer.") }
+                effectBuffers = [0: buffer]
+                parameterBuffers.append(buffer)
+            }
             let key = "\(effect.package.manifest.id):\(effect.package.manifest.version):\(effect.package.shaderDigest)"
             let pipeline = try pipelineCache.pipeline(
                 library: effect.package.library,
@@ -176,19 +218,11 @@ final class MetalPackageEffectExecutor {
                 storageMode: .private
             ) else { throw MetalTextureBridgeError.textureAllocationFailed }
             outputTextures.append(output)
-            let buffer: MTLBuffer? = parameters.withUnsafeBytes { bytes in
-                guard let address = bytes.baseAddress else { return nil }
-                return device.makeBuffer(bytes: address, length: bytes.count, options: .storageModeShared)
-            }
-            guard let buffer else {
-                throw MetalExecutionError.commandExecutionFailed("Unable to allocate the effect parameter buffer.")
-            }
-            parameterBuffers.append(buffer)
             try dispatcher.encode(
                 pipeline: pipeline,
                 threadCount: MTLSize(width: output.width, height: output.height, depth: 1),
                 textures: [0: current, 1: output],
-                buffers: [0: buffer],
+                buffers: effectBuffers,
                 into: commandBuffer
             )
             current = output

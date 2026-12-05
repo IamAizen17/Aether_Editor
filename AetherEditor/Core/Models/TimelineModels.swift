@@ -497,6 +497,7 @@ struct TimelinePackageEffect: Codable, Identifiable, Equatable {
     var packageVersion: String
     var isEnabled: Bool
     var parameters: [String: Double]
+    var typedParameters: [String: EffectParameterValue]?
     var keyframes: [TimelineKeyframe]?
 
     init(
@@ -505,6 +506,7 @@ struct TimelinePackageEffect: Codable, Identifiable, Equatable {
         packageVersion: String,
         isEnabled: Bool = true,
         parameters: [String: Double] = [:],
+        typedParameters: [String: EffectParameterValue]? = nil,
         keyframes: [TimelineKeyframe] = []
     ) {
         self.id = id
@@ -512,6 +514,7 @@ struct TimelinePackageEffect: Codable, Identifiable, Equatable {
         self.packageVersion = packageVersion
         self.isEnabled = isEnabled
         self.parameters = parameters
+        self.typedParameters = typedParameters
         self.keyframes = keyframes.isEmpty ? nil : keyframes
     }
 }
