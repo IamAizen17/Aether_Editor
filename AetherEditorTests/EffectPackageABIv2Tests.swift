@@ -30,8 +30,8 @@ final class EffectPackageABIv2Tests: XCTestCase {
             minimum: nil, maximum: nil, step: nil, unit: nil, animatable: false,
             interpolation: nil, group: nil, options: nil
         )
-        XCTAssertThrowsError(try EffectShaderABIv2.pack(definitions: [definition], overrides: ["enabled": .float(1)]))
-        XCTAssertThrowsError(try EffectShaderABIv2.pack(definitions: [definition], overrides: ["unknown": .boolean(true)]))
+        XCTAssertThrowsError(try EffectShaderABIV2.pack(definitions: [definition], overrides: ["enabled": .float(1)]))
+        XCTAssertThrowsError(try EffectShaderABIV2.pack(definitions: [definition], overrides: ["unknown": .boolean(true)]))
     }
 
     func testV2ManifestValidatesAgainstItsTypedMetalContract() throws {
