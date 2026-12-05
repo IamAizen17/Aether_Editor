@@ -112,6 +112,20 @@ final class PreviewFrameCache: ObservableObject {
         await prune(projectID: projectID, mediaID: mediaID, keeping: range, pruneDisk: pruneDisk)
     }
 
+    func invalidateMediaFrames(projectID: UUID, mediaID: UUID) async {
+        let staleKeys = mediaFrameKeys.compactMap { key, metadata in
+            metadata.projectID == projectID && metadata.mediaID == mediaID ? key : nil
+        }
+        for key in staleKeys {
+            diskWriteTasks[key]?.task.cancel()
+            diskWriteTasks.removeValue(forKey: key)
+            memory.removeObject(forKey: key as NSString)
+            mediaFrameKeys.removeValue(forKey: key)
+        }
+        guard let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("Media/\(mediaID.uuidString)", isDirectory: true) else { return }
+        await Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: directory) }.value
+    }
+
     func retainPrecompositionFrames(
         projectID: UUID,
         compositionID: UUID,

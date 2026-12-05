@@ -483,6 +483,11 @@ struct EditorWorkspaceView: View {
         }
         .onChange(of: project.previewSettings.quality) { previewQuality = $0 }
         .onChange(of: project.previewSettings.useVideoProxies) { enabled in
+            Task {
+                for asset in project.media where asset.kind == .video {
+                    await previewCache.invalidateMediaFrames(projectID: project.id, mediaID: asset.id)
+                }
+            }
             if enabled { generateMissingPreviewProxies(for: project.media) }
             else {
                 previewProxyTask?.cancel()
@@ -789,6 +794,7 @@ struct EditorWorkspaceView: View {
                     if let path = try await previewProxyService.makeProxy(for: asset, projectID: projectID, repository: repository),
                        !Task.isCancelled, let index = project.media.firstIndex(where: { $0.id == asset.id }) {
                         project.media[index].previewProxyPath = path
+                        await previewCache.invalidateMediaFrames(projectID: projectID, mediaID: asset.id)
                         store.save(project)
                         refreshCompositionPreview(idle: false)
                     }

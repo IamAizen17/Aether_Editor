@@ -12,7 +12,8 @@ struct PreviewProxyService {
         guard media.kind == .video else { return nil }
         let source = try repository.mediaURL(for: media, projectID: projectID)
         let asset = AVURLAsset(url: source)
-        guard let track = try await asset.loadTracks(withMediaType: .video).first else { return nil }
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        guard let track = tracks.first else { return nil }
         let size = try await track.load(.naturalSize)
         let transform = try await track.load(.preferredTransform)
         let bitrate = try await track.load(.estimatedDataRate)

@@ -486,7 +486,7 @@ final class TimelineFrameCompositor {
     private func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> UUID {
         return requestCoordinator.begin(RenderRequestIdentity(projectID: projectID, compositionID: composition.id,
             compositionRevision: composition.revision, frame: max(frame, 0), width: max(width, 1), height: max(height, 1),
-            colourSpace: "linear-srgb-premultiplied-v1",
+            colourSpace: "linear-srgb-premultiplied-v2-nv12",
             effectStackRevision: Self.effectStackSignature(for: composition) + (soloLayerID.map { ":solo:\($0.uuidString)" } ?? "") + (hiddenLayerID.map { ":hidden:\($0.uuidString)" } ?? "")))
     }
 
@@ -568,7 +568,7 @@ final class TimelineFrameCompositor {
         let height = max(Int(CGFloat(composition.height) * scale), 1)
         let soloVariant = soloLayerID.map { "-solo-\($0.uuidString)" } ?? ""
         let hiddenVariant = hiddenLayerID.map { "-hidden-\($0.uuidString)" } ?? ""
-        return "w\(width)-h\(height)-linear-srgb-v1-e\(effectStackSignature(for: composition))\(soloVariant)\(hiddenVariant)"
+        return "w\(width)-h\(height)-linear-srgb-v2-nv12-e\(effectStackSignature(for: composition))\(soloVariant)\(hiddenVariant)"
     }
 
     private static func effectStackSignature(for composition: TimelineComposition) -> String {
