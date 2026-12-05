@@ -28,6 +28,15 @@ final class PreviewFrameCache: ObservableObject {
     @Published private(set) var cachedFrameCount = 0
 
     private let memory = NSCache<NSString, UIImage>()
+    private var initialMemoryCountLimit = 48
+    private var initialMemoryCostLimit = 72 * 1_024 * 1_024
+    private var memoryCosts: [String: Int] = [:]
+    private var memoryAccessOrder: [String] = []
+    var memoryCostBytes: Int {
+        memoryCosts.reduce(0) { total, entry in
+            total + (memory.object(forKey: entry.key as NSString) == nil ? 0 : entry.value)
+        }
+    }
     private var prefetchTask: Task<Void, Never>?
     private var diskWriteTasks: [String: (projectID: UUID, writeID: UUID, task: Task<Bool, Never>)] = [:]
     private var activeProjectID: UUID?
@@ -45,14 +54,13 @@ final class PreviewFrameCache: ObservableObject {
 
     init() {
         let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
-        memory.countLimit = lowMemoryDevice ? 28 : 48
-        memory.totalCostLimit = lowMemoryDevice ? 40 * 1_024 * 1_024 : 72 * 1_024 * 1_024
+        initialMemoryCountLimit = lowMemoryDevice ? 28 : 48
+        initialMemoryCostLimit = lowMemoryDevice ? 40 * 1_024 * 1_024 : 72 * 1_024 * 1_024
+        memory.countLimit = initialMemoryCountLimit
+        memory.totalCostLimit = initialMemoryCostLimit
         memoryWarningObserver = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.memory.removeAllObjects()
-                self?.mediaFrameKeys.removeAll()
-                self?.precompositionFrameKeys.removeAll()
-                self?.precompositionFrameIndex.removeAll()
+                self?.clearMemory()
             }
         }
     }
@@ -74,7 +82,7 @@ final class PreviewFrameCache: ObservableObject {
         guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: sourceFrame, renderSize: size) else { return nil }
         let image = await Self.decodeImage(at: url, priority: .userInitiated)
         guard let image else { return nil }
-        memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
+        cacheMemory(image, forKey: key)
         mediaFrameKeys[key] = (projectID, mediaID, sourceFrame)
         return image
     }
@@ -119,7 +127,7 @@ final class PreviewFrameCache: ObservableObject {
         for key in staleKeys {
             diskWriteTasks[key]?.task.cancel()
             diskWriteTasks.removeValue(forKey: key)
-            memory.removeObject(forKey: key as NSString)
+            removeMemoryObject(forKey: key)
             mediaFrameKeys.removeValue(forKey: key)
         }
         guard let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("MediaNV12/\(mediaID.uuidString)", isDirectory: true) else { return }
@@ -141,7 +149,7 @@ final class PreviewFrameCache: ObservableObject {
         for key in staleKeys {
             diskWriteTasks[key]?.task.cancel()
             diskWriteTasks.removeValue(forKey: key)
-            memory.removeObject(forKey: key as NSString)
+            removeMemoryObject(forKey: key)
             precompositionFrameKeys.removeValue(forKey: key)
         }
         let indexKey = PrecompositionIndexKey(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant)
@@ -190,7 +198,7 @@ final class PreviewFrameCache: ObservableObject {
 
         // Publish to the memory cache before scheduling disk persistence. Playback must
         // never wait for JPEG encoding or filesystem latency to display a rendered frame.
-        memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
+        cacheMemory(image, forKey: key)
         precompositionFrameKeys[key] = (projectID, compositionID, revision, normalizedFrame, variant)
         indexPrecompositionFrame(projectID: projectID, compositionID: compositionID, revision: revision, frame: normalizedFrame, cacheVariant: variant)
 
@@ -251,7 +259,7 @@ final class PreviewFrameCache: ObservableObject {
         let url = directory.appendingPathComponent("\(normalizedFrame).jpg")
         let image = await Self.decodeImage(at: url, priority: .userInitiated)
         guard let image else { return nil }
-        memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
+        cacheMemory(image, forKey: key)
         precompositionFrameKeys[key] = (projectID, compositionID, revision, normalizedFrame, variant)
         indexPrecompositionFrame(projectID: projectID, compositionID: compositionID, revision: revision, frame: normalizedFrame, cacheVariant: variant)
         return image
@@ -424,7 +432,7 @@ final class PreviewFrameCache: ObservableObject {
         for key in staleKeys {
             diskWriteTasks[key]?.task.cancel()
             diskWriteTasks.removeValue(forKey: key)
-            memory.removeObject(forKey: key as NSString)
+            removeMemoryObject(forKey: key)
             precompositionFrameKeys.removeValue(forKey: key)
         }
         precompositionFrameIndex = precompositionFrameIndex.filter {
@@ -447,7 +455,7 @@ final class PreviewFrameCache: ObservableObject {
         }
         prefetchTask?.cancel()
         prefetchTask = nil
-        memory.removeAllObjects()
+        clearMemory()
         mediaFrameKeys.removeAll()
         precompositionFrameKeys.removeAll()
         precompositionFrameIndex.removeAll()
@@ -484,6 +492,42 @@ final class PreviewFrameCache: ObservableObject {
 
     func clearMemory() {
         memory.removeAllObjects()
+        memoryCosts.removeAll()
+        memoryAccessOrder.removeAll()
+    }
+
+    func updateMemoryBudget(bytes: Int) {
+        let budget = max(bytes, 1)
+        memory.totalCostLimit = budget
+        let scale = min(1, Double(budget) / Double(max(initialMemoryCostLimit, 1)))
+        memory.countLimit = max(4, Int(Double(initialMemoryCountLimit) * scale))
+        trimMemory(to: budget)
+    }
+
+    func trimMemory(to bytes: Int) {
+        let budget = max(bytes, 0)
+        memory.totalCostLimit = max(budget, 1)
+        while memoryCostBytes > budget, !memoryAccessOrder.isEmpty {
+            let oldestKey = memoryAccessOrder.removeFirst()
+            memory.removeObject(forKey: oldestKey as NSString)
+            memoryCosts.removeValue(forKey: oldestKey)
+            mediaFrameKeys.removeValue(forKey: oldestKey)
+            precompositionFrameKeys.removeValue(forKey: oldestKey)
+        }
+    }
+
+    private func cacheMemory(_ image: UIImage, forKey key: String) {
+        let cost = imageCost(image)
+        memory.setObject(image, forKey: key as NSString, cost: cost)
+        memoryCosts[key] = cost
+        memoryAccessOrder.removeAll { $0 == key }
+        memoryAccessOrder.append(key)
+    }
+
+    private func removeMemoryObject(forKey key: String) {
+        memory.removeObject(forKey: key as NSString)
+        memoryCosts.removeValue(forKey: key)
+        memoryAccessOrder.removeAll { $0 == key }
     }
 
     func clearAll() async {
@@ -511,7 +555,7 @@ final class PreviewFrameCache: ObservableObject {
         persistToDisk: Bool
     ) async {
         let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize)
-        memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
+        cacheMemory(image, forKey: key)
         mediaFrameKeys[key] = (projectID, mediaID, frame)
         guard persistToDisk,
               let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize) else { return }
@@ -562,7 +606,7 @@ final class PreviewFrameCache: ObservableObject {
         for key in staleKeys {
             diskWriteTasks[key]?.task.cancel()
             diskWriteTasks.removeValue(forKey: key)
-            memory.removeObject(forKey: key as NSString)
+            removeMemoryObject(forKey: key)
             mediaFrameKeys.removeValue(forKey: key)
         }
         guard pruneDisk,
