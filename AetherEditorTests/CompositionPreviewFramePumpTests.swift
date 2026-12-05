@@ -31,15 +31,21 @@ final class CompositionPreviewFramePumpTests: XCTestCase {
     func testCancelInvalidatesPendingGeneration() async {
         let pump = CompositionPreviewFramePump()
         var completedFrames: [Int] = []
-        pump.submit(frame: 1) { frame, _ in
+        var submittedGeneration: UUID?
+        pump.submit(frame: 1) { frame, generation in
+            submittedGeneration = generation
             try? await Task.sleep(nanoseconds: 80_000_000)
+            guard !Task.isCancelled else { return }
             completedFrames.append(frame)
         }
-        let oldGeneration = UUID()
+        try? await Task.sleep(nanoseconds: 5_000_000)
+        let oldGeneration = submittedGeneration
         pump.cancelAll()
-        XCTAssertFalse(pump.isCurrent(oldGeneration))
+        XCTAssertNotNil(oldGeneration)
+        XCTAssertFalse(pump.isCurrent(oldGeneration ?? UUID()))
         XCTAssertEqual(pump.inFlightCount, 1)
         try? await Task.sleep(nanoseconds: 120_000_000)
         XCTAssertEqual(pump.inFlightCount, 0)
+        XCTAssertTrue(completedFrames.isEmpty)
     }
 }

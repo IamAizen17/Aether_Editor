@@ -494,6 +494,8 @@ struct EditorWorkspaceView: View {
         .onChange(of: selectedPhotoItems, perform: handleSelectedPhotoItems)
         .onDisappear(perform: closeWorkspace)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            compositionPreviewPump.cancelAll()
+            frameCompositor.cancelActiveRender()
             previewCache.cancelPrefetch()
             previewCache.clearMemory()
             frameCache.removeAll()
@@ -611,6 +613,7 @@ struct EditorWorkspaceView: View {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         videoOutput = nil
         playerGeneration = UUID()
+        compositionPreviewPump.cancelAll()
         frameCompositor.releaseResources()
         player?.pause()
         removeLoopObserver()
