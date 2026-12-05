@@ -138,15 +138,21 @@ final class MemoryPressureMonitor: ObservableObject {
 
     func refreshMemoryAvailability() {
         let available = Int(os_proc_available_memory())
-        availableMemoryBytes = available > 0 ? available : nil
-        if let availableMemoryBytes, availableMemoryBytes >= 1_536 * 1_024 * 1_024 {
+        let updatedAvailable = available > 0 ? available : nil
+        if availableMemoryBytes != updatedAvailable {
+            availableMemoryBytes = updatedAvailable
+        }
+        if let updatedAvailable, updatedAvailable >= 1_536 * 1_024 * 1_024 {
             pressureLevel = .normal
         }
-        currentBudgets = .live(
-            availableMemoryBytes: availableMemoryBytes,
+        let updatedBudgets = MemoryCacheBudgets.live(
+            availableMemoryBytes: updatedAvailable,
             pressure: pressureLevel
         )
-        applyCurrentBudgets()
+        if currentBudgets != updatedBudgets {
+            currentBudgets = updatedBudgets
+            applyCurrentBudgets()
+        }
         refreshMetrics()
     }
 
