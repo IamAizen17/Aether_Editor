@@ -13,7 +13,6 @@ final class ProjectStore: ObservableObject {
     private var saveWriteTasks: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
 
     init() {
-        try? repository.clearCache()
         refresh()
     }
 

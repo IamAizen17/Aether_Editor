@@ -375,6 +375,10 @@ User-requested acceptance criteria, in priority order:
 - [x] Fix async Metal package pipeline cache-key interpolation so each package version and shader digest resolves to its own pipeline.
 - [x] Move media-frame cache pruning and full cache deletion off the main actor.
 - [x] Serialize debounced project writes and background flushes so an older in-flight write cannot overwrite the latest snapshot.
+- [x] Correct matte precomposition ordering for both default external-matte selection and explicit exclude-top-layer mode.
+- [x] Saturate extreme finite seconds-to-frame conversions and protect clip/layer end-frame arithmetic from integer overflow.
+- [x] Respect transient solo/hidden layer selection in the synchronized audio preview mix.
+- [x] Preserve disk-backed preview and project-thumbnail caches across application launches.
 - [ ] Run and pass the complete iOS Simulator suite on the final preview-pipeline commit.
 - [ ] Capture Instruments signpost traces and compare per-frame render/cache costs on physical iPhone X/A11 hardware and a newer iPhone.
 - [ ] Validate image orientation, transform/matte/blend parity and memory behavior on representative projects.
@@ -390,5 +394,7 @@ User-requested acceptance criteria, in priority order:
 - [x] Fix partial media-copy rollback in project merge.
 - [x] Audit compositor synchronization and preview-cache I/O; serialize generator access and move cache file maintenance off the main actor.
 - [ ] Add semantic validation for decoded project manifests and package payloads before accepting their model graph.
+- [ ] Move large .aetherpjf reads, decode/encode and media packaging off the project-library UI path.
+- [ ] Ensure duplicate detection downloads iCloud placeholders before computing the fingerprint.
 - [x] Align implementation and limitation documentation.
 - [ ] Run and wait for the iOS Simulator workflow after the full implementation batch.

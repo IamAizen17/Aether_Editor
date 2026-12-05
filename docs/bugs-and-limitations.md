@@ -10,13 +10,13 @@ This document reflects the current `test-flight` implementation and distinguishe
 - The current `.aetherpjf` v2 package uses a binary property-list payload, LZFSE compression, Base64 transport encoding, a declared uncompressed size and SHA-256 corruption detection. This is reversible encoding, not encryption, authenticity or anti-tampering protection.
 - Legacy v1 AES-GCM packages remain importable with their original password. New v2 exports do not use passwords.
 - Package media entries are file-backed and read one at a time during property-list encoding. The encoder and compressed package still materialize the complete payload in memory, so very large packages remain memory constrained.
-- Package import validates media paths and checks that referenced media is present. Full semantic validation of every decoded composition, layer and timeline invariant remains incomplete.
+- Package import validates media paths and checks that referenced media is present. Full semantic validation of every decoded composition, layer and timeline invariant remains incomplete. Extremely large frame-time conversion and end-frame arithmetic now saturate rather than overflowing.
 
 ## Media import and project library
 
 - File and Photos imports use an asynchronous import path. Security-scoped access remains active during iCloud download and copying. iCloud downloads are explicitly started and reported, and import validates supported image/video/audio types, nonzero file size and available destination capacity before copying.
 - Import reports per-file progress, structured failures and retry actions. Duplicate detection compares file size and a fast partial SHA-256 fingerprint; matching files prompt to reuse the existing asset or import a new copy.
-- Project thumbnails are generated asynchronously from imported image/video media and cached for project cards. Video thumbnails use a representative first-frame still rather than a full proxy render.
+- Project thumbnails are generated asynchronously from imported image/video media and cached for project cards. Video thumbnails use a representative first-frame still rather than a full proxy render. Project and preview caches are retained across app launches; the explicit Settings clear-cache action remains available.
 - Import cancellation is cooperative between files and before each copy. A file copy already in progress is not interruptible through the current FileManager copy API.
 - File URL access from third-party providers can expire after the picker callback. Retrying a failed Files import may therefore depend on whether the provider URL remains accessible.
 
@@ -25,7 +25,7 @@ This document reflects the current `test-flight` implementation and distinguishe
 - The compositor supports image/video frame decoding, transforms, keyframe evaluation, nested precompositions, mattes, per-layer effects, text, shapes, adjustment effects and blend modes.
 - Multi-track audio scheduling and AVMutableComposition/AVAudioMix playback are connected to the composition clock. Selected-source AVPlayer remains the video decode fallback; synchronized multi-track visual playback is not yet a fully real-time playback engine.
 - Reverse and held-frame video mapping are supported. Reverse/hold audio and pitch-preserving time stretch are not implemented.
-- Solo/hide preview state is transient and is not persisted. Adjustment-layer solo semantics remain incomplete.
+- Solo/hide preview state is transient and is not persisted. It filters both composition rendering and the synchronized audio mix, including nested precomposition audio. Adjustment-layer and group solo semantics remain incomplete.
 - AVAssetImageGenerator instances and their access-order list are protected by a dedicated lock across lookup, cancellation and resource release. The remaining physical-device concurrency and memory-pressure validation is outstanding.
 - Preview-frame and media-frame disk decoding, JPEG encoding/writes, media-frame pruning, full cache deletion and precomposition cache directory maintenance run in detached tasks. Cache metadata and NSCache mutations remain main-actor-owned. The SwiftUI preview consumes coalesced @State image results, so its computed property does not synchronously decode or scan the disk.
 - The compositor still rasterizes shape/text sources and optional border strokes with UIKit. Transform, opacity, shadow, matte and blend composition use CIImage operations, followed by one final CGImage materialization per frame.

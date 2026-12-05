@@ -14,7 +14,10 @@ struct TimelineClip: Codable, Identifiable, Equatable {
 
     var reversesPlayback: Bool { isReversed == true }
     var holdsSourceFrame: Bool { isHoldFrame == true }
-    var endFrame: Int { startFrame + durationFrames }
+    var endFrame: Int {
+        let (end, overflow) = max(startFrame, 0).addingReportingOverflow(max(durationFrames, 0))
+        return overflow ? Int.max : end
+    }
 
     func sourceFrame(atDestinationOffset offset: Int) -> Int? {
         guard offset >= 0 else { return nil }
@@ -122,7 +125,9 @@ enum TimelineTimebase {
 
     static func frame(for seconds: Double, frameRate: Int) -> Int {
         guard seconds.isFinite else { return 0 }
-        return max(Int((max(seconds, 0) * Double(normalizedFrameRate(frameRate))).rounded()), 0)
+        let scaledFrame = max(seconds, 0) * Double(normalizedFrameRate(frameRate))
+        guard scaledFrame.isFinite, scaledFrame < Double(Int.max) else { return Int.max }
+        return max(Int(scaledFrame.rounded()), 0)
     }
 
     static func seconds(for frame: Int, frameRate: Int) -> Double {
@@ -922,10 +927,10 @@ enum TimelineGraphEngine {
         guard selected.count >= 2 else { return nil }
 
         let nestedLayers: [TimelineLayer]
-        if matteMode != nil {
-            nestedLayers = Array(selected.dropLast())
-        } else if excludeTopLayer {
+        if excludeTopLayer {
             nestedLayers = Array(selected.dropFirst())
+        } else if matteMode != nil {
+            nestedLayers = Array(selected.dropLast())
         } else {
             nestedLayers = selected
         }
@@ -973,7 +978,7 @@ enum TimelineGraphEngine {
             precompositionID: nested.id,
             startFrame: start,
             durationFrames: max(end - start, 1),
-            matteSourceLayerID: matteMode == nil ? nil : selected.last?.id,
+            matteSourceLayerID: matteMode == nil ? nil : (excludeTopLayer ? selected.first?.id : selected.last?.id),
             matteMode: matteMode
         )
 
