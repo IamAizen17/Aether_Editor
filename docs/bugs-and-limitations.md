@@ -85,7 +85,7 @@ The following defects have been addressed in the current preview/timeline regres
 - The main Play button was disabled whenever no AVPlayer existed. It now follows active composition availability, while the display-link composition clock remains independent of source-player selection.
 - A preview cache miss now requests an exact foreground composition render. Playback uses memory-only exact-frame lookups and does not wait for disk reads.
 - Playback look-ahead is no longer disabled by the idle-cache preference. The frame window is bounded to the memory budget, and foreground cache misses preempt lower-priority prefetch.
-- Precomposition frames are published to memory before optional asynchronous disk persistence. Transient playback frames can skip disk writes.
+- Media source frames and precomposition frames are published to memory before optional asynchronous disk persistence. Real-time playback uses memory-only source-frame lookup and skips disk writes for transient frames.
 - Cache identity now uses the compositor's actual adaptive preview scale for prefetch, foreground render, display and coverage lookups.
 - Timeline rows can be reordered by a dedicated grip or vertical clip-body drag. The workspace reindexes layer and clip track values together while keeping audio and visual groups separate.
 - Clip drag feedback and commit are clamped to frame zero. Snapping remains aligned to markers and clip edges.
