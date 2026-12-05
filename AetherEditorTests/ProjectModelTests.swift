@@ -723,7 +723,7 @@ extension ProjectModelTests {
         XCTAssertEqual(radial.manifest.typedParameters?.map(\.key), ["radius", "center", "type", "antialiasing"])
         XCTAssertEqual(radial.manifest.typedParameters?.first(where: { $0.key == "antialiasing" })?.options?.map(\.id), ["low", "medium", "high"])
         let gaussian = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.gaussian-blur" })
-        XCTAssertEqual(gaussian.manifest.typedParameters?.map(\.key), ["radius", "dimensions", "repeatEdges"])
+        XCTAssertEqual(gaussian.manifest.typedParameters?.map(\.key), ["radius", "blurDimensions", "repeatEdgePixels"])
         let hue = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.hue-shift" })
         XCTAssertEqual(hue.manifest.name, "Hue/Saturation")
         XCTAssertEqual(hue.manifest.typedParameters?.first(where: { $0.key == "channelControl" })?.options?.map(\.id), [
