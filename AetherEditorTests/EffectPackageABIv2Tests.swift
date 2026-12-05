@@ -81,6 +81,31 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertEqual(values["enabled"]?.boolean, false)
     }
 
+    func testBooleanAndEnumerationValuesPackAsDiscreteTypedRecords() throws {
+        let definitions = [
+            EffectPackageTypedParameter(
+                key: "enabled", title: "Enabled", type: .boolean, defaultValue: .boolean(true),
+                minimum: nil, maximum: nil, step: nil, unit: nil, animatable: false,
+                interpolation: .hold, group: nil, options: nil
+            ),
+            EffectPackageTypedParameter(
+                key: "mode", title: "Mode", type: .enumeration, defaultValue: .enumeration("spin"),
+                minimum: nil, maximum: nil, step: nil, unit: nil, animatable: false,
+                interpolation: .hold, group: nil,
+                options: [EffectPackageOption(id: "spin", title: "Spin"), EffectPackageOption(id: "zoom", title: "Zoom")]
+            )
+        ]
+        let payload = try EffectShaderABIV2.pack(definitions: definitions, overrides: [
+            "enabled": .boolean(false),
+            "mode": .enumeration("zoom")
+        ])
+        XCTAssertEqual(payload.records.count, 16 + 2 * 32)
+        let booleanTag = payload.records.withUnsafeBytes { $0.load(fromByteOffset: 16 + 4, as: UInt32.self) }
+        let enumTag = payload.records.withUnsafeBytes { $0.load(fromByteOffset: 16 + 32 + 4, as: UInt32.self) }
+        XCTAssertEqual(booleanTag, 3)
+        XCTAssertEqual(enumTag, 8)
+    }
+
     func testLegacyPackageEffectDecodesWithoutTypedValues() throws {
         let json = """
         {

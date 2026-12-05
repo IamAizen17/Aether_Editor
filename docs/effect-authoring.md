@@ -243,3 +243,19 @@ The public effect taxonomy and current effect names are checked against Adobe's 
 Community discussions distinguish effect instances from animation presets and describe cross-layer effect dependencies and property-specific animation. See [Effects versus presets](https://community.adobe.com/questions-529/how-do-i-know-what-the-effect-i-have-used-is-called-35921), [referenced layers in effects](https://community.adobe.com/havfw69955/attachments/havfw69955/after-effects-beta/1177/1/CompositionProfiler_Updated_2021_8_16.pdf#page=2), and [effect parameter connections](https://community.adobe.com/questions-529/arbitrary-and-standard-parameter-connection-48173).
 
 A matching label alone does not make an effect a 1:1 recreation. Aether must match the documented property set, units, defaults, supported color depths, rendering semantics and frame dependencies before marking an effect as compatible. Effects with different behavior remain explicitly Aether-specific.
+
+
+## Native-style discrete controls and Radial Blur
+
+ABI v2 uses typed values for controls that are not continuous numeric sliders:
+
+- `boolean` renders as an on/off switch. The value is stored as a Boolean and packed with type tag 3.
+- `enumeration` renders as a menu with stable option IDs and user-facing titles. The selected option is packed as its declared option index with type tag 8.
+- Discrete controls default to hold interpolation and should normally set `animatable: false` unless animating the selection is intentional.
+- The instance-level enable switch is separate from a Boolean parameter: disabling an instance bypasses the entire effect, while a Boolean parameter controls one behavior inside the effect.
+
+The built-in Radial Blur package follows the documented After Effects property structure: **Amount**, **Center**, **Type** (Spin / Zoom), and **Antialiasing (Best Quality)** (Low / High). Amount uses the documented 0–1000 valid range, Center is a point, and the two menus are discrete controls. The current host stores Center in normalized layer coordinates so it remains stable when preview resolution changes. Low / High select the sampling quality used by Aether's Metal kernel.
+
+The built-in Gaussian Blur package exposes **Blurriness**, **Blur Dimensions** (Horizontal and Vertical / Horizontal / Vertical), and **Repeat Edge Pixels**. The latter is a Boolean switch; the dimensions selector is an enum. The shader reads these values from typed ABI v2 records rather than relying on unvalidated record positions.
+
+Adobe's current Radial Blur reference describes Spin and Zoom behavior and the Best/Draft anti-aliasing quality distinction. Historical Adobe effect-control examples show the exact property labels and the Low / High Antialiasing (Best Quality) choices. See [Adobe's Radial Blur reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/blur-sharpen-effects.html), [the Effect Controls workflow](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/effects-and-animation-presets/effects-animation-presets-overview.html), and [an Adobe Community discussion of checkbox and dropdown controls](https://community.adobe.com/questions-529/how-can-i-make-toggle-switch-with-checkboxes-in-after-effects-47041).

@@ -4,8 +4,8 @@
   "id": "com.aether.builtin.gaussian-blur",
   "name": "Gaussian Blur",
   "category": "Blur & Sharpen",
-  "version": "2.0.0",
-  "description": "Applies a soft Gaussian blur around each pixel.",
+  "version": "2.1.0",
+  "description": "Applies a Gaussian blur with selectable horizontal or vertical dimensions and edge-pixel handling.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
   "previewFile": null,
@@ -39,7 +39,7 @@
       "group": "Blur"
     },
     {
-      "key": "blurDimensions",
+      "key": "dimensions",
       "title": "Blur Dimensions",
       "type": "enumeration",
       "defaultValue": {
@@ -47,6 +47,7 @@
         "string": "both"
       },
       "animatable": false,
+      "interpolation": "hold",
       "group": "Blur",
       "options": [
         {
@@ -64,7 +65,7 @@
       ]
     },
     {
-      "key": "repeatEdgePixels",
+      "key": "repeatEdges",
       "title": "Repeat Edge Pixels",
       "type": "boolean",
       "defaultValue": {
@@ -72,6 +73,7 @@
         "boolean": true
       },
       "animatable": false,
+      "interpolation": "hold",
       "group": "Blur"
     }
   ],
@@ -82,6 +84,7 @@
     "layerInputs": []
   },
   "compatibleVersions": [
+    "2.0.0",
     "1.0.0"
   ]
 }

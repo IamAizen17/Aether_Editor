@@ -16,23 +16,46 @@ struct AetherEffectParameterBufferV2 {
     AetherEffectParameterRecordV2 records[64];
 };
 
-kernel void aether_main(texture2d<half, access::read> inputTexture [[texture(0)]], texture2d<half, access::write> outputTexture [[texture(1)]], constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
-    device const float2 *pathPoints [[buffer(1)]], uint2 position [[thread_position_in_grid]]) {
+kernel void aether_main(
+    texture2d<half, access::read> inputTexture [[texture(0)]],
+    texture2d<half, access::write> outputTexture [[texture(1)]],
+    constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
+    device const float2 *pathPoints [[buffer(1)]],
+    uint2 position [[thread_position_in_grid]]
+) {
     if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
+
     const uint width = inputTexture.get_width();
     const uint height = inputTexture.get_height();
-    const float amount = clamp(parameters->records[0].value.x / 100.0, 0.0, 1.0);
-    const float2 center = (float2(float(width), float(height)) - 1.0) * 0.5;
+    const float amount = clamp(parameters->records[0].value.x, 0.0, 1000.0);
+    const float2 normalizedCenter = clamp(parameters->records[1].value.xy, float2(0.0), float2(1.0));
+    const float2 center = normalizedCenter * (float2(float(width), float(height)) - 1.0);
+    const uint blurType = uint(max(parameters->records[2].value.x, 0.0) + 0.5);
+    const uint antialiasing = uint(max(parameters->records[3].value.x, 0.0) + 0.5);
+    const uint sampleCount = antialiasing == 1 ? 32 : 8;
     const float2 origin = float2(position);
-    const float2 direction = center - origin;
-    float4 total = float4(0.0);
-    constexpr uint sampleCount = 16;
+    const float2 radial = origin - center;
+    float4 accumulated = float4(0.0);
+    const int2 maximum = int2(int(width) - 1, int(height) - 1);
+
     for (uint index = 0; index < sampleCount; ++index) {
-        const float progress = float(index) / float(sampleCount - 1);
-        const float2 samplePosition = origin + direction * (progress * amount);
-        const int2 roundedPosition = int2(round(samplePosition));
-        const int2 boundedPosition = clamp(roundedPosition, int2(0), int2(int(width) - 1, int(height) - 1));
-        total += float4(inputTexture.read(uint2(boundedPosition)));
+        const float progress = sampleCount > 1 ? float(index) / float(sampleCount - 1) : 0.0;
+        float2 samplePosition = origin;
+        if (blurType == 0) {
+            const float angle = radians(amount * progress);
+            const float cosine = cos(angle);
+            const float sine = sin(angle);
+            const float2 rotated = float2(
+                radial.x * cosine - radial.y * sine,
+                radial.x * sine + radial.y * cosine
+            );
+            samplePosition = center + rotated;
+        } else {
+            samplePosition = origin + (center - origin) * (progress * amount / 1000.0);
+        }
+        const int2 bounded = clamp(int2(round(samplePosition)), int2(0), maximum);
+        accumulated += float4(inputTexture.read(uint2(bounded)));
     }
-    outputTexture.write(half4(total / float(sampleCount)), position);
+
+    outputTexture.write(half4(accumulated / float(sampleCount)), position);
 }

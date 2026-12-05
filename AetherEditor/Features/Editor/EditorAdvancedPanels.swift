@@ -605,6 +605,7 @@ struct EffectsPanel: View {
     @State private var installedPackages: [CompiledEffectPackage] = []
     @State private var packageRevision = 0
     @State private var selectedPackageEffectID: UUID?
+    @State private var collapsedTypedGroups: Set<String> = []
     @State private var showingPackageLibrary = false
     @State private var showingPackageImporter = false
     @State private var shouldPresentPackageImporter = false
@@ -988,6 +989,14 @@ struct EffectsPanel: View {
                     Text("PACKAGE · \(effect.packageVersion)").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
                 }
                 Spacer()
+                Toggle("Enable Effect", isOn: Binding(
+                    get: { effect.isEnabled },
+                    set: { enabled in updatePackage(effect.id) { $0.isEnabled = enabled } }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(AetherTheme.accent)
+                .accessibilityLabel("Enable effect")
                 Menu {
                     Button { updatePackage(effect.id) { $0.parameters = [:]; $0.typedParameters = nil } } label: { Label("Reset Parameters", systemImage: "arrow.counterclockwise") }
                     Button {
@@ -1089,12 +1098,30 @@ struct EffectsPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(groups.keys.sorted(), id: \.self) { group in
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(group.uppercased())
-                        .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .tracking(1)
-                        .foregroundStyle(AetherTheme.accent)
-                    ForEach(groups[group] ?? []) { parameter in
-                        typedPackageParameterControl(parameter, effect: effect, package: package)
+                    Button {
+                        if collapsedTypedGroups.contains(group) {
+                            collapsedTypedGroups.remove(group)
+                        } else {
+                            collapsedTypedGroups.insert(group)
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text(group.uppercased())
+                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                .tracking(1)
+                                .foregroundStyle(AetherTheme.accent)
+                            Spacer()
+                            Image(systemName: collapsedTypedGroups.contains(group) ? "chevron.right" : "chevron.down")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(AetherTheme.secondaryText)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if !collapsedTypedGroups.contains(group) {
+                        ForEach(groups[group] ?? []) { parameter in
+                            typedPackageParameterControl(parameter, effect: effect, package: package)
+                        }
                     }
                 }
             }
@@ -1164,6 +1191,7 @@ struct EffectsPanel: View {
                         set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .boolean($0), atFrame: currentFrame) }
                     ))
                     .font(.system(size: 11, weight: .semibold))
+                    .toggleStyle(.switch)
                     .tint(AetherTheme.accent)
                     .padding(12)
                     .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))

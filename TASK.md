@@ -448,3 +448,11 @@ User-requested acceptance criteria, in priority order:
 - [ ] Brightness & Contrast: add the functional Use Legacy mode and verify modern/legacy curves.
 - [ ] Glow: implement the documented Glow Threshold/Radius/Intensity/Dimensions/Colorize controls before claiming Adobe parity.
 - [ ] Radial Blur and Invert: verify the exact current After Effects property names, option sets and rendering behavior before changing controls.
+
+
+## Effects system parity and controls
+- [x] ABI v2 typed parameter controls support Boolean switches, enum menus, colors, points, paths and numeric controls.
+- [x] Effect Controls provides a per-instance enable switch and collapsible parameter groups.
+- [ ] Rebuild each bundled effect against documented After Effects property names, defaults, ranges and render semantics.
+- [ ] Validate each Metal shader against reference renders and add deterministic fixture tests for every effect.
+- [ ] Integrate layer references, temporal frame dependencies and non-default output bounds into actual render scheduling before advertising those capabilities.
