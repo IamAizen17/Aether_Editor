@@ -229,7 +229,8 @@ struct EditorWorkspaceView: View {
     private var hiddenLayerID: UUID? { layerHidden ? selectedAssetID : nil }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
     private var timelineDuration: Double {
-        let frames = activeComposition?.durationFrames ?? project.clips.map(\.endFrame).max() ?? 0
+        let layerEnd = activeComposition?.layers.map(\.endFrame).max() ?? 0
+        let frames = max(activeComposition?.durationFrames ?? (project.clips.map(\.endFrame).max() ?? 0), layerEnd)
         let seconds = TimelineTimebase.seconds(for: frames, frameRate: activeComposition?.frameRate ?? project.frameRate)
         return max(activeComposition?.id == project.rootCompositionID ? max(seconds, project.duration) : seconds, 1)
     }
@@ -1220,7 +1221,8 @@ struct EditorWorkspaceView: View {
             onSeek: { seekTimeline(to: $0) },
             onScrub: scrubTimeline,
             onMoveClip: moveTimelineClip,
-            onTrimClip: trimTimelineClip
+            onTrimClip: trimTimelineClip,
+            onReorderLayer: reorderTimelineLayer
         )
     }
 
@@ -2232,11 +2234,47 @@ struct EditorWorkspaceView: View {
             project.compositions[compositionIndex].layers[layerIndex].startFrame = first
             project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
         }
+        let maximumLayerEnd = project.compositions[compositionIndex].layers.map(\.endFrame).max() ?? 1
+        if maximumLayerEnd > project.compositions[compositionIndex].durationFrames {
+            project.compositions[compositionIndex].durationFrames = maximumLayerEnd
+            if compositionID == project.rootCompositionID {
+                project.duration = max(project.duration, TimelineTimebase.seconds(for: maximumLayerEnd, frameRate: project.compositions[compositionIndex].frameRate))
+            }
+        }
         if commit {
             TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
             store.save(project)
             refreshCompositionPreview(idle: false)
         }
+    }
+
+    private func reorderTimelineLayer(_ sourceID: UUID, before targetID: UUID) {
+        guard sourceID != targetID else { return }
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let sourceIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == sourceID }),
+              let targetIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == targetID }) else { return }
+
+        let sourceTrack = project.compositions[compositionIndex].layers[sourceIndex].trackIndex
+        let targetTrack = project.compositions[compositionIndex].layers[targetIndex].trackIndex
+        guard sourceTrack != targetTrack else { return }
+        project.compositions[compositionIndex].layers[sourceIndex].trackIndex = targetTrack
+        project.compositions[compositionIndex].layers[targetIndex].trackIndex = sourceTrack
+        for layerIndex in [sourceIndex, targetIndex] {
+            let track = project.compositions[compositionIndex].layers[layerIndex].trackIndex
+            for clipIndex in project.compositions[compositionIndex].layers[layerIndex].clips.indices {
+                let clipID = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex].id
+                project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex].trackIndex = track
+                if compositionID == project.rootCompositionID,
+                   let projectClipIndex = project.clips.firstIndex(where: { $0.id == clipID }) {
+                    project.clips[projectClipIndex].trackIndex = track
+                }
+            }
+        }
+        project.compositions[compositionIndex].layers.sort { $0.trackIndex < $1.trackIndex }
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
     }
 
 
