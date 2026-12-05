@@ -167,7 +167,8 @@ struct EditorWorkspaceView: View {
 
     private var playbackClockConfiguration: String {
         guard let composition = activeComposition else { return "none" }
-        return "\(composition.id.uuidString):\(composition.frameRate):\(composition.durationFrames)"
+        let durationFrames = TimelineEngine.timelineDurationFrames(for: composition)
+        return "\(composition.id.uuidString):\(composition.frameRate):\(durationFrames)"
     }
 
     private var rootComposition: TimelineComposition? {
@@ -190,7 +191,6 @@ struct EditorWorkspaceView: View {
         guard let activeComposition else { return project.media }
         let visibleLayers = activeComposition.layers
             .sorted { $0.trackIndex > $1.trackIndex }
-            .filter { selectedAssetID == nil || showAllLayersWhenSelected || selectedAssetIDs.count > 1 || $0.id == selectedAssetID }
             .compactMap { layer -> MediaAsset? in
                 switch layer.source {
                 case .media:
@@ -229,10 +229,13 @@ struct EditorWorkspaceView: View {
     private var hiddenLayerID: UUID? { layerHidden ? selectedAssetID : nil }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
     private var timelineDuration: Double {
-        let layerEnd = activeComposition?.layers.map(\.endFrame).max() ?? 0
-        let frames = max(activeComposition?.durationFrames ?? (project.clips.map(\.endFrame).max() ?? 0), layerEnd)
-        let seconds = TimelineTimebase.seconds(for: frames, frameRate: activeComposition?.frameRate ?? project.frameRate)
-        return max(activeComposition?.id == project.rootCompositionID ? max(seconds, project.duration) : seconds, 1)
+        let minimumFrames = activeComposition?.id == project.rootCompositionID
+            ? TimelineTimebase.frame(for: project.duration, frameRate: activeComposition?.frameRate ?? project.frameRate)
+            : 1
+        let frames = activeComposition.map {
+            TimelineEngine.timelineDurationFrames(for: $0, minimumFrames: minimumFrames)
+        } ?? max(project.clips.map(\.endFrame).max() ?? 0, 1)
+        return TimelineTimebase.seconds(for: frames, frameRate: activeComposition?.frameRate ?? project.frameRate)
     }
 
     private var selectedTimelineClips: [TimelineClip] {
@@ -1344,7 +1347,7 @@ struct EditorWorkspaceView: View {
                       activeComposition?.id == compositionID,
                       activeComposition?.revision == revision,
                       identityKey == activeCompositionPreviewIdentityKey else { break }
-                if let result, currentFrame >= result.frame {
+                if let result, result.frame == currentFrame {
                     activeCompositionPreviewImage = result.image
                     activeCompositionPreviewFrameIndex = result.frame
                     activeCompositionPreviewIdentity = identityKey
@@ -1366,8 +1369,6 @@ struct EditorWorkspaceView: View {
             activeCompositionPreviewLoadTask = nil
             if pendingActiveCompositionPreviewFrame != nil {
                 scheduleActiveCompositionPreviewFrameLoad()
-            } else if playbackDriver.isPlaying {
-                schedulePrecompositionPrefetch(idle: false)
             }
         }
     }
@@ -2036,7 +2037,8 @@ struct EditorWorkspaceView: View {
 
     private func configurePlaybackClock() {
         guard let composition = activeComposition else { playbackDriver.stop(); return }
-        playbackDriver.configure(frameRate: composition.frameRate, durationFrames: max(composition.durationFrames, 1), initialFrame: currentFrame, loopEnabled: loopEnabled)
+        let durationFrames = TimelineEngine.timelineDurationFrames(for: composition)
+        playbackDriver.configure(frameRate: composition.frameRate, durationFrames: durationFrames, initialFrame: currentFrame, loopEnabled: loopEnabled)
     }
 
     private func togglePlayback() {
@@ -2059,9 +2061,9 @@ struct EditorWorkspaceView: View {
             audioMixPlayer?.play()
         }
         scheduleActiveCompositionPreviewFrameLoad()
-        let prefetchStride = max(composition.frameRate / 10, 1)
-        if frame.isMultiple(of: prefetchStride) {
-            schedulePrecompositionPrefetch(idle: false)
+        let cacheCoverageStride = max(composition.frameRate / 4, 1)
+        if frame.isMultiple(of: cacheCoverageStride) {
+            refreshTimelineCacheCoverage()
         }
     }
 
@@ -2081,6 +2083,7 @@ struct EditorWorkspaceView: View {
         } else {
             audioMixPlayer?.pause()
             player?.pause()
+            schedulePrecompositionPrefetch(idle: true)
         }
     }
 
@@ -2532,8 +2535,8 @@ struct EditorWorkspaceView: View {
                     cache: previewCache,
                     startFrame: startFrame,
                     frameCount: composition.id == active.id
-                        ? (playbackDriver.isPlaying ? max(composition.frameRate / 2, 12) : 1)
-                        : (cacheEnabled ? (idle ? 8 : (playbackDriver.isPlaying ? max(composition.frameRate / 3, 8) : 2)) : 1),
+                        ? (cacheEnabled ? min(max(composition.frameRate / 2, 12), 30) : 1)
+                        : (cacheEnabled ? (idle ? 8 : 2) : 1),
                     soloLayerID: target.2,
                     hiddenLayerID: target.3,
                     isRealTimePlayback: playbackDriver.isPlaying
@@ -2556,7 +2559,7 @@ struct EditorWorkspaceView: View {
         let projectID = project.id
         let compositionID = composition.id
         let revision = composition.revision
-        let frameCount = max(composition.durationFrames, 1)
+        let frameCount = TimelineEngine.timelineDurationFrames(for: composition)
         let snapshot = project
         let variant = frameCompositor.cacheVariant(
             for: composition,
@@ -2576,7 +2579,7 @@ struct EditorWorkspaceView: View {
             guard project.id == projectID,
                   activeComposition?.id == compositionID,
                   activeComposition?.revision == revision,
-                  activeComposition?.durationFrames == frameCount,
+                  TimelineEngine.timelineDurationFrames(for: activeComposition ?? composition) == frameCount,
                   activeCompositionPreviewIdentityKey == previewIdentity,
                   let currentComposition = activeComposition,
                   frameCompositor.cacheVariant(
