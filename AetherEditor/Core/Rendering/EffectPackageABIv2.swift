@@ -193,7 +193,7 @@ enum EffectShaderABIV2 {
             let frames = discrete ? propertyFrames.map {
                 TimelineKeyframe(frame: $0.frame, property: $0.property, values: $0.values, interpolation: .hold)
             } : propertyFrames
-            let values = TimelineGraphEngine.evaluate(
+            var values = TimelineGraphEngine.evaluate(
                 keyframes: frames,
                 property: definition.key,
                 at: max(frame, 0),
