@@ -101,7 +101,7 @@ struct ProjectsView: View {
                     Image(systemName: "doc.badge.arrow.up").foregroundStyle(AetherTheme.accent)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Import project file").font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                        Text("Aether Project Files (.aetherpjf). After Effects (.aep) import is planned and not available yet.")
+                        Text("Aether Project Files (.aetherpjf) are supported for project import and export.")
                             .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
