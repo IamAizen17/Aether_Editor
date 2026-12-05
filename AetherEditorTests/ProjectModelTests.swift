@@ -2402,7 +2402,8 @@ final class CompositionExportTests: XCTestCase {
         XCTAssertEqual(writer.status, .completed, writer.error?.localizedDescription ?? "MP4 writer failed.")
 
         let asset = AVURLAsset(url: outputURL)
-        let videoTrack = try XCTUnwrap(try await asset.loadTracks(withMediaType: .video).first)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let videoTrack = try XCTUnwrap(videoTracks.first)
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
