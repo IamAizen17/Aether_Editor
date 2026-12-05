@@ -36,6 +36,10 @@ struct RenderQueueJob: Codable, Identifiable, Equatable {
     var errorMessage: String?
     var startedAt: Date?
     var finishedAt: Date?
+    var progressUpdatedAt: Date? = nil
+    var secondsPerProgressEMA: Double? = nil
+    var elapsedSeconds: TimeInterval = 0
+    var remainingSeconds: TimeInterval? = nil
 }
 
 @MainActor
@@ -210,6 +214,10 @@ final class RenderQueueService: ObservableObject {
             activeJobID = jobID
             jobs[index].state = .rendering
             jobs[index].startedAt = Date()
+            jobs[index].progressUpdatedAt = jobs[index].startedAt
+            jobs[index].secondsPerProgressEMA = nil
+            jobs[index].elapsedSeconds = 0
+            jobs[index].remainingSeconds = nil
             jobs[index].progress = 0
             jobs[index].errorMessage = nil
             persist()
@@ -229,6 +237,7 @@ final class RenderQueueService: ObservableObject {
                 if jobs[currentIndex].state != .cancelled {
                     jobs[currentIndex].state = .done
                     jobs[currentIndex].progress = 1
+                    jobs[currentIndex].remainingSeconds = 0
                     jobs[currentIndex].finishedAt = Date()
                 }
             } catch {
@@ -254,7 +263,23 @@ final class RenderQueueService: ObservableObject {
     private func updateProgress(_ progress: Double, for jobID: UUID) {
         guard let index = jobs.firstIndex(where: { $0.id == jobID }),
               jobs[index].state == .rendering else { return }
-        jobs[index].progress = min(max(progress.isFinite ? progress : 0, 0), 1)
+        let now = Date()
+        let nextProgress = min(max(progress.isFinite ? progress : 0, 0), 1)
+        if nextProgress > jobs[index].progress,
+           let previousUpdate = jobs[index].progressUpdatedAt {
+            let delta = nextProgress - jobs[index].progress
+            let sample = now.timeIntervalSince(previousUpdate) / delta
+            if sample.isFinite, sample > 0 {
+                jobs[index].secondsPerProgressEMA = jobs[index].secondsPerProgressEMA
+                    .map { $0 * 0.75 + sample * 0.25 } ?? sample
+            }
+        }
+        jobs[index].progress = nextProgress
+        jobs[index].progressUpdatedAt = now
+        jobs[index].elapsedSeconds = jobs[index].startedAt.map { max(now.timeIntervalSince($0), 0) } ?? 0
+        jobs[index].remainingSeconds = jobs[index].secondsPerProgressEMA.map {
+            max($0 * (1 - nextProgress), 0)
+        }
     }
 
     private func restore() {
@@ -267,6 +292,10 @@ final class RenderQueueService: ObservableObject {
             jobs[index].state = .queued
             jobs[index].progress = 0
             jobs[index].startedAt = nil
+            jobs[index].progressUpdatedAt = nil
+            jobs[index].secondsPerProgressEMA = nil
+            jobs[index].elapsedSeconds = 0
+            jobs[index].remainingSeconds = nil
             jobs[index].errorMessage = nil
             try? FileManager.default.removeItem(at: jobs[index].outputURL)
             recoveredInterruptedJob = true
