@@ -336,11 +336,13 @@ struct TimelinePanel: View {
                         .gesture(
                             DragGesture(minimumDistance: 2)
                                 .onChanged { value in
+                                    guard !isSelectedLayerLocked else { return }
                                     draggingLayerID = asset.id
                                     layerDragTranslation = value.translation.height
                                 }
                                 .onEnded { value in
-                                    if let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
+                                    if !isSelectedLayerLocked,
+                                       let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
                                         onReorderLayer(asset.id, targetID)
                                     }
                                     draggingLayerID = nil
@@ -429,7 +431,7 @@ struct TimelinePanel: View {
                     .overlay(alignment: .trailing) {
                         trimHandle(clip: clip, edge: .trailing, layout: layout)
                     }
-                    .offset(x: max(visibleOffset, layout.x(forFrame: 0, frameRate: fps)), y: 4 + (draggingLayerID == asset.id ? layerDragTranslation : 0))
+                    .offset(x: max(visibleOffset, layout.x(forFrame: 0, frameRate: fps)), y: 4)
                     .contentShape(Rectangle())
                     .onTapGesture { selectLayer(asset.id) }
                     .gesture(
