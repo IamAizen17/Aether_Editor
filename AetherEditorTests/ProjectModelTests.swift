@@ -730,11 +730,11 @@ final class TimelineEngineTests: XCTestCase {
             trackIndex: 0,
             source: .shape,
             shape: TimelineShape(kind: .rectangle),
-            durationFrames: 90,
-            transform: TimelineTransform(positionX: 12, positionY: -5, scaleX: 120, scaleY: 80, rotation: 45, opacity: 65)
+            transform: TimelineTransform(positionX: 12, positionY: -5, scaleX: 120, scaleY: 80, rotation: 45, opacity: 65),
+            durationFrames: 90
         )
         layer = TimelineEngine.addTransformKeyframes(to: layer, at: 24)
-        XCTAssertEqual(Set(layer.keyframes.map(\.property)), Set(["position", "scale", "rotation", "opacity"]))
+        XCTAssertEqual(Set(layer.keyframes.map { $0.property }), Set(["position", "scale", "rotation", "opacity"]))
         XCTAssertEqual(layer.keyframes.count, 4)
         XCTAssertEqual(layer.keyframes.first(where: { $0.property == "position" })?.values ?? [], [12, -5])
 
