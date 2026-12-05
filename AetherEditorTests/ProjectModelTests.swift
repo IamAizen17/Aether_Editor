@@ -1400,6 +1400,33 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
         cache.close(projectID: projectID)
     }
 
+    func testTransientMediaFrameIsImmediatelyAvailableInMemory() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let mediaID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.orange.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+
+        await cache.cacheMediaFrame(
+            image,
+            projectID: projectID,
+            mediaID: mediaID,
+            frame: 24,
+            renderSize: CGSize(width: 8, height: 8),
+            persistToDisk: false
+        )
+
+        XCTAssertNotNil(cache.cachedMediaFrame(
+            projectID: projectID,
+            mediaID: mediaID,
+            sourceFrame: 24,
+            renderSize: CGSize(width: 8, height: 8)
+        ))
+        cache.close(projectID: projectID)
+    }
+
     func testPrecompositionFramesAreIsolatedByOutputVariant() async {
         let cache = PreviewFrameCache()
         let projectID = UUID()
