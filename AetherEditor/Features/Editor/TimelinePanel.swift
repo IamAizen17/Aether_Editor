@@ -350,7 +350,7 @@ struct TimelinePanel: View {
                     let startSeconds = TimelineTimebase.seconds(for: clip.startFrame, frameRate: fps)
                     let durationSeconds = Double(clip.durationFrames) / Double(fps)
                     let clipWidth = max(CGFloat(durationSeconds) * layout.pointsPerSecond, 10)
-                    let clipOffset = layout.x(forSeconds: startSeconds)
+                    let clipOffset = layout.x(forSeconds: startSeconds) + (draggingClipID == clip.id ? clipDragTranslation : 0)
                     let trimming = draggingTrimClipID == clip.id
                     let leadingDelta = trimming && draggingTrimEdge == .leading ? trimTranslation : 0
                     let trailingDelta = trimming && draggingTrimEdge == .trailing ? trimTranslation : 0
@@ -390,10 +390,10 @@ struct TimelinePanel: View {
                     .frame(width: visibleWidth, height: 32)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.42), lineWidth: selected ? 1.5 : 0.8))
                     .overlay(alignment: .leading) {
-                        trimHandle(clip: clip, edge: .leading, visibleWidth: visibleWidth, layout: layout)
+                        trimHandle(clip: clip, edge: .leading, layout: layout)
                     }
                     .overlay(alignment: .trailing) {
-                        trimHandle(clip: clip, edge: .trailing, visibleWidth: visibleWidth, layout: layout)
+                        trimHandle(clip: clip, edge: .trailing, layout: layout)
                     }
                     .offset(x: visibleOffset, y: 4)
                     .contentShape(Rectangle())
@@ -456,7 +456,6 @@ struct TimelinePanel: View {
     private func trimHandle(
         clip: TimelineClip,
         edge: TimelineTrimEdge,
-        visibleWidth: CGFloat,
         layout: TimelineCoordinateSpace
     ) -> some View {
         Rectangle()
@@ -491,7 +490,6 @@ struct TimelinePanel: View {
                         trimTranslation = 0
                     }
             )
-            .offset(x: edge == .leading ? 0 : max(visibleWidth - 14, 0))
             .accessibilityLabel(edge == .leading ? "Trim clip start" : "Trim clip end")
     }
 

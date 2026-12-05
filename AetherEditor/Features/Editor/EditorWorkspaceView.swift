@@ -2419,6 +2419,7 @@ struct EditorWorkspaceView: View {
                     isRealTimePlayback: playbackDriver.isPlaying
                 )
             }
+            refreshTimelineCacheCoverage()
             compositionPrefetchTask = nil
             if pendingCompositionPrefetchFrame != nil {
                 schedulePrecompositionPrefetch(idle: false)
@@ -2426,8 +2427,36 @@ struct EditorWorkspaceView: View {
         }
     }
 
-
-
+    private func refreshTimelineCacheCoverage() {
+        guard let composition = activeComposition else {
+            timelineCacheRanges = []
+            return
+        }
+        let projectID = project.id
+        let compositionID = composition.id
+        let revision = composition.revision
+        let frameCount = max(composition.durationFrames, 1)
+        let snapshot = project
+        let variant = TimelineFrameCompositor.cacheVariant(
+            for: composition,
+            project: snapshot,
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID
+        )
+        Task { @MainActor in
+            let ranges = await previewCache.cacheCoverage(
+                projectID: projectID,
+                compositionID: compositionID,
+                revision: revision,
+                frameCount: frameCount,
+                cacheVariant: variant
+            )
+            guard project.id == projectID,
+                  activeComposition?.id == compositionID,
+                  activeComposition?.revision == revision else { return }
+            timelineCacheRanges = ranges
+        }
+    }
 
     private func editSelectedClip(_ action: String) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
