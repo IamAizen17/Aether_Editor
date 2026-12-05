@@ -253,9 +253,11 @@ struct TimelinePanel: View {
 
     private func cacheStatusStrip(layout: TimelineCoordinateSpace) -> some View {
         HStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Text("CACHE").font(.system(size: 6, weight: .bold, design: .monospaced)).tracking(0.6)
+            HStack(spacing: 3) {
+                Text("CACHE").font(.system(size: 6, weight: .bold, design: .monospaced)).tracking(0.5)
+                Text("RAM").font(.system(size: 5, weight: .bold, design: .monospaced))
                 Circle().fill(Color.green).frame(width: 4, height: 4)
+                Text("DISK").font(.system(size: 5, weight: .bold, design: .monospaced))
                 Circle().fill(Color.blue).frame(width: 4, height: 4)
             }
             .foregroundStyle(AetherTheme.secondaryText)
@@ -343,6 +345,15 @@ struct TimelinePanel: View {
             }
 
             ZStack(alignment: .topLeading) {
+                Color.clear
+                    .frame(width: layout.laneWidth, height: 42)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        selectedAssetID = nil
+                        selectedAssetIDs.removeAll()
+                        isSelectionMode = false
+                    }
+
                 ForEach(clips) { clip in
                     let startSeconds = TimelineTimebase.seconds(for: clip.startFrame, frameRate: fps)
                     let durationSeconds = Double(clip.durationFrames) / Double(fps)
@@ -439,12 +450,6 @@ struct TimelinePanel: View {
             }
             .frame(width: layout.laneWidth, height: 42, alignment: .topLeading)
             .background(isPrimary ? AetherTheme.surface.opacity(0.75) : AetherTheme.background.opacity(0.8))
-            .contentShape(Rectangle())
-            .onTapGesture {
-                selectedAssetID = nil
-                selectedAssetIDs.removeAll()
-                isSelectionMode = false
-            }
             .clipped()
         }
         .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
