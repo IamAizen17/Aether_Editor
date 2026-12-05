@@ -1257,7 +1257,7 @@ final class RenderRequestCoordinatorTests: XCTestCase {
         XCTAssertNotEqual(base, changed)
     }
 
-    func testNewRequestInvalidatesPreviousRequest() {
+    func testConcurrentRequestsKeepIndependentLifetimes() {
         let coordinator = RenderRequestCoordinator()
         let identity = RenderRequestIdentity(projectID: UUID(), compositionID: UUID(),
             compositionRevision: 3, frame: 12, width: 540, height: 960,
@@ -1266,9 +1266,10 @@ final class RenderRequestCoordinatorTests: XCTestCase {
         XCTAssertTrue(coordinator.isCurrent(first))
         XCTAssertEqual(coordinator.identity(for: first), identity)
         let second = coordinator.begin(identity)
-        XCTAssertFalse(coordinator.isCurrent(first))
+        XCTAssertTrue(coordinator.isCurrent(first))
         XCTAssertTrue(coordinator.isCurrent(second))
         coordinator.finish(first)
+        XCTAssertFalse(coordinator.isCurrent(first))
         XCTAssertTrue(coordinator.isCurrent(second))
         coordinator.cancel()
         XCTAssertFalse(coordinator.isCurrent(second))

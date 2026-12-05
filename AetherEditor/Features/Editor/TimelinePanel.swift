@@ -62,7 +62,9 @@ struct TimelinePanel: View {
     @State private var zoomStartScale: CGFloat?
     @State private var zoomScale: CGFloat = 1
 
-    private let labelWidth: CGFloat = 104
+    private let labelWidth: CGFloat = 74
+    private let reorderControlWidth: CGFloat = 24
+    private let rowHeight: CGFloat = 36
     private let basePointsPerSecond: CGFloat = 68.0 / 30.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * zoomScale }
 
@@ -87,7 +89,7 @@ struct TimelinePanel: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let laneWidth = max(geometry.size.width - labelWidth, 1)
+            let laneWidth = max(geometry.size.width - labelWidth - reorderControlWidth, 1)
             let layout = TimelineCoordinateSpace(
                 laneWidth: laneWidth,
                 pointsPerSecond: pointsPerSecond,
@@ -187,11 +189,14 @@ struct TimelinePanel: View {
                     let tickTime = Double(tick) * tickInterval
                     VStack(alignment: .leading, spacing: 5) {
                         Text(rulerLabel(tickTime))
-                            .font(.system(size: 8, weight: .medium, design: .monospaced))
+                            .font(.system(size: 7, weight: .medium, design: .monospaced))
                             .foregroundStyle(AetherTheme.secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 8)
                     }
-                    .offset(x: layout.x(forSeconds: tickTime))
+                    .frame(width: 30, alignment: .center)
+                    .offset(x: layout.x(forSeconds: tickTime) - 15)
                 }
 
                 ForEach(markers) { marker in
@@ -237,6 +242,7 @@ struct TimelinePanel: View {
             )
             .frame(width: layout.laneWidth, height: 35)
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+            Color.clear.frame(width: reorderControlWidth, height: 35)
         }
         .frame(height: 35)
         .background(AetherTheme.surface)
@@ -306,31 +312,24 @@ struct TimelinePanel: View {
             Button {
                 selectLayer(asset.id)
             } label: {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Text(String(format: "%02d", index + 1))
-                        .font(.system(size: 7, weight: .bold, design: .monospaced))
+                        .font(.system(size: 6, weight: .bold, design: .monospaced))
                         .foregroundStyle(selected ? AetherTheme.background : AetherTheme.secondaryText)
-                        .frame(width: 15, height: 15)
-                        .background(selected ? tint : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 4))
+                        .frame(width: 12, height: 12)
+                        .background(selected ? tint : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 3))
                     Image(systemName: icon(for: asset.kind))
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(selected ? tint : AetherTheme.secondaryText)
-                        .frame(width: 12)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(asset.originalName)
-                            .font(.system(size: 8, weight: .semibold))
-                            .foregroundStyle(AetherTheme.primaryText)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Text(isPrimary ? "PRIMARY" : asset.kind.rawValue.uppercased())
-                            .font(.system(size: 5.5, weight: .bold, design: .monospaced))
-                            .tracking(0.45)
-                            .foregroundStyle(isPrimary ? AetherTheme.accent : AetherTheme.secondaryText)
-                    }
+                    Text(asset.originalName)
+                        .font(.system(size: 6.5, weight: .semibold))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 5)
-                .frame(width: labelWidth - 16, height: 42)
+                .padding(.horizontal, 4)
+                .frame(width: labelWidth, height: rowHeight)
                 .background(isPrimary ? AetherTheme.elevated.opacity(0.95) : (selected ? AetherTheme.elevated : AetherTheme.surface))
                 .overlay(alignment: .leading) {
                     if isPrimary {
@@ -347,31 +346,6 @@ struct TimelinePanel: View {
                     selectedAssetID = asset.id
                 } label: { Label("Select Multiple", systemImage: "checkmark.circle.badge.plus") }
             }
-
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 8, weight: .bold))
-                .foregroundStyle(AetherTheme.secondaryText.opacity(0.75))
-                .frame(width: 16, height: 42)
-                .background(isPrimary ? AetherTheme.elevated.opacity(0.95) : (selected ? AetherTheme.elevated : AetherTheme.surface))
-                .contentShape(Rectangle())
-                .highPriorityGesture(
-                    DragGesture(minimumDistance: 2)
-                        .onChanged { value in
-                            guard !isSelectedLayerLocked else { return }
-                            draggingLayerID = asset.id
-                            layerDragTranslation = value.translation.height
-                        }
-                        .onEnded { value in
-                            if !isSelectedLayerLocked,
-                               let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
-                                onReorderLayer(asset.id, targetID)
-                            }
-                            draggingLayerID = nil
-                            layerDragTranslation = 0
-                        }
-                )
-                .accessibilityLabel("Reorder layer")
-                .accessibilityHint("Drag vertically to change layer order")
 
             ZStack(alignment: .topLeading) {
                 Color.clear
@@ -435,34 +409,6 @@ struct TimelinePanel: View {
                     .overlay(alignment: .trailing) {
                         trimHandle(clip: clip, edge: .trailing, layout: layout)
                     }
-                    .overlay(alignment: .trailing) {
-                        if visibleWidth > 42 {
-                            Image(systemName: "line.3.horizontal")
-                                .font(.system(size: 7, weight: .bold))
-                                .foregroundStyle(tint.opacity(0.9))
-                                .frame(width: 14, height: 18)
-                                .background(AetherTheme.background.opacity(0.62), in: Capsule())
-                                .padding(.trailing, 13)
-                                .contentShape(Rectangle())
-                                .highPriorityGesture(
-                                    DragGesture(minimumDistance: 2)
-                                        .onChanged { value in
-                                            guard !isSelectedLayerLocked else { return }
-                                            draggingLayerID = asset.id
-                                            layerDragTranslation = value.translation.height
-                                        }
-                                        .onEnded { value in
-                                            if !isSelectedLayerLocked,
-                                               let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
-                                                onReorderLayer(asset.id, targetID)
-                                            }
-                                            draggingLayerID = nil
-                                            layerDragTranslation = 0
-                                        }
-                                )
-                                .accessibilityLabel("Reorder layer")
-                        }
-                    }
                     .offset(x: max(visibleOffset, layout.x(forFrame: 0, frameRate: fps)), y: 4)
                     .contentShape(Rectangle())
                     .onTapGesture { selectLayer(asset.id) }
@@ -522,9 +468,10 @@ struct TimelinePanel: View {
                     .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
                 }
             }
-            .frame(width: layout.laneWidth, height: 42, alignment: .topLeading)
+            .frame(width: layout.laneWidth, height: rowHeight, alignment: .topLeading)
             .background(isPrimary ? AetherTheme.surface.opacity(0.75) : AetherTheme.background.opacity(0.8))
             .clipped()
+            reorderHandle(for: asset, selected: selected, isPrimary: isPrimary)
         }
         .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
         .offset(y: draggingLayerID == asset.id ? layerDragTranslation : 0)
@@ -533,9 +480,36 @@ struct TimelinePanel: View {
     private func reorderTargetID(for asset: MediaAsset, translationY: CGFloat) -> UUID? {
         let group = orderedMedia.filter { ($0.kind == .audio) == (asset.kind == .audio) }
         guard let currentIndex = group.firstIndex(where: { $0.id == asset.id }), !group.isEmpty else { return nil }
-        let rowDelta = Int((translationY / 42).rounded())
+        let rowDelta = Int((translationY / rowHeight).rounded())
         let targetIndex = min(max(currentIndex + rowDelta, 0), group.count - 1)
         return group[targetIndex].id
+    }
+    
+    private func reorderHandle(for asset: MediaAsset, selected: Bool, isPrimary: Bool) -> some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(selected ? AetherTheme.accent : AetherTheme.secondaryText)
+            .frame(width: reorderControlWidth, height: rowHeight)
+            .background(isPrimary ? AetherTheme.elevated.opacity(0.95) : (selected ? AetherTheme.elevated : AetherTheme.surface))
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 2)
+                    .onChanged { value in
+                        guard !isSelectedLayerLocked else { return }
+                        draggingLayerID = asset.id
+                        layerDragTranslation = value.translation.height
+                    }
+                    .onEnded { value in
+                        if !isSelectedLayerLocked,
+                           let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
+                            onReorderLayer(asset.id, targetID)
+                        }
+                        draggingLayerID = nil
+                        layerDragTranslation = 0
+                    }
+            )
+            .accessibilityLabel("Reorder \(asset.originalName)")
+            .accessibilityHint("Drag vertically to change this layer position")
     }
 
     private func trimHandle(

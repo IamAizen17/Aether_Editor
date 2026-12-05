@@ -17,7 +17,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .select: return "cursorarrow"
-        case .shape: return "shapes"
+        case .shape: return "square.on.circle"
         case .media: return "photo.on.rectangle"
         case .audio: return "waveform"
         case .text: return "textformat"

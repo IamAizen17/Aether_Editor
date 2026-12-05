@@ -35,6 +35,7 @@ struct EditorPreviewCanvas: View {
     var isIsolatedLayerMode: Bool = false
     var isolatedLayerName: String? = nil
     var isCompositionRendering: Bool = false
+    var fitScale: CGFloat = 1
     @Binding var scale: Double
     var isScaleLocked: Bool = false
     var showGrid: Bool = false
@@ -52,8 +53,8 @@ struct EditorPreviewCanvas: View {
     var body: some View {
         GeometryReader { proxy in
             let aspect = CGFloat(project.width) / CGFloat(max(project.height, 1))
-            let baseWidth = min(proxy.size.width, proxy.size.height * aspect)
-            let baseHeight = min(proxy.size.height, proxy.size.width / max(aspect, 0.01))
+            let baseWidth = min(proxy.size.width, proxy.size.height * aspect) * fitScale
+            let baseHeight = min(proxy.size.height, proxy.size.width / max(aspect, 0.01)) * fitScale
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(AetherTheme.surface)

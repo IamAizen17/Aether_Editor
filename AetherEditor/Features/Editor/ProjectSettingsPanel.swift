@@ -10,7 +10,7 @@ private enum ProjectSettingsTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .format: return "rectangle.expand"
-        case .preview: return "viewfinder"
+        case .preview: return "eye"
         case .editing: return "slider.horizontal.3"
         case .importing: return "square.and.arrow.down"
         }

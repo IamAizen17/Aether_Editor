@@ -816,6 +816,7 @@ struct EditorWorkspaceView: View {
                     isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
                     isolatedLayerName: selectedAsset?.originalName,
                     isCompositionRendering: activeComposition?.layers.isEmpty == false,
+                    fitScale: timelineExpanded ? 1 : 0.86,
                     scale: $compositionScale,
                     isScaleLocked: project.previewSettings.lockCompositionScale,
                     showGrid: showGrid
