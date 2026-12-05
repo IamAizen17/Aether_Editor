@@ -505,4 +505,4 @@ User-requested acceptance criteria, in priority order:
 - [x] Request display-link updates at the composition frame rate, capped at 60 Hz.
 - [x] Use a single compositor-owned render-timing path for Auto quality adaptation.
 - [x] Replace repeated per-layer media scans with an ID-indexed lookup; keep the movement grip independent of the selection button.
-- [ ] Confirm all simulator tests green after these fixes.
+- [x] Confirm all simulator tests green after these fixes (CI run #1172: 139 tests, 0 failures).
