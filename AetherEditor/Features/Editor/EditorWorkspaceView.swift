@@ -1208,18 +1208,18 @@ struct EditorWorkspaceView: View {
             showKeyframeTracks: showKeyframeTracks,
             markers: project.markers,
             keyframes: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.displayKeyframes ?? [],
+            layerKeyframes: Dictionary(
+                uniqueKeysWithValues: (activeComposition?.layers ?? []).map { ($0.id, $0.displayKeyframes) }
+            ),
             waveforms: audioWaveforms,
+            cacheRanges: timelineCacheRanges,
             currentTime: $currentTime,
             duration: timelineDuration,
             frameRate: activeComposition?.frameRate ?? project.frameRate,
             onSeek: { seekTimeline(to: $0) },
             onScrub: scrubTimeline,
             onMoveClip: moveTimelineClip,
-            onTrimClip: trimTimelineClip,
-            layerKeyframes: Dictionary(
-                uniqueKeysWithValues: (activeComposition?.layers ?? []).map { ($0.id, $0.displayKeyframes) }
-            ),
-            cacheRanges: timelineCacheRanges
+            onTrimClip: trimTimelineClip
         )
     }
 
