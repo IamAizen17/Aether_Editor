@@ -709,8 +709,19 @@ extension ProjectModelTests {
         let packages = try service.bundledPackages(from: bundleDirectory)
 
         let glow = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.soft-glow" })
-        XCTAssertEqual(glow.manifest.name, "Soft Glow")
+        XCTAssertEqual(glow.manifest.name, "Glow")
         XCTAssertEqual(glow.kernel.functionType, .kernel)
+        XCTAssertEqual(glow.manifest.shaderContractVersion, 2)
+        XCTAssertEqual(glow.manifest.typedParameters?.map(\.key), [
+            "threshold", "radius", "intensity", "glowBasedOn", "compositeOriginal",
+            "glowDimensions", "glowColors", "colorA", "colorB"
+        ])
+        let radial = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.radial-blur" })
+        XCTAssertEqual(radial.manifest.typedParameters?.map(\.key), ["radius", "center", "type", "antialiasing"])
+        let gaussian = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.gaussian-blur" })
+        XCTAssertEqual(gaussian.manifest.typedParameters?.map(\.key), ["radius", "dimensions", "repeatEdges"])
+        let invert = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.color-invert" })
+        XCTAssertEqual(invert.manifest.typedParameters?.map(\.key), ["channel", "blendWithOriginal"])
         let expectedBuiltIns: Set<String> = [
             "com.aether.builtin.radial-blur",
             "com.aether.builtin.gaussian-blur",

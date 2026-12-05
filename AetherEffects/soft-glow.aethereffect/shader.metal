@@ -38,7 +38,7 @@ kernel void aether_main(
     const float3 colorB = parameters->records[8].value.rgb;
     const float4 source = float4(inputTexture.read(position));
     constexpr float weights[5] = {1.0, 4.0, 6.0, 4.0, 1.0};
-    const int sampleRadius = max(int(round(radius * 0.1)), 1);
+    const int sampleRadius = max(int(round(radius * 0.1)), 0);
     float3 bloom = float3(0.0);
     float bloomAlpha = 0.0;
     float weightTotal = 0.0;
@@ -78,7 +78,7 @@ kernel void aether_main(
         outputColor = float4(outRGB, outAlpha);
     } else {
         const float outAlpha = source.a + bloomAlpha * (1.0 - source.a);
-        const float3 outRGB = source.rgb + glowRGB * (1.0 - source.a);
+        const float3 outRGB = source.rgb + glowRGB * bloomAlpha;
         outputColor = float4(outRGB, outAlpha);
     }
 
