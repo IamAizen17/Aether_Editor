@@ -725,7 +725,13 @@ extension ProjectModelTests {
         let gaussian = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.gaussian-blur" })
         XCTAssertEqual(gaussian.manifest.typedParameters?.map(\.key), ["radius", "dimensions", "repeatEdges"])
         let invert = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.color-invert" })
+        XCTAssertEqual(invert.manifest.version, "2.2.0")
         XCTAssertEqual(invert.manifest.typedParameters?.map(\.key), ["channel", "blendWithOriginal"])
+        XCTAssertEqual(invert.manifest.typedParameters?.first(where: { $0.key == "channel" })?.options?.map(\.id), [
+            "rgb", "red", "green", "blue", "hls", "hue", "lightness", "saturation",
+            "yiq", "luminance", "inPhase", "quadrature", "alpha"
+        ])
+        XCTAssertEqual(invert.manifest.typedParameters?.first(where: { $0.key == "blendWithOriginal" })?.defaultValue?.components?.first, 0)
         let expectedBuiltIns: Set<String> = [
             "com.aether.builtin.radial-blur",
             "com.aether.builtin.gaussian-blur",

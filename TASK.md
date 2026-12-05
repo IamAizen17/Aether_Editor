@@ -472,3 +472,7 @@ User-requested acceptance criteria, in priority order:
 - [ ] Re-run full simulator suite after the transform and Metal shader fixes; investigate any remaining failures before completion.
 - [x] Normalize Metal texture output construction across Gaussian Blur, Invert, Hue/Saturation and Radial Blur to use explicit half-vector conversions.
 - [x] Correct Gaussian Blur Repeat Edge Pixels=false behavior to include out-of-bounds zero samples in the kernel weight.
+- [x] Expand Invert to the documented RGB, HLS, YIQ and Alpha channel groups and correct Blend With Original semantics (0% full effect, 100% original).
+- [x] Migrate saved Invert blend values from the previous inverted scale while preserving old package versions.
+- [x] Resetting all or one effect parameter group now clears the affected keyframes as well as values.
+- [x] Order Effect Browser categories by Adobe's public category order, with Aether-specific categories after them.

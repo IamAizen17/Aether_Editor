@@ -998,7 +998,13 @@ struct EffectsPanel: View {
                 .tint(AetherTheme.accent)
                 .accessibilityLabel("Enable effect")
                 Menu {
-                    Button { updatePackage(effect.id) { $0.parameters = [:]; $0.typedParameters = nil } } label: { Label("Reset Parameters", systemImage: "arrow.counterclockwise") }
+                    Button {
+                        updatePackage(effect.id) {
+                            $0.parameters = [:]
+                            $0.typedParameters = nil
+                            $0.keyframes = nil
+                        }
+                    } label: { Label("Reset Parameters", systemImage: "arrow.counterclockwise") }
                     Button {
                         var duplicate = effect
                         duplicate.id = UUID()
@@ -1158,10 +1164,14 @@ struct EffectsPanel: View {
                     Button {
                         updatePackage(effect.id) { instance in
                             var values = instance.typedParameters ?? [:]
-                            for item in package.manifest.typedParameters ?? [] where item.group == parameter.group {
+                            let groupKeys = Set((package.manifest.typedParameters ?? [])
+                                .filter { $0.group == parameter.group }
+                                .map(\.key))
+                            for item in package.manifest.typedParameters ?? [] where groupKeys.contains(item.key) {
                                 if let value = item.defaultValue { values[item.key] = value }
                             }
                             instance.typedParameters = values
+                            instance.keyframes = instance.keyframes?.filter { !groupKeys.contains($0.property) }
                         }
                     } label: {
                         Label(parameter.title, systemImage: "arrow.counterclockwise")
@@ -1563,7 +1573,16 @@ private struct EffectLibraryPanel: View {
     @State private var selectedCategory: String?
 
     private var categories: [String] {
-        Array(Set(packages.map { $0.manifest.category })).sorted()
+        let available = Set(packages.map { $0.manifest.category })
+        let adobeOrder = [
+            "3D Channel", "Audio", "Blur & Sharpen", "Channel", "CINEMA 4D",
+            "Color Correction", "Distort", "Generate", "Immersive Video", "Keying",
+            "Matte", "Noise & Grain", "Obsolete", "Perspective", "Simulation",
+            "Stylize", "Text", "Time", "Transition", "Utility"
+        ]
+        let standard = adobeOrder.filter { available.contains($0) }
+        let custom = available.subtracting(adobeOrder).sorted()
+        return standard + custom
     }
 
     private var filtered: [CompiledEffectPackage] {

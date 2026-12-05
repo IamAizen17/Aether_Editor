@@ -288,3 +288,6 @@ The [Hue/Saturation reference](https://helpx.adobe.com/archive/en/after-effects/
 The Glow package now includes a native Glow Operation menu for Add, Screen, Color Dodge, Lighten, Multiply, Overlay, Soft Light and Hard Light. The shader implements these blend modes when Composite Original is On Top. Behind composites the glow behind the source, and None emits the glow-only result. This is a supported subset of Adobe's broader Glow Operation choices; Silhouette Alpha, arbitrary maps, full Color Looping, Color Loops, Color Phase and A & B Midpoint are not implemented yet.
 
 Glow Radius maps to the spatial sample radius in pixels. The current fixed 5×5 kernel samples at offsets spanning approximately the requested radius; larger radii remain a performance/quality trade-off and should be replaced with a separable or multi-pass blur before production-grade large-radius parity.
+
+
+Invert now exposes the full documented Channel groups: RGB/Red/Green/Blue, HLS/Hue/Lightness/Saturation, YIQ/Luminance/In Phase Chrominance/Quadrature Chrominance, and Alpha. Blend With Original follows Adobe's transparency semantics: 0% applies the full effect and 100% leaves the original unchanged. The package is version 2.2.0 and converts saved 2.1.0 values from the previous scale during rendering.

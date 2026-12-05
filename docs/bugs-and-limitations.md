@@ -75,3 +75,4 @@ This document reflects the current `test-flight` implementation and distinguishe
 - PreviewFrameCache's directory enumeration produced a Swift 6 concurrency warning in an async context; iteration now uses DirectoryEnumerator.nextObject().
 - ProjectStore's thumbnail progress callback had a redundant await; removed.
 - Gaussian Blur now models Repeat Edge Pixels=false as zero-valued out-of-bounds samples; simulator shader compilation and render regression tests are pending.
+- Invert's public channel groups and Blend With Original semantics now match Adobe's documented control model; the YIQ/HLS shader transforms are independent approximations and still need pixel-reference fixtures.

@@ -378,6 +378,14 @@ final class TimelineFrameCompositor {
                     typedParameterOverrides["threshold"] = .float(oldThreshold * 100.0)
                 }
             }
+            if package.manifest.id == "com.aether.builtin.color-invert",
+               reference.packageVersion != "2.2.0" {
+                let oldBlend = typedParameterOverrides["blendWithOriginal"]?.components?.first
+                    ?? reference.parameters["blendWithOriginal"]
+                if let oldBlend, oldBlend.isFinite {
+                    typedParameterOverrides["blendWithOriginal"] = .float(100.0 - min(max(oldBlend, 0.0), 100.0))
+                }
+            }
             return PackageEffectNode(
                 package: package,
                 parameterOverrides: parameterOverrides,

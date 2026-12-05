@@ -4,8 +4,8 @@
   "id": "com.aether.builtin.color-invert",
   "name": "Invert",
   "category": "Channel",
-  "version": "2.1.0",
-  "description": "Inverts RGB or an individual colour channel, with a blend control.",
+  "version": "2.2.0",
+  "description": "Inverts image channels in RGB, HLS or YIQ colour spaces, or the alpha channel, with an original-image blend control.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
   "previewFile": null,
@@ -40,6 +40,38 @@
           "title": "Blue"
         },
         {
+          "id": "hls",
+          "title": "HLS"
+        },
+        {
+          "id": "hue",
+          "title": "Hue"
+        },
+        {
+          "id": "lightness",
+          "title": "Lightness"
+        },
+        {
+          "id": "saturation",
+          "title": "Saturation"
+        },
+        {
+          "id": "yiq",
+          "title": "YIQ"
+        },
+        {
+          "id": "luminance",
+          "title": "Luminance"
+        },
+        {
+          "id": "inPhase",
+          "title": "In Phase Chrominance"
+        },
+        {
+          "id": "quadrature",
+          "title": "Quadrature Chrominance"
+        },
+        {
           "id": "alpha",
           "title": "Alpha"
         }
@@ -52,7 +84,7 @@
       "defaultValue": {
         "type": "float",
         "components": [
-          100
+          0
         ]
       },
       "minimum": 0,
@@ -60,7 +92,8 @@
       "step": 1,
       "unit": "%",
       "animatable": true,
-      "group": "Invert"
+      "group": "Invert",
+      "description": "0% applies the full effect; 100% shows the original image."
     }
   ],
   "rendering": {
@@ -70,6 +103,7 @@
     "layerInputs": []
   },
   "compatibleVersions": [
+    "2.1.0",
     "2.0.0",
     "1.0.0"
   ]
