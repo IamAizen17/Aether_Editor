@@ -108,8 +108,8 @@ final class PreviewFrameCache: ObservableObject {
         return memory.object(forKey: key as NSString)
     }
 
-    func retainMediaFrames(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) async {
-        await prune(projectID: projectID, mediaID: mediaID, keeping: range)
+    func retainMediaFrames(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>, pruneDisk: Bool = true) async {
+        await prune(projectID: projectID, mediaID: mediaID, keeping: range, pruneDisk: pruneDisk)
     }
 
     func retainPrecompositionFrames(
@@ -117,11 +117,12 @@ final class PreviewFrameCache: ObservableObject {
         compositionID: UUID,
         revision: Int,
         keeping range: ClosedRange<Int>,
-        cacheVariant: String = "default"
+        cacheVariant: String = "default",
+        pruneDisk: Bool = true
     ) async {
         let variant = normalizedCacheVariant(cacheVariant)
         let staleKeys = precompositionFrameKeys.compactMap { key, metadata in
-            metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision == revision && (metadata.cacheVariant != variant || !range.contains(metadata.frame)) ? key : nil
+            metadata.projectID == projectID && metadata.compositionID == compositionID && (metadata.revision != revision || metadata.cacheVariant != variant || !range.contains(metadata.frame)) ? key : nil
         }
         for key in staleKeys {
             memory.removeObject(forKey: key as NSString)
@@ -134,7 +135,8 @@ final class PreviewFrameCache: ObservableObject {
             ($0.key.revision == revision && $0.key.cacheVariant == variant)
         }
         precompositionFrameIndex[indexKey]?.removeAll { !range.contains($0) }
-        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return }
+        guard pruneDisk,
+              let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return }
         let keepRange = range
         await Task.detached(priority: .utility) {
             let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
@@ -534,7 +536,7 @@ final class PreviewFrameCache: ObservableObject {
         }.value
     }
 
-    private func prune(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) async {
+    private func prune(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>, pruneDisk: Bool = true) async {
         let staleKeys = mediaFrameKeys.compactMap { key, metadata in
             metadata.projectID == projectID && metadata.mediaID == mediaID && !range.contains(metadata.frame) ? key : nil
         }
@@ -542,7 +544,8 @@ final class PreviewFrameCache: ObservableObject {
             memory.removeObject(forKey: key as NSString)
             mediaFrameKeys.removeValue(forKey: key)
         }
-        guard let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("Media/\(mediaID.uuidString)", isDirectory: true) else { return }
+        guard pruneDisk,
+              let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("Media/\(mediaID.uuidString)", isDirectory: true) else { return }
         let keepRange = range
         await Task.detached(priority: .utility) {
             guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil) else { return }
