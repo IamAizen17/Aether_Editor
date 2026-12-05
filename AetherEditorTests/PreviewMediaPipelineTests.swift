@@ -30,4 +30,17 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertEqual(try repository.previewMediaURL(for: media, projectID: projectID, useProxy: false), original)
         XCTAssertEqual(try repository.mediaURL(for: media, projectID: projectID), original)
     }
+    func testProjectPackageDoesNotPersistProxyCachePaths() throws {
+        var project = EditorProject.make(name: "Proxy Package")
+        var media = MediaAsset(originalName: "Source.mov", relativePath: "Media/source.mov", kind: .video)
+        media.previewProxyPath = "Proxies/\(media.id.uuidString).mp4"
+        project.media = [media]
+        let package = try ProjectPackageService.encode(
+            project: project,
+            includeMedia: true,
+            mediaFiles: [ProjectPackageMedia(relativePath: "Media/source.mov", data: Data([1, 2, 3]))]
+        )
+        XCTAssertNil(try ProjectPackageService.decode(package).project.media.first?.previewProxyPath)
+    }
+
 }

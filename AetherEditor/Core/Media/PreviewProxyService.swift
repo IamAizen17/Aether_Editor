@@ -2,6 +2,11 @@ import AVFoundation
 import CoreGraphics
 import Foundation
 
+private final class PreviewProxyExportSessionBox: @unchecked Sendable {
+    let session: AVAssetExportSession
+    init(_ session: AVAssetExportSession) { self.session = session }
+}
+
 struct PreviewProxyService {
     static let highResolutionMinimumShortSide = 1_080
     static let highBitrateThreshold = 20_000_000.0
@@ -17,27 +22,40 @@ struct PreviewProxyService {
         let size = try await track.load(.naturalSize)
         let transform = try await track.load(.preferredTransform)
         let bitrate = try await track.load(.estimatedDataRate)
+        let duration = try await asset.load(.duration)
+        let durationSeconds = CMTimeGetSeconds(duration)
+        let fileSize = (try? FileManager.default.attributesOfItem(atPath: source.path)[.size] as? NSNumber)?.doubleValue ?? 0
+        let averageBitrate = durationSeconds.isFinite && durationSeconds > 0 ? fileSize * 8 / durationSeconds : 0
+        let effectiveBitrate = max(Double(bitrate), averageBitrate)
         let oriented = CGRect(origin: .zero, size: size).applying(transform).standardized
-        guard Self.shouldGenerate(width: Int(abs(oriented.width).rounded()), height: Int(abs(oriented.height).rounded()), estimatedBitrate: Double(bitrate)) else { return nil }
+        guard Self.shouldGenerate(width: Int(abs(oriented.width).rounded()), height: Int(abs(oriented.height).rounded()), estimatedBitrate: effectiveBitrate) else { return nil }
         let destination = try repository.previewProxyDestinationURL(for: media, projectID: projectID)
-        if FileManager.default.fileExists(atPath: destination.path) { return "Proxies/\(media.id.uuidString).mp4" }
+        if FileManager.default.fileExists(atPath: destination.path) {
+            let existing = AVURLAsset(url: destination)
+            let existingTracks = try? await existing.loadTracks(withMediaType: .video)
+            let playable = (try? await existing.load(.isPlayable)) ?? false
+            if playable, existingTracks?.isEmpty == false { return "Proxies/\(media.id.uuidString).mp4" }
+            try? FileManager.default.removeItem(at: destination)
+        }
         let preset = AVAssetExportPreset960x540
-        guard AVAssetExportSession.exportPresets(compatibleWith: asset).contains(preset),
-              let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw PreviewProxyError.exportUnavailable }
+        guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw PreviewProxyError.exportUnavailable }
         guard session.supportedFileTypes.contains(.mp4) else { throw PreviewProxyError.mp4Unavailable }
-        session.outputURL = destination; session.outputFileType = .mp4; session.shouldOptimizeForNetworkUse = true
+        let exportBox = PreviewProxyExportSessionBox(session)
+        exportBox.session.outputURL = destination
+        exportBox.session.outputFileType = .mp4
+        exportBox.session.shouldOptimizeForNetworkUse = true
         do {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                    session.exportAsynchronously {
-                        switch session.status {
+                    exportBox.session.exportAsynchronously {
+                        switch exportBox.session.status {
                         case .completed: continuation.resume()
                         case .cancelled: continuation.resume(throwing: CancellationError())
-                        default: continuation.resume(throwing: session.error ?? PreviewProxyError.exportFailed)
+                        default: continuation.resume(throwing: exportBox.session.error ?? PreviewProxyError.exportFailed)
                         }
                     }
                 }
-            } onCancel: { session.cancelExport() }
+            } onCancel: { exportBox.session.cancelExport() }
         } catch { try? FileManager.default.removeItem(at: destination); throw error }
         guard FileManager.default.fileExists(atPath: destination.path) else { throw PreviewProxyError.exportFailed }
         return "Proxies/\(media.id.uuidString).mp4"

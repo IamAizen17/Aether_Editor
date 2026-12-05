@@ -230,7 +230,9 @@ enum ProjectPackageService {
         guard payload.project.media.allSatisfy({ packagedPaths.contains($0.relativePath) }) else {
             throw ProjectPackageError.missingMedia
         }
-        return DecodedProjectPackage(project: payload.project, mediaFiles: payload.mediaFiles)
+        var importedProject = payload.project
+        for index in importedProject.media.indices { importedProject.media[index].previewProxyPath = nil }
+        return DecodedProjectPackage(project: importedProject, mediaFiles: payload.mediaFiles)
     }
 
     private static func compress(_ data: Data) throws -> Data {

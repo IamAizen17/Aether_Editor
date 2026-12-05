@@ -122,7 +122,7 @@ final class PreviewFrameCache: ObservableObject {
             memory.removeObject(forKey: key as NSString)
             mediaFrameKeys.removeValue(forKey: key)
         }
-        guard let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("Media/\(mediaID.uuidString)", isDirectory: true) else { return }
+        guard let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("MediaNV12/\(mediaID.uuidString)", isDirectory: true) else { return }
         await Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: directory) }.value
     }
 
@@ -574,7 +574,7 @@ final class PreviewFrameCache: ObservableObject {
             mediaFrameKeys.removeValue(forKey: key)
         }
         guard pruneDisk,
-              let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("Media/\(mediaID.uuidString)", isDirectory: true) else { return }
+              let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("MediaNV12/\(mediaID.uuidString)", isDirectory: true) else { return }
         let keepRange = range
         await Task.detached(priority: .utility) {
             guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil) else { return }
@@ -596,7 +596,7 @@ final class PreviewFrameCache: ObservableObject {
 
     private func frameURL(projectID: UUID, mediaID: UUID, frame: Int, renderSize: CGSize) -> URL? {
         cacheRoot(projectID: projectID)?
-            .appendingPathComponent("Media/\(mediaID.uuidString)/\(Int(renderSize.width))x\(Int(renderSize.height))", isDirectory: true)
+            .appendingPathComponent("MediaNV12/\(mediaID.uuidString)/\(Int(renderSize.width))x\(Int(renderSize.height))", isDirectory: true)
             .appendingPathComponent("\(max(frame, 0)).jpg")
     }
 
