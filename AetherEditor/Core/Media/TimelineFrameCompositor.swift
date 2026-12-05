@@ -621,8 +621,24 @@ final class TimelineFrameCompositor {
             case .video:
                 guard let sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: localFrame + layer.startFrame) else { return nil }
                 let renderSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
-                if let cached = await cache.image(projectID: project.id, mediaID: mediaID, sourceFrame: sourceFrame, renderSize: renderSize) {
-                    return requestCoordinator.isCurrent(requestID) ? cached : nil
+                let cachedSourceFrame: UIImage?
+                if isRealTimePlayback {
+                    cachedSourceFrame = cache.cachedMediaFrame(
+                        projectID: project.id,
+                        mediaID: mediaID,
+                        sourceFrame: sourceFrame,
+                        renderSize: renderSize
+                    )
+                } else {
+                    cachedSourceFrame = await cache.image(
+                        projectID: project.id,
+                        mediaID: mediaID,
+                        sourceFrame: sourceFrame,
+                        renderSize: renderSize
+                    )
+                }
+                if let cachedSourceFrame {
+                    return requestCoordinator.isCurrent(requestID) ? cachedSourceFrame : nil
                 }
                 let maximumSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
                 let sourceFrameRate = TimelineTimebase.normalizedFrameRate(composition.frameRate)
@@ -639,7 +655,14 @@ final class TimelineFrameCompositor {
                     let result = try await generator.image(at: time)
                     guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
                     let decoded = UIImage(cgImage: result.image)
-                    await cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame, renderSize: maximumSize)
+                    await cache.cacheMediaFrame(
+                        decoded,
+                        projectID: project.id,
+                        mediaID: mediaID,
+                        frame: sourceFrame,
+                        renderSize: maximumSize,
+                        persistToDisk: !isRealTimePlayback
+                    )
                     return decoded
                 } catch {
                     return nil
