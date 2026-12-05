@@ -11,7 +11,7 @@
   "previewFile": null,
   "parameters": [
     {
-      "key": "amount",
+      "key": "radius",
       "title": "Amount",
       "defaultValue": 10,
       "minimum": 0,
@@ -22,7 +22,7 @@
   ],
   "typedParameters": [
     {
-      "key": "amount",
+      "key": "radius",
       "title": "Amount",
       "type": "float",
       "defaultValue": {

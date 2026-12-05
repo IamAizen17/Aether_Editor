@@ -62,7 +62,8 @@ kernel void aether_main(
 ) {
     if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
     float4 source = float4(inputTexture.read(position));
-    float3 hsl = rgbToHsl(clamp(source.rgb, 0.0, 1.0));
+    float3 straight = source.a > 0.00001 ? source.rgb / source.a : float3(0.0);
+    float3 hsl = rgbToHsl(clamp(straight, 0.0, 1.0));
     bool colorize = parameters->records[3].value.x >= 0.5;
     if (colorize) {
         hsl.x = parameters->records[4].value.x / 360.0;
@@ -74,5 +75,5 @@ kernel void aether_main(
         hsl.z += parameters->records[2].value.x / 100.0;
     }
     float3 result = hslToRgb(hsl);
-    outputTexture.write(half4(result, source.a), position);
+    outputTexture.write(half4(result * source.a, source.a), position);
 }
