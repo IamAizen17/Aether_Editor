@@ -149,3 +149,11 @@ The media importer runs file inspection, iCloud download coordination, partial-c
 Project edit saves are coalesced with a short idle delay. Backgrounding and editor close request a flush of pending snapshots. The asynchronous repository write path performs JSON encoding and atomic file replacement away from the main actor, retaining a single `.json.bak` copy. Some infrequent store operations still use the synchronous compatibility save path and should be migrated.
 
 Package media sources are file-backed. The property-list encoder loads each media entry as it encodes it rather than retaining a separate Data buffer for every source file. The final encoded payload and compressed package remain aggregate Data values because package v2's payload and compression contract are unchanged.
+
+## Timeline coordinate space and preview display
+
+TimelinePanel measures its available width once and creates a TimelineCoordinateSpace containing lane width, points-per-second and the current playhead time. Ruler ticks, markers, cache coverage, clip lanes, keyframe diamonds and the fixed center playhead use that same transform. The playhead is center-locked while timeline content moves beneath it. Clip dragging and leading/trailing trim handles convert gesture deltas into integer composition frames before calling the workspace mutation boundary.
+
+Track presentation orders the primary visual layer first, remaining visual layers below it, and audio layers in a distinct bottom group. Each row renders frame-scaled clip bars and keyframes at their composition-frame positions. The cache strip consumes compact cache ranges from PreviewFrameCache; directory enumeration is asynchronous, and green/blue indicate memory/disk residency respectively.
+
+EditorPreviewCanvas follows an explicit display policy: a valid composite always wins; a raw source is permitted only while a selected layer is deliberately soloed/isolated; otherwise an active composition with no ready composite displays a rendering state. The workspace retains the last valid composite for the current composition/revision/effect/quality identity while a newer frame is loading. A CompositionPreviewPublished signpost records requested frame, displayed frame, staleness and isolation state for Instruments correlation. This instrumentation does not substitute for physical-device trace validation.

@@ -199,8 +199,13 @@ Requirements:
 - Audio waveform and clip visualization where supported.
 - Markers and work-area range.
 - Safe handling of large projects and many layers.
+- The root/primary visual layer is the first row and has a restrained accent distinction. Additional visual layers follow beneath it; audio tracks are grouped at the bottom.
+- Every clip uses frame-derived duration for its timebar width, visible leading/trailing trim handles, and keyframe diamonds positioned at their actual composition-frame locations on the layer row.
+- An AE-style cache strip sits directly beneath the ruler. Green denotes an in-memory frame; blue denotes a disk-cached frame. Cache coverage is gathered asynchronously and never performs directory scans from the view body.
+- The ruler, cache strip, markers, lanes and playhead share one TimelineCoordinateSpace created from a single parent measurement. The playhead remains center-locked while content scrolls beneath it.
+- Clip-body dragging moves a clip; the leading and trailing handles trim source/destination ranges through the frame-based timeline engine. These gestures must remain distinct from horizontal timeline scrubbing and vertical lane scrolling.
 
-Timeline timebase must be deterministic. Frame/time conversions and rounding behavior must be documented in the architecture and tested.
+Timeline timebase must be deterministic. Frame/time conversions and rounding behavior must be documented in the architecture and tested. The current mobile playhead model is center-locked/content-scrolls, not the desktop moving-playhead model.
 
 ## 9. Keyframe and graph editor
 

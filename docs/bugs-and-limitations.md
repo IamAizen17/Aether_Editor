@@ -31,6 +31,9 @@ This document reflects the current `test-flight` implementation and distinguishe
 - The compositor still rasterizes shape/text sources and optional border strokes with UIKit. Transform, opacity, shadow, matte and blend composition use CIImage operations, followed by one final CGImage materialization per frame.
 - Package effects in each layer stack share one Metal command buffer and use a completion handler with an async continuation. The preview render task suspends while the GPU finishes instead of blocking its executor thread.
 - AVAssetImageGenerator uses one source-frame tolerance for real-time playback/prefetch and exact zero tolerance for paused/scrubbed frames and export.
+- Normal composition playback never substitutes a selected raw source when the composite is missing. The last valid composite is retained for the current render identity while a newer frame is pending; raw source display is reserved for explicit solo/isolation mode and is visibly labeled.
+- Interactive layer/effect edits request the non-idle preview path. The workspace publishes a composite after pre-render completes and records requested/displayed frame, stale-frame distance and isolation state with a CompositionPreviewPublished signpost.
+- The timeline uses one center-locked coordinate transform for ruler and lanes, shows in-row keyframes and trim handles, groups audio at the bottom, and displays async green-memory/blue-disk cache coverage.
 - Render/cache signposts are present under the PreviewPerformance log category. No physical iPhone X Instruments trace or before/after latency benchmark has yet been captured.
 - Auto preview quality adapts to device memory, thermal state and measured render cost, but sustained frame pacing and thermal behavior still require physical-device profiling.
 

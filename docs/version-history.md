@@ -180,3 +180,11 @@
 - Memoized effect-stack signatures by composition ID/revision.
 - Added BGRA8Unorm preview textures while retaining RGBA16Float for final/export renders and preserving low-memory pool limits.
 - Simulator validation and physical iPhone X Instruments measurements are pending.
+
+## 2026-12-05: Composition preview and timeline interaction
+- Removed raw selected-layer fallback from normal composition preview; raw source is only shown in explicitly isolated/soloed mode with an isolation label and border.
+- Kept the last valid composite visible while a newer frame is loading and added frame-publication signposts for requested/displayed frame correlation.
+- Routed direct layer/effect edits through the interactive preview refresh path and publish the composite after pre-render.
+- Rebuilt timeline coordinate mapping around one center-locked transform shared by ruler, cache strip, markers and lanes.
+- Added primary visual-track styling, bottom audio grouping, duration-scaled clips, draggable trim handles, in-row keyframe diamonds and asynchronous memory/disk cache coverage.
+- Added regression tests for preview display policy and ruler/lane coordinate alignment. Simulator and physical-device Instruments validation are pending.

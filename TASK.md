@@ -398,3 +398,17 @@ User-requested acceptance criteria, in priority order:
 - [ ] Ensure duplicate detection downloads iCloud placeholders before computing the fingerprint.
 - [x] Align implementation and limitation documentation.
 - [ ] Run and wait for the iOS Simulator workflow after the full implementation batch.
+
+## Active task: synchronized preview and timeline interaction remake
+
+- [x] Remove normal-playback raw-layer fallback; show a rendering state until a composited frame is ready.
+- [x] Restrict raw single-source display to explicit solo/isolation mode and identify it with a visible isolation label and border.
+- [x] Retain the last valid composited frame for the current composition identity while a newer frame is loading.
+- [x] Route all direct-edit preview invalidations, including built-in and package effect changes, through the interactive refresh path.
+- [x] Use one center-locked TimelineCoordinateSpace for ruler ticks, markers, cache coverage, playhead and clip lanes.
+- [x] Rebuild track presentation with a primary visual row, lower visual layers, grouped audio rows, duration-scaled clips, draggable trim handles and in-row keyframe diamonds.
+- [x] Add asynchronous green-memory/blue-disk preview cache coverage directly beneath the ruler.
+- [x] Add preview publication signposts with requested/displayed frame and isolation state.
+- [ ] Run and pass the complete iOS Simulator suite on the final timeline/preview commit.
+- [ ] Capture Instruments playback/effect traces and validate the approximately 220 ms interactive refresh target on physical hardware.
+- [ ] Review touch gesture arbitration, trim behavior and layout on iPhone X/iOS 16 and a newer device.

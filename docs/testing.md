@@ -19,7 +19,7 @@ The GitHub Actions Test Run workflow:
 - Asynchronous precomposition cache reads/writes, output-variant isolation, nearest-frame lookup and preview/final Metal texture-format selection.
 - Composition timeline scheduling, nested precomposition, matte and package-effect runtime behavior.
 
-The latest completed Simulator run executed 120 tests and exposed four assertions in the explicit external track-matte precomposition test. The default matte mode passed, but the explicit exclude-top-layer mode was incorrectly using the default matte selection. The implementation now branches on both matteMode and excludeTopLayer so both behaviors are preserved; this correction is awaiting a fresh Simulator run. The eight earlier nested-audio failures were caused by a test fixture using a different UUID from its MediaAsset; that fixture was corrected.
+The previous completed Simulator run executed 120 tests and exposed four assertions in the explicit external track-matte precomposition test. The implementation and fixture were corrected to honor the explicit exclude-top-layer mode independently of the default matte selection. A fresh run on the current preview/timeline commit is required to verify the correction. The eight earlier nested-audio failures were caused by a test fixture using a different UUID from its MediaAsset; that fixture was corrected. The current suite also covers preview content-mode selection and the shared center-locked timeline coordinate transform.
 
 The compositor/cache signposts use the `PreviewPerformance` category and can be inspected in Instruments. Automated Simulator tests do not substitute for an Instruments trace on an iPhone X/A11 device.
 
