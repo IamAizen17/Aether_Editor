@@ -557,7 +557,7 @@ The following implementation changes are in the branch; completion remains gated
 
 - [P5] Layer-info-column vertical swipes now select a contiguous range and preserve the existing selection as an additive set. The gesture is isolated to the metadata column and uses a 14-point vertical threshold.
 - [P14] Splitting a media clip now keeps the left segment on the source layer and places the right segment on a new layer directly above it. The new layer receives a distinct media identity while reusing the original media path and proxy metadata.
-- [P14] Added bounded project-snapshot undo/redo history for split edits, with a maximum of 20 snapshots.
+- [P14] Added bounded project-snapshot undo/redo history for all observed project edits, including split, with a maximum of 20 in-session snapshots.
 - [P15] Leading/trailing trim handles snap to nearby markers and other clip edges and clamp to valid frame boundaries.
 - [P6] Cache strip now reports memory-resident and disk-resident frame counts.
 - [P7] Ruler ticks/labels are drawn through one bounded Canvas pass; tick density is reduced at zoom levels where labels would overlap.
