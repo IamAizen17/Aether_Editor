@@ -44,8 +44,11 @@ final class EffectPackageABIv2Tests: XCTestCase {
             schemaVersion: 1, shaderContractVersion: 2, id: "com.aether.test.v2",
             name: "Typed Test", category: "Stylize", version: "2.0.0", description: "",
             entryPoint: "aether_main", shaderFile: "shader.metal", previewFile: nil,
-            parameters: [], typedParameters: [parameter]
+            parameters: [], typedParameters: [parameter], compatibleVersions: ["1.0.0"]
         )
+        XCTAssertTrue(manifest.supportsVersion("1.0.0"))
+        XCTAssertTrue(manifest.supportsVersion("2.0.0"))
+        XCTAssertFalse(manifest.supportsVersion("0.9.0"))
         XCTAssertNoThrow(try EffectPackageValidator.validate(manifest: manifest, shaderSource: validV2Shader))
     }
 

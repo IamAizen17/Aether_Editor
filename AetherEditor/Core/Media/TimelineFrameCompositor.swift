@@ -355,7 +355,7 @@ final class TimelineFrameCompositor {
         }
         return try references.map { reference in
             guard let package = packages[reference.packageID],
-                  package.manifest.version == reference.packageVersion else {
+                  package.manifest.supportsVersion(reference.packageVersion) else {
                 throw EffectPackageError.packageUnavailable(reference.packageID)
             }
             let parameterOverrides = EffectParameterEvaluator.evaluate(

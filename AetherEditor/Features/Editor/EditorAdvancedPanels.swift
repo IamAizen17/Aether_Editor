@@ -1017,7 +1017,7 @@ struct EffectsPanel: View {
             ScrollView {
                 VStack(spacing: 16) {
                     if let package = installedPackages.first(where: {
-                        $0.manifest.id == effect.packageID && $0.manifest.version == effect.packageVersion
+                        $0.manifest.id == effect.packageID && $0.manifest.supportsVersion(effect.packageVersion)
                     }) {
                         if package.manifest.shaderContractVersion == 2 {
                             typedPackageParameterSections(package.manifest.typedParameters ?? [], effect: effect, package: package)
@@ -1687,14 +1687,14 @@ private final class EffectPreviewModel: ObservableObject {
             guard let self else { return }
             let packageNodes = packageEffects.compactMap { reference -> PackageEffectNode? in
                 guard reference.isEnabled,
-                      let package = packages.first(where: { $0.manifest.id == reference.packageID && $0.manifest.version == reference.packageVersion }) else { return nil }
+                      let package = packages.first(where: { $0.manifest.id == reference.packageID && $0.manifest.supportsVersion(reference.packageVersion) }) else { return nil }
                 let overrides = EffectParameterEvaluator.evaluate(
                     definitions: package.manifest.parameters,
                     baseValues: reference.parameters,
                     keyframes: reference.keyframes ?? [],
                     atFrame: frame
                 )
-                return PackageEffectNode(package: package, parameterOverrides: overrides)
+                return PackageEffectNode(package: package, parameterOverrides: overrides, typedParameterOverrides: reference.typedParameters ?? [:])
             }
             let result = self.renderer.render(image: source, effects: effects, packageEffects: packageNodes)
             DispatchQueue.main.async {

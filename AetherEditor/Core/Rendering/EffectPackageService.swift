@@ -50,13 +50,20 @@ struct EffectPackageManifest: Codable, Equatable {
     let parameters: [EffectPackageParameter]
     let typedParameters: [EffectPackageTypedParameter]?
     let rendering: EffectPackageRenderContract?
+    let compatibleVersions: [String]?
     init(schemaVersion: Int, shaderContractVersion: Int, id: String, name: String, category: String, version: String,
          description: String, entryPoint: String, shaderFile: String, previewFile: String?, parameters: [EffectPackageParameter],
-         typedParameters: [EffectPackageTypedParameter]? = nil, rendering: EffectPackageRenderContract? = nil) {
+         typedParameters: [EffectPackageTypedParameter]? = nil, rendering: EffectPackageRenderContract? = nil,
+         compatibleVersions: [String]? = nil) {
         self.schemaVersion = schemaVersion; self.shaderContractVersion = shaderContractVersion; self.id = id; self.name = name
         self.category = category; self.version = version; self.description = description; self.entryPoint = entryPoint
         self.shaderFile = shaderFile; self.previewFile = previewFile; self.parameters = parameters
         self.typedParameters = typedParameters; self.rendering = rendering
+        self.compatibleVersions = compatibleVersions
+    }
+
+    func supportsVersion(_ requiredVersion: String) -> Bool {
+        version == requiredVersion || (compatibleVersions ?? []).contains(requiredVersion)
     }
 }
 
@@ -226,6 +233,13 @@ enum EffectPackageValidator {
         }
         guard manifest.parameters.count <= maximumParameters else {
             throw EffectPackageError.invalidPackage("An effect can define at most 32 parameters.")
+        }
+        if let compatibleVersions = manifest.compatibleVersions {
+            guard compatibleVersions.count <= 16,
+                  Set(compatibleVersions).count == compatibleVersions.count,
+                  compatibleVersions.allSatisfy({ $0.count <= 32 && !$0.isEmpty && $0 != manifest.version }) else {
+                throw EffectPackageError.invalidPackage("Compatible package versions are invalid.")
+            }
         }
         if manifest.shaderContractVersion == 2 {
             guard let typed = manifest.typedParameters, typed.count <= EffectShaderABIV2.parameterCapacity,
