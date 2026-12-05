@@ -68,8 +68,7 @@ struct EditorWorkspaceView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var project: EditorProject
-    @State private var undoProjectSnapshots: [EditorProject] = []
-    @State private var redoProjectSnapshots: [EditorProject] = []
+    @State private var timelineHistory = TimelineProjectHistory()
     @State private var activeCompositionID: UUID?
     @State private var player: AVPlayer?
     @State private var videoOutput: AVPlayerItemVideoOutput?
@@ -1535,10 +1534,10 @@ struct EditorWorkspaceView: View {
         HStack(spacing: 0) {
             HStack(spacing: 9) {
                 Button(action: undoTimelineEdit) { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(undoProjectSnapshots.isEmpty)
+                    .disabled(!timelineHistory.canUndo)
                     .accessibilityLabel("Undo")
                 Button(action: redoTimelineEdit) { Image(systemName: "arrow.uturn.forward") }
-                    .disabled(redoProjectSnapshots.isEmpty)
+                    .disabled(!timelineHistory.canRedo)
                     .accessibilityLabel("Redo")
                 Button { showingFullscreenComposition = true } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -2722,8 +2721,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func undoTimelineEdit() {
-        guard let snapshot = undoProjectSnapshots.popLast() else { return }
-        redoProjectSnapshots.append(project)
+        guard let snapshot = timelineHistory.undo(current: project) else { return }
         project = snapshot
         selectedAssetID = nil
         selectedAssetIDs.removeAll()
@@ -2734,8 +2732,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func redoTimelineEdit() {
-        guard let snapshot = redoProjectSnapshots.popLast() else { return }
-        undoProjectSnapshots.append(project)
+        guard let snapshot = timelineHistory.redo(current: project) else { return }
         project = snapshot
         selectedAssetID = nil
         selectedAssetIDs.removeAll()
@@ -2780,9 +2777,7 @@ struct EditorWorkspaceView: View {
                 showNotice("The playhead must be inside the clip to split it.")
                 return
             }
-            undoProjectSnapshots.append(previousProject)
-            if undoProjectSnapshots.count > 20 { undoProjectSnapshots.removeFirst() }
-            redoProjectSnapshots.removeAll()
+            timelineHistory.record(previousProject)
             let originalMediaID = project.compositions[compositionIndex].layers[layerIndex].sourceMediaID
             if let splitMediaID = project.compositions[compositionIndex].layers
                 .first(where: { $0.id == splitLayerID })?.sourceMediaID,
