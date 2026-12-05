@@ -141,6 +141,11 @@ final class MetalTexturePool {
         if var textures = available[key], let texture = textures.popLast() {
             pooledCount -= 1
             pooledBytes -= estimatedByteCount(for: texture)
+            if textures.isEmpty {
+                available.removeValue(forKey: key)
+            } else {
+                available[key] = textures
+            }
             lock.unlock()
             return texture
         }
