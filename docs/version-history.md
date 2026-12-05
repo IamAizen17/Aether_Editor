@@ -1,11 +1,5 @@
 # Version history
 
-## 2026-12-05: NV12 preview decoding and proxy pipeline
-- Added a bounded NV12 bi-planar AVAssetReader decoder with two reusable sequential reader sessions and AVAssetImageGenerator fallback.
-- Prevented incomplete visual-source renders from publishing transparent or partial frames, retaining the last valid composite during decode failures.
-- Added optional 540p disk-backed proxies for 1080p-or-higher or >=20 Mbps video, per-clip proxy indicators, a Preview settings toggle and original-source-only export selection.
-- Added regression tests for proxy eligibility, settings migration, proxy selection/fallback and original export paths. Simulator verification is pending.
-
 ## 2026-12-05
 - Corrected collapsed-timeline composition sizing, compacted layer metadata, moved layer reordering to a dedicated right-side row control, centered ruler labels on their tick coordinates and added frame subdivision ticks at high zoom.
 - Replaced unavailable Shapes and Preview tab symbols with iOS-compatible SF Symbols.

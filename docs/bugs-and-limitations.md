@@ -1,0 +1,99 @@
+# Bugs and limitations
+
+This document reflects the current `test-flight` implementation and distinguishes connected behavior from unfinished work.
+
+## Project storage and packages
+
+- Project manifests use a versioned JSON wrapper, migrate legacy unwrapped manifests and quarantine unreadable manifests. Editing autosaves are debounced, and editor background/close paths flush pending snapshots through a utility task. Pending flushes wait for active writes and serialize newer snapshots after older writes to prevent stale-manifest overwrite.
+- .aetherpjf file reads, package decoding/encoding, media enumeration and import copying run off the Projects UI executor with visible activity feedback. Package data is still assembled in memory by the current package format, so very large bundles can still have high peak memory usage.
+- iCloud placeholders are downloaded before duplicate fingerprinting. A failed iCloud download becomes a per-file import failure instead of triggering a second five-minute download attempt.
+- Background project writes preserve one rotating `.json.bak` copy. A corrupt current manifest can be restored from that backup.
+- Some less frequent repository operations, including project creation, duplication, merge and media removal, still use the synchronous repository save path. These should be migrated to the background save path.
+- The current `.aetherpjf` v2 package uses a binary property-list payload, LZFSE compression, Base64 transport encoding, a declared uncompressed size and SHA-256 corruption detection. This is reversible encoding, not encryption, authenticity or anti-tampering protection.
+- Legacy v1 AES-GCM packages remain importable with their original password. New v2 exports do not use passwords.
+- Package media entries are file-backed and read one at a time during property-list encoding. The encoder and compressed package still materialize the complete payload in memory, so very large packages remain memory constrained.
+- Package import validates media paths and checks that referenced media is present. Full semantic validation of every decoded composition, layer and timeline invariant remains incomplete. Frame/time conversion and clip/layer/audio end-frame calculations now saturate instead of overflowing.
+
+## Media import and project library
+
+- File and Photos imports use an asynchronous import path. Security-scoped access remains active during iCloud download and copying. iCloud downloads are explicitly started and reported, and import validates supported image/video/audio types, nonzero file size and available destination capacity before copying.
+- Import reports per-file progress, structured failures and retry actions. Duplicate detection compares file size and a fast partial SHA-256 fingerprint; matching files prompt to reuse the existing asset or import a new copy.
+- Project thumbnails are generated asynchronously from imported image/video media and cached for project cards. Video thumbnails use a representative first-frame still rather than a full proxy render. Project and preview caches are retained across app launches; the explicit Settings clear-cache action remains available.
+- Import cancellation is cooperative between files and before each copy. A file copy already in progress is not interruptible through the current FileManager copy API.
+- File URL access from third-party providers can expire after the picker callback. Retrying a failed Files import may therefore depend on whether the provider URL remains accessible.
+
+## Composition, playback and rendering
+
+- The compositor supports image/video frame decoding, transforms, keyframe evaluation, nested precompositions, mattes, per-layer effects, text, shapes, adjustment effects and blend modes.
+- Multi-track audio scheduling and AVMutableComposition/AVAudioMix playback are connected to the composition clock. Selected-source AVPlayer remains the video decode fallback; synchronized multi-track visual playback is not yet a fully real-time playback engine.
+- Reverse and held-frame video mapping are supported. Reverse/hold audio and pitch-preserving time stretch are not implemented.
+- Solo/hide preview state is transient and is not persisted. It filters both composition rendering and the synchronized audio mix, including nested precomposition audio. Adjustment-layer and group solo semantics remain incomplete.
+- AVAssetImageGenerator instances and their access-order list are protected by a dedicated lock across lookup, cancellation and resource release. The remaining physical-device concurrency and memory-pressure validation is outstanding.
+- Preview-frame and media-frame disk decoding, JPEG encoding/writes, media-frame pruning, full cache deletion and precomposition cache directory maintenance run in detached tasks. Cache metadata and NSCache mutations remain main-actor-owned. The SwiftUI preview consumes coalesced @State image results, so its computed property does not synchronously decode or scan the disk.
+- The compositor still rasterizes shape/text sources and optional border strokes with UIKit. Transform, opacity, shadow, matte and blend composition use CIImage operations, followed by one final CGImage materialization per frame.
+- Package effects in each layer stack share one Metal command buffer and use a completion handler with an async continuation. The preview render task suspends while the GPU finishes instead of blocking its executor thread.
+- AVAssetImageGenerator uses one source-frame tolerance for real-time playback/prefetch and exact zero tolerance for paused/scrubbed frames and export.
+- Normal composition playback never substitutes a selected raw source when the composite is missing. The last valid composite is retained for the current render identity while a newer frame is pending; raw source display is reserved for explicit solo/isolation mode and is visibly labeled.
+- Interactive layer/effect edits request the non-idle preview path. The workspace publishes a composite after pre-render completes and records requested/displayed frame, stale-frame distance and isolation state with a CompositionPreviewPublished signpost.
+- The timeline uses one center-locked coordinate transform for ruler and lanes, shows in-row keyframes and trim handles, groups audio at the bottom, and displays async green-memory/blue-disk cache coverage.
+- Render/cache signposts are present under the PreviewPerformance log category. No physical iPhone X Instruments trace or before/after latency benchmark has yet been captured.
+- Auto preview quality adapts to device memory, thermal state and measured render cost, but sustained frame pacing and thermal behavior still require physical-device profiling.
+
+## Audio, export and interchange
+
+- Audio extraction creates a linked audio layer and mutes the source video's audio settings to avoid duplicate playback.
+- PCM peak waveform generation and timeline display are implemented for separate audio layers. Video-layer audio does not show a waveform until extracted. Beat/transient detection and waveform zoom/detail levels remain open.
+- Composition export renders H.264 MP4 frames, mixes scheduled direct-layer audio through an intermediate M4A and muxes it into the final MP4. Nested precomposition audio flattening, background export recovery, export queue/history and physical-device performance validation remain incomplete.
+- Full-resolution export and large-project memory use have not been profiled on representative physical devices.
+- `.aep` parsing is not implemented. Layered PSD parsing is not implemented. SVG import remains limited to supported point/path data.
+- Auto Caption remains disabled until the Whisper runtime and caption-alignment pipeline are integrated.
+- Built-in and third-party effects still use separate stack sections. A single interleaved ordered effect-instance stack, package signing/trust policy and full export parity remain open.
+
+## Release readiness
+
+- Physical iPhone/iPad layout, accessibility, memory, sustained playback and export validation remain outstanding.
+- The manual IPA workflow produces an unsigned IPA. Apple signing and provisioning are required for TestFlight distribution.
+
+
+## Effects ABI v2 and After Effects compatibility
+
+- ABI v1 remains supported with its original 32-float parameter layout. ABI v2 adds typed parameter records, path-point payloads, per-instance typed-value persistence, validation limits and manifest-driven inspector controls.
+- The eight bundled effect packages have been migrated to shader contract v2. Their legacy scalar definitions remain as a bridge for old project values and keyframes, and each declares compatibility with package version 1.0.0.
+- The Effect Browser now uses adaptive effect cards and Adobe-aligned public category names. The inspector has typed controls for numeric values, toggles, enums, colours, points, paths and layer references.
+- The v2 render contract currently validates layer inputs, temporal offsets, input padding and output expansion, but the compositor does not yet schedule layer dependencies or temporal frame requests, bind referenced-layer textures, or allocate expanded output bounds. Those declarations are not yet executable features.
+- Typed parameter keyframe evaluation is not yet complete. Existing scalar parameter keyframes continue through the legacy dictionary bridge.
+- The shipped effects are not a 1:1 After Effects effect suite. Brightness & Contrast, Invert, Gaussian Blur and Radial Blur use recognizable public names, but exact parameter parity and pixel-level behavior still require effect-by-effect verification. Saturation, Soft Glow and Vignette remain Aether implementations. Hue/Saturation now exposes the public Master Hue/Saturation/Lightness and Colorize property groups, but its pixel-level parity still requires reference testing.
+
+- Gaussian Blur now exposes Blurriness, Blur Dimensions and Repeat Edge Pixels and implements the selected axis/edge behavior. The numeric range and sampling quality still need comparison against Adobe output.
+- Hue/Saturation now exposes Master Hue, Master Saturation, Master Lightness and Colorize controls. The HSL implementation is independently written and has not yet passed pixel-level parity tests.
+
+
+## 2026-12-05: Effect ABI v2 verification findings
+
+- The first full simulator run after the ABI v2 package migration found an invalid Metal half4 constructor in the Brightness & Contrast shader. The shader output now explicitly converts its RGB vector and alpha scalar to half values.
+- The composition transform golden test found a coordinate-system conversion bug for combined anchor, position, non-uniform scale and rotation. The Core Image affine transform now uses the same bottom-left coordinate basis as the layer-space transform; the golden test must pass on the next run before this is considered verified.
+- PreviewFrameCache's directory enumeration produced a Swift 6 concurrency warning in an async context; iteration now uses DirectoryEnumerator.nextObject().
+- ProjectStore's thumbnail progress callback had a redundant await; removed.
+- Gaussian Blur now models Repeat Edge Pixels=false as zero-valued out-of-bounds samples; simulator shader compilation and render regression tests are pending.
+- Invert's public channel groups and Blend With Original semantics now match Adobe's documented control model; the YIQ/HLS shader transforms are independent approximations and still need pixel-reference fixtures.
+
+
+## Playback and timeline defects confirmed 2026-12-05
+
+The following defects have been addressed in the current preview/timeline regression pass; the complete Simulator workflow must pass before they are considered verified:
+
+- The main Play button was disabled whenever no AVPlayer existed. It now follows active composition availability, while the display-link composition clock remains independent of source-player selection.
+- A preview cache miss now requests an exact foreground composition render. Playback uses memory-only exact-frame lookups and does not wait for disk reads.
+- Playback look-ahead is no longer disabled by the idle-cache preference. The frame window is bounded to the memory budget, and foreground cache misses preempt lower-priority prefetch.
+- Media source frames and precomposition frames are published to memory before optional asynchronous disk persistence. Real-time playback uses memory-only source/nested-composition lookups, skips disk writes and disk pruning, prunes in-memory metadata to the playhead window, and refreshes disk cache-strip coverage while paused. Still-image preview no longer decodes UIImage synchronously from SwiftUI. Foreground render timing now contributes to Auto preview-quality adaptation.
+- Cache identity now uses the compositor's actual adaptive preview scale for prefetch, foreground render, display and coverage lookups.
+- Timeline rows can be reordered by a dedicated grip or vertical clip-body drag. The workspace reindexes layer and clip track values together while keeping audio and visual groups separate.
+- Clip drag feedback and commit are clamped to frame zero. Snapping remains aligned to markers and clip edges.
+- Timeline extent includes the stored composition duration and maximum layer/clip end frame.
+
+Sustained 60 fps playback is not yet a verified claim. It requires Instruments traces and real-device testing on an iPhone X/A11-class device and a newer iPhone, including effects-heavy projects and memory/thermal pressure.
+
+
+## Preview regression follow-up
+
+The first simulator pass exposed two test-only failures: the cache restoration test inspected disk before the asynchronous write finished, and the Hue/Saturation test expected 21 conditional properties although the shipped manifest defines 24. A cache-write barrier now makes disk-tier tests deterministic, and the expected property count matches the actual manifest. The latest code also extends layer end time through its final clip and uses that duration for nested preview and export.

@@ -1,0 +1,317 @@
+# Aether Editor UI and Interaction Specification
+
+## 1. Product experience
+
+Aether is a touch-first mobile video and motion-graphics editor. Its interaction model takes inspiration from Alight Motion's compact, contextual editing workflow while supporting more advanced compositing, animation, and effect workflows associated with desktop editors.
+
+Aether must maintain its own visual identity, layout decisions, icons, assets, and implementation. References are behavioral and stylistic guidance, not instructions to reproduce proprietary artwork or source code.
+
+## 2. Visual system
+
+### Surfaces and color
+
+- Main canvas: near-black AMOLED surface.
+- Panels: dark charcoal, separated through subtle surface contrast and borders.
+- Main accent: emerald green for active tools, confirmations, and selection states.
+- Precision interaction accent: electric blue may be used for ruler indicators, numeric values, keyframe selection, and transform handles, following the supplied slider reference.
+- Text: high-contrast primary text, muted secondary labels, and clear disabled states.
+- Avoid excessive gradients, large decorative cards, and unnecessary visual chrome in the editor.
+
+Exact tokens should be centralized in the design system after the UI framework is confirmed.
+
+### Layout principles
+
+- Prioritize the composition preview and timeline.
+- Keep primary editing actions reachable near the bottom.
+- Use contextual panels instead of permanently displaying every property.
+- Respect device safe areas, system bars, keyboard, and home indicator.
+- Adapt to portrait and landscape without assuming one fixed screen size.
+- Provide compact, expanded, and dedicated views for complex tools.
+
+## 3. Main editor structure
+
+The editor consists of:
+
+1. Top project bar: back/navigation, project title, undo, redo, project options, and export.
+2. Composition preview: rendered frame, selection bounds, transform handles, guides, and preview controls.
+3. Playback strip: play/pause, previous/next frame or keyframe, time display, and useful editor actions.
+4. Timeline: ruler, playhead, tracks, layer headers, keyframes, markers, and timeline controls.
+5. Bottom contextual dock: primary tool navigation.
+6. Contextual property surface: controls for the selected tool, layer, or property.
+
+The vertical allocation is adaptive. The timeline can grow or shrink; the preview should remain usable and not be pushed into an unusable sliver.
+
+## 4. Layer selection bottom sheet
+
+### Trigger
+
+Tapping a layer row or its visible clip selects that layer and opens the contextual bottom sheet. Selection must be reflected in the timeline and composition preview.
+
+### Appearance
+
+Follow the user's supplied first reference:
+
+- Dark rounded sheet anchored to the bottom edge.
+- Visible drag handle centered at the top.
+- Compact top action row with close/dismiss, timing/speed or layer-level action where applicable, alignment/distribution actions, and audio action where relevant.
+- Grid of large icon-and-label actions.
+- High contrast, simple line icons, compact spacing, and no oversized decorative cards.
+
+### Initial action inventory
+
+- Border and Shadow.
+- Blending and Opacity.
+- Move and Transform.
+- Motion Sculpt (subject to technical feasibility and a clear product definition).
+- Edit Shape (for supported shape layers).
+- Presets.
+- Effects.
+- Additional actions may appear through a More/overflow destination rather than crowding the primary sheet.
+
+The action inventory is layer-type-aware. For example, audio-only actions should not appear as active controls for a shape layer. Unsupported actions must be hidden or clearly disabled with an explanation.
+
+### States and gestures
+
+- Compact: initial contextual action sheet.
+- Expanded: additional properties and controls for the selected action.
+- Dedicated: full workspace for complex tools such as Transform, Graph Editor, or Effects.
+- Drag handle changes sheet height.
+- A downward drag dismisses or collapses according to the current state.
+- Tapping outside may dismiss only when doing so will not lose an active edit.
+- Sheet drag gestures must not conflict with timeline scrolling or preview gestures.
+- Preserve selected layer and playhead when opening/closing the sheet.
+
+## 5. Bottom contextual dock
+
+The dock is the primary tool switcher and stays at the bottom of the editing environment.
+
+Initial tools:
+- Select.
+- Move.
+- Transform.
+- Effects.
+- Text.
+- Layers.
+
+Additional tools may be available through a secondary/scrollable tool area:
+- Media.
+- Shape.
+- Mask.
+- Audio.
+- Camera.
+- Draw.
+- Particles.
+- More.
+
+Behavior:
+- Tapping a dock item changes the active tool/context.
+- Selecting a tool must not reset project state, selection, or playhead.
+- The active tool has a clear selected state.
+- Secondary actions are contextual, not permanently visible.
+- The dock must adapt to narrow widths and larger accessibility text.
+- Tool availability may depend on selected layer type and project capabilities.
+
+## 6. Transform system
+
+Transform has two complementary modes.
+
+### 6.1 Compact transform inspector
+
+Use within the contextual property surface. It exposes the common properties without taking over the editor:
+
+- Position X and Y.
+- Width and height or scale X and Y, with clear distinction between dimensions and scale.
+- Aspect/link toggle.
+- Rotation.
+- Anchor point.
+- Keyframe affordances per animatable property.
+- Reset per property and reset all.
+- Expand-to-dedicated-workspace action.
+
+### 6.2 Dedicated Transform workspace
+
+Provides precise spatial editing:
+
+- Continuous touch position trackpad.
+- Numeric X/Y entry.
+- Linked and independent scale.
+- Rotation ruler and optional dial.
+- Anchor-point editing.
+- Composition-space handles and guides.
+- Snapping and adjustable sensitivity.
+- Fine/coarse movement modes.
+- Keyframe controls for each supported property.
+- Reset and copy/paste transform values.
+
+Trackpad requirements:
+- Continuous drag input, not only four directional buttons.
+- Configurable sensitivity and fine adjustment.
+- Stable coordinate mapping to composition space.
+- Clear behavior for one-finger and multi-finger gestures.
+- No accidental conflict with preview pan/zoom or sheet resizing.
+- Optional directional nudges as an accessible alternative.
+
+## 7. Precision ruler controls
+
+The user's second supplied reference defines the intended property-slider appearance.
+
+### Visual requirements
+
+- Horizontal ruler with evenly spaced minor tick marks and stronger major ticks.
+- Fixed center indicator; the ruler moves beneath it while the value changes.
+- Numeric value shown in a directly editable field.
+- Active indicator and value use a strong accent, with blue as the reference treatment.
+- Optional keyframe diamond, interpolation/curve shortcut, reset, and property-specific actions.
+- No generic default slider track as the primary interaction.
+
+### Interaction requirements
+
+- Dragging the ruler changes the value continuously.
+- Support coarse and fine sensitivity.
+- Use property-specific ranges, units, precision, and clamping rules.
+- Support direct numeric entry and validation.
+- Support snapping where meaningful.
+- Support keyframe-aware editing: changing an animated property at a time with a keyframe updates that keyframe; behavior between keyframes follows the animation model.
+- Clearly distinguish a static value from an animated value.
+- Expose accessibility actions and a non-gesture input alternative.
+
+### Property coverage
+
+Position, scale, width, height, rotation, opacity, blur, glow, audio level, and effect parameters may use the ruler where the unit/range is appropriate. Some properties may require a dial, color control, curve editor, or other specialized input instead.
+
+## 8. Expandable timeline
+
+Three modes:
+
+1. Compact: minimal tracks for preview-focused work.
+2. Expanded: default editing view with multiple tracks and keyframes.
+3. Full-screen: dedicated timeline editing with more visible layers and detailed controls.
+
+Requirements:
+- Adjustable height with a clear drag handle.
+- Horizontal scroll and pinch-to-zoom on the time ruler.
+- Stable playhead and accurate time/frame display.
+- Layer visibility, lock, mute/solo where applicable.
+- Layer reorder, grouping, duplicate, delete, and rename.
+- Keyframe selection, move, copy, paste, and delete.
+- Snapping to playhead, markers, clips, and keyframes.
+- Adjustable track heights.
+- Audio waveform and clip visualization where supported.
+- Markers and work-area range.
+- Safe handling of large projects and many layers.
+- The root/primary visual layer is the first row and has a restrained accent distinction. Additional visual layers follow beneath it; audio tracks are grouped at the bottom.
+- Every clip uses frame-derived duration for its timebar width, visible leading/trailing trim handles, and keyframe diamonds positioned at their actual composition-frame locations on the layer row.
+- An AE-style cache strip sits directly beneath the ruler. Green denotes an in-memory frame; blue denotes a disk-cached frame. Cache coverage is gathered asynchronously and never performs directory scans from the view body.
+- The ruler, cache strip, markers, lanes and playhead share one TimelineCoordinateSpace created from a single parent measurement. The playhead remains center-locked while content scrolls beneath it.
+- Clip-body dragging moves a clip; the leading and trailing handles trim source/destination ranges through the frame-based timeline engine. These gestures must remain distinct from horizontal timeline scrubbing and vertical lane scrolling.
+
+Timeline timebase must be deterministic. Frame/time conversions and rounding behavior must be documented in the architecture and tested. The current mobile playhead model is center-locked/content-scrolls, not the desktop moving-playhead model.
+
+## 9. Keyframe and graph editor
+
+Required workflows:
+- Add, select, move, duplicate, and delete keyframes.
+- Copy/paste keyframes and supported property values.
+- Temporal interpolation controls.
+- Spatial interpolation where meaningful.
+- Value graph and velocity graph.
+- Editable Bezier handles.
+- Ease presets such as Linear, Ease In, Ease Out, and Ease In Out.
+- Per-property graph selection and clear active-property indication.
+
+The UI must not imply a graph mode or interpolation type is supported by the runtime until it is implemented and tested.
+
+## 10. Effects Studio
+
+Three distinct surfaces:
+
+### Effect Browser
+- Search and category browsing.
+- Categories such as blur, color, distortion, glow, time, procedural, stylize, and transform.
+- Installed effects, favorites, and presets.
+- Effect compatibility and requirements.
+
+### Effect Stack
+- Ordered list of applied effects.
+- Reorder, enable/disable, duplicate, remove, and open inspector.
+- Clear indication of unsupported or unavailable effects.
+- Preserve stack order and parameter state in the project.
+
+### Effect Inspector
+- Typed controls for effect parameters.
+- Precision ruler controls when appropriate.
+- Keyframe and interpolation access for animatable parameters.
+- Reset and default values.
+- Advanced parameters and diagnostics when useful.
+
+Imported FFX presets must be mapped through a conversion layer. A parsed preset is not automatically a renderable effect.
+
+## 11. Other workspaces
+
+- Media browser and asset management.
+- Text studio and typography.
+- Shape and path editing.
+- Masking and feathering.
+- Audio editing and mixing.
+- Camera and spatial composition controls.
+- Precompositions/nested compositions.
+- Expression editor, subject to sandboxing and explicit support.
+- Preset manager.
+- Project settings and composition settings.
+- Recovery and autosave.
+- Export queue and export history.
+- Account, subscription, storage, and notifications if the product requires them.
+
+## 12. Export experience
+
+Provide a simple export path and an advanced configuration path.
+
+Potential controls:
+- Container and codec.
+- Resolution and custom dimensions.
+- Frame rate.
+- Bitrate and quality preset.
+- Audio inclusion, codec, and sample rate.
+- Hardware/software encoding selection when supported.
+- Fast/best-quality presets.
+- Estimated file size where a defensible estimate is available.
+- Queue, progress, cancellation, error recovery, and history.
+
+Only expose options supported by the actual platform and encoding engine. Preserve existing compression functionality where compatible; verify its interfaces before integrating.
+
+## 13. Settings
+
+Organize settings into:
+- Interface and accessibility.
+- Editor gestures and timeline.
+- Performance and preview quality.
+- Project defaults.
+- Storage, cache, and recovery.
+- Export defaults.
+- Audio.
+- Account and security.
+- Notifications.
+- About, diagnostics, and version information.
+
+## 14. Accessibility and responsive behavior
+
+- Respect safe areas and system navigation.
+- Support portrait and landscape where the platform allows.
+- Ensure controls have accessible labels and state announcements.
+- Provide alternatives to complex gestures.
+- Support larger text without clipping essential controls.
+- Maintain sufficient touch target sizes.
+- Avoid relying on color alone to communicate selection or errors.
+- Handle keyboard, pointer, and external input when supported.
+
+## 15. Design acceptance criteria
+
+The main editor design is ready for implementation when:
+- The layout is specified at representative phone sizes and orientations.
+- Layer tap, sheet expansion, sheet dismissal, and dock transitions are defined.
+- Transform compact and dedicated modes are fully specified.
+- Trackpad gestures and coordinate mapping are documented.
+- Precision ruler behavior, units, ranges, and numeric entry are specified.
+- Timeline resize, zoom, scroll, selection, and keyframe gestures are defined.
+- Gesture conflicts and accessibility alternatives are addressed.
+- All controls map to a defined application capability or are explicitly marked as future work.

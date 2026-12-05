@@ -1,0 +1,2433 @@
+import AVFoundation
+import CoreGraphics
+import CoreImage
+import CoreVideo
+import Foundation
+import Metal
+import UIKit
+import XCTest
+@testable import AetherEditor
+
+final class ProjectModelTests: XCTestCase {
+
+    func testEncodedProjectPackageRoundTripsWithoutPassword() throws {
+        let project = EditorProject.make(name: "Encoded")
+        let data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [])
+        XCTAssertFalse(data.isEmpty)
+        XCTAssertEqual(data[9], 2)
+        let decoded = try ProjectPackageService.decode(data)
+        XCTAssertEqual(decoded.project.name, "Encoded")
+        XCTAssertTrue(decoded.mediaFiles.isEmpty)
+    }
+
+    func testEncodedProjectPackageRejectsCorruption() throws {
+        let project = EditorProject.make(name: "Encoded")
+        var data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [])
+        data[data.count - 1] ^= 0x01
+        XCTAssertThrowsError(try ProjectPackageService.decode(data))
+    }
+
+    func testLegacyProjectPackageRequiresPasswordOnlyForVersionOne() throws {
+        let legacyHeader = Data("AETHERPJF".utf8) + Data([1])
+        XCTAssertTrue(ProjectPackageService.requiresLegacyPassword(legacyHeader))
+        XCTAssertThrowsError(try ProjectPackageService.decode(legacyHeader)) { error in
+            XCTAssertEqual(error as? ProjectPackageError, .legacyPasswordRequired)
+        }
+        let currentHeader = Data("AETHERPJF".utf8) + Data([2])
+        XCTAssertFalse(ProjectPackageService.requiresLegacyPassword(currentHeader))
+    }
+
+    func testPreviewContentModeNeverUsesRawSourceForNormalCompositionPlayback() {
+        XCTAssertEqual(
+            EditorPreviewContentMode.resolve(
+                hasComposite: false,
+                isIsolatedLayerMode: false,
+                hasIsolatedSource: true,
+                isCompositionRendering: true
+            ),
+            .rendering
+        )
+        XCTAssertEqual(
+            EditorPreviewContentMode.resolve(
+                hasComposite: true,
+                isIsolatedLayerMode: true,
+                hasIsolatedSource: true,
+                isCompositionRendering: true
+            ),
+            .composite
+        )
+        XCTAssertEqual(
+            EditorPreviewContentMode.resolve(
+                hasComposite: false,
+                isIsolatedLayerMode: true,
+                hasIsolatedSource: true,
+                isCompositionRendering: true
+            ),
+            .isolatedSource
+        )
+    }
+
+    func testTimelineCoordinateSpaceKeepsRulerAndLanesCenterLocked() {
+        let layout = TimelineCoordinateSpace(laneWidth: 300, pointsPerSecond: 10, playheadTime: 1)
+        XCTAssertEqual(layout.x(forSeconds: 1), 150, accuracy: 0.001)
+        XCTAssertEqual(layout.x(forFrame: 30, frameRate: 30), 150, accuracy: 0.001)
+        XCTAssertEqual(layout.frameDelta(forTranslation: 10, frameRate: 30), 30)
+    }
+
+    func testPrecomposeUsesHighestTrackAsExternalMatteLayer() throws {
+        let bottom = TimelineLayer(name: "Bottom", trackIndex: 0, source: .shape, durationFrames: 30)
+        let top = TimelineLayer(name: "Top Matte", trackIndex: 5, source: .shape, durationFrames: 30)
+        var parent = TimelineComposition(name: "Parent", width: 100, height: 100,
+            frameRate: 30, durationFrames: 30, layers: [bottom, top])
+
+        let nested = try XCTUnwrap(TimelineGraphEngine.precompose(
+            parent: &parent,
+            selectedLayerIDs: [bottom.id, top.id],
+            name: "Nested",
+            matteMode: .alpha,
+            excludeTopLayer: true
+        ))
+        XCTAssertEqual(nested.layers.map(\.id), [bottom.id])
+        let replacement = try XCTUnwrap(parent.layers.first(where: { $0.precompositionID == nested.id }))
+        XCTAssertEqual(replacement.matteSourceLayerID, top.id)
+        XCTAssertEqual(replacement.trackIndex, bottom.trackIndex)
+        XCTAssertTrue(parent.layers.contains(where: { $0.id == top.id }))
+    }
+
+    func testNewLayersStackAboveExistingLayersAfterRootSynchronization() throws {
+        var project = EditorProject.make(name: "Layer Order")
+        let oldShapeID = try XCTUnwrap(TimelineGraphEngine.addShape(
+            to: &project,
+            kind: .rectangle,
+            name: "Old Shape"
+        ))
+        let media = MediaAsset(originalName: "New Video.mov", relativePath: "Media/video.mov", kind: .video)
+        project.media = [media]
+        project.clips = [TimelineClip(mediaID: media.id, trackIndex: 0, durationFrames: 90)]
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+
+        let rootIndex = try XCTUnwrap(project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }))
+        let root = project.compositions[rootIndex]
+        let oldShape = try XCTUnwrap(root.layers.first(where: { $0.id == oldShapeID }))
+        let importedMedia = try XCTUnwrap(root.layers.first(where: { $0.id == media.id }))
+        XCTAssertGreaterThan(importedMedia.trackIndex, oldShape.trackIndex)
+
+        let newestShapeID = try XCTUnwrap(TimelineGraphEngine.addShape(
+            to: &project,
+            kind: .star,
+            name: "Newest Shape"
+        ))
+        let newestShape = try XCTUnwrap(project.compositions[rootIndex].layers.first(where: { $0.id == newestShapeID }))
+        XCTAssertGreaterThan(newestShape.trackIndex, importedMedia.trackIndex)
+    }
+
+    func testShapeLibraryDefinesTwentyThreePrimitives() {
+        XCTAssertEqual(TimelineShapeKind.allCases.count, 23)
+        XCTAssertEqual(Set(TimelineShapeKind.allCases.map(\.title)).count, 23)
+    }
+
+    func testLayerPresetStoreSavesLoadsAndDeletesPresets() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherPresets-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LayerPresetStore(rootDirectory: root)
+        let layer = TimelineLayer(name: "Preset", trackIndex: 0, source: .shape)
+        let preset = TimelineLayerPreset(name: "Reusable", from: layer)
+
+        try store.save(preset)
+        XCTAssertEqual(try store.load(), [preset])
+        try store.delete(preset.id)
+        XCTAssertTrue(try store.load().isEmpty)
+    }
+
+    func testLayerPresetRoundTripsTransformAndAppearance() throws {
+        var layer = TimelineLayer(name: "Preset Source", trackIndex: 2, source: .shape,
+            shape: TimelineShape(kind: .star, width: 240, height: 240),
+            transform: TimelineTransform(positionX: 24, positionY: -12, scaleX: 125, scaleY: 90, rotation: 18, opacity: 82),
+            border: TimelineLayerBorder(colorHex: "#FFAA00", width: 4, cornerRadius: 12),
+            shadow: TimelineLayerShadow(colorHex: "#000000", opacity: 0.4, blurRadius: 20, offsetX: 2, offsetY: 8))
+        layer.effects = [TimelineEffect(kind: .brightnessContrast, parameters: ["brightness": 0.2])]
+        let preset = TimelineLayerPreset(name: "Warm Shape", from: layer)
+        let data = try JSONEncoder().encode(preset)
+        let decoded = try JSONDecoder().decode(TimelineLayerPreset.self, from: data)
+        XCTAssertEqual(decoded, preset)
+    }
+
+    func testTextStyleDecodesWithoutOptionalFontMetadata() throws {
+        let legacy = try JSONEncoder().encode(TimelineTextStyle())
+        let decoded = try JSONDecoder().decode(TimelineTextStyle.self, from: legacy)
+        XCTAssertNil(decoded.fontFamilyName)
+        XCTAssertNil(decoded.fontPostScriptName)
+    }
+
+    func testMediaLayerLabelColorPersists() throws {
+        var asset = MediaAsset(originalName: "clip.mov", relativePath: "Media/clip.mov", kind: .video)
+        asset.labelColor = "Blue"
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(asset)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(MediaAsset.self, from: data)
+        XCTAssertEqual(decoded.labelColor, "Blue")
+    }
+
+    func testLegacyMediaAssetDefaultsToGreenLabel() throws {
+        let asset = MediaAsset(originalName: "clip.mov", relativePath: "Media/clip.mov", kind: .video)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(asset)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "labelColor")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(MediaAsset.self, from: legacyData)
+        XCTAssertEqual(decoded.labelColor, "Green")
+    }
+
+    func testNewProjectUsesSquareCompositionDefaults() {
+        let project = EditorProject.make(name: "Test")
+        XCTAssertEqual(project.width, 1080)
+        XCTAssertEqual(project.height, 1080)
+        XCTAssertEqual(project.frameRate, 30)
+        XCTAssertEqual(project.aspectRatioLabel, "1:1")
+        XCTAssertEqual(project.backgroundHex, "#080B0C")
+        XCTAssertTrue(project.media.isEmpty)
+    }
+
+    func testBlankProjectNameUsesDefaultTitle() {
+        XCTAssertEqual(EditorProject.make(name: "  ").name, "New Project")
+    }
+
+    func testLegacyProjectDecodesWithoutCompositionBackground() throws {
+        let project = EditorProject.make(name: "Legacy")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "backgroundHex")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: legacyData)
+        XCTAssertEqual(decoded.backgroundHex, "#080B0C")
+    }
+
+
+    func testCustomAspectPresetPersistsEvenWhenItsRatioMatchesAStandardPreset() throws {
+        var project = EditorProject.make(name: "Custom Canvas", width: 1920, height: 1080)
+        project.aspectPreset = "Custom"
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: data)
+        XCTAssertEqual(decoded.aspectPreset, "Custom")
+        XCTAssertEqual(decoded.width, 1920)
+        XCTAssertEqual(decoded.height, 1080)
+    }
+
+    func testLegacyProjectInfersAspectPresetWhenKeyIsMissing() throws {
+        let project = EditorProject.make(name: "Legacy Landscape", width: 1920, height: 1080)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "aspectPreset")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: legacyData)
+        XCTAssertEqual(decoded.aspectPreset, "16:9")
+    }
+
+    func testAspectRatioLabelIsReduced() {
+        let project = EditorProject.make(name: "Landscape", width: 1920, height: 1080)
+        XCTAssertEqual(project.aspectRatioLabel, "16:9")
+    }
+
+    func testLegacyProjectDecodesWithDefaultTimelineSettings() throws {
+        let project = EditorProject.make(name: "Legacy Timeline")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "previewSettings")
+        object.removeValue(forKey: "editingSettings")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: legacyData)
+        XCTAssertEqual(decoded.previewSettings.quality, "Auto")
+        XCTAssertEqual(decoded.previewSettings.shutterAngle, 180)
+        XCTAssertTrue(decoded.editingSettings.clipSnapping)
+        XCTAssertTrue(decoded.editingSettings.magneticTimeline)
+    }
+
+    func testPreviewSettingsDecodeWhenScaleLockKeyIsMissing() throws {
+        var project = EditorProject.make(name: "Older Preview Settings")
+        project.previewSettings.quality = "Half"
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var preview = try XCTUnwrap(object["previewSettings"] as? [String: Any])
+        preview.removeValue(forKey: "lockCompositionScale")
+        object["previewSettings"] = preview
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: legacyData)
+        XCTAssertEqual(decoded.previewSettings.quality, "Half")
+        XCTAssertFalse(decoded.previewSettings.lockCompositionScale)
+    }
+
+    func testTimelineSettingsPersistThroughProjectEncoding() throws {
+        var project = EditorProject.make(name: "Timeline Settings")
+        project.previewSettings.quality = "Half"
+        project.previewSettings.motionBlurEnabled = true
+        project.previewSettings.shutterAngle = 270
+        project.previewSettings.samplesPerFrame = 32
+        project.editingSettings.clipSnapping = false
+        project.editingSettings.removeEmptyGaps = true
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(EditorProject.self, from: data)
+        XCTAssertEqual(decoded.previewSettings, project.previewSettings)
+        XCTAssertEqual(decoded.editingSettings, project.editingSettings)
+    }
+}
+
+final class TimelineEffectCatalogTests: XCTestCase {
+    func testEveryBuiltInEffectBelongsToAnAvailableCategory() {
+        let available = Set(TimelineEffectCatalog.availableCategories)
+        XCTAssertEqual(available.count, 4)
+        XCTAssertTrue(TimelineEffectKind.allCases.allSatisfy { available.contains($0.categoryGroup) })
+    }
+
+    func testEffectCatalogFiltersBuiltInsByCategory() {
+        XCTAssertEqual(TimelineEffectCatalog.effects(in: .blurAndSharpen).map(\.title), ["Radial Blur", "Gaussian Blur"])
+        XCTAssertEqual(TimelineEffectCatalog.effects(in: .colorCorrection).count, 3)
+        XCTAssertEqual(TimelineEffectCatalog.effects(in: .channel).count, 1)
+        XCTAssertEqual(TimelineEffectCatalog.effects(in: .stylize).count, 1)
+        XCTAssertTrue(TimelineEffectCatalog.effects(in: .time).isEmpty)
+    }
+}
+
+final class ProjectRepositoryTests: XCTestCase {
+    func testSaveWritesVersionedProjectDocument() throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = ProjectRepository(rootDirectory: directory)
+        let project = EditorProject.make(name: "Versioned Project")
+        try repository.save(project)
+        let manifest = directory.appendingPathComponent("\(project.id.uuidString).json")
+        let data = try Data(contentsOf: manifest)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["schemaVersion"] as? Int, 1)
+        XCTAssertNotNil(object["project"])
+    }
+
+    func testLegacyProjectManifestMigratesOnLoad() throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let project = EditorProject.make(name: "Legacy Project")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let legacyData = try encoder.encode(project)
+        let manifest = directory.appendingPathComponent("\(project.id.uuidString).json")
+        try legacyData.write(to: manifest)
+        let result = try ProjectRepository(rootDirectory: directory).loadProjects()
+        XCTAssertEqual(result.projects.map(\.name), ["Legacy Project"])
+        XCTAssertTrue(result.warnings.isEmpty)
+        let migratedData = try Data(contentsOf: manifest)
+        let migratedObject = try XCTUnwrap(JSONSerialization.jsonObject(with: migratedData) as? [String: Any])
+        XCTAssertEqual(migratedObject["schemaVersion"] as? Int, 1)
+        XCTAssertNotNil(migratedObject["project"])
+    }
+
+    func testMediaPathCannotEscapeProjectDirectory() throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = ProjectRepository(rootDirectory: directory)
+        let asset = MediaAsset(originalName: "outside.mov", relativePath: "../../outside.mov", kind: .video)
+        XCTAssertThrowsError(try repository.mediaURL(for: asset, projectID: UUID()))
+    }
+
+    func testCorruptManifestIsQuarantinedWithoutBlockingValidProjects() throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = ProjectRepository(rootDirectory: directory)
+        let validProject = EditorProject.make(name: "Valid Project")
+        try repository.save(validProject)
+        let corruptManifest = directory.appendingPathComponent("damaged.json")
+        try Data("{invalid-json".utf8).write(to: corruptManifest)
+        let result = try repository.loadProjects()
+        XCTAssertEqual(result.projects.map(\.name), ["Valid Project"])
+        XCTAssertEqual(result.warnings.count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: corruptManifest.path))
+        let recoveryDirectory = directory.appendingPathComponent("Recovery", isDirectory: true)
+        let recoveredFiles = try FileManager.default.contentsOfDirectory(at: recoveryDirectory, includingPropertiesForKeys: nil)
+        XCTAssertEqual(recoveredFiles.count, 1)
+    }
+
+    func testProjectExportRoundTripsCompositionSettings() throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = ProjectRepository(rootDirectory: directory)
+        let project = EditorProject.make(name: "Export", width: 1080, height: 1350, frameRate: 60, backgroundHex: "#163A2B")
+        let decoded = try repository.decodeProject(from: repository.exportData(for: project))
+        XCTAssertEqual(decoded.width, 1080)
+        XCTAssertEqual(decoded.height, 1350)
+        XCTAssertEqual(decoded.frameRate, 60)
+        XCTAssertEqual(decoded.backgroundHex, "#163A2B")
+    }
+
+    private func makeTemporaryDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AetherTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+}
+
+final class MediaImporterTests: XCTestCase {
+    func testImportCopiesSupportedImageAndReturnsProjectRelativePath() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherMediaTests-\(UUID().uuidString)", isDirectory: true)
+        let sourceDirectory = root.appendingPathComponent("Source", isDirectory: true)
+        let mediaDirectory = root.appendingPathComponent("Project/Media", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = sourceDirectory.appendingPathComponent("sample.png")
+        let sourceData = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: sourceData))
+        let asset = try await MediaImporter().importFile(from: source, to: mediaDirectory)
+        let copiedFile = mediaDirectory.appendingPathComponent(URL(fileURLWithPath: asset.relativePath).lastPathComponent)
+        XCTAssertEqual(asset.originalName, "sample.png")
+        XCTAssertEqual(asset.kind, .image)
+        XCTAssertTrue(asset.relativePath.hasPrefix("Media/"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copiedFile.path))
+        XCTAssertEqual(try Data(contentsOf: copiedFile), sourceData)
+    }
+
+    func testImportRejectsZeroByteFile() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherMediaTests-\(UUID().uuidString)", isDirectory: true)
+        let mediaDirectory = root.appendingPathComponent("Media", isDirectory: true)
+        try FileManager.default.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("empty.png")
+        XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: Data()))
+        do {
+            _ = try await MediaImporter().importFile(from: source, to: mediaDirectory)
+            XCTFail("Expected an empty-file validation error.")
+        } catch {
+            XCTAssertEqual(error as? MediaImporterError, .emptyFile)
+        }
+    }
+
+    func testImportRejectsUnsupportedFileType() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherMediaTests-\(UUID().uuidString)", isDirectory: true)
+        let mediaDirectory = root.appendingPathComponent("Media", isDirectory: true)
+        try FileManager.default.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("notes.txt")
+        XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: Data("notes".utf8)))
+        do {
+            _ = try await MediaImporter().importFile(from: source, to: mediaDirectory)
+            XCTFail("Expected an unsupported-type validation error.")
+        } catch {
+            XCTAssertEqual(error as? MediaImporterError, .unsupportedType)
+        }
+    }
+
+    func testDuplicateDetectionUsesFileSizeAndPartialContentHash() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherMediaTests-\(UUID().uuidString)", isDirectory: true)
+        let sourceDirectory = root.appendingPathComponent("Source", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = ProjectRepository(rootDirectory: root.appendingPathComponent("Projects", isDirectory: true))
+        let projectID = UUID()
+        let mediaDirectory = try repository.mediaDirectory(for: projectID)
+        let source = sourceDirectory.appendingPathComponent("source.png")
+        let existing = mediaDirectory.appendingPathComponent("existing.png")
+        let data = Data(repeating: 0x5A, count: 128 * 1_024)
+        try data.write(to: source)
+        try data.write(to: existing)
+        let asset = MediaAsset(originalName: "existing.png", relativePath: "Media/existing.png", kind: .image)
+        let match = try await MediaImporter().duplicateMatch(for: source, in: [asset], projectID: projectID, repository: repository, progress: { _ in })
+        XCTAssertEqual(match?.id, asset.id)
+    }
+}
+
+
+final class TimelineEngineTests: XCTestCase {
+    func testFrameTimebaseUsesExactFrameBoundaries() {
+        XCTAssertEqual(TimelineTimebase.frame(for: 1.5, frameRate: 30), 45)
+        XCTAssertEqual(TimelineTimebase.seconds(for: 45, frameRate: 30), 1.5)
+        XCTAssertEqual(TimelineTimebase.timecode(for: 45, frameRate: 30), "00:00:01:15")
+        XCTAssertEqual(TimelineTimebase.frame(for: Double.greatestFiniteMagnitude, frameRate: 30), Int.max)
+        XCTAssertEqual(TimelineTimebase.frame(for: .infinity, frameRate: 30), 0)
+    }
+
+    func testClipAndLayerEndFramesSaturateInsteadOfOverflowing() {
+        let clip = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: Int.max - 1,
+            durationFrames: 4
+        )
+        let layer = TimelineLayer(
+            name: "Overflow Guard",
+            trackIndex: 0,
+            source: .shape,
+            startFrame: Int.max - 1,
+            durationFrames: 4
+        )
+        XCTAssertEqual(clip.endFrame, Int.max)
+        XCTAssertEqual(layer.endFrame, Int.max)
+    }
+
+    func testMarkerToggleAddsAndRemovesOnlyTheSameFrame() {
+        let first = TimelineEngine.toggleMarker([], at: 42)
+        XCTAssertEqual(first.map(\.frame), [42])
+        let second = TimelineEngine.toggleMarker(first + [TimelineMarker(frame: 90)], at: 42)
+        XCTAssertEqual(second.map(\.frame), [90])
+    }
+
+    func testMarkerTimeAndTimelinePositionAreDerivedFromFrame() {
+        let marker = TimelineMarker(frame: 90)
+        XCTAssertEqual(marker.positionInFrames, 90)
+        XCTAssertEqual(marker.timeSeconds(frameRate: 30), 3.0, accuracy: 0.0001)
+    }
+
+    func testClipSplitPreservesSourceContinuity() throws {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 20, durationFrames: 100, playbackRate: 2)
+        let (left, right) = try XCTUnwrap(TimelineEngine.split(clip, at: 50))
+        XCTAssertEqual(left.startFrame, 10)
+        XCTAssertEqual(left.durationFrames, 40)
+        XCTAssertEqual(right.startFrame, 50)
+        XCTAssertEqual(right.sourceStartFrame, 100)
+        XCTAssertEqual(right.durationFrames, 60)
+    }
+
+    func testClipTrimAndMoveKeepFrameBasedTiming() throws {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 20, sourceStartFrame: 10, durationFrames: 100)
+        let trimmed = try XCTUnwrap(TimelineEngine.trimStart(clip, to: 35))
+        XCTAssertEqual(trimmed.startFrame, 35)
+        XCTAssertEqual(trimmed.sourceStartFrame, 25)
+        XCTAssertEqual(trimmed.durationFrames, 85)
+        XCTAssertEqual(TimelineEngine.move(trimmed, to: 5).startFrame, 5)
+    }
+
+    func testEnsureClipsPreservesMultipleSegmentsForOneMediaLayer() {
+        let asset = MediaAsset(originalName: "clip.mov", relativePath: "Media/clip.mov", kind: .video)
+        let first = TimelineClip(mediaID: asset.id, trackIndex: 0, startFrame: 0, durationFrames: 30)
+        let second = TimelineClip(mediaID: asset.id, trackIndex: 0, startFrame: 60, durationFrames: 30)
+        let clips = TimelineEngine.ensureClips(media: [asset], existing: [first, second], frameRate: 30, defaultDurationFrames: 900)
+        XCTAssertEqual(clips.count, 2)
+        XCTAssertEqual(clips.map(\.startFrame), [0, 60])
+    }
+
+    func testLegacyProjectDefaultsToNoClipsAndMarkers() throws {
+        var project = EditorProject.make(name: "Legacy Timeline")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(project)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "clips")
+        object.removeValue(forKey: "markers")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        project = try decoder.decode(EditorProject.self, from: legacyData)
+        XCTAssertTrue(project.clips.isEmpty)
+        XCTAssertTrue(project.markers.isEmpty)
+    }
+
+    func testPullToPlayheadCanStackOrPreserveClipSpacing() {
+        let first = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, durationFrames: 20)
+        let second = TimelineClip(mediaID: UUID(), trackIndex: 1, startFrame: 50, durationFrames: 30)
+        let stacked = TimelineEngine.pullToPlayhead([first, second], frame: 100, preserveSpacing: false)
+        XCTAssertEqual(stacked.map(\.startFrame), [100, 100])
+        let shifted = TimelineEngine.pullToPlayhead([first, second], frame: 100, preserveSpacing: true)
+        XCTAssertEqual(shifted.map(\.startFrame), [100, 140])
+    }
+
+    func testAlignClipsUsesSharedLeftCenterAndRightEdges() {
+        let first = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, durationFrames: 20)
+        let second = TimelineClip(mediaID: UUID(), trackIndex: 1, startFrame: 50, durationFrames: 40)
+        XCTAssertEqual(TimelineEngine.align([first, second], edge: "left").map(\.startFrame), [10, 10])
+        XCTAssertEqual(TimelineEngine.align([first, second], edge: "center").map(\.startFrame), [40, 30])
+        XCTAssertEqual(TimelineEngine.align([first, second], edge: "right").map(\.endFrame), [90, 90])
+    }
+
+
+    func testAlignPreservesSegmentSpacingWithinEachLayer() {
+        let layerA = UUID()
+        let layerB = UUID()
+        let firstSegment = TimelineClip(mediaID: layerA, trackIndex: 0, startFrame: 10, durationFrames: 20)
+        let secondSegment = TimelineClip(mediaID: layerA, trackIndex: 0, startFrame: 40, durationFrames: 10)
+        let otherLayer = TimelineClip(mediaID: layerB, trackIndex: 1, startFrame: 70, durationFrames: 20)
+        let aligned = TimelineEngine.align([firstSegment, secondSegment, otherLayer], edge: "left")
+        let layerASegments = aligned.filter { $0.mediaID == layerA }.sorted { $0.startFrame < $1.startFrame }
+        XCTAssertEqual(layerASegments.map(\.startFrame), [10, 40])
+        XCTAssertEqual(aligned.first(where: { $0.mediaID == layerB })?.startFrame, 10)
+    }
+
+
+    func testKeyframeEaseInInterpolationUsesTemporalCurve() {
+        let keys = [
+            TimelineKeyframe(frame: 0, property: "opacity", values: [0], interpolation: .easeIn),
+            TimelineKeyframe(frame: 10, property: "opacity", values: [100])
+        ]
+        let value = TimelineGraphEngine.evaluate(keyframes: keys, property: "opacity", at: 5, fallback: [100])
+        XCTAssertEqual(value.first ?? -1, 25, accuracy: 0.0001)
+    }
+
+    func testPrecomposeWithMatteCreatesNestedCompositionAndRebasesFrames() throws {
+        var project = EditorProject.make(name: "Precompose Test")
+        let matte = MediaAsset(originalName: "matte.png", relativePath: "Media/matte.png", kind: .image)
+        let fill = MediaAsset(originalName: "fill.png", relativePath: "Media/fill.png", kind: .image)
+        project.media = [matte, fill]
+        project.clips = [
+            TimelineClip(mediaID: matte.id, trackIndex: 0, startFrame: 10, durationFrames: 80),
+            TimelineClip(mediaID: fill.id, trackIndex: 1, startFrame: 30, durationFrames: 60)
+        ]
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+        let root = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+        let matteLayerID = try XCTUnwrap(root.layers.first?.id)
+        let selected = Set(root.layers.map(\.id))
+
+        let nestedID = try XCTUnwrap(TimelineGraphEngine.precomposeProject(
+            &project,
+            selectedLayerIDs: selected,
+            name: "Masked Group",
+            matteMode: .alpha
+        ))
+        let updatedRoot = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+        let nested = try XCTUnwrap(project.compositions.first(where: { $0.id == nestedID }))
+        let precompLayer = try XCTUnwrap(updatedRoot.layers.first(where: { $0.precompositionID == nestedID }))
+
+        XCTAssertEqual(updatedRoot.layers.count, 2)
+        XCTAssertEqual(precompLayer.matteSourceLayerID, matteLayerID)
+        XCTAssertEqual(precompLayer.matteMode, .alpha)
+        XCTAssertEqual(nested.layers.count, 1)
+        XCTAssertEqual(nested.layers[0].startFrame, 0)
+        XCTAssertEqual(nested.layers[0].clips.first?.startFrame, 0)
+        XCTAssertEqual(precompLayer.startFrame, 30)
+    }
+
+    func testParentingRejectsCyclesAndSupportsUnparenting() throws {
+        var project = EditorProject.make(name: "Parenting Test")
+        let parent = TimelineLayer(name: "Parent", trackIndex: 0, source: .null, durationFrames: 120)
+        let child = TimelineLayer(name: "Child", trackIndex: 1, source: .shape, durationFrames: 120)
+        project.compositions[0].layers = [parent, child]
+
+        XCTAssertTrue(TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: [child.id], to: parent.id))
+        XCTAssertFalse(TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: [parent.id], to: child.id))
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == child.id })?.parentLayerID, parent.id)
+
+        TimelineGraphEngine.unparentLayers(in: &project, layerIDs: [child.id])
+        XCTAssertNil(project.compositions[0].layers.first(where: { $0.id == child.id })?.parentLayerID)
+    }
+
+    func testGroupingCreatesParentRelationshipForSelectedLayers() throws {
+        var project = EditorProject.make(name: "Grouping Test")
+        let first = TimelineLayer(name: "First", trackIndex: 0, source: .shape, durationFrames: 100)
+        let second = TimelineLayer(name: "Second", trackIndex: 1, source: .text, durationFrames: 80)
+        project.compositions[0].layers = [first, second]
+
+        let groupID = try XCTUnwrap(TimelineGraphEngine.groupLayers(
+            in: &project,
+            selectedLayerIDs: [first.id, second.id]
+        ))
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == first.id })?.parentLayerID, groupID)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == second.id })?.parentLayerID, groupID)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == groupID })?.source, .group)
+    }
+
+}
+
+
+final class TimelineEffectTests: XCTestCase {
+    func testEffectCatalogProvidesDefaultsForEveryKind() {
+        XCTAssertEqual(TimelineEffectKind.allCases.count, 7)
+        for kind in TimelineEffectKind.allCases {
+            let effect = TimelineEffect(kind: kind)
+            XCTAssertEqual(effect.kind, kind)
+            XCTAssertTrue(effect.isEnabled)
+            XCTAssertEqual(Set(effect.parameters.keys), Set(kind.defaultParameters.keys))
+        }
+    }
+
+    func testEffectParametersRoundTripThroughCodable() throws {
+        let effect = TimelineEffect(
+            kind: .brightnessContrast,
+            isEnabled: false,
+            parameters: ["brightness": 0.35, "contrast": 1.6]
+        )
+        let data = try JSONEncoder().encode(effect)
+        let decoded = try JSONDecoder().decode(TimelineEffect.self, from: data)
+        XCTAssertEqual(decoded, effect)
+    }
+
+    func testLegacyRadialBlurEffectDecodes() throws {
+        let json = """
+        {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "kind": "radialBlur",
+          "isEnabled": true,
+          "parameters": { "radius": 18 }
+        }
+        """.data(using: .utf8)!
+        let effect = try JSONDecoder().decode(TimelineEffect.self, from: json)
+        XCTAssertEqual(effect.kind, .radialBlur)
+        XCTAssertEqual(effect.parameters["radius"], 18)
+    }
+}
+
+
+extension ProjectModelTests {
+    func testBundledEffectPackageInstallsAndCompiles() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("Metal is unavailable on this test device.")
+        }
+        let bundleDirectory = try XCTUnwrap(
+            Bundle(for: ProjectModelTests.self).resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
+        )
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherBundledEffects-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let service = try EffectPackageService(rootDirectory: root, device: device)
+        try service.installBundledPackages(from: bundleDirectory)
+        let packages = try service.bundledPackages(from: bundleDirectory)
+
+        let glow = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.soft-glow" })
+        XCTAssertEqual(glow.manifest.name, "Glow")
+        XCTAssertEqual(glow.kernel.functionType, .kernel)
+        XCTAssertEqual(glow.manifest.shaderContractVersion, 2)
+        XCTAssertEqual(glow.manifest.typedParameters?.map(\.key), [
+            "threshold", "radius", "intensity", "glowBasedOn", "compositeOriginal",
+            "glowOperation", "glowDimensions", "glowColors", "colorA", "colorB"
+        ])
+        XCTAssertEqual(glow.manifest.typedParameters?.first(where: { $0.key == "glowOperation" })?.options?.map(\.id), [
+            "add", "screen", "colorDodge", "lighten", "multiply", "overlay", "softLight", "hardLight"
+        ])
+        let radial = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.radial-blur" })
+        XCTAssertEqual(radial.manifest.typedParameters?.map(\.key), ["radius", "center", "type", "antialiasing"])
+        XCTAssertEqual(radial.manifest.typedParameters?.first(where: { $0.key == "antialiasing" })?.options?.map(\.id), ["low", "medium", "high"])
+        let gaussian = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.gaussian-blur" })
+        XCTAssertEqual(gaussian.manifest.typedParameters?.map(\.key), ["radius", "blurDimensions", "repeatEdgePixels"])
+        let hue = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.hue-shift" })
+        XCTAssertEqual(hue.manifest.name, "Hue/Saturation")
+        XCTAssertEqual(hue.manifest.typedParameters?.first(where: { $0.key == "channelControl" })?.options?.map(\.id), [
+            "master", "reds", "yellows", "greens", "cyans", "blues", "magenta"
+        ])
+        XCTAssertEqual(hue.manifest.typedParameters?.filter { $0.visibleWhen != nil }.count, 24)
+        let invert = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.color-invert" })
+        XCTAssertEqual(invert.manifest.version, "2.2.0")
+        XCTAssertEqual(invert.manifest.typedParameters?.map(\.key), ["channel", "blendWithOriginal"])
+        XCTAssertEqual(invert.manifest.typedParameters?.first(where: { $0.key == "channel" })?.options?.map(\.id), [
+            "rgb", "red", "green", "blue", "hls", "hue", "lightness", "saturation",
+            "yiq", "luminance", "inPhase", "quadrature", "alpha"
+        ])
+        XCTAssertEqual(invert.manifest.typedParameters?.first(where: { $0.key == "blendWithOriginal" })?.defaultValue?.components?.first, 0)
+        let expectedBuiltIns: Set<String> = [
+            "com.aether.builtin.radial-blur",
+            "com.aether.builtin.gaussian-blur",
+            "com.aether.builtin.brightness-contrast",
+            "com.aether.builtin.saturation",
+            "com.aether.builtin.vignette",
+            "com.aether.builtin.hue-shift",
+            "com.aether.builtin.color-invert"
+        ]
+        XCTAssertTrue(expectedBuiltIns.isSubset(of: Set(packages.map { $0.manifest.id })))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: root.appendingPathComponent("com.aether.soft-glow.aethereffect").path
+        ))
+    }
+
+    func testEffectPackageManifestValidatesAndDecodes() throws {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
+            id: "com.toxxic.glow",
+            name: "Glow",
+            category: "Stylize",
+            version: "1.0.0",
+            description: "Soft highlight bloom.",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: "preview.png",
+            parameters: [
+                EffectPackageParameter(
+                    key: "intensity",
+                    title: "Intensity",
+                    defaultValue: 0.5,
+                    minimum: 0,
+                    maximum: 2,
+                    step: 0.01,
+                    unit: nil
+                )
+            ]
+        )
+        let data = try JSONEncoder().encode(manifest)
+        let decoded = try EffectPackageValidator.decodeAndValidate(
+            manifestData: data,
+            shaderSource: validEffectShader
+        )
+        XCTAssertEqual(decoded, manifest)
+    }
+
+    func testEffectPackageRejectsDuplicateParameterKeys() {
+        let parameter = EffectPackageParameter(
+            key: "amount",
+            title: "Amount",
+            defaultValue: 0.5,
+            minimum: 0,
+            maximum: 1,
+            step: 0.01,
+            unit: nil
+        )
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: [parameter, parameter]
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: validEffectShader
+        ))
+    }
+
+    func testEffectPackageRejectsInvalidParameterBounds() {
+        let parameter = EffectPackageParameter(
+            key: "amount",
+            title: "Amount",
+            defaultValue: 2,
+            minimum: 0,
+            maximum: 1,
+            step: 0.01,
+            unit: nil
+        )
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: [parameter]
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: validEffectShader
+        ))
+    }
+
+    func testEffectPackageRejectsUnexpectedShaderEntryPoint() {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: []
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: "kernel void main() {}"
+        ))
+    }
+
+    func testEffectPackageRejectsUnsupportedSchemaVersion() {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 99,
+            shaderContractVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: []
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: validEffectShader
+        ))
+    }
+
+    func testEffectPackageRejectsUnsupportedShaderContractVersion() {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 99,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: []
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: validEffectShader
+        )) { error in
+            guard case EffectPackageError.unsupportedShaderContract(99) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
+    func testEffectPackageRejectsLegacyShaderSignature() {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: []
+        )
+        XCTAssertThrowsError(try EffectPackageValidator.validate(
+            manifest: manifest,
+            shaderSource: "kernel void aether_main() {}"
+        ))
+    }
+
+    func testEffectPackageParameterBufferUsesManifestOrderAndZeroPadding() throws {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: [
+                EffectPackageParameter(key: "first", title: "First", defaultValue: 0.25, minimum: 0, maximum: 1, step: 0.01, unit: nil),
+                EffectPackageParameter(key: "second", title: "Second", defaultValue: 0.5, minimum: 0, maximum: 2, step: 0.01, unit: nil)
+            ]
+        )
+        let values = try EffectShaderABI.packedParameters(for: manifest, overrides: ["second": 1.5])
+        XCTAssertEqual(values.count, EffectShaderABI.parameterCapacity)
+        XCTAssertEqual(values[0], 0.25, accuracy: 0.0001)
+        XCTAssertEqual(values[1], 1.5, accuracy: 0.0001)
+        XCTAssertTrue(values.dropFirst(2).allSatisfy { $0 == 0 })
+    }
+
+    func testEffectPackageParameterBufferRejectsUnknownAndOutOfRangeValues() {
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
+            id: "com.toxxic.test",
+            name: "Test",
+            category: "Utility",
+            version: "1.0.0",
+            description: "",
+            entryPoint: "aether_main",
+            shaderFile: "shader.metal",
+            previewFile: nil,
+            parameters: [
+                EffectPackageParameter(key: "amount", title: "Amount", defaultValue: 0.5, minimum: 0, maximum: 1, step: 0.01, unit: nil)
+            ]
+        )
+        XCTAssertThrowsError(try EffectShaderABI.packedParameters(for: manifest, overrides: ["unknown": 0.5]))
+        XCTAssertThrowsError(try EffectShaderABI.packedParameters(for: manifest, overrides: ["amount": 2]))
+        XCTAssertThrowsError(try EffectShaderABI.packedParameters(for: manifest, overrides: ["amount": .infinity]))
+    }
+
+    private var validEffectShader: String {
+        """
+        #include <metal_stdlib>
+        using namespace metal;
+
+        kernel void aether_main(
+            texture2d<half, access::read> inputTexture [[texture(0)]],
+            texture2d<half, access::write> outputTexture [[texture(1)]],
+            constant float *parameters [[buffer(0)]],
+            uint2 position [[thread_position_in_grid]]
+        ) {
+            if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) {
+                return;
+            }
+            half4 color = inputTexture.read(position);
+            outputTexture.write(color, position);
+        }
+        """
+    }
+
+}
+
+
+final class RenderGraphTests: XCTestCase {
+    func testRenderGraphExecutesNodesInOrder() {
+        let context = RenderContext(
+            backend: .cpu,
+            imageContext: CIContext(options: [.cacheIntermediates: false])
+        )
+        var graph = RenderGraph()
+        graph.append { image, _ in
+            image.transformed(by: CGAffineTransform(translationX: 10, y: 0))
+        }
+        graph.append { image, _ in
+            image.transformed(by: CGAffineTransform(scaleX: 2, y: 2))
+        }
+
+        let input = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 20, height: 20))
+        let output = graph.execute(input: input, context: context)
+
+        XCTAssertEqual(graph.nodeCount, 2)
+        XCTAssertEqual(output.extent.origin.x, 20, accuracy: 0.001)
+        XCTAssertEqual(output.extent.width, 40, accuracy: 0.001)
+    }
+
+    func testRenderEngineCreatesOutputUsingSelectedContext() throws {
+        let context = RenderContext(
+            backend: .cpu,
+            imageContext: CIContext(options: [.cacheIntermediates: false])
+        )
+        let input = CIImage(color: .blue).cropped(to: CGRect(x: 0, y: 0, width: 16, height: 16))
+        let output = try XCTUnwrap(
+            AetherRenderEngine().render(input: input, graph: RenderGraph(), context: context)
+        )
+
+        XCTAssertEqual(output.width, 16)
+        XCTAssertEqual(output.height, 16)
+    }
+
+    func testRenderContextUsesSoftwareBackendWithoutMetalDevice() throws {
+        let manager = MetalDeviceManager(device: nil)
+        let context = try manager.makeRenderContext(backend: .automatic)
+
+        XCTAssertFalse(manager.isGPUAvailable)
+        XCTAssertNotNil(context.imageContext)
+        XCTAssertThrowsError(try manager.makeRenderContext(backend: .gpu))
+    }
+}
+
+
+final class MetalExecutionTests: XCTestCase {
+    func testBuiltInEffectsRenderThroughTheSharedGraph() throws {
+        let renderer = MetalEffectRenderer(device: nil)
+        let input = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 24)).image { context in
+            UIColor.systemBlue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
+        }
+        let effects = TimelineEffectKind.allCases.map { TimelineEffect(kind: $0) }
+
+        let output = try XCTUnwrap(renderer.render(image: input, effects: effects, backend: .cpu))
+
+        XCTAssertEqual(output.size.width, 32, accuracy: 0.001)
+        XCTAssertEqual(output.size.height, 24, accuracy: 0.001)
+        XCTAssertEqual(output.imageOrientation, .up)
+    }
+
+
+    func testMetalShaderCompilationPipelineDispatchAndTextureReuse() throws {
+        guard let device = MTLCreateSystemDefaultDevice(),
+              let commandQueue = device.makeCommandQueue() else {
+            throw XCTSkip("Metal is unavailable on this test device.")
+        }
+
+        let source = """
+        #include <metal_stdlib>
+        using namespace metal;
+
+        kernel void fillTexture(
+            texture2d<float, access::write> output [[texture(0)]],
+            uint2 position [[thread_position_in_grid]]
+        ) {
+            if (position.x < output.get_width() && position.y < output.get_height()) {
+                output.write(float4(0.25, 0.5, 0.75, 1.0), position);
+            }
+        }
+        """
+
+        let compiler = MetalShaderCompiler(device: device)
+        let library = try compiler.compile(source: source)
+        let cache = MetalPipelineCache(device: device)
+        let pipeline = try cache.pipeline(
+            library: library,
+            functionName: "fillTexture",
+            cacheKey: "render-foundation-fill-texture-v1"
+        )
+        let cachedPipeline = try cache.pipeline(
+            library: library,
+            functionName: "fillTexture",
+            cacheKey: "render-foundation-fill-texture-v1"
+        )
+        XCTAssertTrue(pipeline === cachedPipeline)
+
+        let pool = MetalTexturePool(device: device, maximumPooledTextures: 2, maximumPooledBytes: 1_024)
+        let texture = try XCTUnwrap(pool.acquire(width: 8, height: 8, pixelFormat: .rgba8Unorm))
+        let dispatcher = MetalComputeDispatcher(commandQueue: commandQueue)
+        let commandBuffer = try dispatcher.dispatch(
+            pipeline: pipeline,
+            threadCount: MTLSize(width: 8, height: 8, depth: 1),
+            textures: [0: texture],
+            waitUntilCompleted: true
+        )
+
+        XCTAssertEqual(commandBuffer.status, .completed)
+        pool.recycle(texture)
+        let reusedTexture = try XCTUnwrap(pool.acquire(width: 8, height: 8, pixelFormat: .rgba8Unorm))
+        XCTAssertTrue(texture === reusedTexture)
+    }
+}
+
+final class MetalTextureBridgeTests: XCTestCase {
+    func testPreviewAndFinalTextureQualitySelectExpectedFormats() {
+        let deviceManager = MetalDeviceManager(device: MTLCreateSystemDefaultDevice())
+        let preview = try? deviceManager.makeRenderContext(textureQuality: .preview)
+        let final = try? deviceManager.makeRenderContext(textureQuality: .final)
+        XCTAssertEqual(preview?.texturePixelFormat, .bgra8Unorm)
+        XCTAssertEqual(final?.texturePixelFormat, .rgba16Float)
+    }
+
+    func testTextureBridgeRejectsCPUOnlyContext() {
+        let bridge = MetalTextureBridge()
+        let context = RenderContext(backend: .cpu, imageContext: CIContext(options: [.cacheIntermediates: false]))
+        XCTAssertThrowsError(try bridge.makeInputTexture(from: CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8)), context: context)) {
+            XCTAssertTrue($0 is MetalTextureBridgeError)
+        }
+    }
+    func testTextureBridgeUsesRGBA16FloatAndPreservesDimensions() throws {
+        let manager = MetalDeviceManager()
+        guard manager.isGPUAvailable else { throw XCTSkip("Metal is unavailable on this test device.") }
+        let context = try manager.makeRenderContext(backend: .gpu)
+        let source = CIImage(color: CIColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 12, height: 7))
+        let bridge = MetalTextureBridge()
+        let texture = try bridge.makeInputTexture(from: source, context: context)
+        defer { manager.texturePool?.recycle(texture) }
+        XCTAssertEqual(texture.pixelFormat, .rgba16Float)
+        XCTAssertEqual(texture.width, 12)
+        XCTAssertEqual(texture.height, 7)
+        let roundTrip = try bridge.makeImage(from: texture)
+        XCTAssertEqual(roundTrip.extent.integral.width, 12)
+        XCTAssertEqual(roundTrip.extent.integral.height, 7)
+    }
+    func testTextureBridgePreservesPixelOrientationAndColour() throws {
+        let manager = MetalDeviceManager()
+        guard manager.isGPUAvailable else { throw XCTSkip("Metal is unavailable on this test device.") }
+        let context = try manager.makeRenderContext(backend: .gpu)
+        let bounds = CGRect(x: 0, y: 0, width: 8, height: 8)
+        let lower = CIImage(color: CIColor(red: 1, green: 0, blue: 0, alpha: 1))
+            .cropped(to: CGRect(x: 0, y: 0, width: 8, height: 4))
+        let upper = CIImage(color: CIColor(red: 0, green: 0, blue: 1, alpha: 1))
+            .cropped(to: CGRect(x: 0, y: 4, width: 8, height: 4))
+        let source = upper.composited(over: lower).cropped(to: bounds)
+        let bridge = MetalTextureBridge()
+        let texture = try bridge.makeInputTexture(from: source, context: context)
+        defer { manager.texturePool?.recycle(texture) }
+        let roundTrip = try bridge.makeImage(from: texture)
+
+        func renderedBytes(_ image: CIImage) throws -> [UInt8] {
+            var pixelBuffer: CVPixelBuffer?
+            let attributes = [
+                kCVPixelBufferCGImageCompatibilityKey as String: true,
+                kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+                kCVPixelBufferIOSurfacePropertiesKey as String: [:]
+            ] as CFDictionary
+            let status = CVPixelBufferCreate(kCFAllocatorDefault, 8, 8, kCVPixelFormatType_32BGRA, attributes, &pixelBuffer)
+            guard status == kCVReturnSuccess, let pixelBuffer else {
+                throw MetalTextureBridgeError.imageConversionFailed
+            }
+            context.imageContext.render(image, to: pixelBuffer)
+            CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+            guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+                throw MetalTextureBridgeError.imageConversionFailed
+            }
+            let count = CVPixelBufferGetBytesPerRow(pixelBuffer) * CVPixelBufferGetHeight(pixelBuffer)
+            return Array(UnsafeBufferPointer(start: baseAddress.assumingMemoryBound(to: UInt8.self), count: count))
+        }
+
+        let sourceBytes = try renderedBytes(source)
+        let roundTripBytes = try renderedBytes(roundTrip)
+        let maximumDifference = zip(sourceBytes, roundTripBytes)
+            .map { abs(Int($0) - Int($1)) }
+            .max() ?? 0
+        XCTAssertLessThanOrEqual(maximumDifference, 3)
+    }
+
+    func testPackageParameterPackingRejectsMoreThanABICapacity() {
+        let parameters = (0..<33).map { index in
+            EffectPackageParameter(key: "p\(index)", title: "Parameter \(index)", defaultValue: 0.5, minimum: 0, maximum: 1, step: 0.01, unit: nil)
+        }
+        let manifest = EffectPackageManifest(schemaVersion: 1, shaderContractVersion: 1, id: "com.toxxic.capacity", name: "Capacity", category: "Utility", version: "1.0.0", description: "", entryPoint: "aether_main", shaderFile: "shader.metal", previewFile: nil, parameters: parameters)
+        XCTAssertThrowsError(try EffectShaderABI.packedParameters(for: manifest))
+    }
+    func testPackageKernelExecutesAsOrderedRenderGraphNode() throws {
+        let manager = MetalDeviceManager()
+        guard manager.isGPUAvailable else { throw XCTSkip("Metal is unavailable on this test device.") }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("aethereffect")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = """
+        {"schemaVersion":1,"shaderContractVersion":1,"id":"com.toxxic.identity","name":"Identity","category":"Utility","version":"1.0.0","description":"","entryPoint":"aether_main","shaderFile":"shader.metal","previewFile":null,"parameters":[]}
+        """
+        let shader = """
+        #include <metal_stdlib>
+        using namespace metal;
+        kernel void aether_main(
+            texture2d<half, access::read> inputTexture [[texture(0)]],
+            texture2d<half, access::write> outputTexture [[texture(1)]],
+            constant float *parameters [[buffer(0)]],
+            uint2 position [[thread_position_in_grid]]
+        ) {
+            if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) { return; }
+            outputTexture.write(inputTexture.read(position), position);
+        }
+        """
+        try Data(manifest.utf8).write(to: root.appendingPathComponent("effects.json"))
+        try Data(shader.utf8).write(to: root.appendingPathComponent("shader.metal"))
+        let serviceRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: serviceRoot) }
+        let service = try EffectPackageService(rootDirectory: serviceRoot, device: manager.device)
+        let compiled = try service.compile(at: root)
+        var graph = RenderGraph()
+        graph.append { image, _ in image }
+        graph.appendPackageEffect(compiled)
+        let context = try manager.makeRenderContext(backend: .gpu)
+        let input = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
+        let output = try XCTUnwrap(AetherRenderEngine().renderThrowing(input: input, graph: graph, context: context))
+        XCTAssertEqual(output.width, 8)
+        XCTAssertEqual(output.height, 8)
+
+        let sourceImage = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { drawing in
+            UIColor.systemRed.setFill()
+            drawing.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let effectOutput = try XCTUnwrap(MetalEffectRenderer(device: manager.device).render(
+            image: sourceImage,
+            effects: [],
+            packageEffects: [PackageEffectNode(package: compiled)],
+            backend: .gpu
+        ))
+        XCTAssertEqual(effectOutput.size.width, 8)
+        XCTAssertEqual(effectOutput.size.height, 8)
+    }
+}
+
+
+final class TimelineCoordinateSpaceTests: XCTestCase {
+    func testZeroFrameAndPlayheadShareTheSameRulerCoordinate() {
+        let layout = TimelineCoordinateSpace(laneWidth: 300, pointsPerSecond: 12, playheadTime: 0)
+        XCTAssertEqual(layout.x(forFrame: 0, frameRate: 60), 150, accuracy: 0.001)
+        XCTAssertEqual(layout.x(forSeconds: 0), 150, accuracy: 0.001)
+    }
+
+    func testCurrentPlayheadRemainsCenteredAsTimelineScrolls() {
+        let layout = TimelineCoordinateSpace(laneWidth: 280, pointsPerSecond: 18, playheadTime: 4.25)
+        XCTAssertEqual(layout.x(forSeconds: 4.25), 140, accuracy: 0.001)
+        XCTAssertEqual(layout.x(forFrame: 255, frameRate: 60), 140, accuracy: 0.001)
+    }
+}
+
+final class RenderRequestCoordinatorTests: XCTestCase {
+    func testEffectStackRevisionParticipatesInRequestIdentity() {
+        let base = RenderRequestIdentity(projectID: UUID(), compositionID: UUID(),
+            compositionRevision: 1, frame: 2, width: 320, height: 180,
+            colourSpace: "linear-srgb-premultiplied-v1", effectStackRevision: "stack-a")
+        let changed = RenderRequestIdentity(projectID: base.projectID, compositionID: base.compositionID,
+            compositionRevision: base.compositionRevision, frame: base.frame, width: base.width,
+            height: base.height, colourSpace: base.colourSpace, effectStackRevision: "stack-b")
+        XCTAssertNotEqual(base, changed)
+    }
+
+    func testConcurrentRequestsKeepIndependentLifetimes() {
+        let coordinator = RenderRequestCoordinator()
+        let identity = RenderRequestIdentity(projectID: UUID(), compositionID: UUID(),
+            compositionRevision: 3, frame: 12, width: 540, height: 960,
+            colourSpace: "linear-srgb-premultiplied-v1", effectStackRevision: "stack-a")
+        let first = coordinator.begin(identity)
+        XCTAssertTrue(coordinator.isCurrent(first))
+        XCTAssertEqual(coordinator.identity(for: first), identity)
+        let second = coordinator.begin(identity)
+        XCTAssertTrue(coordinator.isCurrent(first))
+        XCTAssertTrue(coordinator.isCurrent(second))
+        coordinator.finish(first)
+        XCTAssertFalse(coordinator.isCurrent(first))
+        XCTAssertTrue(coordinator.isCurrent(second))
+        coordinator.cancel()
+        XCTAssertFalse(coordinator.isCurrent(second))
+    }
+}
+
+
+@MainActor
+final class TimelineFrameCompositorTests: XCTestCase {
+    func testShapeCompositionProducesAFrameThroughCIImageGraph() async throws {
+        var project = EditorProject.make(name: "CI Composition Test")
+        let shapeID = try XCTUnwrap(TimelineGraphEngine.addShape(
+            to: &project,
+            kind: .rectangle,
+            name: "Graph Rectangle"
+        ))
+        let composition = try XCTUnwrap(project.compositions.first)
+        XCTAssertTrue(composition.layers.contains(where: { $0.id == shapeID }))
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherCompositorTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let repository = ProjectRepository(rootDirectory: root)
+        let cache = PreviewFrameCache()
+        let compositor = TimelineFrameCompositor()
+        let scale = min(96 / CGFloat(composition.width), 96 / CGFloat(composition.height))
+        let rendered = await compositor.render(
+            composition: composition,
+            project: project,
+            repository: repository,
+            cache: cache,
+            frame: 0,
+            depth: 0,
+            outputSize: CGSize(width: 96, height: 96),
+            renderScaleOverride: scale,
+            usePrecompositionCache: false,
+            isRealTimePlayback: false,
+            textureQuality: .preview
+        )
+        XCTAssertEqual(rendered?.cgImage?.width, 96)
+        XCTAssertEqual(rendered?.cgImage?.height, 96)
+        cache.close(projectID: project.id)
+    }
+}
+
+@MainActor
+final class PreviewFrameCacheVariantTests: XCTestCase {
+    func testSoloPreviewUsesAnIndependentCacheVariant() {
+        let project = EditorProject.make(name: "Solo Cache")
+        let composition = try! XCTUnwrap(project.compositions.first)
+        let normal = TimelineFrameCompositor.cacheVariant(for: composition, project: project)
+        let solo = TimelineFrameCompositor.cacheVariant(for: composition, project: project, soloLayerID: UUID())
+        let hidden = TimelineFrameCompositor.cacheVariant(for: composition, project: project, hiddenLayerID: UUID())
+        XCTAssertNotEqual(normal, solo)
+        XCTAssertNotEqual(normal, hidden)
+        XCTAssertNotEqual(solo, hidden)
+    }
+
+    func testNearestPrecompositionFrameKeepsTheLastRenderedFrameAvailable() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        await cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 5, cacheVariant: "preview")
+        await cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 7, cacheVariant: "preview")
+
+        let nearest = await cache.nearestPrecompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            atOrBefore: 8,
+            maxDistance: 3,
+            cacheVariant: "preview"
+        )
+        XCTAssertEqual(nearest?.frame, 7)
+        let distant = await cache.nearestPrecompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            atOrBefore: 12,
+            maxDistance: 3,
+            cacheVariant: "preview"
+        )
+        XCTAssertNil(distant)
+        cache.close(projectID: projectID)
+    }
+
+    func testTransientPlaybackFrameIsImmediatelyAvailableInMemory() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.green.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+
+        await cache.cachePrecompositionFrame(
+            image,
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 3,
+            frame: 12,
+            cacheVariant: "playback-memory",
+            persistToDisk: false
+        )
+
+        XCTAssertNotNil(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 3,
+            frame: 12,
+            cacheVariant: "playback-memory"
+        ))
+        let coverage = await cache.cacheCoverage(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 3,
+            frameCount: 20,
+            cacheVariant: "playback-memory",
+            includeDisk: false
+        )
+        XCTAssertTrue(coverage.contains { $0.level == .memory && $0.startFrame == 12 && $0.endFrame == 13 })
+        cache.close(projectID: projectID)
+    }
+
+    func testTransientMediaFrameIsImmediatelyAvailableInMemory() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let mediaID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.orange.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+
+        await cache.cacheMediaFrame(
+            image,
+            projectID: projectID,
+            mediaID: mediaID,
+            frame: 24,
+            renderSize: CGSize(width: 8, height: 8),
+            persistToDisk: false
+        )
+
+        XCTAssertNotNil(cache.cachedMediaFrame(
+            projectID: projectID,
+            mediaID: mediaID,
+            sourceFrame: 24,
+            renderSize: CGSize(width: 8, height: 8)
+        ))
+        cache.close(projectID: projectID)
+    }
+
+    func testPrecompositionFramesAreIsolatedByOutputVariant() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        await cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1")
+        let matchingVariant = await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1")
+        let otherVariant = await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w16-h16-linear-srgb-v1")
+        XCTAssertNotNil(matchingVariant)
+        XCTAssertNil(otherVariant)
+        XCTAssertNotNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
+        await cache.waitForPendingWrites()
+        await cache.waitForPendingDiskWrites(projectID: projectID)
+        cache.clearMemory()
+        XCTAssertNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1"))
+        let restored = await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 4, cacheVariant: "w8-h8-linear-srgb-v1")
+        XCTAssertNotNil(restored)
+        cache.close(projectID: projectID)
+    }
+}
+
+
+final class CompositionPlaybackClockTests: XCTestCase {
+    func testClockAdvancesAtCompositionFrameRate() {
+        var clock = CompositionPlaybackClock(frameRate: 30, durationFrames: 300)
+        clock.play(at: 100)
+        XCTAssertEqual(clock.frame(at: 100.5), 15)
+        XCTAssertEqual(clock.frame(at: 101), 30)
+    }
+
+    @MainActor
+    func testPlaybackDriverRunsWithoutASelectedSourcePlayer() {
+        let driver = CompositionPlaybackDriver()
+        driver.configure(frameRate: 60, durationFrames: 120, initialFrame: 0, loopEnabled: false)
+        driver.play()
+        XCTAssertTrue(driver.isPlaying)
+        driver.pause()
+        XCTAssertFalse(driver.isPlaying)
+    }
+
+    func testClockPauseAndSeekPreserveFrameAlignment() {
+        var clock = CompositionPlaybackClock(frameRate: 24, durationFrames: 240)
+        clock.play(at: 10)
+        XCTAssertEqual(clock.pause(at: 10.5), 12)
+        XCTAssertFalse(clock.isPlaying)
+        clock.seek(to: 90, at: 20)
+        XCTAssertEqual(clock.frame(at: 25), 90)
+        clock.play(at: 25)
+        XCTAssertEqual(clock.frame(at: 25.25), 96)
+    }
+
+    func testClockLoopsAndClampsAtCompositionEnd() {
+        var looping = CompositionPlaybackClock(frameRate: 10, durationFrames: 20, initialFrame: 15, loopEnabled: true)
+        looping.play(at: 0)
+        XCTAssertEqual(looping.frame(at: 1), 5)
+
+        var bounded = CompositionPlaybackClock(frameRate: 10, durationFrames: 20, initialFrame: 18)
+        bounded.play(at: 0)
+        XCTAssertEqual(bounded.frame(at: 1), 19)
+    }
+
+    func testClockRejectsInvalidHostTimeAndStopsAtFrameZero() {
+        var clock = CompositionPlaybackClock(frameRate: 30, durationFrames: 90, initialFrame: 20)
+        clock.play(at: 4)
+        XCTAssertEqual(clock.frame(at: .infinity), 20)
+        clock.stop()
+        XCTAssertEqual(clock.frame(at: 10), 0)
+        XCTAssertFalse(clock.isPlaying)
+    }
+}
+
+final class TimelineFrameSchedulerTests: XCTestCase {
+    func testSourceFrameUsesClipSourceInAndPlaybackRate() {
+        let mediaID = UUID()
+        let clip = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 10,
+            sourceStartFrame: 4, durationFrames: 8, playbackRate: 2)
+        let layer = TimelineLayer(name: "Video", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 30)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 13), 10)
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 19))
+    }
+
+    func testLegacyTimelineClipDecodesWithoutReverseAndHoldFlags() throws {
+        let json = """
+        {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "mediaID": "00000000-0000-0000-0000-000000000002",
+          "trackIndex": 0,
+          "startFrame": 10,
+          "sourceStartFrame": 4,
+          "durationFrames": 8,
+          "playbackRate": 1
+        }
+        """.data(using: .utf8)!
+        let clip = try JSONDecoder().decode(TimelineClip.self, from: json)
+        XCTAssertFalse(clip.reversesPlayback)
+        XCTAssertFalse(clip.holdsSourceFrame)
+        XCTAssertNil(clip.sourceDurationFrames)
+    }
+
+    func testTimelineClipPersistsReverseAndHoldFlags() throws {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, durationFrames: 10,
+            isReversed: true, isHoldFrame: true, sourceDurationFrames: 120)
+        let decoded = try JSONDecoder().decode(TimelineClip.self, from: JSONEncoder().encode(clip))
+        XCTAssertTrue(decoded.reversesPlayback)
+        XCTAssertTrue(decoded.holdsSourceFrame)
+        XCTAssertEqual(decoded.sourceDurationFrames, 120)
+    }
+
+    func testReverseClipMapsBackwardFromItsSourceInFrame() {
+        let mediaID = UUID()
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 20,
+            durationFrames: 6,
+            playbackRate: 2,
+            isReversed: true
+        )
+        let layer = TimelineLayer(
+            name: "Reverse",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: mediaID,
+            clips: [clip],
+            durationFrames: 20
+        )
+
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 10), 20)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 12), 16)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 15), 10)
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 16))
+    }
+
+    func testSourceFrameStopsAtMeasuredSourceDuration() {
+        let mediaID = UUID()
+        let clip = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 0,
+            sourceStartFrame: 8, durationFrames: 6, sourceDurationFrames: 10)
+        let layer = TimelineLayer(name: "Trimmed Source", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 6)
+
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 0), 8)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 1), 9)
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 2))
+    }
+
+    func testSlowMotionUsesAllAvailableSourceFrames() {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, sourceStartFrame: 0,
+            durationFrames: 1, playbackRate: 0.5, sourceDurationFrames: 10)
+        XCTAssertEqual(clip.maximumSourceBoundedDurationFrames, 19)
+    }
+
+    func testTrimEndClampsToMeasuredSourceDuration() {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 4,
+            sourceStartFrame: 8, durationFrames: 10, sourceDurationFrames: 10)
+        let trimmed = try! XCTUnwrap(TimelineEngine.trimEnd(clip, to: 30))
+        XCTAssertEqual(trimmed.durationFrames, 2)
+    }
+
+    func testReverseClipTrimAndSplitAdvanceSourceBackward() {
+        let clip = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 20,
+            durationFrames: 10,
+            playbackRate: 2,
+            isReversed: true
+        )
+        let trimmed = try! XCTUnwrap(TimelineEngine.trimStart(clip, to: 13))
+        XCTAssertEqual(trimmed.startFrame, 13)
+        XCTAssertEqual(trimmed.sourceStartFrame, 14)
+        XCTAssertEqual(trimmed.durationFrames, 7)
+
+        let split = try! XCTUnwrap(TimelineEngine.split(clip, at: 13))
+        XCTAssertEqual(split.0.durationFrames, 3)
+        XCTAssertEqual(split.1.sourceStartFrame, 14)
+        XCTAssertEqual(split.1.durationFrames, 7)
+    }
+
+    func testHoldClipTrimAndSplitKeepTheHeldSourceFrame() {
+        let clip = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 7,
+            durationFrames: 10,
+            playbackRate: 2,
+            isHoldFrame: true
+        )
+        let trimmed = try! XCTUnwrap(TimelineEngine.trimStart(clip, to: 13))
+        XCTAssertEqual(trimmed.sourceStartFrame, 7)
+
+        let split = try! XCTUnwrap(TimelineEngine.split(clip, at: 13))
+        XCTAssertEqual(split.1.sourceStartFrame, 7)
+    }
+
+    func testReverseClipReturnsNilWhenItMovesBeforeSourceZero() {
+        let mediaID = UUID()
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 0,
+            sourceStartFrame: 2,
+            durationFrames: 4,
+            playbackRate: 2,
+            isReversed: true
+        )
+        let layer = TimelineLayer(name: "Reverse", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 4)
+
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 2))
+    }
+
+    func testHoldClipAlwaysUsesItsSourceFrame() {
+        let mediaID = UUID()
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 5,
+            sourceStartFrame: 11,
+            durationFrames: 8,
+            playbackRate: 4,
+            isHoldFrame: true
+        )
+        let layer = TimelineLayer(name: "Hold", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 20)
+
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 5), 11)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 10), 11)
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 13))
+    }
+
+    func testUnsegmentedLayerMapsCompositionFrameToLocalSourceFrame() {
+        let layer = TimelineLayer(name: "Video", trackIndex: 0, source: .media,
+            startFrame: 5, durationFrames: 20)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 12), 7)
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 4))
+    }
+
+    func testActiveLayersCanRenderOnlyTheSoloLayer() {
+        let low = TimelineLayer(name: "Low", trackIndex: 0, source: .shape, durationFrames: 20)
+        let high = TimelineLayer(name: "High", trackIndex: 2, source: .shape, durationFrames: 20)
+        let composition = TimelineComposition(name: "Solo", width: 100, height: 100,
+            frameRate: 30, durationFrames: 20, layers: [low, high])
+
+        let active = TimelineFrameScheduler.activeLayers(in: composition, at: 5, soloLayerID: high.id)
+        XCTAssertEqual(active.map(\.id), [high.id])
+        let hidden = TimelineFrameScheduler.activeLayers(in: composition, at: 5, hiddenLayerID: high.id)
+        XCTAssertEqual(hidden.map(\.id), [low.id])
+    }
+
+    func testActiveLayersRespectVisibilityMatteExclusionAndTrackOrder() {
+        let low = TimelineLayer(name: "Low", trackIndex: 0, source: .shape, durationFrames: 20)
+        let high = TimelineLayer(name: "High", trackIndex: 2, source: .shape, durationFrames: 20)
+        let hidden = TimelineLayer(name: "Hidden", trackIndex: 3, source: .shape, durationFrames: 20, isVisible: false)
+        let matte = TimelineLayer(name: "Matte", trackIndex: 1, source: .shape, durationFrames: 20)
+        let composition = TimelineComposition(name: "Test", width: 100, height: 100,
+            frameRate: 30, durationFrames: 20, layers: [low, high, hidden, matte])
+        let active = TimelineFrameScheduler.activeLayers(in: composition, at: 5, excluding: [matte.id])
+        XCTAssertEqual(active.map(\.id), [low.id, high.id])
+    }
+}
+
+
+final class RenderingBackendParityTests: XCTestCase {
+    func testBuiltInEffectsRenderThroughCPUFallbackAndBundledMetalPackages() throws {
+        let renderer = MetalEffectRenderer()
+        guard renderer.isGPUAvailable else { throw XCTSkip("Metal is unavailable on this test device.") }
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { output in
+            let bounds = CGRect(x: 0, y: 0, width: 32, height: 32)
+            output.cgContext.setFillColor(UIColor(red: 0.12, green: 0.35, blue: 0.72, alpha: 1).cgColor)
+            output.cgContext.fill(bounds)
+            output.cgContext.setFillColor(UIColor(red: 0.92, green: 0.24, blue: 0.16, alpha: 1).cgColor)
+            output.cgContext.fillEllipse(in: CGRect(x: 7, y: 7, width: 18, height: 18))
+        }
+        let effects = [
+            TimelineEffect(kind: .brightnessContrast, parameters: ["brightness": 0.04, "contrast": 1.15]),
+            TimelineEffect(kind: .gaussianBlur, parameters: ["radius": 1.5])
+        ]
+        let cpu = try XCTUnwrap(renderer.render(image: source, effects: effects, backend: .cpu))
+        let gpu = try XCTUnwrap(renderer.render(image: source, effects: effects, backend: .gpu))
+        XCTAssertEqual(cpu.size, source.size)
+        XCTAssertEqual(gpu.size, source.size)
+    }
+}
+
+final class TimelinePackageEffectModelTests: XCTestCase {
+    func testLayerPersistsPackageEffectReferences() throws {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "intensity", values: [0.25]),
+            TimelineKeyframe(frame: 20, property: "intensity", values: [1.25], interpolation: .easeInOut)
+        ]
+        let reference = TimelinePackageEffect(
+            packageID: "com.toxxic.glow",
+            packageVersion: "1.2.0",
+            parameters: ["intensity": 0.75],
+            keyframes: keyframes
+        )
+        let layer = TimelineLayer(name: "Footage", trackIndex: 0, source: .media, packageEffects: [reference])
+        let data = try JSONEncoder().encode(layer)
+        let decoded = try JSONDecoder().decode(TimelineLayer.self, from: data)
+        XCTAssertEqual(decoded.packageEffects, [reference])
+        XCTAssertEqual(decoded.packageEffects?.first?.keyframes, keyframes)
+        XCTAssertEqual(decoded.displayKeyframes.filter { $0.property.hasPrefix("effect:") }.count, 2)
+    }
+
+    func testLegacyEffectKindsResolveToBundledPackageIdentifiers() {
+        XCTAssertEqual(TimelineEffectKind.radialBlur.builtInPackageID, "com.aether.builtin.radial-blur")
+        XCTAssertEqual(TimelineEffectKind.gaussianBlur.builtInPackageID, "com.aether.builtin.gaussian-blur")
+        XCTAssertEqual(TimelineEffectKind.brightnessContrast.builtInPackageID, "com.aether.builtin.brightness-contrast")
+        XCTAssertEqual(TimelineEffectKind.saturation.builtInPackageID, "com.aether.builtin.saturation")
+        XCTAssertEqual(TimelineEffectKind.vignette.builtInPackageID, "com.aether.builtin.vignette")
+        XCTAssertEqual(TimelineEffectKind.hueShift.builtInPackageID, "com.aether.builtin.hue-shift")
+        XCTAssertEqual(TimelineEffectKind.colorInvert.builtInPackageID, "com.aether.builtin.color-invert")
+    }
+
+    func testPackageParametersAreAnimatableByDefault() {
+        let definition = EffectPackageParameter(
+            key: "amount", title: "Amount", defaultValue: 0,
+            minimum: 0, maximum: 1, step: 0.01
+        )
+        XCTAssertTrue(definition.supportsAnimation)
+    }
+
+    func testPackageEffectParametersEvaluateKeyframesAtRequestedFrame() {
+        let definition = EffectPackageParameter(
+            key: "intensity", title: "Intensity", defaultValue: 0.5,
+            minimum: 0, maximum: 2, step: 0.01
+        )
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "intensity", values: [0.2]),
+            TimelineKeyframe(frame: 10, property: "intensity", values: [1.2])
+        ]
+        let values = EffectParameterEvaluator.evaluate(
+            definitions: [definition],
+            baseValues: ["intensity": 1.5],
+            keyframes: keyframes,
+            atFrame: 5
+        )
+        XCTAssertEqual(values["intensity"] ?? -1, 0.7, accuracy: 0.0001)
+    }
+
+    func testPackageEffectParameterKeyframesRespectInterpolationAndBounds() {
+        let definition = EffectPackageParameter(
+            key: "radius", title: "Radius", defaultValue: 4,
+            minimum: 0, maximum: 10, step: 0.1
+        )
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "radius", values: [2]),
+            TimelineKeyframe(frame: 10, property: "radius", values: [20])
+        ]
+        let values = EffectParameterEvaluator.evaluate(
+            definitions: [definition],
+            baseValues: [:],
+            keyframes: keyframes,
+            atFrame: 10
+        )
+        XCTAssertEqual(values["radius"] ?? -1, 10, accuracy: 0.0001)
+    }
+
+    func testNonAnimatablePackageParameterIgnoresKeyframes() {
+        let definition = EffectPackageParameter(
+            key: "seed", title: "Seed", defaultValue: 1,
+            minimum: 0, maximum: 10, step: 1, animatable: false
+        )
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "seed", values: [2]),
+            TimelineKeyframe(frame: 10, property: "seed", values: [9])
+        ]
+        let values = EffectParameterEvaluator.evaluate(
+            definitions: [definition],
+            baseValues: ["seed": 4],
+            keyframes: keyframes,
+            atFrame: 10
+        )
+        XCTAssertEqual(values["seed"], 4)
+    }
+
+    func testLayerBlendModePersists() throws {
+        let layer = TimelineLayer(name: "Blend", trackIndex: 0, source: .shape, blendMode: .multiply)
+        let decoded = try JSONDecoder().decode(TimelineLayer.self, from: JSONEncoder().encode(layer))
+        XCTAssertEqual(decoded.blendMode, .multiply)
+    }
+
+    func testLegacyLayerWithoutBlendModeStillDecodes() throws {
+        let layer = TimelineLayer(name: "Legacy Blend", trackIndex: 0, source: .shape)
+        let encoded = try JSONEncoder().encode(layer)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "blendMode")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(TimelineLayer.self, from: legacyData)
+        XCTAssertNil(decoded.blendMode)
+    }
+
+    func testLegacyLayerWithoutPackageEffectsStillDecodes() throws {
+        let layer = TimelineLayer(name: "Legacy", trackIndex: 0, source: .shape)
+        let encoded = try JSONEncoder().encode(layer)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "packageEffects")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(TimelineLayer.self, from: legacyData)
+        XCTAssertNil(decoded.packageEffects)
+        XCTAssertNil(decoded.audioSettings)
+    }
+}
+
+
+final class NestedCompositionFrameMappingTests: XCTestCase {
+    func testNestedCompositionUsesParentTimeAndNestedFrameRate() {
+        XCTAssertEqual(TimelineFrameScheduler.nestedCompositionFrame(
+            parentLocalFrame: 15, parentFrameRate: 30, nestedFrameRate: 60, nestedDurationFrames: 300
+        ), 30)
+    }
+
+    func testNestedFrameMapsBackToParentFrameRate() {
+        XCTAssertEqual(TimelineFrameScheduler.parentCompositionFrame(
+            nestedFrame: 30, parentFrameRate: 30, nestedFrameRate: 60
+        ), 15)
+        XCTAssertEqual(TimelineFrameScheduler.parentCompositionFrame(
+            nestedFrame: 24, parentFrameRate: 60, nestedFrameRate: 24
+        ), 60)
+    }
+
+    func testNestedCompositionFrameClampsToDuration() {
+        XCTAssertEqual(TimelineFrameScheduler.nestedCompositionFrame(
+            parentLocalFrame: 120, parentFrameRate: 30, nestedFrameRate: 60, nestedDurationFrames: 45
+        ), 44)
+    }
+}
+
+
+final class TimelineAudioSchedulerTests: XCTestCase {
+    func testAudioSegmentsRespectClipSourceInRateAndCompositionBounds() {
+        let mediaID = UUID()
+        let clip = TimelineClip(mediaID: mediaID, trackIndex: 1, startFrame: 20,
+            sourceStartFrame: 48, durationFrames: 40, playbackRate: 1.5)
+        let layer = TimelineLayer(name: "Music", trackIndex: 1, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 100,
+            audioSettings: TimelineAudioSettings(volume: 0.6, fadeInFrames: 8, fadeOutFrames: 10))
+        let asset = MediaAsset(id: mediaID, originalName: "Music.m4a", relativePath: "Music.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Audio Schedule")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 50
+        composition.layers = [layer]
+        project.compositions = [composition]
+
+        let segments = TimelineAudioScheduler.segments(in: composition, project: project)
+        XCTAssertEqual(segments.count, 1)
+        XCTAssertEqual(segments[0].sourceStartFrame, 48)
+        XCTAssertEqual(segments[0].destinationStartFrame, 20)
+        XCTAssertEqual(segments[0].durationFrames, 30)
+        XCTAssertEqual(segments[0].sourceDurationFrames, 45)
+        XCTAssertEqual(segments[0].volume, 0.6, accuracy: 0.0001)
+        XCTAssertEqual(segments[0].fadeInFrames, 8)
+        XCTAssertEqual(segments[0].fadeOutFrames, 10)
+    }
+
+    func testAudioWaveformServiceDecodesAndCachesPCMPeaks() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherWaveform-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("tone.caf")
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+        buffer.frameLength = 44_100
+        let samples = try XCTUnwrap(buffer.floatChannelData).pointee
+        for frame in 0..<44_100 {
+            samples[frame] = Float(sin(2 * Double.pi * 440 * Double(frame) / 44_100) * 0.35)
+        }
+        try file.write(from: buffer)
+
+        let service = AudioWaveformService()
+        let first = try await service.waveform(for: url, sampleCount: 64)
+        let second = try await service.waveform(for: url, sampleCount: 64)
+        XCTAssertEqual(first.samples.count, 64)
+        XCTAssertEqual(first.durationSeconds, 1, accuracy: 0.02)
+        XCTAssertGreaterThan(first.samples.max() ?? 0, 0.2)
+        XCTAssertEqual(second, first)
+    }
+
+    func testAudioSchedulerFlattensNestedPrecompositionTimingAndGain() {
+        let mediaID = UUID()
+        let audioAsset = MediaAsset(id: mediaID, originalName: "Nested.m4a", relativePath: "Media/Nested.m4a", kind: .audio)
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 24,
+            sourceStartFrame: 12,
+            durationFrames: 24,
+            sourceDurationFrames: 48
+        )
+        let nestedLayer = TimelineLayer(
+            name: "Nested Audio",
+            trackIndex: 1,
+            source: .media,
+            sourceMediaID: mediaID,
+            clips: [clip],
+            startFrame: 24,
+            durationFrames: 24,
+            audioSettings: TimelineAudioSettings(volume: 0.5)
+        )
+        let nested = TimelineComposition(
+            name: "Nested",
+            width: 100,
+            height: 100,
+            frameRate: 24,
+            durationFrames: 48,
+            layers: [nestedLayer]
+        )
+        let parentLayer = TimelineLayer(
+            name: "Precomp",
+            trackIndex: 4,
+            source: .precomposition,
+            precompositionID: nested.id,
+            startFrame: 30,
+            durationFrames: 60,
+            audioSettings: TimelineAudioSettings(volume: 0.8, fadeInFrames: 15, fadeOutFrames: 15)
+        )
+        var project = EditorProject.make(name: "Nested Audio")
+        var parent = project.compositions[0]
+        parent.frameRate = 30
+        parent.durationFrames = 120
+        parent.layers = [parentLayer]
+        project.media = [audioAsset]
+        project.compositions = [parent, nested]
+
+        let segment = TimelineAudioScheduler.segments(in: parent, project: project).first
+        XCTAssertEqual(segment?.destinationStartFrame, 60)
+        XCTAssertEqual(segment?.durationFrames, 30)
+        XCTAssertEqual(segment?.sourceStartFrame, 15)
+        XCTAssertEqual(segment?.sourceDurationFrames, 30)
+        XCTAssertEqual(try XCTUnwrap(segment).volume, 0.4, accuracy: 0.001)
+        XCTAssertEqual(segment?.fadeInFrames, 0)
+        XCTAssertEqual(segment?.fadeOutFrames, 15)
+    }
+
+    func testAudioSchedulerClampsSegmentsToMeasuredSourceDuration() {
+        let mediaID = UUID()
+        let clip = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 0,
+            sourceStartFrame: 8, durationFrames: 10, sourceDurationFrames: 10)
+        let layer = TimelineLayer(name: "Bounded Audio", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [clip], durationFrames: 10)
+        let asset = MediaAsset(id: mediaID, originalName: "Audio.m4a", relativePath: "Audio.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Bounded Audio")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 10
+        composition.layers = [layer]
+        project.compositions = [composition]
+
+        let segment = try! XCTUnwrap(TimelineAudioScheduler.segments(in: composition, project: project).first)
+        XCTAssertEqual(segment.durationFrames, 2)
+        XCTAssertEqual(segment.sourceDurationFrames, 2)
+    }
+
+    func testAudioSchedulerOmitsReverseAndHeldClipsUntilTimeStretchSupportExists() {
+        let mediaID = UUID()
+        let reverse = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 0,
+            sourceStartFrame: 30, durationFrames: 20, playbackRate: 1, isReversed: true)
+        let hold = TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 20,
+            sourceStartFrame: 12, durationFrames: 20, isHoldFrame: true)
+        let layer = TimelineLayer(name: "Video", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [reverse, hold], durationFrames: 40)
+        let asset = MediaAsset(id: mediaID, originalName: "Video.mov", relativePath: "Video.mov", kind: .video)
+        var project = EditorProject.make(name: "Audio Schedule")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 40
+        composition.layers = [layer]
+        project.compositions = [composition]
+
+        XCTAssertTrue(TimelineAudioScheduler.segments(in: composition, project: project).isEmpty)
+    }
+
+    func testAudioSchedulerExcludesHiddenLayersAndNonAudioVisualAssets() {
+        let audioID = UUID()
+        let imageID = UUID()
+        let audioLayer = TimelineLayer(name: "Audio", trackIndex: 1, source: .media, sourceMediaID: audioID, durationFrames: 30)
+        let hiddenLayer = TimelineLayer(name: "Hidden", trackIndex: 2, source: .media, sourceMediaID: audioID, durationFrames: 30, isVisible: false)
+        let imageLayer = TimelineLayer(name: "Image", trackIndex: 3, source: .media, sourceMediaID: imageID, durationFrames: 30)
+        let audioAsset = MediaAsset(id: audioID, originalName: "Audio.m4a", relativePath: "Audio.m4a", kind: .audio)
+        let imageAsset = MediaAsset(id: imageID, originalName: "Still.png", relativePath: "Still.png", kind: .image)
+        var project = EditorProject.make(name: "Audio Schedule")
+        project.media = [audioAsset, imageAsset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 30
+        composition.layers = [audioLayer, hiddenLayer, imageLayer]
+        project.compositions = [composition]
+
+        let segments = TimelineAudioScheduler.segments(in: composition, project: project)
+        XCTAssertEqual(segments.map(\.layerID), [audioLayer.id])
+    }
+
+    func testMutedAudioAndOverlappingFadesAreNormalized() {
+        let mediaID = UUID()
+        let layer = TimelineLayer(name: "Muted", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, durationFrames: 12,
+            audioSettings: TimelineAudioSettings(volume: 9, isMuted: true, fadeInFrames: 10, fadeOutFrames: 10))
+        let asset = MediaAsset(id: mediaID, originalName: "Audio.m4a", relativePath: "Audio.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Audio Schedule")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 12
+        composition.layers = [layer]
+        project.compositions = [composition]
+        let segment = try! XCTUnwrap(TimelineAudioScheduler.segments(in: composition, project: project).first)
+        XCTAssertEqual(segment.volume, 4)
+        XCTAssertTrue(segment.isMuted)
+        XCTAssertEqual(segment.fadeInFrames, 10)
+        XCTAssertEqual(segment.fadeOutFrames, 2)
+    }
+}
+
+
+final class TimelineAudioMixSignatureTests: XCTestCase {
+    func testAudioSchedulerRespectsTransientSoloAndHiddenLayerSelection() {
+        let firstID = UUID()
+        let secondID = UUID()
+        let firstLayer = TimelineLayer(
+            name: "First Audio",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: firstID,
+            durationFrames: 60
+        )
+        let secondLayer = TimelineLayer(
+            name: "Second Audio",
+            trackIndex: 1,
+            source: .media,
+            sourceMediaID: secondID,
+            durationFrames: 60
+        )
+        let firstAsset = MediaAsset(id: firstID, originalName: "first.m4a", relativePath: "Media/first.m4a", kind: .audio)
+        let secondAsset = MediaAsset(id: secondID, originalName: "second.m4a", relativePath: "Media/second.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Solo Audio")
+        project.media = [firstAsset, secondAsset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 60
+        composition.layers = [firstLayer, secondLayer]
+        project.compositions = [composition]
+
+        let soloSegments = TimelineAudioScheduler.segments(
+            in: composition,
+            project: project,
+            soloLayerID: secondLayer.id
+        )
+        XCTAssertEqual(soloSegments.map(\.layerID), [secondLayer.id])
+
+        let hiddenSegments = TimelineAudioScheduler.segments(
+            in: composition,
+            project: project,
+            hiddenLayerID: secondLayer.id
+        )
+        XCTAssertEqual(hiddenSegments.map(\.layerID), [firstLayer.id])
+        XCTAssertNotEqual(
+            TimelineAudioScheduler.signature(in: composition, project: project),
+            TimelineAudioScheduler.signature(in: composition, project: project, soloLayerID: secondLayer.id)
+        )
+    }
+
+    func testAudioMixSignatureChangesWhenAudioParametersChange() {
+        let mediaID = UUID()
+        let layer = TimelineLayer(name: "Music", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, durationFrames: 60)
+        let asset = MediaAsset(id: mediaID, originalName: "Music.m4a", relativePath: "Music.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Audio Signature")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 60
+        composition.layers = [layer]
+        project.compositions = [composition]
+        let original = TimelineAudioScheduler.signature(in: composition, project: project)
+
+        composition.layers[0].audioSettings = TimelineAudioSettings(volume: 0.4, isMuted: true)
+        XCTAssertNotEqual(original, TimelineAudioScheduler.signature(in: composition, project: project))
+    }
+
+    func testAudioMixSignatureIgnoresVisualOnlyTransformChanges() {
+        let mediaID = UUID()
+        let layer = TimelineLayer(name: "Music", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, durationFrames: 60)
+        let asset = MediaAsset(id: mediaID, originalName: "Music.m4a", relativePath: "Music.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Audio Signature")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 60
+        composition.layers = [layer]
+        let original = TimelineAudioScheduler.signature(in: composition, project: project)
+        composition.layers[0].transform.scaleX = 140
+        XCTAssertEqual(original, TimelineAudioScheduler.signature(in: composition, project: project))
+    }
+}
+
+@MainActor
+final class TimelineAudioMixerIntegrationTests: XCTestCase {
+    func testMixerBuildsPlayerItemFromProjectAudioMedia() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AetherAudioMix-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = ProjectRepository(rootDirectory: root)
+        var project = EditorProject.make(name: "Audio Mix Integration")
+        let mediaDirectory = try repository.mediaDirectory(for: project.id)
+        let audioURL = mediaDirectory.appendingPathComponent("music.caf")
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        do {
+            let file = try AVAudioFile(forWriting: audioURL, settings: format.settings)
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+            buffer.frameLength = 44_100
+            let samples = try XCTUnwrap(buffer.floatChannelData).pointee
+            for frame in 0..<44_100 {
+                samples[frame] = Float(sin(2 * Double.pi * 440 * Double(frame) / 44_100) * 0.25)
+            }
+            try file.write(from: buffer)
+        }
+
+        let mediaID = UUID()
+        project.media = [MediaAsset(
+            id: mediaID,
+            originalName: "music.caf",
+            relativePath: "Media/music.caf",
+            kind: .audio
+        )]
+        var composition = try XCTUnwrap(project.compositions.first)
+        composition.durationFrames = 45
+        composition.layers = [
+            TimelineLayer(name: "Music A", trackIndex: 0, source: .media,
+                sourceMediaID: mediaID, startFrame: 0, durationFrames: 30),
+            TimelineLayer(name: "Music B", trackIndex: 1, source: .media,
+                sourceMediaID: mediaID, startFrame: 15, durationFrames: 30)
+        ]
+        project.compositions = [composition]
+
+        let item = try await TimelineAudioMixer().makePlayerItem(
+            project: project,
+            composition: composition,
+            repository: repository
+        )
+        let playerItem = try XCTUnwrap(item)
+        let audioInputCount = playerItem.audioMix?.inputParameters.count
+        let playerDuration = try await playerItem.asset.load(.duration)
+        XCTAssertEqual(audioInputCount, 2)
+        XCTAssertGreaterThan(playerDuration.seconds, 1.4)
+    }
+}
+
+
+
+@MainActor
+final class CompositionExportTests: XCTestCase {
+    func testCompositionExportMuxesTimelineAudioIntoMP4() async throws {
+        var project = EditorProject.make(name: "Audio Export Test")
+        var composition = try XCTUnwrap(project.compositions.first)
+        composition.width = 64
+        composition.height = 64
+        composition.frameRate = 2
+        composition.durationFrames = 4
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherAudioExport-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = ProjectRepository(rootDirectory: root.appendingPathComponent("Projects", isDirectory: true))
+        let mediaDirectory = try repository.mediaDirectory(for: project.id)
+        let audioURL = mediaDirectory.appendingPathComponent("music.caf")
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let audioFile = try AVAudioFile(forWriting: audioURL, settings: format.settings)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 88_200))
+        buffer.frameLength = 88_200
+        let samples = try XCTUnwrap(buffer.floatChannelData).pointee
+        for frame in 0..<88_200 {
+            samples[frame] = Float(sin(2 * Double.pi * 440 * Double(frame) / 44_100) * 0.2)
+        }
+        try audioFile.write(from: buffer)
+
+        let mediaID = UUID()
+        project.media = [MediaAsset(
+            id: mediaID,
+            originalName: "music.caf",
+            relativePath: "Media/music.caf",
+            kind: .audio
+        )]
+        composition.layers = [
+            TimelineLayer(name: "Music", trackIndex: 0, source: .media,
+                sourceMediaID: mediaID, startFrame: 0, durationFrames: 4)
+        ]
+        project.compositions = [composition]
+
+        let outputURL = root.appendingPathComponent("audio-composition.mp4")
+        let service = CompositionExportService()
+        let result = try await service.export(
+            project: project,
+            compositionID: composition.id,
+            repository: repository,
+            outputURL: outputURL,
+            settings: CompositionExportSettings(width: 128, height: 128, frameRate: 2, averageBitRate: 300_000)
+        )
+        let exportedAsset = AVURLAsset(url: result)
+        let audioTracks = try await exportedAsset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(audioTracks.count, 1)
+        let exportedDuration = try await exportedAsset.load(.duration)
+        XCTAssertGreaterThan(exportedDuration.seconds, 1.5)
+    }
+
+    func testCompositionExportWritesH264MP4() async throws {
+        var project = EditorProject.make(name: "Export Test")
+        var composition = try XCTUnwrap(project.compositions.first)
+        composition.width = 64
+        composition.height = 64
+        composition.frameRate = 2
+        composition.durationFrames = 4
+        composition.layers = []
+        project.compositions = [composition]
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherExportTest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let outputURL = root.appendingPathComponent("composition.mp4")
+        let repository = ProjectRepository(rootDirectory: root.appendingPathComponent("Projects", isDirectory: true))
+        let service = CompositionExportService()
+        let settings = CompositionExportSettings(width: 128, height: 128, frameRate: 2, averageBitRate: 300_000)
+
+        let result = try await service.export(
+            project: project,
+            compositionID: composition.id,
+            repository: repository,
+            outputURL: outputURL,
+            settings: settings
+        )
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.path))
+        XCTAssertGreaterThan((try FileManager.default.attributesOfItem(atPath: result.path)[.size] as? NSNumber)?.intValue ?? 0, 0)
+        let asset = AVURLAsset(url: result)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let videoTrack = try XCTUnwrap(videoTracks.first)
+        let naturalSize = try await videoTrack.load(.naturalSize)
+        let assetDuration = try await asset.load(.duration)
+        XCTAssertEqual(naturalSize.width, 128, accuracy: 1)
+        XCTAssertEqual(naturalSize.height, 128, accuracy: 1)
+        XCTAssertEqual(CMTimeGetSeconds(assetDuration), 2, accuracy: 0.2)
+    }
+
+    func testRecommendedExportSettingsUseEvenDimensionsAndResolutionBitrate() {
+        var composition = EditorProject.make(name: "Settings").compositions[0]
+        composition.width = 1921
+        composition.height = 1081
+        let settings = CompositionExportSettings.recommended(for: composition)
+
+        XCTAssertEqual(settings.width, 1920)
+        XCTAssertEqual(settings.height, 1080)
+        XCTAssertEqual(settings.averageBitRate, 12_000_000)
+        XCTAssertTrue(settings.isValid)
+    }
+
+    func testCompositionLayerTransformGoldenImages() throws {
+        let compositor = TimelineFrameCompositor()
+        let canvas = CGSize(width: 100, height: 100)
+        let composition = TimelineComposition(name: "Transform Golden", width: 100, height: 100, frameRate: 30, durationFrames: 1)
+        let source = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 1)).cropped(to: CGRect(x: 0, y: 0, width: 20, height: 10))
+        let cases: [(String, TimelineTransform, CGPoint, CGSize)] = [
+            ("center", TimelineTransform(), CGPoint(x: 50, y: 50), CGSize(width: 20, height: 10)),
+            ("off-center-anchor", TimelineTransform(anchorX: 0.25, anchorY: 0.75), CGPoint(x: 25, y: 75), CGSize(width: 20, height: 10)),
+            ("rotation-0", TimelineTransform(rotation: 0), CGPoint(x: 50, y: 50), CGSize(width: 20, height: 10)),
+            ("rotation-90", TimelineTransform(rotation: 90), CGPoint(x: 50, y: 50), CGSize(width: 10, height: 20)),
+            ("rotation-180", TimelineTransform(rotation: 180), CGPoint(x: 50, y: 50), CGSize(width: 20, height: 10)),
+            ("rotation-270", TimelineTransform(rotation: 270), CGPoint(x: 50, y: 50), CGSize(width: 10, height: 20)),
+            ("non-uniform", TimelineTransform(scaleX: 200, scaleY: 50), CGPoint(x: 50, y: 50), CGSize(width: 40, height: 5)),
+            ("combined", TimelineTransform(anchorX: 0.25, anchorY: 0.75, positionX: 8, positionY: -6, scaleX: 150, scaleY: 50, rotation: 90), CGPoint(x: 33, y: 69), CGSize(width: 5, height: 30))
+        ]
+        let ciContext = CIContext(options: [.cacheIntermediates: false])
+        for (name, transform, center, size) in cases {
+            let layer = TimelineLayer(name: name, trackIndex: 0, source: .shape,
+                shape: TimelineShape(kind: .rectangle, width: 20, height: 10), transform: transform, durationFrames: 1)
+            let image = try XCTUnwrap(compositor.makeCompositionLayerImage(source, for: layer, composition: composition,
+                frame: 0, renderScale: 1, outputBounds: CGRect(origin: .zero, size: canvas)), name)
+            let cg = try XCTUnwrap(ciContext.createCGImage(image, from: CGRect(origin: .zero, size: canvas)), name)
+            let data = try XCTUnwrap(cg.dataProvider?.data, name) as Data
+            let bytes = CFDataGetBytePtr(data as CFData)!
+            let bpp = cg.bitsPerPixel / 8
+            var minX = cg.width, minY = cg.height, maxX = -1, maxY = -1
+            var sx = 0.0, sy = 0.0, count = 0.0
+            for y in 0..<cg.height { for x in 0..<cg.width {
+                if bytes[y * cg.bytesPerRow + x * bpp + 3] > 200 {
+                    minX = min(minX,x); maxX = max(maxX,x); minY = min(minY,y); maxY = max(maxY,y)
+                    sx += Double(x); sy += Double(y); count += 1
+                }
+            }}
+            XCTAssertGreaterThan(count, 0, name)
+            XCTAssertEqual(sx / count + 0.5, Double(center.x), accuracy: 1.5, name)
+            XCTAssertEqual(Double(cg.height) - (sy / count + 0.5), Double(center.y), accuracy: 1.5, name)
+            XCTAssertEqual(Double(maxX - minX + 1), Double(size.width), accuracy: 2, name)
+            XCTAssertEqual(Double(maxY - minY + 1), Double(size.height), accuracy: 2, name)
+        }
+    }
+}
+
+
+final class TimelineInteractionRegressionTests: XCTestCase {
+    func testTimelineDurationIncludesLatestLayerAndClipEnd() {
+        let early = TimelineLayer(name: "Early", trackIndex: 0, source: .shape,
+            startFrame: 10, durationFrames: 20)
+        let lateClip = TimelineClip(mediaID: UUID(), trackIndex: 1,
+            startFrame: 90, sourceStartFrame: 0, durationFrames: 80, playbackRate: 1)
+        let late = TimelineLayer(name: "Late", trackIndex: 1, source: .media,
+            clips: [lateClip], startFrame: 90, durationFrames: 20)
+        let composition = TimelineComposition(name: "Duration", width: 100, height: 100,
+            frameRate: 30, durationFrames: 60, layers: [early, late])
+        XCTAssertEqual(late.endFrame, 170)
+        XCTAssertEqual(TimelineEngine.timelineDurationFrames(for: composition), 170)
+        XCTAssertEqual(TimelineEngine.timelineDurationFrames(for: composition, minimumFrames: 240), 240)
+    }
+
+    func testLayerReorderingUpdatesRenderTrackIndicesAndClipIndices() {
+        let bottom = TimelineLayer(name: "Bottom", trackIndex: 0, source: .shape)
+        let middleClip = TimelineClip(mediaID: UUID(), trackIndex: 1, durationFrames: 20)
+        let middle = TimelineLayer(name: "Middle", trackIndex: 1, source: .media, clips: [middleClip])
+        let top = TimelineLayer(name: "Top", trackIndex: 2, source: .shape)
+        let reordered = TimelineEngine.reorderLayers(
+            [bottom, middle, top],
+            displayOrder: [top.id, middle.id, bottom.id],
+            movingLayerID: bottom.id,
+            toIndex: 0
+        )
+        XCTAssertEqual(reordered.sorted { $0.trackIndex > $1.trackIndex }.map(\.id), [bottom.id, top.id, middle.id])
+        let movedMiddle = try! XCTUnwrap(reordered.first { $0.id == middle.id })
+        XCTAssertEqual(movedMiddle.clips.first?.trackIndex, movedMiddle.trackIndex)
+        XCTAssertEqual(Set(reordered.map(\.trackIndex)), Set([0, 1, 2]))
+    }
+
+    func testTimelineClipMoveClampsBeforeZero() {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 12, durationFrames: 20)
+        XCTAssertEqual(TimelineEngine.move(clip, to: -30).startFrame, 0)
+    }
+
+    func testPreviewFrameFreshnessAllowsBoundedLateFrames() {
+        XCTAssertTrue(TimelineEngine.isPreviewFrameFresh(renderedFrame: 56, playheadFrame: 60, frameRate: 60))
+        XCTAssertFalse(TimelineEngine.isPreviewFrameFresh(renderedFrame: 55, playheadFrame: 60, frameRate: 60))
+        XCTAssertTrue(TimelineEngine.isPreviewFrameFresh(renderedFrame: 58, playheadFrame: 60, frameRate: 30))
+        XCTAssertFalse(TimelineEngine.isPreviewFrameFresh(renderedFrame: 61, playheadFrame: 60, frameRate: 60))
+    }
+}
+
+
+@MainActor
+final class PlaybackCacheCoverageRegressionTests: XCTestCase {
+    func testMemoryOnlyCompositionFramesAppearInMemoryCoverage() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.green.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        await cache.cachePrecompositionFrame(
+            image,
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            frame: 12,
+            cacheVariant: "playback-memory",
+            persistToDisk: false
+        )
+        let ranges = await cache.cacheCoverage(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            frameCount: 30,
+            cacheVariant: "playback-memory",
+            includeDisk: false
+        )
+        XCTAssertEqual(ranges.first?.startFrame, 12)
+        XCTAssertEqual(ranges.first?.endFrame, 13)
+        XCTAssertEqual(ranges.first?.level, .memory)
+        cache.close(projectID: projectID)
+    }
+}
