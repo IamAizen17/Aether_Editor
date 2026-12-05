@@ -3346,19 +3346,14 @@ private struct MoreEditorToolsPanel: View {
     let onSelect: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     private let tools: [(String, String)] = [
-        ("Drawing Tools", "pencil.tip.crop.circle"),
-        ("3D Workspace", "cube.transparent"),
-        ("Vector Drawing", "point.topleft.down.to.point.bottomright.curvepath"),
-        ("Presets", "square.grid.2x2"),
-        ("Masking", "circle.lefthalf.filled"),
-        ("Camera", "camera")
+        ("Vector Drawing", "point.topleft.down.to.point.bottomright.curvepath")
     ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Capsule().fill(Color.white.opacity(0.2)).frame(width: 38, height: 4).frame(maxWidth: .infinity).padding(.top, 10)
             Text("More Tools").font(.system(size: 18, weight: .bold)).padding(.horizontal, 18)
-            Text("Additional creative workspaces").font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText).padding(.horizontal, 18)
+            Text("Create editable vector paths on the composition canvas.").font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText).padding(.horizontal, 18)
             ScrollView {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
                     ForEach(tools, id: \.0) { item in
