@@ -269,188 +269,206 @@ struct EditorWorkspaceView: View {
         }
     }
 
-    var body: some View {
-        GeometryReader { geometry in
-            workspaceLayout(geometry: geometry)
-        }
-        .background(AetherTheme.background.ignoresSafeArea())
-        .modifier(EditorProjectChangeObserver(project: project, action: handleProjectHistoryChange))
-        .task(id: activeCompositionPreviewRequestKey) {
-            scheduleActiveCompositionPreviewFrameLoad()
-        }
-        .overlay(alignment: .top) {
+    private var workspaceBase: some View {
+            GeometryReader { geometry in
+                workspaceLayout(geometry: geometry)
+            }
+            .background(AetherTheme.background.ignoresSafeArea())
+            .modifier(EditorProjectChangeObserver(project: project, action: handleProjectHistoryChange))
+            .task(id: activeCompositionPreviewRequestKey) {
+                scheduleActiveCompositionPreviewFrameLoad()
+            }
+    }
+
+    private var workspaceSheetGroupOne: some View {
+        workspaceBase
+    .fullScreenCover(isPresented: $showingFullscreenComposition) {
+                fullscreenCompositionPreview
+            }
+            .sheet(isPresented: $showingSettings, onDismiss: { store.save(project) }) {
+                projectSettingsSheet
+            }
+            .sheet(isPresented: $showingShapePicker) {
+                ShapePickerPanel(onSelect: addShapeLayer)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showingElementsPanel) {
+                elementsSheet
+            }
+            .sheet(isPresented: $showingVectorDrawing) {
+                vectorDrawingSheet
+            }
+            .sheet(isPresented: $showingEffectsPanel) {
+                effectsSheet
+            }
+            .sheet(isPresented: $showingAudioSettings) {
+                AudioLayerSettingsPanel(
+                    settings: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.audioSettings ?? TimelineAudioSettings(),
+                    frameRate: activeComposition?.frameRate ?? project.frameRate,
+                    onChange: updateSelectedLayerAudioSettings
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(item: $mediaInformationAsset) { asset in
+                MediaInformationPanel(
+                    asset: asset,
+                    url: project.media.first(where: { $0.id == asset.id })
+                        .flatMap { try? repository.mediaURL(for: $0, projectID: project.id) }
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+    }
+
+    private var workspaceSheetGroupTwo: some View {
+        workspaceSheetGroupOne
+    .sheet(isPresented: $showingPresetSettings) {
+                if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                    LayerPresetPanel(layer: layer, onApply: applyLayerPreset)
+                        .presentationDetents([.medium, .large])
+                        .presentationDragIndicator(.visible)
+                }
+            }
+            .sheet(isPresented: $showingAppearanceSettings) {
+                if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                    LayerAppearancePanel(
+                        border: layer.border,
+                        shadow: layer.shadow,
+                        onApply: updateSelectedLayerAppearance
+                    )
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                }
+            }
+            .sheet(isPresented: $showingShapeSettings) {
+                if let shape = activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.shape {
+                    ShapeSettingsPanel(shape: shape, onApply: updateSelectedShape)
+                        .presentationDetents([.medium, .large])
+                        .presentationDragIndicator(.visible)
+                }
+            }
+            .sheet(isPresented: $showingTransformSettings) {
+                if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
+                   let composition = activeComposition {
+                    LayerTransformPanel(
+                        transform: layer.transform,
+                        compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
+                        onApply: updateSelectedLayerTransform
+                    )
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                }
+            }
+            .sheet(isPresented: $showingTextSettings) {
+                if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                    TextLayerSettingsPanel(
+                        text: layer.text ?? layer.name,
+                        style: layer.textStyle ?? TimelineTextStyle(),
+                        onApply: updateSelectedTextSettings
+                    )
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                }
+            }
+            .sheet(isPresented: $showingSpeedSettings) {
+                if let clip = selectedTimelineClips.first(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
+                    ?? selectedTimelineClips.first {
+                    TimelineClipSpeedPanel(initialRate: clip.playbackRate, onChange: updateSelectedClipSpeed)
+                        .presentationDetents([.medium, .large])
+                        .presentationDragIndicator(.visible)
+                }
+            }
+            .sheet(isPresented: $showingBlendSettings) {
+                LayerBlendSettingsPanel(
+                    blendMode: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.blendMode ?? .normal,
+                    opacity: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.transform.opacity ?? 100,
+                    onChange: updateSelectedLayerBlendSettings
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showingExportSheet) {
+                if let composition = activeComposition {
+                    CompositionExportPanel(
+                        project: project,
+                        composition: composition,
+                        repository: repository,
+                        service: exportService,
+                        queueService: renderQueueService
+                    )
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                }
+            }
+            .sheet(isPresented: $showingMore) {
+                moreToolsSheet
+            }
+    }
+
+    private var importStatusOverlay: some View {
+        Group {
             if isImportingMedia {
-                HStack(spacing: 10) {
-                    ProgressView().tint(AetherTheme.accent)
-                    Text(importProgress?.message ?? "Importing media…")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(AetherTheme.primaryText)
-                    Spacer(minLength: 0)
-                }
-                .padding(12)
-                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
-            } else if !failedImportURLs.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(failedImportURLs, id: \.absoluteString) { url in
-                        Button("Retry \(url.lastPathComponent)") { importMediaURLs([url]) }
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                }
-                .padding(10)
-                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                .padding(.top, 8)
-            }
-        }
-        .confirmationDialog("Duplicate media detected", isPresented: $showingDuplicateImportDialog, titleVisibility: .visible) {
-            Button("Reuse existing asset") { resolveNextDuplicate(.reuse) }
-            Button("Import as new copy") { resolveNextDuplicate(.importAsNew) }
-            Button("Cancel", role: .cancel) {
-                pendingImportDuplicates.removeAll()
-                pendingReplacementAsset = nil
-                replaceTargetID = nil
-                if failedImportURLs.isEmpty { cleanupTemporaryImports() }
-            }
-        } message: {
-            if let duplicate = pendingImportDuplicates.first {
-                Text("\(duplicate.sourceURL.lastPathComponent) matches existing asset \(duplicate.existingAsset.originalName).")
-            }
-        }
-        .toolbar(.hidden, for: .navigationBar)
-        .fullScreenCover(isPresented: $showingFullscreenComposition) {
-            fullscreenCompositionPreview
-        }
-        .sheet(isPresented: $showingSettings, onDismiss: { store.save(project) }) {
-            projectSettingsSheet
-        }
-        .sheet(isPresented: $showingShapePicker) {
-            ShapePickerPanel(onSelect: addShapeLayer)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $showingElementsPanel) {
-            elementsSheet
-        }
-        .sheet(isPresented: $showingVectorDrawing) {
-            vectorDrawingSheet
-        }
-        .sheet(isPresented: $showingEffectsPanel) {
-            effectsSheet
-        }
-        .sheet(isPresented: $showingAudioSettings) {
-            AudioLayerSettingsPanel(
-                settings: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.audioSettings ?? TimelineAudioSettings(),
-                frameRate: activeComposition?.frameRate ?? project.frameRate,
-                onChange: updateSelectedLayerAudioSettings
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $mediaInformationAsset) { asset in
-            MediaInformationPanel(
-                asset: asset,
-                url: project.media.first(where: { $0.id == asset.id })
-                    .flatMap { try? repository.mediaURL(for: $0, projectID: project.id) }
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $showingPresetSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                LayerPresetPanel(layer: layer, onApply: applyLayerPreset)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingAppearanceSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                LayerAppearancePanel(
-                    border: layer.border,
-                    shadow: layer.shadow,
-                    onApply: updateSelectedLayerAppearance
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingShapeSettings) {
-            if let shape = activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.shape {
-                ShapeSettingsPanel(shape: shape, onApply: updateSelectedShape)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingTransformSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
-               let composition = activeComposition {
-                LayerTransformPanel(
-                    transform: layer.transform,
-                    compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
-                    onApply: updateSelectedLayerTransform
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingTextSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                TextLayerSettingsPanel(
-                    text: layer.text ?? layer.name,
-                    style: layer.textStyle ?? TimelineTextStyle(),
-                    onApply: updateSelectedTextSettings
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingSpeedSettings) {
-            if let clip = selectedTimelineClips.first(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
-                ?? selectedTimelineClips.first {
-                TimelineClipSpeedPanel(initialRate: clip.playbackRate, onChange: updateSelectedClipSpeed)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingBlendSettings) {
-            LayerBlendSettingsPanel(
-                blendMode: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.blendMode ?? .normal,
-                opacity: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.transform.opacity ?? 100,
-                onChange: updateSelectedLayerBlendSettings
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $showingExportSheet) {
-            if let composition = activeComposition {
-                CompositionExportPanel(
-                    project: project,
-                    composition: composition,
-                    repository: repository,
-                    service: exportService,
-                    queueService: renderQueueService
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingMore) {
-            moreToolsSheet
-        }
-        .alert(Text(isRenamingLayer ? "Rename Layer" : "Rename Project"), isPresented: $showingRename) {
-            TextField(isRenamingLayer ? "Layer name" : "Project name", text: $renameValue)
-            Button("Cancel", role: .cancel) { isRenamingLayer = false }
-            Button("Save", action: saveRename)
-        } message: {
-            Text(isRenamingLayer ? "Choose a name for this layer." : "Choose a name for this composition.")
-        }
-        .alert("Aether Editor", isPresented: $showingNotice) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(notice)
+                            HStack(spacing: 10) {
+                                ProgressView().tint(AetherTheme.accent)
+                                Text(importProgress?.message ?? "Importing media…")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(AetherTheme.primaryText)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(12)
+                            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                            .padding(.horizontal, 14)
+                            .padding(.top, 8)
+                        } else if !failedImportURLs.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(failedImportURLs, id: \.absoluteString) { url in
+                                    Button("Retry \(url.lastPathComponent)") { importMediaURLs([url]) }
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                            }
+                            .padding(10)
+                            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                            .padding(.top, 8)
+                        }
         }
     }
 
+    var body: some View {
+        workspaceSheetGroupTwo
+            .overlay(alignment: .top) { importStatusOverlay }
+    .confirmationDialog("Duplicate media detected", isPresented: $showingDuplicateImportDialog, titleVisibility: .visible) {
+                Button("Reuse existing asset") { resolveNextDuplicate(.reuse) }
+                Button("Import as new copy") { resolveNextDuplicate(.importAsNew) }
+                Button("Cancel", role: .cancel) {
+                    pendingImportDuplicates.removeAll()
+                    pendingReplacementAsset = nil
+                    replaceTargetID = nil
+                    if failedImportURLs.isEmpty { cleanupTemporaryImports() }
+                }
+            } message: {
+                if let duplicate = pendingImportDuplicates.first {
+                    Text("\(duplicate.sourceURL.lastPathComponent) matches existing asset \(duplicate.existingAsset.originalName).")
+                }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .fullScreenCover(isPresented: $showingFullscreenComposition) {
+                fullscreenCompositionPreview
+            }
+    .alert(Text(isRenamingLayer ? "Rename Layer" : "Rename Project"), isPresented: $showingRename) {
+                TextField(isRenamingLayer ? "Layer name" : "Project name", text: $renameValue)
+                Button("Cancel", role: .cancel) { isRenamingLayer = false }
+                Button("Save", action: saveRename)
+            } message: {
+                Text(isRenamingLayer ? "Choose a name for this layer." : "Choose a name for this composition.")
+            }
+            .alert("Aether Editor", isPresented: $showingNotice) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(notice)
+            }
+    }
     private func workspaceLayout(geometry: GeometryProxy) -> some View {
         let wide = geometry.size.width >= 760
         return ZStack(alignment: .bottom) {
