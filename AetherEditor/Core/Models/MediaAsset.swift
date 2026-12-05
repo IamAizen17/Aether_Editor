@@ -24,8 +24,9 @@ struct MediaAsset: Codable, Identifiable, Equatable {
     var compositionID: UUID?
     var shape: TimelineShape?
     var textContent: String?
+    var previewProxyPath: String?
 
-    init(id: UUID = UUID(), originalName: String, relativePath: String, kind: MediaKind, labelColor: String = "Green", compositionID: UUID? = nil, shape: TimelineShape? = nil, textContent: String? = nil, importedAt: Date = Date()) {
+    init(id: UUID = UUID(), originalName: String, relativePath: String, kind: MediaKind, labelColor: String = "Green", compositionID: UUID? = nil, shape: TimelineShape? = nil, textContent: String? = nil, previewProxyPath: String? = nil, importedAt: Date = Date() {
         self.id = id
         self.originalName = originalName
         self.relativePath = relativePath
@@ -35,10 +36,11 @@ struct MediaAsset: Codable, Identifiable, Equatable {
         self.compositionID = compositionID
         self.shape = shape
         self.textContent = textContent
+        self.previewProxyPath = previewProxyPath
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, originalName, relativePath, kind, importedAt, labelColor, compositionID, shape, textContent
+        case id, originalName, relativePath, kind, importedAt, labelColor, compositionID, shape, textContent, previewProxyPath
     }
 
     init(from decoder: Decoder) throws {
@@ -52,6 +54,7 @@ struct MediaAsset: Codable, Identifiable, Equatable {
         compositionID = try values.decodeIfPresent(UUID.self, forKey: .compositionID)
         shape = try values.decodeIfPresent(TimelineShape.self, forKey: .shape)
         textContent = try values.decodeIfPresent(String.self, forKey: .textContent)
+        previewProxyPath = try values.decodeIfPresent(String.self, forKey: .previewProxyPath)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -65,5 +68,6 @@ struct MediaAsset: Codable, Identifiable, Equatable {
         try values.encodeIfPresent(compositionID, forKey: .compositionID)
         try values.encodeIfPresent(shape, forKey: .shape)
         try values.encodeIfPresent(textContent, forKey: .textContent)
+        try values.encodeIfPresent(previewProxyPath, forKey: .previewProxyPath)
     }
 }

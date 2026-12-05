@@ -394,6 +394,12 @@ struct TimelinePanel: View {
                             if asset.kind == .audio {
                                 Image(systemName: "waveform").font(.system(size: 9, weight: .bold))
                             }
+                            if asset.previewProxyPath != nil {
+                                Text("P").font(.system(size: 6, weight: .heavy, design: .monospaced))
+                                    .foregroundStyle(AetherTheme.accent).padding(.horizontal, 3).padding(.vertical, 2)
+                                    .background(AetherTheme.accent.opacity(0.14), in: Capsule())
+                                    .accessibilityLabel("540p preview proxy available")
+                            }
                             Text(asset.originalName)
                                 .font(.system(size: 8, weight: .semibold))
                                 .lineLimit(1)

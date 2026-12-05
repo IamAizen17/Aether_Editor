@@ -18,6 +18,7 @@ final class TimelineFrameCompositor {
     private var generatorAccessOrder: [String] = []
     private let maximumGeneratorCount = 6
     private let effectRenderer = MetalEffectRenderer()
+    private let videoFrameDecoder = PreviewVideoFrameDecoder()
     private let previewQualityController = PreviewQualityController()
     private let previewScaleLock = NSLock()
     private var lastPreviewScale: (projectID: UUID, compositionID: UUID, revision: Int, quality: String, soloLayerID: UUID?, hiddenLayerID: UUID?, scale: CGFloat)?
@@ -196,7 +197,8 @@ final class TimelineFrameCompositor {
         soloLayerID: UUID? = nil,
         hiddenLayerID: UUID? = nil,
         isRealTimePlayback: Bool = true,
-        textureQuality: MetalTextureQuality = .preview
+        textureQuality: MetalTextureQuality = .preview,
+        usePreviewProxies: Bool = true
     ) async -> UIImage? {
         let signpostID = OSSignpostID(log: Self.performanceLog)
         os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID, "frame=%d depth=%d mainThread=%d", frame, depth, Self.isMainThreadForDiagnostics ? 1 : 0)
@@ -281,8 +283,13 @@ final class TimelineFrameCompositor {
                 renderScale: renderScale,
                 usePrecompositionCache: usePrecompositionCache,
                 isRealTimePlayback: isRealTimePlayback,
-                textureQuality: textureQuality
-            ) else { continue }
+                textureQuality: textureQuality,
+                usePreviewProxies: usePreviewProxies
+            ) else {
+                let requiredVisualSource = layer.source == .precomposition || (layer.source == .media && project.media.first(where: { $0.id == layer.sourceMediaID })?.kind == .video) || (layer.source == .media && project.media.first(where: { $0.id == layer.sourceMediaID })?.kind == .image)
+                if requiredVisualSource { return nil }
+                continue
+            }
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
             let packageEffects = (try? packageEffectNodes(for: layer, atFrame: frame)) ?? []
@@ -324,9 +331,10 @@ final class TimelineFrameCompositor {
                         renderScale: renderScale,
                         usePrecompositionCache: usePrecompositionCache,
                         isRealTimePlayback: isRealTimePlayback,
-                        textureQuality: textureQuality
+                        textureQuality: textureQuality,
+                        usePreviewProxies: usePreviewProxies
                       ),
-                      let matteCGImage = matteImage.cgImage else { continue }
+                      let matteCGImage = matteImage.cgImage else { return nil }
                 guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
                 let matteLayerImage = makeCompositionLayerImage(
                     CIImage(cgImage: matteCGImage),
@@ -461,6 +469,7 @@ final class TimelineFrameCompositor {
         let activeGenerators = Array(generators.values)
         generatorLock.unlock()
         activeGenerators.forEach { $0.cancelAllCGImageGeneration() }
+        Task { await videoFrameDecoder.cancelAll() }
     }
 
     func releaseResources() {
@@ -628,13 +637,14 @@ final class TimelineFrameCompositor {
         renderScale: CGFloat,
         usePrecompositionCache: Bool,
         isRealTimePlayback: Bool,
-        textureQuality: MetalTextureQuality
+        textureQuality: MetalTextureQuality,
+        usePreviewProxies: Bool
     ) async -> UIImage? {
         switch layer.source {
         case .media:
             guard let mediaID = layer.sourceMediaID,
                   let asset = project.media.first(where: { $0.id == mediaID }),
-                  let url = try? repository.mediaURL(for: asset, projectID: project.id) else { return nil }
+                  let url = try? repository.previewMediaURL(for: asset, projectID: project.id, useProxy: usePreviewProxies && project.previewSettings.useVideoProxies) else { return nil }
             switch asset.kind {
             case .image:
                 let renderSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
@@ -671,31 +681,23 @@ final class TimelineFrameCompositor {
                 }
                 let maximumSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
                 let sourceFrameRate = TimelineTimebase.normalizedFrameRate(composition.frameRate)
+                if let decoded = await videoFrameDecoder.image(at: url, frame: sourceFrame, frameRate: sourceFrameRate, maximumSize: maximumSize),
+                   requestCoordinator.isCurrent(requestID), !Task.isCancelled {
+                    await cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame, renderSize: maximumSize, persistToDisk: !isRealTimePlayback)
+                    return decoded
+                }
+                guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
                 let tolerance = isRealTimePlayback ? CMTime(value: 1, timescale: Int32(sourceFrameRate)) : .zero
                 let key = url.path + "#\(Int(maximumSize.width))x\(Int(maximumSize.height))#fps-\(sourceFrameRate)#\(isRealTimePlayback ? "realtime" : "exact")"
-                let generator = imageGenerator(
-                    for: key,
-                    assetURL: url,
-                    maximumSize: maximumSize,
-                    tolerance: tolerance
-                )
+                let generator = imageGenerator(for: key, assetURL: url, maximumSize: maximumSize, tolerance: tolerance)
                 do {
                     let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(sourceFrameRate))
                     let result = try await generator.image(at: time)
                     guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
                     let decoded = UIImage(cgImage: result.image)
-                    await cache.cacheMediaFrame(
-                        decoded,
-                        projectID: project.id,
-                        mediaID: mediaID,
-                        frame: sourceFrame,
-                        renderSize: maximumSize,
-                        persistToDisk: !isRealTimePlayback
-                    )
+                    await cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame, renderSize: maximumSize, persistToDisk: !isRealTimePlayback)
                     return decoded
-                } catch {
-                    return nil
-                }
+                } catch { return nil }
             case .audio, .unknown, .precomposition, .shape, .text, .null, .adjustment, .group, .camera:
                 return nil
             }
@@ -759,7 +761,8 @@ final class TimelineFrameCompositor {
                 usePrecompositionCache: usePrecompositionCache,
                 requestID: requestID,
                 isRealTimePlayback: isRealTimePlayback,
-                textureQuality: textureQuality
+                textureQuality: textureQuality,
+                usePreviewProxies: usePreviewProxies
             )
             guard requestCoordinator.isCurrent(requestID) else { return nil }
             if usePrecompositionCache, let rendered {

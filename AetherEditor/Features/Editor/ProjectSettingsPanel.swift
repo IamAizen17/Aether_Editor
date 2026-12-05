@@ -188,6 +188,7 @@ struct ProjectSettingsPanel: View {
             .padding(10)
             .background(AetherTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
             settingsToggle("Lock Composition Scale", detail: "Disable pinch zoom and double-tap reset in the composition viewer.", value: $project.previewSettings.lockCompositionScale)
+            settingsToggle("Use 540p Video Proxies", detail: "Generate disk-backed proxies for 1080p and high-bitrate clips. Preview uses proxies; export always uses original media.", value: $project.previewSettings.useVideoProxies)
             sectionTitle("MOTION BLUR")
             settingsToggle("Composition Motion Blur", detail: "Blend motion across a simulated shutter interval. Rendering support is planned.", value: $project.previewSettings.motionBlurEnabled)
             AetherRulerSlider(title: "Shutter Angle", value: $project.previewSettings.shutterAngle, range: 0...360, step: 1, suffix: "°")

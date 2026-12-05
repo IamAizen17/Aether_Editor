@@ -127,6 +127,7 @@ struct ProjectRepository {
         var copied = asset
         copied.id = UUID()
         copied.relativePath = relativePath
+        copied.previewProxyPath = nil
         return copied
     }
 
@@ -232,8 +233,37 @@ struct ProjectRepository {
         return mediaURL
     }
 
+
+    func previewProxyDestinationURL(for asset: MediaAsset, projectID: UUID) throws -> URL {
+        let projectDirectory = try projectsDirectory().appendingPathComponent(projectID.uuidString, isDirectory: true).standardizedFileURL
+        let proxyDirectory = projectDirectory.appendingPathComponent("Proxies", isDirectory: true)
+        try fileManager.createDirectory(at: proxyDirectory, withIntermediateDirectories: true)
+        let destination = proxyDirectory.appendingPathComponent("\(asset.id.uuidString).mp4").standardizedFileURL
+        guard destination.path.hasPrefix(projectDirectory.path + "/") else { throw ProjectRepositoryError.invalidMediaPath }
+        return destination
+    }
+
+    func previewProxyURL(for asset: MediaAsset, projectID: UUID) throws -> URL {
+        guard let relativePath = asset.previewProxyPath, relativePath.hasPrefix("Proxies/"),
+              !relativePath.contains(".."), !relativePath.contains("\\"), !relativePath.contains("\0") else {
+            throw ProjectRepositoryError.invalidMediaPath
+        }
+        let projectDirectory = try projectsDirectory().appendingPathComponent(projectID.uuidString, isDirectory: true).standardizedFileURL
+        let proxyURL = projectDirectory.appendingPathComponent(relativePath).standardizedFileURL
+        guard proxyURL.path.hasPrefix(projectDirectory.path + "/"), fileManager.fileExists(atPath: proxyURL.path) else {
+            throw ProjectRepositoryError.mediaFileMissing
+        }
+        return proxyURL
+    }
+
+    func previewMediaURL(for asset: MediaAsset, projectID: UUID, useProxy: Bool) throws -> URL {
+        if useProxy, asset.kind == .video, let proxyURL = try? previewProxyURL(for: asset, projectID: projectID) { return proxyURL }
+        return try mediaURL(for: asset, projectID: projectID)
+    }
+
     func deleteMedia(_ asset: MediaAsset, from projectID: UUID) throws {
         try fileManager.removeItem(at: mediaURL(for: asset, projectID: projectID))
+        if let proxyURL = try? previewProxyURL(for: asset, projectID: projectID) { try? fileManager.removeItem(at: proxyURL) }
     }
 
     func copyMedia(from sourceID: UUID, to destinationID: UUID) throws {

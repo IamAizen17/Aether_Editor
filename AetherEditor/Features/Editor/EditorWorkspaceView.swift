@@ -156,6 +156,10 @@ struct EditorWorkspaceView: View {
     @State private var activeCompositionPreviewFrameIndex: Int?
     @State private var activeCompositionPreviewIdentity: String?
     @State private var compositionPreviewPump = CompositionPreviewFramePump()
+    @State private var previewProxyTask: Task<Void, Never>?
+    @State private var previewProxyQueue: [MediaAsset] = []
+    @State private var generatingPreviewProxyIDs: Set<UUID> = []
+    private let previewProxyService = PreviewProxyService()
     @State private var activeCompositionPreviewSequence: UInt64 = 0
     @State private var timelineCacheRanges: [PreviewFrameCacheRange] = []
 
@@ -466,6 +470,7 @@ struct EditorWorkspaceView: View {
         .onAppear {
             prepareWorkspace()
             refreshTimelineCacheCoverage()
+            if project.previewSettings.useVideoProxies { generateMissingPreviewProxies(for: project.media) }
         }
         .onChange(of: selectedAssetID, perform: handleSelectionChange)
         .onChange(of: layerSolo) { _ in
@@ -477,6 +482,16 @@ struct EditorWorkspaceView: View {
             refreshAudioMix()
         }
         .onChange(of: project.previewSettings.quality) { previewQuality = $0 }
+        .onChange(of: project.previewSettings.useVideoProxies) { enabled in
+            if enabled { generateMissingPreviewProxies(for: project.media) }
+            else {
+                previewProxyTask?.cancel()
+                previewProxyTask = nil
+                previewProxyQueue.removeAll()
+                generatingPreviewProxyIDs.removeAll()
+            }
+            refreshCompositionPreview(idle: false)
+        }
          .modifier(CompositionPlaybackObserver(state: playbackDriver.state, onFrame: handlePlaybackFrameChange, onStateChange: handlePlaybackStateChange))
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
         .onChange(of: project.media) { media in
@@ -615,6 +630,10 @@ struct EditorWorkspaceView: View {
         videoOutput = nil
         playerGeneration = UUID()
         compositionPreviewPump.cancelAll()
+        previewProxyTask?.cancel()
+        previewProxyTask = nil
+        previewProxyQueue.removeAll()
+        generatingPreviewProxyIDs.removeAll()
         frameCompositor.releaseResources()
         player?.pause()
         removeLoopObserver()
@@ -725,6 +744,7 @@ struct EditorWorkspaceView: View {
             }
             project = result.project
             attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
+            if project.previewSettings.useVideoProxies { generateMissingPreviewProxies(for: result.importedAssets + result.reusedAssets) }
             if let replacementTarget, let replacement = result.importedAssets.first ?? result.reusedAssets.first {
                 if replacement.id != replacementTarget.id {
                     if copiedAsset?.relativePath == replacementTarget.relativePath { copiedAsset = nil }
@@ -748,6 +768,35 @@ struct EditorWorkspaceView: View {
             importProgress = nil
             if pendingImportDuplicates.isEmpty && failedImportURLs.isEmpty { cleanupTemporaryImports() }
             refreshCompositionPreview(idle: false)
+        }
+    }
+
+
+    private func generateMissingPreviewProxies(for assets: [MediaAsset]) {
+        guard project.previewSettings.useVideoProxies else { return }
+        let known = Set(previewProxyQueue.map(\.id)).union(generatingPreviewProxyIDs)
+        previewProxyQueue.append(contentsOf: assets.filter { $0.kind == .video && $0.previewProxyPath == nil && !known.contains($0.id) })
+        guard previewProxyTask == nil, !previewProxyQueue.isEmpty else { return }
+        let projectID = project.id
+        previewProxyTask = Task { @MainActor in
+            defer { previewProxyTask = nil; generatingPreviewProxyIDs.removeAll() }
+            while !Task.isCancelled && !previewProxyQueue.isEmpty {
+                let asset = previewProxyQueue.removeFirst()
+                guard project.previewSettings.useVideoProxies, project.id == projectID,
+                      project.media.contains(where: { $0.id == asset.id && $0.previewProxyPath == nil }) else { continue }
+                generatingPreviewProxyIDs.insert(asset.id)
+                do {
+                    if let path = try await previewProxyService.makeProxy(for: asset, projectID: projectID, repository: repository),
+                       !Task.isCancelled, let index = project.media.firstIndex(where: { $0.id == asset.id }) {
+                        project.media[index].previewProxyPath = path
+                        store.save(project)
+                        refreshCompositionPreview(idle: false)
+                    }
+                } catch {
+                    // Proxy creation is optional; original media remains the preview fallback.
+                }
+                generatingPreviewProxyIDs.remove(asset.id)
+            }
         }
     }
 
