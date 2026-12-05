@@ -43,6 +43,7 @@ final class RenderQueueService: ObservableObject {
     @Published private(set) var jobs: [RenderQueueJob] = []
     @Published private(set) var isPaused = false
     @Published private(set) var isWorking = false
+    @Published private(set) var persistenceError: String?
 
     private struct Snapshot: Codable {
         var jobs: [RenderQueueJob]
@@ -187,7 +188,8 @@ final class RenderQueueService: ObservableObject {
         guard automaticallyStarts, !isPaused, workerTask == nil,
               jobs.contains(where: { $0.state == .queued }) else { return }
         workerTask = Task { [weak self] in
-            await self?.processQueue()
+            guard let self else { return }
+            await self.processQueue()
         }
     }
 
@@ -232,7 +234,12 @@ final class RenderQueueService: ObservableObject {
             } catch {
                 guard let currentIndex = jobs.firstIndex(where: { $0.id == jobID }) else { continue }
                 if jobs[currentIndex].state != .cancelled {
-                    jobs[currentIndex].state = error as? CompositionExportError == .exportCancelled ? .cancelled : .failed
+                    if let exportError = error as? CompositionExportError,
+                       case .exportCancelled = exportError {
+                        jobs[currentIndex].state = .cancelled
+                    } else {
+                        jobs[currentIndex].state = .failed
+                    }
                     jobs[currentIndex].errorMessage = error.localizedDescription
                     jobs[currentIndex].finishedAt = Date()
                 }
