@@ -6,6 +6,13 @@
 - Added optional 540p disk-backed proxies for 1080p-or-higher or >=20 Mbps video, per-clip proxy indicators, a Preview settings toggle and original-source-only export selection.
 - Added regression tests for proxy eligibility, settings migration, proxy selection/fallback and original export paths. Simulator verification is pending.
 
+## 2026-12-05: Proxy pipeline hardening
+- Added proxy eligibility fallback using measured file size and duration when track bitrate metadata is unavailable.
+- Verify an existing proxy is playable before reusing it; remove incomplete or corrupt files and regenerate.
+- Removed the deprecated export-preset compatibility check and boxed the export session for safe cancellation callbacks.
+- Versioned the media-frame cache namespace so pre-NV12 cached source frames cannot be reused.
+- Strip proxy-cache metadata from project package import/export because proxy files are local derived data, not project media.
+
 ## 2026-12-05
 - Corrected collapsed-timeline composition sizing, compacted layer metadata, moved layer reordering to a dedicated right-side row control, centered ruler labels on their tick coordinates and added frame subdivision ticks at high zoom.
 - Replaced unavailable Shapes and Preview tab symbols with iOS-compatible SF Symbols.

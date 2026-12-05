@@ -72,7 +72,7 @@
 ## Preview performance implementation (3GB RAM floor)
 - [ ] Step 1: bounded composition-frame pump with maxInFlight=2, newest-pending-frame replacement, stale-result rejection and legacy fallback.
 - [x] Step 2: preview-resolution NV12 decode path with AVAssetImageGenerator fallback; retain up to two sequential AVAssetReader sessions and cancel them on render invalidation.
-- [ ] Add disk-backed 540p proxies for 1080p-or-higher or >=20 Mbps video, with a Preview setting toggle and per-clip proxy indicator; keep export bound to original media.
+- [x] Add disk-backed 540p proxies for 1080p-or-higher or >=20 Mbps video, with a Preview setting toggle and per-clip proxy indicator; keep export bound to original media.
 - [ ] Step 3: reusable AVAssetReader sessions per active clip segment, cancelled on seek and segment boundary.
 - [ ] Step 4: GPU-first multi-layer composition target and bounded CVPixelBufferPool/CVMetalTextureCache path; retain current CI/UIKit compositor as fallback.
 - [ ] Step 5: frame-time Auto quality policy (3GB cap, 30-frame degrade, 120-frame recover, memory-warning emergency 1/4).
