@@ -157,6 +157,7 @@ struct EditorWorkspaceView: View {
     @State private var activeCompositionPreviewIdentity: String?
     @State private var compositionPreviewPump = CompositionPreviewFramePump()
     @State private var previewProxyTask: Task<Void, Never>?
+    @State private var previewProxyTaskID: UUID?
     @State private var previewProxyQueue: [MediaAsset] = []
     @State private var generatingPreviewProxyIDs: Set<UUID> = []
     private let previewProxyService = PreviewProxyService()
@@ -491,9 +492,7 @@ struct EditorWorkspaceView: View {
             if enabled { generateMissingPreviewProxies(for: project.media) }
             else {
                 previewProxyTask?.cancel()
-                previewProxyTask = nil
                 previewProxyQueue.removeAll()
-                generatingPreviewProxyIDs.removeAll()
             }
             refreshCompositionPreview(idle: false)
         }
@@ -637,6 +636,7 @@ struct EditorWorkspaceView: View {
         compositionPreviewPump.cancelAll()
         previewProxyTask?.cancel()
         previewProxyTask = nil
+        previewProxyTaskID = nil
         previewProxyQueue.removeAll()
         generatingPreviewProxyIDs.removeAll()
         frameCompositor.releaseResources()
@@ -783,8 +783,19 @@ struct EditorWorkspaceView: View {
         previewProxyQueue.append(contentsOf: assets.filter { $0.kind == .video && $0.previewProxyPath == nil && !known.contains($0.id) })
         guard previewProxyTask == nil, !previewProxyQueue.isEmpty else { return }
         let projectID = project.id
+        let taskID = UUID()
+        previewProxyTaskID = taskID
         previewProxyTask = Task { @MainActor in
-            defer { previewProxyTask = nil; generatingPreviewProxyIDs.removeAll() }
+            defer {
+                if previewProxyTaskID == taskID {
+                    previewProxyTask = nil
+                    previewProxyTaskID = nil
+                    generatingPreviewProxyIDs.removeAll()
+                    if project.previewSettings.useVideoProxies && !previewProxyQueue.isEmpty {
+                        generateMissingPreviewProxies(for: previewProxyQueue)
+                    }
+                }
+            }
             while !Task.isCancelled && !previewProxyQueue.isEmpty {
                 let asset = previewProxyQueue.removeFirst()
                 guard project.previewSettings.useVideoProxies, project.id == projectID,

@@ -568,7 +568,12 @@ final class TimelineFrameCompositor {
         let height = max(Int(CGFloat(composition.height) * scale), 1)
         let soloVariant = soloLayerID.map { "-solo-\($0.uuidString)" } ?? ""
         let hiddenVariant = hiddenLayerID.map { "-hidden-\($0.uuidString)" } ?? ""
-        return "w\(width)-h\(height)-linear-srgb-v2-nv12-e\(effectStackSignature(for: composition))\(soloVariant)\(hiddenVariant)"
+        let proxyDescriptor = project.previewSettings.useVideoProxies
+            ? project.media.filter { $0.kind == .video }.sorted { $0.id.uuidString < $1.id.uuidString }
+                .map { "\($0.id.uuidString):\($0.previewProxyPath ?? "original")" }.joined(separator: "|")
+            : "disabled"
+        let proxyHash = proxyDescriptor.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
+        return "w\(width)-h\(height)-linear-srgb-v2-nv12-p\(String(proxyHash, radix: 16))-e\(effectStackSignature(for: composition))\(soloVariant)\(hiddenVariant)"
     }
 
     private static func effectStackSignature(for composition: TimelineComposition) -> String {
