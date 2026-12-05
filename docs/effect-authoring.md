@@ -259,3 +259,10 @@ The built-in Radial Blur package follows the documented After Effects property s
 The built-in Gaussian Blur package exposes **Blurriness**, **Blur Dimensions** (Horizontal and Vertical / Horizontal / Vertical), and **Repeat Edge Pixels**. The latter is a Boolean switch; the dimensions selector is an enum. The shader reads these values from typed ABI v2 records rather than relying on unvalidated record positions.
 
 Adobe's current Radial Blur reference describes Spin and Zoom behavior and the Best/Draft anti-aliasing quality distinction. Historical Adobe effect-control examples show the exact property labels and the Low / High Antialiasing (Best Quality) choices. See [Adobe's Radial Blur reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/blur-sharpen-effects.html), [the Effect Controls workflow](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/effects-and-animation-presets/effects-animation-presets-overview.html), and [an Adobe Community discussion of checkbox and dropdown controls](https://community.adobe.com/questions-529/how-can-i-make-toggle-switch-with-checkboxes-in-after-effects-47041).
+
+
+## Glow package parity
+
+The bundled Glow package uses the After Effects **Glow** name and documented controls: Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Colors, Color A, Color B and Glow Dimensions. The current Metal implementation covers color/alpha thresholding, horizontal/vertical sampling, A/B glow colors and On Top / Behind / None composition. It does not yet reproduce arbitrary color-loop maps or every Glow Operation blend mode; do not label those unimplemented capabilities as complete.
+
+Adobe documents these properties and Composite Original behavior in its [Glow effect reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html). The shader remains an Aether implementation and needs pixel-difference validation against Adobe renders before claiming exact render parity.

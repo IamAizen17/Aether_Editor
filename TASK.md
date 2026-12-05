@@ -456,3 +456,7 @@ User-requested acceptance criteria, in priority order:
 - [ ] Rebuild each bundled effect against documented After Effects property names, defaults, ranges and render semantics.
 - [ ] Validate each Metal shader against reference renders and add deterministic fixture tests for every effect.
 - [ ] Integrate layer references, temporal frame dependencies and non-default output bounds into actual render scheduling before advertising those capabilities.
+
+- [x] Rebuild Invert with typed Channel selection (RGB, per-channel, HLS, YIQ and Alpha) and Blend With Original.
+- [x] Rebuild Glow with typed threshold, radius, intensity, source, dimensions, composite and A/B color controls.
+- [ ] Complete Glow Operation and color-loop compatibility; verify Glow against Adobe reference renders.
