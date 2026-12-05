@@ -150,6 +150,7 @@ struct EditorWorkspaceView: View {
     @State private var timelineExpanded = false
     @State private var previewQuality = "Auto"
     @State private var compositionPrefetchTask: Task<Void, Never>?
+    @State private var compositionPrefetchGeneration = UUID()
     @State private var pendingCompositionPrefetchFrame: Int?
     @State private var activeCompositionPreviewImage: UIImage?
     @State private var activeCompositionPreviewFrameIndex: Int?
@@ -612,9 +613,7 @@ struct EditorWorkspaceView: View {
         frameCompositor.releaseResources()
         player?.pause()
         removeLoopObserver()
-        compositionPrefetchTask?.cancel()
-        compositionPrefetchTask = nil
-        pendingCompositionPrefetchFrame = nil
+        cancelCompositionPrefetch()
         frameCache.removeAll()
         previewCache.close(projectID: project.id)
     }
@@ -683,10 +682,9 @@ struct EditorWorkspaceView: View {
     }
 
     private func handleCacheSettingChange(_ enabled: Bool) {
-        compositionPrefetchTask?.cancel()
-        compositionPrefetchTask = nil
-        pendingCompositionPrefetchFrame = nil
+        cancelCompositionPrefetch()
         if !enabled { previewCache.cancelPrefetch() }
+        cancelCompositionPrefetch()
         schedulePrecompositionPrefetch(idle: enabled)
     }
 
@@ -2127,9 +2125,7 @@ struct EditorWorkspaceView: View {
         audioMixPlayer?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         frameCache.removeAll()
         previewCache.cancelPrefetch()
-        compositionPrefetchTask?.cancel()
-        compositionPrefetchTask = nil
-        pendingCompositionPrefetchFrame = nil
+        cancelCompositionPrefetch()
         player?.pause()
         isPlaying = false
         seekSelectedMedia(to: boundedFrame, resumePlayback: false)
@@ -2142,9 +2138,7 @@ struct EditorWorkspaceView: View {
         frameCompositor.cancelActiveRender()
         removeLoopObserver()
         previewCache.cancelPrefetch()
-        compositionPrefetchTask?.cancel()
-        compositionPrefetchTask = nil
-        pendingCompositionPrefetchFrame = nil
+        cancelCompositionPrefetch()
         frameCache.removeAll()
         guard let selectedAsset,
               selectedAsset.kind == .video || selectedAsset.kind == .audio,
@@ -2462,11 +2456,15 @@ struct EditorWorkspaceView: View {
             activeComposition?.revision ?? -1
         )
         frameCompositor.cancelActiveRender()
+        cancelCompositionPrefetch()
+        schedulePrecompositionPrefetch(idle: idle)
+    }
+
+    private func cancelCompositionPrefetch() {
+        compositionPrefetchGeneration = UUID()
         compositionPrefetchTask?.cancel()
         compositionPrefetchTask = nil
         pendingCompositionPrefetchFrame = nil
-        pendingCompositionPrefetchFrame = nil
-        schedulePrecompositionPrefetch(idle: idle)
     }
 
     private func schedulePrecompositionPrefetch(idle: Bool = true) {
@@ -2484,12 +2482,14 @@ struct EditorWorkspaceView: View {
         pendingCompositionPrefetchFrame = nil
         let soloLayerID = self.soloLayerID
         let hiddenLayerID = self.hiddenLayerID
+        let prefetchGeneration = UUID()
+        compositionPrefetchGeneration = prefetchGeneration
 
         compositionPrefetchTask = Task { @MainActor in
             let coalescingDelay: UInt64 = idle && cacheEnabled ? 120_000_000 : (playbackDriver.isPlaying ? 0 : 40_000_000)
             try? await Task.sleep(nanoseconds: coalescingDelay)
-            guard !Task.isCancelled, project.id == projectID else {
-                compositionPrefetchTask = nil
+            guard !Task.isCancelled, compositionPrefetchGeneration == prefetchGeneration, project.id == projectID else {
+                if compositionPrefetchGeneration == prefetchGeneration { compositionPrefetchTask = nil }
                 return
             }
 
@@ -2563,6 +2563,7 @@ struct EditorWorkspaceView: View {
                     isRealTimePlayback: playbackDriver.isPlaying
                 )
             }
+            guard compositionPrefetchGeneration == prefetchGeneration else { return }
             refreshTimelineCacheCoverage()
             scheduleActiveCompositionPreviewFrameLoad()
             compositionPrefetchTask = nil
