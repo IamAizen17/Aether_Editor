@@ -144,12 +144,14 @@ struct EditorPreviewCanvas: View {
                 mediaUnavailable
             }
         case .image:
-            if let image = UIImage(contentsOfFile: url.path) {
-                Image(uiImage: image).resizable().scaledToFit()
+            if let cachedImage {
+                Image(uiImage: cachedImage).resizable().scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(hex: project.backgroundHex))
                     .accessibilityLabel("Image preview: \(asset.originalName)")
-            } else { mediaUnavailable }
+            } else {
+                renderingPreview
+            }
         case .precomposition:
             if let cachedImage {
                 Image(uiImage: cachedImage).resizable().scaledToFit()
