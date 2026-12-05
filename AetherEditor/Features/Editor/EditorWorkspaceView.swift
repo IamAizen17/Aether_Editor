@@ -1297,15 +1297,32 @@ struct EditorWorkspaceView: View {
                 ) {
                     result = (frameToLoad, exact)
                 } else {
-                    if !playbackDriver.isPlaying {
-                        result = await previewCache.nearestPrecompositionFrame(
+                    // A cache miss is a foreground render request, not permission to
+                    // leave the playhead displaying an arbitrarily old frame.
+                    compositionPrefetchTask?.cancel()
+                    compositionPrefetchTask = nil
+                    pendingCompositionPrefetchFrame = nil
+                    frameCompositor.cancelActiveRender()
+                    if let rendered = await frameCompositor.render(
+                        composition: snapshot,
+                        project: projectSnapshot,
+                        repository: repository,
+                        cache: previewCache,
+                        frame: frameToLoad,
+                        depth: 0,
+                        soloLayerID: solo,
+                        hiddenLayerID: hidden,
+                        isRealTimePlayback: true
+                    ) {
+                        await previewCache.cachePrecompositionFrame(
+                            rendered,
                             projectID: projectID,
                             compositionID: compositionID,
                             revision: revision,
-                            atOrBefore: frameToLoad,
-                            maxDistance: 6,
+                            frame: frameToLoad,
                             cacheVariant: cacheVariant
                         )
+                        result = (frameToLoad, rendered)
                     }
                 }
 
