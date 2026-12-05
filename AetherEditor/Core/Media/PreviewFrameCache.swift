@@ -66,8 +66,8 @@ final class PreviewFrameCache: ObservableObject {
         await store(image, projectID: projectID, mediaID: mediaID, frame: frame)
     }
 
-    func retainMediaFrames(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) {
-        prune(projectID: projectID, mediaID: mediaID, keeping: range)
+    func retainMediaFrames(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) async {
+        await prune(projectID: projectID, mediaID: mediaID, keeping: range)
     }
 
     func retainPrecompositionFrames(
@@ -144,7 +144,7 @@ final class PreviewFrameCache: ObservableObject {
             generator.requestedTimeToleranceBefore = .zero
             generator.requestedTimeToleranceAfter = .zero
 
-            self.prune(projectID: projectID, mediaID: mediaID, keeping: max(firstFrame - 3, 0)...(firstFrame + count + 3))
+            await self.prune(projectID: projectID, mediaID: mediaID, keeping: max(firstFrame - 3, 0)...(firstFrame + count + 3))
 
             for offset in 0..<count {
                 if Task.isCancelled { break }
@@ -344,9 +344,6 @@ final class PreviewFrameCache: ObservableObject {
         precompositionFrameIndex = precompositionFrameIndex.filter {
             $0.key.projectID != projectID || $0.key.compositionID != compositionID || $0.key.revision == revision
         }
-        precompositionFrameIndex = precompositionFrameIndex.filter {
-            $0.key.projectID != projectID || $0.key.compositionID != compositionID || $0.key.revision == revision
-        }
         guard let root = cacheRoot(projectID: projectID)?.appendingPathComponent("Precomps/\(compositionID.uuidString)", isDirectory: true) else { return }
         Task.detached(priority: .utility) {
             guard let versions = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
@@ -381,16 +378,18 @@ final class PreviewFrameCache: ObservableObject {
         memory.removeAllObjects()
     }
 
-    func clearAll() {
+    func clearAll() async {
         cancelPrefetch()
         memory.removeAllObjects()
         mediaFrameKeys.removeAll()
         precompositionFrameKeys.removeAll()
+        precompositionFrameIndex.removeAll()
         cachedFrameCount = 0
-        if let root = try? fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("Aether/TimelineFrames", isDirectory: true) {
-            try? fileManager.removeItem(at: root)
-        }
+        guard let root = try? fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Aether/TimelineFrames", isDirectory: true) else { return }
+        await Task.detached(priority: .utility) {
+            try? FileManager.default.removeItem(at: root)
+        }.value
     }
 
     private func store(_ image: UIImage, projectID: UUID, mediaID: UUID, frame: Int) async {
@@ -426,7 +425,7 @@ final class PreviewFrameCache: ObservableObject {
         }.value
     }
 
-    private func prune(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) {
+    private func prune(projectID: UUID, mediaID: UUID, keeping range: ClosedRange<Int>) async {
         let staleKeys = mediaFrameKeys.compactMap { key, metadata in
             metadata.projectID == projectID && metadata.mediaID == mediaID && !range.contains(metadata.frame) ? key : nil
         }
@@ -434,12 +433,15 @@ final class PreviewFrameCache: ObservableObject {
             memory.removeObject(forKey: key as NSString)
             mediaFrameKeys.removeValue(forKey: key)
         }
-        guard let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("Media/\(mediaID.uuidString)", isDirectory: true),
-              let files = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
-        for file in files where file.pathExtension.lowercased() == "jpg" {
-            guard let frame = Int(file.deletingPathExtension().lastPathComponent), !range.contains(frame) else { continue }
-            try? fileManager.removeItem(at: file)
-        }
+        guard let directory = cacheRoot(projectID: projectID)?.appendingPathComponent("Media/\(mediaID.uuidString)", isDirectory: true) else { return }
+        let keepRange = range
+        await Task.detached(priority: .utility) {
+            let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+            for file in files where file.pathExtension.lowercased() == "jpg" {
+                guard let frame = Int(file.deletingPathExtension().lastPathComponent), !keepRange.contains(frame) else { continue }
+                try? FileManager.default.removeItem(at: file)
+            }
+        }.value
     }
 
     private func cacheRoot(projectID: UUID) -> URL? {

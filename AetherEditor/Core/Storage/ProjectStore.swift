@@ -10,6 +10,7 @@ final class ProjectStore: ObservableObject {
     private let importer = MediaImporter()
     private var pendingSaves: [UUID: EditorProject] = [:]
     private var saveTasks: [UUID: Task<Void, Never>] = [:]
+    private var saveWriteTasks: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
 
     init() {
         try? repository.clearCache()
@@ -254,29 +255,46 @@ final class ProjectStore: ObservableObject {
 
     func flushPendingSaves(_ latestProject: EditorProject? = nil) async {
         if let latestProject { pendingSaves[latestProject.id] = latestProject }
-        let snapshots = Array(pendingSaves.values)
-        for task in saveTasks.values { task.cancel() }
+        let debounceTasks = Array(saveTasks.values)
+        for task in debounceTasks { task.cancel() }
         saveTasks.removeAll()
-        pendingSaves.removeAll()
-        for snapshot in snapshots {
-            do {
-                try await repository.save(snapshot)
-                updateSavedProject(snapshot)
-            } catch {
-                lastError = "Unable to save project: \(error.localizedDescription)"
-            }
+        for task in debounceTasks { await task.value }
+
+        let projectIDs = Set(pendingSaves.keys).union(saveWriteTasks.keys)
+        for projectID in projectIDs {
+            await persistPendingSave(projectID)
         }
     }
 
     private func persistPendingSave(_ projectID: UUID) async {
-        guard let snapshot = pendingSaves.removeValue(forKey: projectID) else { return }
         saveTasks.removeValue(forKey: projectID)
-        do {
-            try await repository.save(snapshot)
-            updateSavedProject(snapshot)
-            lastError = nil
-        } catch {
-            lastError = "Unable to save project: \(error.localizedDescription)"
+        while true {
+            if let inFlight = saveWriteTasks[projectID] {
+                await inFlight.task.value
+                if saveWriteTasks[projectID]?.token == inFlight.token {
+                    saveWriteTasks.removeValue(forKey: projectID)
+                }
+                if Task.isCancelled { return }
+            }
+
+            guard let snapshot = pendingSaves.removeValue(forKey: projectID) else { return }
+            let token = UUID()
+            let writeTask = Task { [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.repository.save(snapshot)
+                    self.updateSavedProject(snapshot)
+                    self.lastError = nil
+                } catch {
+                    self.lastError = "Unable to save project: \(error.localizedDescription)"
+                }
+            }
+            saveWriteTasks[projectID] = (token, writeTask)
+            await writeTask.value
+            if saveWriteTasks[projectID]?.token == token {
+                saveWriteTasks.removeValue(forKey: projectID)
+            }
+            if Task.isCancelled || pendingSaves[projectID] == nil { return }
         }
     }
 
