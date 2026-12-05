@@ -5,6 +5,20 @@ enum TimelineTrimEdge: Equatable {
     case trailing
 }
 
+enum TimelineLayerSelection {
+    static func rangeSelection(
+        layerIDs: [UUID],
+        anchorIndex: Int,
+        targetIndex: Int,
+        adding existing: Set<UUID> = []
+    ) -> Set<UUID> {
+        guard !layerIDs.isEmpty else { return existing }
+        let anchor = min(max(anchorIndex, 0), layerIDs.count - 1)
+        let target = min(max(targetIndex, 0), layerIDs.count - 1)
+        return existing.union(layerIDs[min(anchor, target)...max(anchor, target)])
+    }
+}
+
 struct TimelineCoordinateSpace: Equatable {
     let laneWidth: CGFloat
     let pointsPerSecond: CGFloat
@@ -382,10 +396,12 @@ struct TimelinePanel: View {
                         guard let anchor = rangeSelectionAnchorIndex, !layerRows.isEmpty else { return }
                         let delta = Int((value.translation.height / rowHeight).rounded())
                         let target = min(max(anchor + delta, 0), layerRows.count - 1)
-                        let lower = min(anchor, target)
-                        let upper = max(anchor, target)
-                        let rangeIDs = layerRows[lower...upper].map(\.id)
-                        selectedAssetIDs = rangeSelectionBaseIDs.union(rangeIDs)
+                        selectedAssetIDs = TimelineLayerSelection.rangeSelection(
+                            layerIDs: layerRows.map(\.id),
+                            anchorIndex: anchor,
+                            targetIndex: target,
+                            adding: rangeSelectionBaseIDs
+                        )
                         selectedAssetID = asset.id
                     }
                     .onEnded { _ in
@@ -590,12 +606,25 @@ struct TimelinePanel: View {
                     .onEnded { value in
                         guard !isSelectedLayerLocked else { return }
                         let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
+                        let candidates = markers.map(\.frame) + self.clips
+                            .filter { $0.id != clip.id }
+                            .flatMap { [$0.startFrame, $0.endFrame] }
                         let target: Int
                         switch edge {
                         case .leading:
-                            target = min(max(clip.startFrame + delta, 0), max(clip.endFrame - 1, 0))
+                            let proposed = TimelineEngine.snappedFrame(
+                                clip.startFrame + delta,
+                                candidates: candidates,
+                                tolerance: max(frameRate / 8, 1)
+                            )
+                            target = min(max(proposed, 0), max(clip.endFrame - 1, 0))
                         case .trailing:
-                            target = max(clip.startFrame + 1, clip.endFrame + delta)
+                            let proposed = TimelineEngine.snappedFrame(
+                                clip.endFrame + delta,
+                                candidates: candidates,
+                                tolerance: max(frameRate / 8, 1)
+                            )
+                            target = max(clip.startFrame + 1, proposed)
                         }
                         onTrimClip(clip.id, edge, target)
                         draggingTrimClipID = nil
