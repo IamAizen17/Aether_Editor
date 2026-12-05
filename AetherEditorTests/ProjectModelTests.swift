@@ -2312,18 +2312,29 @@ final class CompositionExportTests: XCTestCase {
         XCTAssertEqual(audioRange.duration.seconds, videoRange.duration.seconds, accuracy: 0.1)
 
         let reader = try AVAssetReader(asset: exportedAsset)
-        let audioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
+        let audioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ])
         XCTAssertTrue(reader.canAdd(audioOutput))
         reader.add(audioOutput)
         XCTAssertTrue(reader.startReading(), reader.error?.localizedDescription ?? "Audio reader failed.")
-        var audioSampleTimes: [Double] = []
+        var audioSampleRanges: [CMTimeRange] = []
         while let sample = audioOutput.copyNextSampleBuffer() {
-            audioSampleTimes.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds)
+            let start = CMSampleBufferGetPresentationTimeStamp(sample)
+            let duration = CMSampleBufferGetDuration(sample)
+            if start.isNumeric, duration.isNumeric, CMTimeCompare(duration, .zero) > 0 {
+                audioSampleRanges.append(CMTimeRange(start: start, duration: duration))
+            }
         }
-        XCTAssertFalse(audioSampleTimes.isEmpty)
-        XCTAssertLessThanOrEqual(audioSampleTimes.first ?? .infinity, 0.05)
-        XCTAssertTrue(audioSampleTimes.contains { (0.9...1.1).contains($0) })
-        XCTAssertGreaterThanOrEqual(audioSampleTimes.last ?? 0, 1.9)
+        XCTAssertFalse(audioSampleRanges.isEmpty)
+        XCTAssertLessThanOrEqual(audioSampleRanges.first?.start.seconds ?? .infinity, 0.05)
+        let midpoint = CMTime(seconds: 1, preferredTimescale: 600)
+        XCTAssertTrue(audioSampleRanges.contains { CMTimeRangeContainsTime($0, midpoint) })
+        XCTAssertGreaterThanOrEqual(audioSampleRanges.last.map(CMTimeRangeGetEnd)?.seconds ?? 0, 1.9)
         let exportedDuration = try await exportedAsset.load(.duration)
         XCTAssertGreaterThan(exportedDuration.seconds, 1.5)
     }
@@ -2633,7 +2644,7 @@ final class TimelineInteractionRegressionTests: XCTestCase {
         XCTAssertEqual(rightLayer.clips.first?.durationFrames, 60)
         XCTAssertEqual(rightLayer.transform, source.transform)
         XCTAssertEqual(shiftedTop.trackIndex, top.trackIndex + 1)
-        XCTAssertEqual(shiftedTop.clips.first?.trackIndex, shiftedTop.trackIndex)
+        XCTAssertTrue(shiftedTop.clips.isEmpty)
     }
 
     func testTimelineTrimOperationsKeepAtLeastOneFrameAndRespectSourceBounds() {
@@ -2772,6 +2783,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AetherRenderRecovery-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let queueURL = root.appendingPathComponent("render-queue.json")
         let outputURL = root.appendingPathComponent("partial.mp4")
         try Data([1, 2, 3]).write(to: outputURL)

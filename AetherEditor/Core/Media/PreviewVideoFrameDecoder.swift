@@ -15,6 +15,7 @@ actor PreviewVideoFrameDecoder {
         }
     }
     private var sessions: [String: ReaderSession] = [:]
+    private var transformedGenerators: [String: AVAssetImageGenerator] = [:]
     private var accessOrder: [String] = []
     private let context = CIContext(options: [.cacheIntermediates: false])
 
@@ -22,6 +23,13 @@ actor PreviewVideoFrameDecoder {
         guard frame >= 0, frameRate > 0, maximumSize.width.isFinite, maximumSize.height.isFinite,
               maximumSize.width > 0, maximumSize.height > 0 else { return nil }
         let key = "\(url.standardizedFileURL.path)#\(frameRate)"
+        let presentationTime = CMTime(value: Int64(frame), timescale: Int32(frameRate))
+        if let generator = transformedGenerators[key] {
+            generator.maximumSize = maximumSize
+            guard !Task.isCancelled,
+                  let generated = try? await generator.image(at: presentationTime) else { return nil }
+            return UIImage(cgImage: generated.image)
+        }
         var session = sessions[key]
         if let current = session, current.reader.status == .reading, frame >= current.nextFrame, frame - current.nextFrame <= 2 {
             accessOrder.removeAll { $0 == key }; accessOrder.append(key)
@@ -36,6 +44,21 @@ actor PreviewVideoFrameDecoder {
             }
         }
         guard let session else { return nil }
+        if session.preferredTransform != .identity {
+            session.reader.cancelReading()
+            sessions.removeValue(forKey: key)
+            accessOrder.removeAll { $0 == key }
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = maximumSize
+            if transformedGenerators.count >= 2, let oldestKey = transformedGenerators.keys.first {
+                transformedGenerators.removeValue(forKey: oldestKey)?.cancelAllCGImageGeneration()
+            }
+            transformedGenerators[key] = generator
+            guard !Task.isCancelled,
+                  let generated = try? await generator.image(at: presentationTime) else { return nil }
+            return UIImage(cgImage: generated.image)
+        }
         var sampleResult: CMSampleBuffer?
         var decodedFrame = session.nextFrame
         while decodedFrame <= frame {
@@ -67,7 +90,10 @@ actor PreviewVideoFrameDecoder {
 
     func cancelAll() {
         for session in sessions.values { session.reader.cancelReading() }
-        sessions.removeAll(); accessOrder.removeAll()
+        sessions.removeAll()
+        for generator in transformedGenerators.values { generator.cancelAllCGImageGeneration() }
+        transformedGenerators.removeAll()
+        accessOrder.removeAll()
     }
 
     private func makeSession(url: URL, startFrame: Int, frameRate: Int) async throws -> ReaderSession {

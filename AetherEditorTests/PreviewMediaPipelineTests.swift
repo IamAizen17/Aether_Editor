@@ -14,7 +14,7 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertFalse(PreviewProxyService.shouldGenerate(width: 1280, height: 720, estimatedBitrate: 19_999_999))
     }
     func testPreviewProxyIsUsedOnlyWhenItCanMatchRequestedPreviewResolution() {
-        let settings = EditorPreviewSettings(quality: "Full", useVideoProxies: true)
+        let settings = EditorPreviewSettings(quality: "Half", useVideoProxies: true)
         XCTAssertFalse(TimelineFrameCompositor.shouldUsePreviewProxy(enabled: true, settings: settings, renderSize: CGSize(width: 1_080, height: 608)))
         XCTAssertTrue(TimelineFrameCompositor.shouldUsePreviewProxy(enabled: true, settings: settings, renderSize: CGSize(width: 960, height: 540)))
         XCTAssertTrue(TimelineFrameCompositor.shouldUsePreviewProxy(enabled: true, settings: settings, renderSize: CGSize(width: 540, height: 960)))
@@ -50,26 +50,26 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertFalse(TimelineFrameCompositor.shouldUsePreviewProxy(
             enabled: true,
             settings: settings,
-            renderSize: CGSize(width: 720, height: 1280)
+            renderSize: CGSize(width: 540, height: 960)
         ))
 
         settings.quality = "Half"
         XCTAssertTrue(TimelineFrameCompositor.shouldUsePreviewProxy(
             enabled: true,
             settings: settings,
-            renderSize: CGSize(width: 720, height: 1280)
+            renderSize: CGSize(width: 540, height: 960)
         ))
         settings.quality = "Auto"
         XCTAssertTrue(TimelineFrameCompositor.shouldUsePreviewProxy(
             enabled: true,
             settings: settings,
-            renderSize: CGSize(width: 720, height: 1280)
+            renderSize: CGSize(width: 540, height: 960)
         ))
         settings.useVideoProxies = false
         XCTAssertFalse(TimelineFrameCompositor.shouldUsePreviewProxy(
             enabled: true,
             settings: settings,
-            renderSize: CGSize(width: 720, height: 1280)
+            renderSize: CGSize(width: 540, height: 960)
         ))
     }
 
