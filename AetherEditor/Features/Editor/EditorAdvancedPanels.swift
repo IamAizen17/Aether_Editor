@@ -635,8 +635,6 @@ struct ElementsPanel: View {
         ("Adjustment Layer", "slider.horizontal.3", .adjustment),
         ("Empty Group", "folder.badge.plus", .group),
         ("Project", "square.stack.3d.up", nil),
-        ("Auto Caption", "captions.bubble", nil),
-        ("Camera", "camera", .camera)
     ]
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
@@ -648,24 +646,19 @@ struct ElementsPanel: View {
                     ForEach(items, id: \.0) { item in
                         Button {
                             if item.0 == "Project" { showingProjects = true }
-                            else if item.0 == "Auto Caption" { }
                             else if let source = item.2 { onAdd(source, item.0); dismiss() }
                         } label: {
                             VStack(spacing: 9) {
                                 Image(systemName: item.1).font(.system(size: 21, weight: .medium))
-                                    .foregroundStyle(item.0 == "Auto Caption" ? AetherTheme.subtleText : AetherTheme.accent)
+                                    .foregroundStyle(AetherTheme.accent)
                                 Text(item.0).font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
                                     .multilineTextAlignment(.center).lineLimit(2).frame(height: 28)
-                                if item.0 == "Auto Caption" {
-                                    Text("WHISPER").font(.system(size: 7, weight: .bold, design: .monospaced)).foregroundStyle(AetherTheme.subtleText)
-                                }
                             }
                             .frame(maxWidth: .infinity).frame(height: 106)
                             .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 14))
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(AetherTheme.separator, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
-                        .disabled(item.0 == "Auto Caption")
                     }
                 }
                 Text("Nulls are non-rendering control layers. Adjustment layers are prepared for effects on lower tracks. Empty groups organize related layers.")
@@ -2147,7 +2140,6 @@ struct VectorDrawingPanel: View {
     @State private var strokes: [[CGPoint]] = []
     @State private var currentStroke: [CGPoint] = []
     @State private var showingImporter = false
-    @State private var importingPSD = false
     @State private var importMessage: String?
 
     var body: some View {
@@ -2210,9 +2202,6 @@ struct VectorDrawingPanel: View {
                     Button { importingPSD = false; showingImporter = true } label: {
                         Label("Import SVG", systemImage: "curlybraces").frame(maxWidth: .infinity).padding(12).background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 11))
                     }
-                    Button { importingPSD = true; showingImporter = true } label: {
-                        Label("Import Layered PSD", systemImage: "square.stack.3d.up").frame(maxWidth: .infinity).padding(12).background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 11))
-                    }
                 }
                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
                 if let importMessage { Text(importMessage).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText) }
@@ -2229,14 +2218,9 @@ struct VectorDrawingPanel: View {
             .padding(16).background(AetherTheme.background)
             .navigationTitle("Vector Drawing").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [importingPSD ? (UTType(filenameExtension: "psd") ?? .data) : (UTType(filenameExtension: "svg") ?? .data)]) { result in
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [UTType(filenameExtension: "svg") ?? .data]) { result in
                 switch result {
-                case .success(let url):
-                    if importingPSD {
-                        importMessage = "Layered PSD parsing is not available yet. The PSD is selected, but its layers are not imported."
-                    } else {
-                        importSVG(url)
-                    }
+                case .success(let url): importSVG(url)
                 case .failure(let error): importMessage = error.localizedDescription
                 }
             }
