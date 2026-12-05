@@ -91,7 +91,7 @@ final class MemoryPressureMonitor: ObservableObject {
 
     private var memoryPressureSource: DispatchSourceMemoryPressure?
     private var participants: [UUID: MemoryPressureParticipant] = [:]
-    private var currentBudgets = MemoryCacheBudgets.fallback()
+    private(set) var currentBudgets = MemoryCacheBudgets.fallback()
 
     private init() {
         let source = DispatchSource.makeMemoryPressureSource(
