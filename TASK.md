@@ -501,4 +501,8 @@ User-requested acceptance criteria, in priority order:
 - [x] Permit bounded late-frame display and adapt Auto quality from foreground render timings.
 - [x] Make the right-edge layer movement grip interactive and high-priority.
 - [x] Await asynchronous cache writes in disk-restoration tests and verify memory-only cache coverage.
+- [x] Bound in-memory cache indexes during playback while deferring disk pruning and disk enumeration until pause.
+- [x] Request display-link updates at the composition frame rate, capped at 60 Hz.
+- [x] Use a single compositor-owned render-timing path for Auto quality adaptation.
+- [x] Replace repeated per-layer media scans with an ID-indexed lookup; keep the movement grip independent of the selection button.
 - [ ] Confirm all simulator tests green after these fixes.
