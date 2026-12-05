@@ -717,14 +717,29 @@ final class TimelineFrameCompositor {
             let nestedFrame = TimelineFrameScheduler.nestedCompositionFrame(parentLocalFrame: localFrame, parentFrameRate: composition.frameRate, nestedFrameRate: nested.frameRate, nestedDurationFrames: nested.durationFrames)
             let nestedOutputSize = CGSize(width: max(CGFloat(nested.width) * renderScale, 1), height: max(CGFloat(nested.height) * renderScale, 1))
             let nestedCacheVariant = Self.cacheVariant(for: nested, project: project, renderScaleOverride: renderScale)
-            if usePrecompositionCache,
-               let cached = await cache.precompositionFrame(
-                projectID: project.id,
-                compositionID: nested.id,
-                revision: nested.revision,
-                frame: nestedFrame,
-                cacheVariant: nestedCacheVariant
-            ) { return requestCoordinator.isCurrent(requestID) ? cached : nil }
+            if usePrecompositionCache {
+                let cachedNestedFrame: UIImage?
+                if isRealTimePlayback {
+                    cachedNestedFrame = await cache.cachedPrecompositionFrame(
+                        projectID: project.id,
+                        compositionID: nested.id,
+                        revision: nested.revision,
+                        frame: nestedFrame,
+                        cacheVariant: nestedCacheVariant
+                    )
+                } else {
+                    cachedNestedFrame = await cache.precompositionFrame(
+                        projectID: project.id,
+                        compositionID: nested.id,
+                        revision: nested.revision,
+                        frame: nestedFrame,
+                        cacheVariant: nestedCacheVariant
+                    )
+                }
+                if let cachedNestedFrame {
+                    return requestCoordinator.isCurrent(requestID) ? cachedNestedFrame : nil
+                }
+            }
             let rendered = await render(
                 composition: nested,
                 project: project,
@@ -741,7 +756,15 @@ final class TimelineFrameCompositor {
             )
             guard requestCoordinator.isCurrent(requestID) else { return nil }
             if usePrecompositionCache, let rendered {
-                await cache.cachePrecompositionFrame(rendered, projectID: project.id, compositionID: nested.id, revision: nested.revision, frame: nestedFrame, cacheVariant: nestedCacheVariant)
+                await cache.cachePrecompositionFrame(
+                    rendered,
+                    projectID: project.id,
+                    compositionID: nested.id,
+                    revision: nested.revision,
+                    frame: nestedFrame,
+                    cacheVariant: nestedCacheVariant,
+                    persistToDisk: !isRealTimePlayback
+                )
             }
             return rendered
         case .null, .adjustment, .group, .camera:
