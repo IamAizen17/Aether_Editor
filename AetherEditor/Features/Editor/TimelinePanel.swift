@@ -307,39 +307,25 @@ struct TimelinePanel: View {
         let diskAtPlayhead = cacheRanges.contains {
             $0.level == .disk && playheadFrame >= $0.startFrame && playheadFrame < $0.endFrame
         }
-        let playheadStatus = memoryAtPlayhead ? "READY" : (diskAtPlayhead ? "DISK" : "MISS")
 
-        return HStack(spacing: 8) {
-            Text("CACHE")
-                .font(.system(size: 8, weight: .bold, design: .rounded))
-                .foregroundStyle(AetherTheme.secondaryText)
-
-            HStack(spacing: 4) {
-                Circle().fill(Color.green).frame(width: 6, height: 6)
-                Text("MEM \(memoryFrames)")
-                    .font(.system(size: 8, weight: .semibold, design: .monospaced))
+        return HStack(spacing: 0) {
+            HStack(spacing: 2) {
+                Circle()
+                    .fill(memoryAtPlayhead ? Color.green : Color.green.opacity(0.35))
+                    .frame(width: 5, height: 5)
+                Text("M\(memoryFrames)")
+                    .font(.system(size: 7, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Color.green)
-            }
-
-            HStack(spacing: 4) {
-                Circle().fill(Color.blue).frame(width: 6, height: 6)
-                Text("DISK \(diskFrames)")
-                    .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                Circle()
+                    .fill(diskAtPlayhead ? Color.blue : Color.blue.opacity(0.35))
+                    .frame(width: 5, height: 5)
+                Text("D\(diskFrames)")
+                    .font(.system(size: 7, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Color.blue)
             }
+            .frame(width: labelWidth, alignment: .leading)
+            .padding(.leading, 8)
 
-            Spacer(minLength: 4)
-
-            Text("PLAYHEAD \(playheadStatus)")
-                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                .foregroundStyle(memoryAtPlayhead || diskAtPlayhead ? AetherTheme.primaryText : AetherTheme.secondaryText)
-        }
-        .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 8)
-        .frame(height: 18)
-        .background(AetherTheme.elevated.opacity(0.6))
-        .overlay(alignment: .bottom) {
             Canvas { context, size in
                 let width = max(size.width, 1)
                 for range in cacheRanges {
@@ -348,21 +334,29 @@ struct TimelinePanel: View {
                     let left = max(min(startX, endX), 0)
                     let right = min(max(startX, endX), width)
                     guard right > left else { continue }
-                    let rect = CGRect(x: left, y: 0, width: right - left, height: 2)
+                    let rect = CGRect(x: left, y: 3, width: right - left, height: 5)
                     let color = range.level == .memory ? Color.green : Color.blue
-                    context.fill(Path(rect), with: .color(color))
+                    context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(color))
                 }
+
                 let playheadX = layout.x(forSeconds: currentTime)
                 if playheadX >= 0 && playheadX <= width {
                     var marker = Path()
-                    marker.move(to: CGPoint(x: playheadX, y: 0))
-                    marker.addLine(to: CGPoint(x: playheadX, y: 3))
+                    marker.move(to: CGPoint(x: playheadX, y: 1))
+                    marker.addLine(to: CGPoint(x: playheadX, y: 10))
                     context.stroke(marker, with: .color(AetherTheme.primaryText), lineWidth: 1)
                 }
             }
-            .frame(height: 3)
+            .frame(width: layout.laneWidth, height: 12)
+            .background(AetherTheme.elevated.opacity(0.55))
+            .clipped()
         }
-        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .frame(height: 12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            "Cache. Memory frames: \(memoryFrames). Disk frames: \(diskFrames). " +
+            "Playhead in memory: \(memoryAtPlayhead). Playhead on disk: \(diskAtPlayhead)."
+        )
     }
 
     private func trackRow(
