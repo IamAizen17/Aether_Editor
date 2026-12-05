@@ -102,6 +102,23 @@ struct CompiledEffectPackage {
     let kernel: MTLFunction
     let packageURL: URL
     let shaderDigest: String
+    let usesExtendedRenderContext: Bool
+
+    init(
+        manifest: EffectPackageManifest,
+        library: MTLLibrary,
+        kernel: MTLFunction,
+        packageURL: URL,
+        shaderDigest: String,
+        usesExtendedRenderContext: Bool = false
+    ) {
+        self.manifest = manifest
+        self.library = library
+        self.kernel = kernel
+        self.packageURL = packageURL
+        self.shaderDigest = shaderDigest
+        self.usesExtendedRenderContext = usesExtendedRenderContext
+    }
 }
 
 enum EffectPackageError: LocalizedError {
@@ -163,12 +180,23 @@ enum EffectShaderABI {
         return packed
     }
 
-    static func hasValidKernelSignature(_ source: String, contractVersion: Int = 1) -> Bool {
+    static func hasExtendedKernelSignature(_ source: String) -> Bool {
+        let extended = #"(?s)kernel\s+void\s+aether_main\s*\(\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*read\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*0\s*\)\s*\]\]\s*,\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*write\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*1\s*\)\s*\]\]\s*,\s*array\s*<\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*read\s*>\s*,\s*8\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*2\s*\)\s*\]\]\s*,\s*array\s*<\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*read\s*>\s*,\s*33\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*10\s*\)\s*\]\]\s*,\s*constant\s+AetherEffectRenderContextV2\s*\*\s*\w+\s*\[\[\s*buffer\s*\(\s*2\s*\)\s*\]\]\s*,\s*constant\s+AetherEffectParameterBufferV2\s*\*\s*\w+\s*\[\[\s*buffer\s*\(\s*0\s*\)\s*\]\]\s*,\s*device\s+const\s+float2\s*\*\s*\w+\s*\[\[\s*buffer\s*\(\s*1\s*\)\s*\]\]\s*,\s*uint2\s+\w+\s*\[\[\s*thread_position_in_grid\s*\]\]\s*\)"#
+        return source.range(of: extended, options: .regularExpression) != nil
+    }
+
+    static func hasValidKernelSignature(
+        _ source: String,
+        contractVersion: Int = 1,
+        requiresRenderContext: Bool = false
+    ) -> Bool {
         let v1 = #"(?s)kernel\s+void\s+aether_main\s*\(\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*read\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*0\s*\)\s*\]\]\s*,\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*write\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*1\s*\)\s*\]\]\s*,\s*constant\s+float\s*\*\s*\w+\s*\[\[\s*buffer\s*\(\s*0\s*\)\s*\]\]\s*,\s*uint2\s+\w+\s*\[\[\s*thread_position_in_grid\s*\]\]\s*\)"#
         let v2 = #"(?s)kernel\s+void\s+aether_main\s*\(\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*read\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*0\s*\)\s*\]\]\s*,\s*texture2d\s*<\s*half\s*,\s*access\s*::\s*write\s*>\s+\w+\s*\[\[\s*texture\s*\(\s*1\s*\)\s*\]\]\s*,\s*constant\s+AetherEffectParameterBufferV2\s*\*\s*\w+\s*\[\[\s*buffer\s*\(\s*0\s*\)\s*\]\]\s*,\s*device\s+const\s+float2\s*\*\s*\w+\s*\[\[\s*buffer\s*\(\s*1\s*\)\s*\]\]\s*,\s*uint2\s+\w+\s*\[\[\s*thread_position_in_grid\s*\]\]\s*\)"#
         switch contractVersion {
         case 1: return source.range(of: v1, options: .regularExpression) != nil
-        case 2: return source.range(of: v2, options: .regularExpression) != nil
+        case 2:
+            if requiresRenderContext { return hasExtendedKernelSignature(source) }
+            return hasExtendedKernelSignature(source) || source.range(of: v2, options: .regularExpression) != nil
         default: return false
         }
     }
@@ -301,6 +329,11 @@ enum EffectPackageValidator {
                 }
             }
             let render = manifest.rendering ?? EffectPackageRenderContract()
+            let typedLayerKeys = Set(typed.filter { $0.type == .layer }.map(\.key))
+            let declaredLayerKeys = Set(render.layerInputs.map(\.key))
+            guard typedLayerKeys == declaredLayerKeys else {
+                throw EffectPackageError.invalidPackage("Every ABI v2 layer parameter must have exactly one matching render-contract input.")
+            }
             guard (0...256).contains(render.inputPadding), (0...256).contains(render.outputExpansion),
                   render.temporalFrameOffsets.count <= 33, render.temporalFrameOffsets.allSatisfy({ (-16...16).contains($0) }),
                   Set(render.temporalFrameOffsets).count == render.temporalFrameOffsets.count,
@@ -425,7 +458,14 @@ final class EffectPackageService {
             throw EffectPackageError.compilationFailed("aether_main must be a Metal kernel function.")
         }
         let digest = SHA256.hash(data: Data(source.utf8)).map { String(format: "%02x", $0) }.joined()
-        return CompiledEffectPackage(manifest: manifest, library: library, kernel: kernel, packageURL: packageURL, shaderDigest: digest)
+        return CompiledEffectPackage(
+            manifest: manifest,
+            library: library,
+            kernel: kernel,
+            packageURL: packageURL,
+            shaderDigest: digest,
+            usesExtendedRenderContext: EffectShaderABI.hasExtendedKernelSignature(source)
+        )
     }
 
     func install(at packageURL: URL, replacingExisting: Bool = false) throws -> CompiledEffectPackage {

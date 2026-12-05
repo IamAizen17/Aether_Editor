@@ -16,9 +16,34 @@ struct AetherEffectParameterBufferV2 {
     AetherEffectParameterRecordV2 records[64];
 };
 
+struct AetherEffectRenderContextV2 {
+    int4 inputRegion;
+    int4 outputRegion;
+    int4 sourceExtent;
+    uint4 counts;
+    int4 temporalOffsets[9];
+};
+
+inline uint2 aetherInputPosition(
+    uint2 outputPosition,
+    texture2d<half, access::read> inputTexture,
+    constant AetherEffectRenderContextV2 *renderContext
+) {
+    const int2 globalPosition = int2(outputPosition) + renderContext->outputRegion.xy;
+    const int2 localPosition = globalPosition - renderContext->inputRegion.xy;
+    const int2 maximum = int2(inputTexture.get_width(), inputTexture.get_height()) - 1;
+    return uint2(clamp(localPosition, int2(0), maximum));
+}
+
+
+
 kernel void aether_main(
     texture2d<half, access::read> inputTexture [[texture(0)]],
     texture2d<half, access::write> outputTexture [[texture(1)]],
+    array<texture2d<half, access::read>, 8> layerTextures [[texture(2)]],
+    array<texture2d<half, access::read>, 33> temporalTextures [[texture(10)]],
+    constant AetherEffectRenderContextV2 *renderContext [[buffer(2)]],
+
     constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
     device const float2 *pathPoints [[buffer(1)]],
     uint2 position [[thread_position_in_grid]]
@@ -29,7 +54,7 @@ kernel void aether_main(
     uint dimensions = uint(max(parameters->records[1].value.x, 0.0));
     bool repeatEdges = parameters->records[2].value.x >= 0.5;
     if (radius <= 0.001) {
-        outputTexture.write(inputTexture.read(position), position);
+        outputTexture.write(inputTexture.read(aetherInputPosition(position, inputTexture, renderContext)), position);
         return;
     }
 
@@ -38,7 +63,7 @@ kernel void aether_main(
     float4 accumulated = float4(0.0);
     float weightSum = 0.0;
     int2 sourceSize = int2(inputTexture.get_width(), inputTexture.get_height());
-    int2 origin = int2(position);
+    int2 origin = int2(aetherInputPosition(position, inputTexture, renderContext));
 
     for (int y = -2; y <= 2; ++y) {
         for (int x = -2; x <= 2; ++x) {
@@ -55,6 +80,6 @@ kernel void aether_main(
             accumulated += float4(inputTexture.read(uint2(samplePosition))) * weight;
         }
     }
-    float4 result = weightSum > 0.0 ? accumulated / weightSum : float4(inputTexture.read(position));
+    float4 result = weightSum > 0.0 ? accumulated / weightSum : float4(inputTexture.read(aetherInputPosition(position, inputTexture, renderContext)));
     outputTexture.write(half4(half3(result.rgb), half(result.a)), position);
 }

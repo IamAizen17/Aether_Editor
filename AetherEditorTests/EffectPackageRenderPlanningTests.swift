@@ -126,4 +126,53 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
             layerID: key.layerID, frame: 3, width: 16, height: 16, renderIdentity: "effect-b"
         )))
     }
+    func testExecutionContextUsesFixedMetalLayoutAndIncludesTemporalOffsets() throws {
+        let plan = try EffectPackageRenderPlanner.makePlan(
+            manifest: manifest(inputPadding: 4, temporalOffsets: [-2, 2]),
+            shaderDigest: "test-digest",
+            inputExtent: CGRect(x: 0, y: 0, width: 320, height: 180),
+            requestedOutputBounds: CGRect(x: 20, y: 30, width: 100, height: 60),
+            frame: 8,
+            compositionFrameCount: 20,
+            typedValues: [:]
+        )
+        let data = try EffectPackageExecutionContextV2.pack(plan, layerInputCount: 0)
+        XCTAssertEqual(data.count, 208)
+    }
+
+    func testLayerParameterPackingUsesResolvedTextureSlotAndRejectsMissingBinding() throws {
+        let layerID = UUID().uuidString
+        let definition = EffectPackageTypedParameter(
+            key: "matte", title: "Matte", type: .layer, defaultValue: .layer(layerID),
+            minimum: nil, maximum: nil, step: nil, unit: nil, animatable: false,
+            interpolation: .hold, group: nil, options: nil
+        )
+        XCTAssertNoThrow(try EffectShaderABIv2.pack(
+            definitions: [definition],
+            overrides: [:],
+            layerInputIndices: ["matte": 3]
+        ))
+        XCTAssertThrowsError(try EffectShaderABIv2.pack(
+            definitions: [definition],
+            overrides: [:]
+        ))
+    }
+
+    func testExtendedV2KernelSignatureRequiresRegionAndAuxiliaryBindings() {
+        let shader = """
+        kernel void aether_main(
+            texture2d<half, access::read> inputTexture [[texture(0)]],
+            texture2d<half, access::write> outputTexture [[texture(1)]],
+            array<texture2d<half, access::read>, 8> layerTextures [[texture(2)]],
+            array<texture2d<half, access::read>, 33> temporalTextures [[texture(10)]],
+            constant AetherEffectRenderContextV2 *renderContext [[buffer(2)]],
+            constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
+            device const float2 *pathPoints [[buffer(1)]],
+            uint2 position [[thread_position_in_grid]]
+        )
+        """
+        XCTAssertTrue(EffectShaderABI.hasExtendedKernelSignature(shader))
+        XCTAssertTrue(EffectShaderABI.hasValidKernelSignature(shader, contractVersion: 2, requiresRenderContext: true))
+    }
+
 }

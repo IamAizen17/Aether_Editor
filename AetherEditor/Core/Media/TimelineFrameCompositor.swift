@@ -5,6 +5,11 @@ import UIKit
 import ImageIO
 import os
 
+private final class EffectLayerRenderSession {
+    var activeLayers: Set<UUID> = []
+    var renderedLayers: [String: CIImage] = [:]
+}
+
 final class TimelineFrameCompositor {
     static let previewProxyMaximumLongEdge: CGFloat = 960
 
@@ -39,6 +44,7 @@ final class TimelineFrameCompositor {
     private let packageService = try? EffectPackageService()
     private let packageCacheLock = NSLock()
     private var compiledPackages: [String: CompiledEffectPackage]?
+    private let effectTemporalFrameCache = EffectPackageTemporalFrameCache()
     private let rasterLayerCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 128
@@ -255,6 +261,7 @@ final class TimelineFrameCompositor {
         guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
         var composite = CIImage(color: .clear).cropped(to: bounds)
+        let effectLayerSession = EffectLayerRenderSession()
         let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
         for layer in TimelineFrameScheduler.activeLayers(
             in: composition,
@@ -264,17 +271,34 @@ final class TimelineFrameCompositor {
             hiddenLayerID: hiddenLayerID
         ) {
             if layer.source == .adjustment {
-                let packageEffects: [PackageEffectNode]
-                packageEffects = (try? packageEffectNodes(for: layer, atFrame: frame)) ?? []
                 do {
+                    let packageEffects = try await resolvedPackageEffectNodes(
+                        for: layer,
+                        inputImage: composite,
+                        atFrame: frame,
+                        composition: composition,
+                        project: project,
+                        repository: repository,
+                        cache: cache,
+                        depth: depth,
+                        requestID: activeRequestID,
+                        renderScale: renderScale,
+                        usePrecompositionCache: usePrecompositionCache,
+                        isRealTimePlayback: isRealTimePlayback,
+                        textureQuality: textureQuality,
+                        usePreviewProxies: usePreviewProxies,
+                        session: effectLayerSession,
+                        allowTemporalFrames: false
+                    )
                     composite = try await effectRenderer.renderImageThrowing(
                         image: composite,
                         effects: layer.effects ?? [],
                         packageEffects: packageEffects,
-                        textureQuality: textureQuality
+                        textureQuality: textureQuality,
+                        requestedOutputBounds: bounds
                     ).cropped(to: bounds)
                 } catch {
-                    continue
+                    return nil
                 }
                 continue
             }
@@ -301,19 +325,28 @@ final class TimelineFrameCompositor {
             }
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
-            let packageEffects = (try? packageEffectNodes(for: layer, atFrame: frame)) ?? []
+            guard let sourceImage = coreImage(from: rendered) else { return nil }
             let effected: CIImage
             do {
-                guard let cgImage = rendered.cgImage else { continue }
-                effected = try await effectRenderer.renderImageThrowing(
-                    image: CIImage(image: rendered) ?? CIImage(cgImage: cgImage),
-                    effects: layer.effects ?? [],
-                    packageEffects: packageEffects,
-                    textureQuality: textureQuality
+                effected = try await renderLayerWithEffects(
+                    layer,
+                    sourceImage: sourceImage,
+                    atFrame: frame,
+                    composition: composition,
+                    project: project,
+                    repository: repository,
+                    cache: cache,
+                    depth: depth,
+                    requestID: activeRequestID,
+                    renderScale: renderScale,
+                    usePrecompositionCache: usePrecompositionCache,
+                    isRealTimePlayback: isRealTimePlayback,
+                    textureQuality: textureQuality,
+                    usePreviewProxies: usePreviewProxies,
+                    session: effectLayerSession
                 )
             } catch {
-                guard let cgImage = rendered.cgImage else { continue }
-                effected = CIImage(cgImage: cgImage)
+                return nil
             }
             guard var layerImage = makeCompositionLayerImage(
                 effected,
@@ -384,6 +417,281 @@ final class TimelineFrameCompositor {
         compiledPackages = nil
         packageCacheLock.unlock()
         effectRenderer.reloadBundledEffectPackages()
+    }
+
+    private func coreImage(from image: UIImage) -> CIImage? {
+        if let converted = CIImage(image: image) { return converted }
+        return image.cgImage.map(CIImage.init(cgImage:))
+    }
+
+    private func effectLayerCacheKey(
+        layer: TimelineLayer,
+        frame: Int,
+        composition: TimelineComposition,
+        project: EditorProject,
+        renderScale: CGFloat
+    ) -> String {
+        [
+            project.id.uuidString,
+            composition.id.uuidString,
+            String(composition.revision),
+            layer.id.uuidString,
+            String(frame),
+            String(Int(renderScale * 10_000)),
+            String(composition.width),
+            String(composition.height)
+        ].joined(separator: ":")
+    }
+
+    private func renderLayerWithEffects(
+        _ layer: TimelineLayer,
+        sourceImage: CIImage,
+        atFrame frame: Int,
+        composition: TimelineComposition,
+        project: EditorProject,
+        repository: ProjectRepository,
+        cache: PreviewFrameCache,
+        depth: Int,
+        requestID: UUID,
+        renderScale: CGFloat,
+        usePrecompositionCache: Bool,
+        isRealTimePlayback: Bool,
+        textureQuality: MetalTextureQuality,
+        usePreviewProxies: Bool,
+        session: EffectLayerRenderSession
+    ) async throws -> CIImage {
+        let cacheKey = effectLayerCacheKey(
+            layer: layer,
+            frame: frame,
+            composition: composition,
+            project: project,
+            renderScale: renderScale
+        )
+        if let cached = session.renderedLayers[cacheKey] { return cached }
+        guard session.activeLayers.insert(layer.id).inserted else {
+            throw EffectPackageRenderPlanningError.cyclicLayerDependency(layer.id)
+        }
+        defer { session.activeLayers.remove(layer.id) }
+
+        let packageEffects = try await resolvedPackageEffectNodes(
+            for: layer,
+            inputImage: sourceImage,
+            atFrame: frame,
+            composition: composition,
+            project: project,
+            repository: repository,
+            cache: cache,
+            depth: depth,
+            requestID: requestID,
+            renderScale: renderScale,
+            usePrecompositionCache: usePrecompositionCache,
+            isRealTimePlayback: isRealTimePlayback,
+            textureQuality: textureQuality,
+            usePreviewProxies: usePreviewProxies,
+            session: session,
+            allowTemporalFrames: true
+        )
+        guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else {
+            throw CancellationError()
+        }
+        let output = try await effectRenderer.renderImageThrowing(
+            image: sourceImage,
+            effects: layer.effects ?? [],
+            packageEffects: packageEffects,
+            textureQuality: textureQuality,
+            requestedOutputBounds: sourceImage.extent
+        )
+        session.renderedLayers[cacheKey] = output
+        return output
+    }
+
+    private func renderLayerReferenceImage(
+        layerID: UUID,
+        atFrame frame: Int,
+        composition: TimelineComposition,
+        project: EditorProject,
+        repository: ProjectRepository,
+        cache: PreviewFrameCache,
+        depth: Int,
+        requestID: UUID,
+        renderScale: CGFloat,
+        usePrecompositionCache: Bool,
+        isRealTimePlayback: Bool,
+        textureQuality: MetalTextureQuality,
+        usePreviewProxies: Bool,
+        session: EffectLayerRenderSession
+    ) async throws -> CIImage? {
+        guard let target = composition.layers.first(where: { $0.id == layerID }) else {
+            throw EffectPackageRenderPlanningError.missingLayerDependency(layerID)
+        }
+        guard target.source != .adjustment,
+              frame >= target.startFrame,
+              frame < target.endFrame else {
+            return nil
+        }
+        let cacheKey = effectLayerCacheKey(
+            layer: target,
+            frame: frame,
+            composition: composition,
+            project: project,
+            renderScale: renderScale
+        )
+        if let cached = session.renderedLayers[cacheKey] { return cached }
+
+        let localFrame = frame - target.startFrame
+        guard let source = await image(
+            for: target,
+            localFrame: localFrame,
+            composition: composition,
+            project: project,
+            repository: repository,
+            cache: cache,
+            depth: depth + 1,
+            requestID: requestID,
+            renderScale: renderScale,
+            usePrecompositionCache: usePrecompositionCache,
+            isRealTimePlayback: isRealTimePlayback,
+            textureQuality: textureQuality,
+            usePreviewProxies: usePreviewProxies
+        ), let sourceImage = coreImage(from: source) else {
+            return nil
+        }
+        return try await renderLayerWithEffects(
+            target,
+            sourceImage: sourceImage,
+            atFrame: frame,
+            composition: composition,
+            project: project,
+            repository: repository,
+            cache: cache,
+            depth: depth + 1,
+            requestID: requestID,
+            renderScale: renderScale,
+            usePrecompositionCache: usePrecompositionCache,
+            isRealTimePlayback: isRealTimePlayback,
+            textureQuality: textureQuality,
+            usePreviewProxies: usePreviewProxies,
+            session: session
+        )
+    }
+
+    private func resolvedPackageEffectNodes(
+        for layer: TimelineLayer,
+        inputImage: CIImage,
+        atFrame frame: Int,
+        composition: TimelineComposition,
+        project: EditorProject,
+        repository: ProjectRepository,
+        cache: PreviewFrameCache,
+        depth: Int,
+        requestID: UUID,
+        renderScale: CGFloat,
+        usePrecompositionCache: Bool,
+        isRealTimePlayback: Bool,
+        textureQuality: MetalTextureQuality,
+        usePreviewProxies: Bool,
+        session: EffectLayerRenderSession,
+        allowTemporalFrames: Bool
+    ) async throws -> [PackageEffectNode] {
+        let nodes = try packageEffectNodes(for: layer, atFrame: frame)
+        guard !nodes.isEmpty else { return [] }
+        let compositionFrameCount = TimelineEngine.timelineDurationFrames(for: composition)
+        var resolvedNodes: [PackageEffectNode] = []
+
+        for node in nodes {
+            let plan = try EffectPackageRenderPlanner.makePlan(
+                package: node.package,
+                inputExtent: inputImage.extent,
+                requestedOutputBounds: inputImage.extent,
+                frame: frame,
+                compositionFrameCount: compositionFrameCount,
+                typedValues: node.typedParameterOverrides
+            )
+            let dependencies = Set(plan.layerReferences.map(\.layerID))
+            if !dependencies.isEmpty {
+                _ = try EffectPackageLayerDependencyGraph.renderOrder(
+                    layerIDs: Set(composition.layers.map(\.id)),
+                    dependencies: [layer.id: dependencies]
+                )
+            }
+
+            let temporalProvider: EffectPackageTemporalFrameClosure?
+            if allowTemporalFrames && layer.source != .adjustment {
+                temporalProvider = EffectPackageTemporalFrameClosure { [weak self] layerID, compositionFrame in
+                    guard let self, layerID == layer.id else {
+                        throw EffectPackageRenderPlanningError.missingTemporalFrame(offset: compositionFrame - frame)
+                    }
+                    let maximumLocalFrame = max(layer.durationFrames - 1, 0)
+                    let localFrame = min(max(compositionFrame - layer.startFrame, 0), maximumLocalFrame)
+                    guard let temporalImage = await self.image(
+                        for: layer,
+                        localFrame: localFrame,
+                        composition: composition,
+                        project: project,
+                        repository: repository,
+                        cache: cache,
+                        depth: depth,
+                        requestID: requestID,
+                        renderScale: renderScale,
+                        usePrecompositionCache: usePrecompositionCache,
+                        isRealTimePlayback: isRealTimePlayback,
+                        textureQuality: textureQuality,
+                        usePreviewProxies: usePreviewProxies
+                    ), let converted = self.coreImage(from: temporalImage) else {
+                        throw EffectPackageRenderPlanningError.missingTemporalFrame(offset: compositionFrame - frame)
+                    }
+                    return converted
+                }
+            } else {
+                temporalProvider = nil
+            }
+
+            let layerProvider = EffectPackageLayerReferenceClosure { [weak self] layerID, compositionFrame in
+                guard let self else {
+                    throw EffectPackageRenderPlanningError.missingLayerDependency(layerID)
+                }
+                return try await self.renderLayerReferenceImage(
+                    layerID: layerID,
+                    atFrame: compositionFrame,
+                    composition: composition,
+                    project: project,
+                    repository: repository,
+                    cache: cache,
+                    depth: depth,
+                    requestID: requestID,
+                    renderScale: renderScale,
+                    usePrecompositionCache: usePrecompositionCache,
+                    isRealTimePlayback: isRealTimePlayback,
+                    textureQuality: textureQuality,
+                    usePreviewProxies: usePreviewProxies,
+                    session: session
+                )
+            }
+
+            let resolved = try await EffectPackageRenderHost.resolveInputs(
+                for: plan,
+                temporalLayerID: layer.id,
+                currentFrame: frame,
+                projectID: project.id,
+                compositionID: composition.id,
+                compositionRevision: composition.revision,
+                outputSize: inputImage.extent.size,
+                temporalCache: effectTemporalFrameCache,
+                temporalProvider: temporalProvider,
+                layerProvider: layerProvider
+            )
+            resolvedNodes.append(PackageEffectNode(
+                package: node.package,
+                parameterOverrides: node.parameterOverrides,
+                typedParameterOverrides: node.typedParameterOverrides,
+                renderPlan: plan,
+                resolvedInputs: resolved,
+                requestedOutputBounds: inputImage.extent,
+                frame: frame,
+                compositionFrameCount: compositionFrameCount
+            ))
+        }
+        return resolvedNodes
     }
 
     private func packageEffectNodes(for layer: TimelineLayer, atFrame frame: Int) throws -> [PackageEffectNode] {
@@ -503,6 +811,7 @@ final class TimelineFrameCompositor {
         generatorAccessOrder.removeAll()
         generatorLock.unlock()
         context.clearCaches()
+        effectTemporalFrameCache.removeAll()
         rasterLayerCache.removeAllObjects()
         effectRenderer.releaseResources()
         previewQualityController.reduceForMemoryPressure()

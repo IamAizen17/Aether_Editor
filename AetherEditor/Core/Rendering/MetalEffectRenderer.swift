@@ -48,7 +48,8 @@ final class MetalEffectRenderer {
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
         backend: RenderingBackend = .automatic,
-        textureQuality: MetalTextureQuality = .preview
+        textureQuality: MetalTextureQuality = .preview,
+        requestedOutputBounds: CGRect? = nil
     ) throws -> UIImage? {
         guard let cgImage = image.cgImage else { return nil }
         let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
@@ -56,7 +57,8 @@ final class MetalEffectRenderer {
         guard let rendered = try renderEngine.renderThrowing(
             input: CIImage(cgImage: cgImage),
             graph: graph,
-            context: context
+            context: context,
+            requestedOutputBounds: requestedOutputBounds
         ) else { return nil }
         return UIImage(cgImage: rendered, scale: image.scale, orientation: image.imageOrientation)
     }
@@ -66,11 +68,17 @@ final class MetalEffectRenderer {
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
         backend: RenderingBackend = .automatic,
-        textureQuality: MetalTextureQuality = .preview
+        textureQuality: MetalTextureQuality = .preview,
+        requestedOutputBounds: CGRect? = nil
     ) async throws -> CIImage {
         let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
         let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context)
-        return try await renderEngine.renderImageThrowing(input: image, graph: graph, context: context)
+        return try await renderEngine.renderImageThrowing(
+            input: image,
+            graph: graph,
+            context: context,
+            requestedOutputBounds: requestedOutputBounds
+        )
     }
 
     private func makeGraph(
@@ -106,7 +114,7 @@ final class MetalEffectRenderer {
         }
         if useMetalPackages {
             for packageEffect in packageEffects {
-                graph.appendPackageEffect(packageEffect.package, overrides: packageEffect.parameterOverrides)
+                graph.appendPackageEffect(packageEffect)
             }
         }
         return graph
@@ -144,7 +152,6 @@ final class MetalEffectRenderer {
             return (parameter.key, min(max(value, parameter.minimum), parameter.maximum))
         })
     }
-
 
     private func appendLegacyCoreImageEffects(_ effects: [TimelineEffect], to graph: inout RenderGraph) {
         for effect in effects where effect.isEnabled {

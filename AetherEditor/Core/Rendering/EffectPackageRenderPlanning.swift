@@ -342,3 +342,20 @@ enum EffectPackageRenderHost {
         return EffectPackageResolvedInputs(temporalFrames: temporal, layerInputs: layers)
     }
 }
+
+
+struct EffectPackageTemporalFrameClosure: EffectPackageTemporalFrameProviding {
+    let render: (UUID, Int) async throws -> CIImage
+
+    func renderTemporalFrame(layerID: UUID, compositionFrame: Int) async throws -> CIImage {
+        try await render(layerID, compositionFrame)
+    }
+}
+
+struct EffectPackageLayerReferenceClosure: EffectPackageLayerReferenceProviding {
+    let render: (UUID, Int) async throws -> CIImage?
+
+    func renderLayerReference(layerID: UUID, compositionFrame: Int) async throws -> CIImage? {
+        try await render(layerID, compositionFrame)
+    }
+}

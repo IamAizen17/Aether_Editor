@@ -16,27 +16,53 @@ struct AetherEffectParameterBufferV2 {
     AetherEffectParameterRecordV2 records[64];
 };
 
+struct AetherEffectRenderContextV2 {
+    int4 inputRegion;
+    int4 outputRegion;
+    int4 sourceExtent;
+    uint4 counts;
+    int4 temporalOffsets[9];
+};
+
+inline uint2 aetherInputPosition(
+    uint2 outputPosition,
+    texture2d<half, access::read> inputTexture,
+    constant AetherEffectRenderContextV2 *renderContext
+) {
+    const int2 globalPosition = int2(outputPosition) + renderContext->outputRegion.xy;
+    const int2 localPosition = globalPosition - renderContext->inputRegion.xy;
+    const int2 maximum = int2(inputTexture.get_width(), inputTexture.get_height()) - 1;
+    return uint2(clamp(localPosition, int2(0), maximum));
+}
+
+
+
 kernel void aether_main(
     texture2d<half, access::read> inputTexture [[texture(0)]],
     texture2d<half, access::write> outputTexture [[texture(1)]],
+    array<texture2d<half, access::read>, 8> layerTextures [[texture(2)]],
+    array<texture2d<half, access::read>, 33> temporalTextures [[texture(10)]],
+    constant AetherEffectRenderContextV2 *renderContext [[buffer(2)]],
+
     constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
     device const float2 *pathPoints [[buffer(1)]],
     uint2 position [[thread_position_in_grid]]
 ) {
     if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
 
-    const uint width = inputTexture.get_width();
-    const uint height = inputTexture.get_height();
+    const uint width = uint(max(renderContext->sourceExtent.z, 1));
+    const uint height = uint(max(renderContext->sourceExtent.w, 1));
     const float amount = clamp(parameters->records[0].value.x, 0.0, 1000.0);
     const float2 normalizedCenter = clamp(parameters->records[1].value.xy, float2(0.0), float2(1.0));
-    const float2 center = normalizedCenter * (float2(float(width), float(height)) - 1.0);
+    const float2 centerGlobal = float2(renderContext->sourceExtent.xy) + normalizedCenter * (float2(float(width), float(height)) - 1.0);
+    const float2 center = centerGlobal - float2(renderContext->inputRegion.xy);
     const uint blurType = uint(max(parameters->records[2].value.x, 0.0) + 0.5);
     const uint antialiasing = uint(max(parameters->records[3].value.x, 0.0) + 0.5);
     const uint sampleCount = antialiasing == 2 ? 32 : (antialiasing == 1 ? 16 : 8);
-    const float2 origin = float2(position);
+    const float2 origin = float2(aetherInputPosition(position, inputTexture, renderContext));
     const float2 radial = origin - center;
     float4 accumulated = float4(0.0);
-    const int2 maximum = int2(int(width) - 1, int(height) - 1);
+    const int2 maximum = int2(inputTexture.get_width(), inputTexture.get_height()) - 1;
 
     for (uint index = 0; index < sampleCount; ++index) {
         const float progress = sampleCount > 1 ? float(index) / float(sampleCount - 1) : 0.0;

@@ -1,29 +1,62 @@
 import CoreImage
 import CoreGraphics
+
 struct RenderGraph {
     typealias Operation = (CIImage, RenderContext) -> CIImage
-    private enum Node { case operation(Operation); case package(PackageEffectNode) }
+
+    private enum Node {
+        case operation(Operation)
+        case package(PackageEffectNode)
+    }
+
     private(set) var nodeCount = 0
     private var nodes: [Node] = []
-    mutating func append(_ operation: @escaping Operation) { nodes.append(.operation(operation)); nodeCount += 1 }
+
+    mutating func append(_ operation: @escaping Operation) {
+        nodes.append(.operation(operation))
+        nodeCount += 1
+    }
+
     mutating func appendPackageEffect(
         _ package: CompiledEffectPackage,
         overrides: [String: Double] = [:],
-        typedOverrides: [String: EffectParameterValue] = [:]
+        typedOverrides: [String: EffectParameterValue] = [:],
+        renderPlan: EffectPackageRenderPlan? = nil,
+        resolvedInputs: EffectPackageResolvedInputs? = nil
     ) {
-        nodes.append(.package(PackageEffectNode(
+        appendPackageEffect(PackageEffectNode(
             package: package,
             parameterOverrides: overrides,
-            typedParameterOverrides: typedOverrides
-        )))
-        nodeCount += 1
-    }
-    func execute(input: CIImage, context: RenderContext) -> CIImage {
-        (try? executeThrowing(input: input, context: context, packageExecutor: nil)) ?? input
+            typedParameterOverrides: typedOverrides,
+            renderPlan: renderPlan,
+            resolvedInputs: resolvedInputs
+        ))
     }
 
-    func executeThrowing(input: CIImage, context: RenderContext,
-                         packageExecutor: MetalPackageEffectExecutor?) throws -> CIImage {
+    mutating func appendPackageEffect(_ effect: PackageEffectNode) {
+        nodes.append(.package(effect))
+        nodeCount += 1
+    }
+
+    func execute(
+        input: CIImage,
+        context: RenderContext,
+        requestedOutputBounds: CGRect? = nil
+    ) throws -> CIImage {
+        try executeThrowing(
+            input: input,
+            context: context,
+            packageExecutor: nil,
+            requestedOutputBounds: requestedOutputBounds
+        )
+    }
+
+    func executeThrowing(
+        input: CIImage,
+        context: RenderContext,
+        packageExecutor: MetalPackageEffectExecutor?,
+        requestedOutputBounds: CGRect? = nil
+    ) throws -> CIImage {
         var output = input
         var index = 0
         while index < nodes.count {
@@ -39,13 +72,23 @@ struct RenderGraph {
                     batch.append(effect)
                     index += 1
                 }
-                output = try packageExecutor.apply(output, packages: batch, context: context)
+                output = try packageExecutor.apply(
+                    output,
+                    packages: batch,
+                    context: context,
+                    requestedOutputBounds: requestedOutputBounds
+                )
             }
         }
         return output
     }
-    func executeThrowingAsync(input: CIImage, context: RenderContext,
-                              packageExecutor: MetalPackageEffectExecutor) async throws -> CIImage {
+
+    func executeThrowingAsync(
+        input: CIImage,
+        context: RenderContext,
+        packageExecutor: MetalPackageEffectExecutor,
+        requestedOutputBounds: CGRect? = nil
+    ) async throws -> CIImage {
         var output = input
         var index = 0
         while index < nodes.count {
@@ -60,24 +103,61 @@ struct RenderGraph {
                     batch.append(effect)
                     index += 1
                 }
-                output = try await packageExecutor.applyAsync(output, packages: batch, context: context)
+                output = try await packageExecutor.applyAsync(
+                    output,
+                    packages: batch,
+                    context: context,
+                    requestedOutputBounds: requestedOutputBounds
+                )
             }
         }
         return output
     }
-
 }
+
 final class AetherRenderEngine {
     private let packageExecutor = MetalPackageEffectExecutor()
-    func render(input: CIImage, graph: RenderGraph, context: RenderContext) -> CGImage? {
-        try? renderThrowing(input: input, graph: graph, context: context)
-    }
-    func renderImageThrowing(input: CIImage, graph: RenderGraph, context: RenderContext) async throws -> CIImage {
-        try await graph.executeThrowingAsync(input: input, context: context, packageExecutor: packageExecutor)
+
+    func render(
+        input: CIImage,
+        graph: RenderGraph,
+        context: RenderContext,
+        requestedOutputBounds: CGRect? = nil
+    ) -> CGImage? {
+        try? renderThrowing(
+            input: input,
+            graph: graph,
+            context: context,
+            requestedOutputBounds: requestedOutputBounds
+        )
     }
 
-    func renderThrowing(input: CIImage, graph: RenderGraph, context: RenderContext) throws -> CGImage? {
-        let output = try graph.executeThrowing(input: input, context: context, packageExecutor: packageExecutor)
+    func renderImageThrowing(
+        input: CIImage,
+        graph: RenderGraph,
+        context: RenderContext,
+        requestedOutputBounds: CGRect? = nil
+    ) async throws -> CIImage {
+        try await graph.executeThrowingAsync(
+            input: input,
+            context: context,
+            packageExecutor: packageExecutor,
+            requestedOutputBounds: requestedOutputBounds
+        )
+    }
+
+    func renderThrowing(
+        input: CIImage,
+        graph: RenderGraph,
+        context: RenderContext,
+        requestedOutputBounds: CGRect? = nil
+    ) throws -> CGImage? {
+        let output = try graph.executeThrowing(
+            input: input,
+            context: context,
+            packageExecutor: packageExecutor,
+            requestedOutputBounds: requestedOutputBounds
+        )
         let extent = output.extent.integral
         guard !extent.isNull, !extent.isInfinite, extent.width > 0, extent.height > 0 else { return nil }
         return context.imageContext.createCGImage(output, from: extent)
