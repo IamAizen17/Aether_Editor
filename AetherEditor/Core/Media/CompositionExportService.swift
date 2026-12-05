@@ -6,7 +6,7 @@ import Foundation
 import UIKit
 import os
 
-struct CompositionExportSettings: Equatable {
+struct CompositionExportSettings: Codable, Equatable {
     let width: Int
     let height: Int
     let frameRate: Int
