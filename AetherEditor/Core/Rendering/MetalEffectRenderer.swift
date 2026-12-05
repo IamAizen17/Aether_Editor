@@ -16,6 +16,11 @@ final class MetalEffectRenderer {
     }
 
     var isGPUAvailable: Bool { deviceManager.isGPUAvailable }
+    var pooledTextureBytes: Int { deviceManager.pooledTextureBytes }
+
+    func updateMemoryBudget(maximumPooledBytes: Int) {
+        deviceManager.updateMemoryBudget(maximumPooledBytes: maximumPooledBytes)
+    }
 
     func releaseResources() {
         deviceManager.clearCaches()
