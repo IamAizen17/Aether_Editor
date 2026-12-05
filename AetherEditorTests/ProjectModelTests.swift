@@ -1246,6 +1246,20 @@ final class MetalTextureBridgeTests: XCTestCase {
 }
 
 
+final class TimelineCoordinateSpaceTests: XCTestCase {
+    func testZeroFrameAndPlayheadShareTheSameRulerCoordinate() {
+        let layout = TimelineCoordinateSpace(laneWidth: 300, pointsPerSecond: 12, playheadTime: 0)
+        XCTAssertEqual(layout.x(forFrame: 0, frameRate: 60), 150, accuracy: 0.001)
+        XCTAssertEqual(layout.x(forSeconds: 0), 150, accuracy: 0.001)
+    }
+
+    func testCurrentPlayheadRemainsCenteredAsTimelineScrolls() {
+        let layout = TimelineCoordinateSpace(laneWidth: 280, pointsPerSecond: 18, playheadTime: 4.25)
+        XCTAssertEqual(layout.x(forSeconds: 4.25), 140, accuracy: 0.001)
+        XCTAssertEqual(layout.x(forFrame: 255, frameRate: 60), 140, accuracy: 0.001)
+    }
+}
+
 final class RenderRequestCoordinatorTests: XCTestCase {
     func testEffectStackRevisionParticipatesInRequestIdentity() {
         let base = RenderRequestIdentity(projectID: UUID(), compositionID: UUID(),
