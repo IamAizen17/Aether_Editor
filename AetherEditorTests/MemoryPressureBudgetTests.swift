@@ -124,7 +124,7 @@ final class FrameCacheBudgetTests: XCTestCase {
         let cache = PreviewFrameCache()
         let image = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { context in
             UIColor.red.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+            context.cgContext.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
         }
         await cache.cachePrecompositionFrame(
             image,
