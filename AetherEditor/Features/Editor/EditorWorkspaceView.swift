@@ -2546,8 +2546,15 @@ struct EditorWorkspaceView: View {
                     cache: previewCache,
                     startFrame: startFrame,
                     frameCount: composition.id == active.id
-                        ? (cacheEnabled ? min(max(composition.frameRate / 2, 12), 30) : 1)
-                        : (cacheEnabled ? (idle ? 8 : 2) : 1),
+                        ? (playbackDriver.isPlaying
+                            ? min(
+                                max(composition.frameRate / 2, 12),
+                                ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024 ? 12 : 26
+                            )
+                            : (cacheEnabled && idle ? 8 : 1))
+                        : (cacheEnabled
+                            ? (idle ? 8 : (playbackDriver.isPlaying ? min(max(composition.frameRate / 3, 8), 12) : 2))
+                            : 1),
                     soloLayerID: target.2,
                     hiddenLayerID: target.3,
                     isRealTimePlayback: playbackDriver.isPlaying
