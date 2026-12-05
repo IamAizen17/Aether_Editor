@@ -134,6 +134,7 @@ enum ProjectPackageService {
         mediaFiles: [ProjectPackageMedia]
     ) throws -> PackagePayload {
         var packagedProject = project
+        for index in packagedProject.media.indices { packagedProject.media[index].previewProxyPath = nil }
         let packagedMedia: [ProjectPackageMedia]
 
         if includeMedia {

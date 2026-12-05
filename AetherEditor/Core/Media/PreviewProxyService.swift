@@ -18,7 +18,7 @@ struct PreviewProxyService {
         let transform = try await track.load(.preferredTransform)
         let bitrate = try await track.load(.estimatedDataRate)
         let oriented = CGRect(origin: .zero, size: size).applying(transform).standardized
-        guard Self.shouldGenerate(width: Int(abs(oriented.width).rounded()), height: Int(abs(oriented.height).rounded()), estimatedBitrate: bitrate) else { return nil }
+        guard Self.shouldGenerate(width: Int(abs(oriented.width).rounded()), height: Int(abs(oriented.height).rounded()), estimatedBitrate: Double(bitrate)) else { return nil }
         let destination = try repository.previewProxyDestinationURL(for: media, projectID: projectID)
         if FileManager.default.fileExists(atPath: destination.path) { return "Proxies/\(media.id.uuidString).mp4" }
         let preset = AVAssetExportPreset960x540
