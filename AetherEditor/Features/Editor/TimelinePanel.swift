@@ -81,14 +81,6 @@ struct TimelinePanel: View {
         return ([primary].compactMap { $0 } + remaining + orderedAudio)
     }
 
-    private var primaryAssetID: UUID? {
-        orderedMedia.first(where: { $0.kind != .audio })?.id
-    }
-
-    private var firstAudioAssetID: UUID? {
-        orderedMedia.first(where: { $0.kind == .audio })?.id
-    }
-
     var body: some View {
         GeometryReader { geometry in
             let laneWidth = max(geometry.size.width - labelWidth, 1)
@@ -98,19 +90,22 @@ struct TimelinePanel: View {
                 playheadTime: currentTime
             )
             let safeDuration = max(duration.isFinite ? duration : 60, 1)
-            let durationFrames = max(TimelineTimebase.frame(for: safeDuration, frameRate: frameRate), 1)
             let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
+            let rows = orderedMedia
+            let rowIndices = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($0.element.id, $0.offset) })
+            let primaryID = rows.first(where: { $0.kind != .audio })?.id
+            let firstAudioID = rows.first(where: { $0.kind == .audio })?.id
 
             VStack(spacing: 0) {
                 ruler(layout: layout, duration: safeDuration)
                 cacheStatusStrip(layout: layout)
-                if orderedMedia.isEmpty {
+                if rows.isEmpty {
                     emptyState
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(spacing: 0) {
-                            ForEach(orderedMedia) { asset in
-                                if asset.id == firstAudioAssetID {
+                            ForEach(rows) { asset in
+                                if asset.id == firstAudioID {
                                     audioSectionHeader
                                 }
                                 let assetClips = (clipsByMediaID[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
@@ -118,8 +113,8 @@ struct TimelinePanel: View {
                                     trackRow(
                                         asset,
                                         clips: assetClips,
-                                        index: orderedMedia.firstIndex(where: { $0.id == asset.id }) ?? 0,
-                                        isPrimary: asset.id == primaryAssetID,
+                                        index: rowIndices[asset.id] ?? 0,
+                                        isPrimary: asset.id == primaryID,
                                         layout: layout
                                     )
                                 }
