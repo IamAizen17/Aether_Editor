@@ -60,13 +60,13 @@ final class RenderQueueService: ObservableObject {
 
     init(
         repository: ProjectRepository = ProjectRepository(),
-        exportService: CompositionExportService = CompositionExportService(),
+        exportService: CompositionExportService? = nil,
         queueFileURL: URL? = nil,
         outputDirectory: URL? = nil,
         automaticallyStarts: Bool = true
     ) {
         self.repository = repository
-        self.exportService = exportService
+        self.exportService = exportService ?? CompositionExportService()
         self.automaticallyStarts = automaticallyStarts
 
         let supportDirectory = (try? FileManager.default.url(
