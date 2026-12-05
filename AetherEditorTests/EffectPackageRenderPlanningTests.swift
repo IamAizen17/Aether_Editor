@@ -3,14 +3,14 @@ import XCTest
 @testable import AetherEditor
 
 final class EffectPackageRenderPlanningTests: XCTestCase {
-    private func package(
+    private func manifest(
         inputPadding: Int = 0,
         outputExpansion: Int = 0,
         temporalOffsets: [Int] = [],
         layerInputs: [EffectPackageLayerInput] = [],
         typedParameters: [EffectPackageTypedParameter] = []
-    ) -> CompiledEffectPackage {
-        let manifest = EffectPackageManifest(
+    ) -> EffectPackageManifest {
+        EffectPackageManifest(
             schemaVersion: 1,
             shaderContractVersion: 2,
             id: "com.aether.test.render-plan",
@@ -30,19 +30,12 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
                 layerInputs: layerInputs
             )
         )
-        return CompiledEffectPackage(
-            manifest: manifest,
-            library: FakeMetalLibrary(),
-            kernel: FakeMetalFunction(),
-            packageURL: URL(fileURLWithPath: "/tmp/test.aethereffect"),
-            shaderDigest: "test-digest"
-        )
     }
 
     func testRegionPlanExpandsInputAndOutputWithoutRequestingWholeFrame() throws {
-        let package = package(inputPadding: 12, outputExpansion: 4)
         let plan = try EffectPackageRenderPlanner.makePlan(
-            package: package,
+            manifest: manifest(inputPadding: 12, outputExpansion: 4),
+            shaderDigest: "test-digest",
             inputExtent: CGRect(x: 0, y: 0, width: 1920, height: 1080),
             requestedOutputBounds: CGRect(x: 100, y: 200, width: 320, height: 180),
             frame: 30,
@@ -55,9 +48,10 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
     }
 
     func testTemporalDependenciesClampAtCompositionEdgesAndAffectIdentity() throws {
-        let package = package(temporalOffsets: [-2, 1, 3])
+        let manifest = manifest(temporalOffsets: [-2, 1, 3])
         let plan = try EffectPackageRenderPlanner.makePlan(
-            package: package,
+            manifest: manifest,
+            shaderDigest: "test-digest",
             inputExtent: CGRect(x: 0, y: 0, width: 640, height: 360),
             requestedOutputBounds: CGRect(x: 0, y: 0, width: 640, height: 360),
             frame: 1,
@@ -70,7 +64,8 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
             .init(offset: 3, compositionFrame: 4)
         ])
         let otherFrame = try EffectPackageRenderPlanner.makePlan(
-            package: package,
+            manifest: manifest,
+            shaderDigest: "test-digest",
             inputExtent: CGRect(x: 0, y: 0, width: 640, height: 360),
             requestedOutputBounds: CGRect(x: 0, y: 0, width: 640, height: 360),
             frame: 2,
@@ -86,9 +81,10 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
             minimum: nil, maximum: nil, step: nil, unit: nil, animatable: false,
             interpolation: .hold, group: nil, options: nil
         )
-        let package = package(layerInputs: [.init(key: "matte", title: "Matte", required: true)], typedParameters: [definition])
+        let manifest = manifest(layerInputs: [.init(key: "matte", title: "Matte", required: true)], typedParameters: [definition])
         XCTAssertThrowsError(try EffectPackageRenderPlanner.makePlan(
-            package: package,
+            manifest: manifest,
+            shaderDigest: "test-digest",
             inputExtent: CGRect(x: 0, y: 0, width: 100, height: 100),
             requestedOutputBounds: CGRect(x: 0, y: 0, width: 100, height: 100),
             frame: 0,
@@ -114,7 +110,7 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
 
     func testTemporalFrameCacheSeparatesProjectRevisionAndRenderIdentity() {
         let cache = EffectPackageTemporalFrameCache()
-        let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 16, height: 16))
+        let image = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: CGRect(x: 0, y: 0, width: 16, height: 16))
         let key = EffectPackageTemporalFrameCacheKey(
             projectID: UUID(), compositionID: UUID(), compositionRevision: 1,
             layerID: UUID(), frame: 3, width: 16, height: 16, renderIdentity: "effect-a"

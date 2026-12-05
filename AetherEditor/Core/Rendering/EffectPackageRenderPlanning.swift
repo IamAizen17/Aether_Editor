@@ -67,6 +67,26 @@ enum EffectPackageRenderPlanner {
         compositionFrameCount: Int,
         typedValues: [String: EffectParameterValue]
     ) throws -> EffectPackageRenderPlan {
+        try makePlan(
+            manifest: package.manifest,
+            shaderDigest: package.shaderDigest,
+            inputExtent: inputExtent,
+            requestedOutputBounds: requestedOutputBounds,
+            frame: frame,
+            compositionFrameCount: compositionFrameCount,
+            typedValues: typedValues
+        )
+    }
+
+    static func makePlan(
+        manifest: EffectPackageManifest,
+        shaderDigest: String,
+        inputExtent: CGRect,
+        requestedOutputBounds: CGRect,
+        frame: Int,
+        compositionFrameCount: Int,
+        typedValues: [String: EffectParameterValue]
+    ) throws -> EffectPackageRenderPlan {
         guard isFiniteNonEmpty(inputExtent), isFiniteNonEmpty(requestedOutputBounds) else {
             throw EffectPackageRenderPlanningError.invalidExtent
         }
@@ -74,7 +94,7 @@ enum EffectPackageRenderPlanner {
             throw EffectPackageRenderPlanningError.invalidFrame
         }
 
-        let contract = package.manifest.rendering ?? EffectPackageRenderContract()
+        let contract = manifest.rendering ?? EffectPackageRenderContract()
         let expansion = CGFloat(contract.outputExpansion)
         let padding = CGFloat(contract.inputPadding)
         let outputBounds = requestedOutputBounds.integral.insetBy(dx: -expansion, dy: -expansion)
@@ -92,7 +112,7 @@ enum EffectPackageRenderPlanner {
             return EffectPackageTemporalFrameRequest(offset: offset, compositionFrame: resolvedFrame)
         }
 
-        let typedDefinitions = package.manifest.typedParameters ?? []
+        let typedDefinitions = manifest.typedParameters ?? []
         let layerDefinitions = Dictionary(uniqueKeysWithValues: typedDefinitions.filter { $0.type == .layer }.map { ($0.key, $0) })
         let declaredInputs = Dictionary(uniqueKeysWithValues: contract.layerInputs.map { ($0.key, $0) })
         for key in layerDefinitions.keys where declaredInputs[key] == nil {
@@ -128,9 +148,9 @@ enum EffectPackageRenderPlanner {
         }
 
         let identityPayload = [
-            package.manifest.id,
-            package.manifest.version,
-            package.shaderDigest,
+            manifest.id,
+            manifest.version,
+            shaderDigest,
             rectIdentity(inputExtent.integral),
             rectIdentity(inputRegion),
             rectIdentity(outputBounds),
@@ -221,7 +241,6 @@ struct EffectPackageTemporalFrameCacheKey: Hashable {
 }
 
 final class EffectPackageTemporalFrameCache {
-    private let lock = NSLock()
     private let images = NSCache<NSString, CIImage>()
 
     init(countLimit: Int = 64, costLimit: Int = 96 * 1_024 * 1_024) {
@@ -230,9 +249,7 @@ final class EffectPackageTemporalFrameCache {
     }
 
     func image(for key: EffectPackageTemporalFrameCacheKey) -> CIImage? {
-        lock.lock()
-        defer { lock.unlock() }
-        return images.object(forKey: key.cacheKey as NSString)
+        images.object(forKey: key.cacheKey as NSString)
     }
 
     func insert(_ image: CIImage, for key: EffectPackageTemporalFrameCacheKey) {
@@ -240,15 +257,11 @@ final class EffectPackageTemporalFrameCache {
         let height = max(Int(image.extent.integral.height), 1)
         let (pixels, pixelOverflow) = width.multipliedReportingOverflow(by: height)
         let (cost, costOverflow) = pixels.multipliedReportingOverflow(by: 8)
-        lock.lock()
         images.setObject(image, forKey: key.cacheKey as NSString, cost: pixelOverflow || costOverflow ? Int.max : cost)
-        lock.unlock()
     }
 
     func removeAll() {
-        lock.lock()
         images.removeAllObjects()
-        lock.unlock()
     }
 }
 
