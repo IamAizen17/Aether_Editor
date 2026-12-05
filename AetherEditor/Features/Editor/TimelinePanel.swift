@@ -333,7 +333,7 @@ struct TimelinePanel: View {
                         .foregroundStyle(AetherTheme.secondaryText.opacity(0.75))
                         .frame(width: 16, height: 28)
                         .contentShape(Rectangle())
-                        .gesture(
+                        .highPriorityGesture(
                             DragGesture(minimumDistance: 2)
                                 .onChanged { value in
                                     guard !isSelectedLayerLocked else { return }
@@ -439,7 +439,24 @@ struct TimelinePanel: View {
                                 .frame(width: 14, height: 18)
                                 .background(AetherTheme.background.opacity(0.62), in: Capsule())
                                 .padding(.trailing, 13)
-                                .allowsHitTesting(false)
+                                .contentShape(Rectangle())
+                                .highPriorityGesture(
+                                    DragGesture(minimumDistance: 2)
+                                        .onChanged { value in
+                                            guard !isSelectedLayerLocked else { return }
+                                            draggingLayerID = asset.id
+                                            layerDragTranslation = value.translation.height
+                                        }
+                                        .onEnded { value in
+                                            if !isSelectedLayerLocked,
+                                               let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
+                                                onReorderLayer(asset.id, targetID)
+                                            }
+                                            draggingLayerID = nil
+                                            layerDragTranslation = 0
+                                        }
+                                )
+                                .accessibilityLabel("Reorder layer")
                         }
                     }
                     .offset(x: max(visibleOffset, layout.x(forFrame: 0, frameRate: fps)), y: 4)

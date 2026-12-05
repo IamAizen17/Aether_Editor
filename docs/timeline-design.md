@@ -46,3 +46,8 @@ Preview uses BGRA8Unorm for Metal package textures; final/export uses RGBA16Floa
 - The visible timeline extent is at least the maximum of the composition duration, every layer end frame and every clip end frame.
 - Clip start positions are frame-zero bounded during both drag feedback and commit. Snapping remains frame-based.
 - Layer rows are ordered top-to-bottom by descending track index, matching the compositor's bottom-to-top ascending render order. A dedicated move grip and vertical drag on a clip body both reorder the layer; horizontal drag continues to move the clip in time.
+
+
+## Frame freshness and layer-grip behavior
+
+The preview accepts a completed frame only while it remains within the compositor's bounded freshness budget (frame-rate divided by 15, with a one-frame minimum). This prevents a render that completes just after the next display tick from being discarded indefinitely. The visible clip-end movement grip uses a high-priority vertical drag gesture, while the clip body continues to support horizontal time movement and vertical layer reordering.

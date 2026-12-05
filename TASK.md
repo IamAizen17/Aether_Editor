@@ -496,3 +496,9 @@ User-requested acceptance criteria, in priority order:
 - [x] Fix the invalid Hue/Saturation typed parameter identifiers that caused bundled package validation and GPU parity tests to fail.
 - [ ] Run the full iOS Simulator suite and keep fixing regressions until green.
 - [ ] Record remaining physical-device 60 fps profiling requirements; do not claim measured 60 fps without an iPhone X/A11 trace.
+
+- [x] Use clip-aware duration for nested composition preview and export.
+- [x] Permit bounded late-frame display and adapt Auto quality from foreground render timings.
+- [x] Make the right-edge layer movement grip interactive and high-priority.
+- [x] Await asynchronous cache writes in disk-restoration tests and verify memory-only cache coverage.
+- [ ] Confirm all simulator tests green after these fixes.

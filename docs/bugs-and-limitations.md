@@ -92,3 +92,8 @@ The following defects have been addressed in the current preview/timeline regres
 - Timeline extent includes the stored composition duration and maximum layer/clip end frame.
 
 Sustained 60 fps playback is not yet a verified claim. It requires Instruments traces and real-device testing on an iPhone X/A11-class device and a newer iPhone, including effects-heavy projects and memory/thermal pressure.
+
+
+## Preview regression follow-up
+
+The first simulator pass exposed two test-only failures: the cache restoration test inspected disk before the asynchronous write finished, and the Hue/Saturation test expected 21 conditional properties although the shipped manifest defines 24. A cache-write barrier now makes disk-tier tests deterministic, and the expected property count matches the actual manifest. The latest code also extends layer end time through its final clip and uses that duration for nested preview and export.

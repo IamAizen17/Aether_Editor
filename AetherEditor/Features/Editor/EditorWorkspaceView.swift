@@ -1367,7 +1367,12 @@ struct EditorWorkspaceView: View {
                       activeComposition?.id == compositionID,
                       activeComposition?.revision == revision,
                       identityKey == activeCompositionPreviewIdentityKey else { break }
-                if let result, result.frame == currentFrame {
+                if let result,
+                   TimelineEngine.isPreviewFrameFresh(
+                    renderedFrame: result.frame,
+                    playheadFrame: currentFrame,
+                    frameRate: activeComposition?.frameRate ?? project.frameRate
+                   ) {
                     activeCompositionPreviewImage = result.image
                     activeCompositionPreviewFrameIndex = result.frame
                     activeCompositionPreviewIdentity = identityKey
@@ -2522,7 +2527,7 @@ struct EditorWorkspaceView: View {
                     parentLocalFrame: parentLocalFrame,
                     parentFrameRate: active.frameRate,
                     nestedFrameRate: child.frameRate,
-                    nestedDurationFrames: child.durationFrames
+                    nestedDurationFrames: TimelineEngine.timelineDurationFrames(for: child)
                 )
                 targets[childID] = (child, childFrame, nil, nil)
             }
@@ -2571,7 +2576,12 @@ struct EditorWorkspaceView: View {
                                 max(composition.frameRate / 2, 12),
                                 ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024 ? 12 : 26
                             )
-                            : (cacheEnabled && idle ? 8 : 1))
+: (cacheEnabled && idle
+                                ? min(
+                                    max(composition.frameRate / 2, 12),
+                                    ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024 ? 12 : 26
+                                )
+                                : 1))
                         : (cacheEnabled
                             ? (idle ? 8 : (playbackDriver.isPlaying ? min(max(composition.frameRate / 3, 8), 12) : 2))
                             : 1),
