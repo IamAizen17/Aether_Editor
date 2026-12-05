@@ -266,7 +266,7 @@ Imported FFX presets must be mapped through a conversion layer. A parsed preset 
 
 The current Render sheet provides H.264 MP4 output with Original, 480p, 720p, 1080p, 1440p and 2160p resolution presets, frame-rate selection and bitrate quality presets. It displays available storage, an approximate output-size estimate, elapsed time and a progress-derived remaining-time estimate. Scheduled timeline audio is mixed and muxed when present.
 
-The next render workflow milestone is a persistent queue with explicit queued/rendering/done/failed/cancelled states, reorder, pause-after-current, per-job cancellation and history. Do not expose hardware/software encoder selection or other controls until the active AVFoundation path supports and validates them.
+The Render Queue persists jobs across app launches and exposes queued/rendering/done/failed/cancelled states, reordering, pause-after-current, cancellation, retry and completed-output sharing. It requeues interrupted jobs after removing partial output; it does not promise background rendering while the app is suspended or terminated. Do not expose hardware/software encoder selection or other controls until the active AVFoundation path supports and validates them.
 
 ## 13. Settings
 
