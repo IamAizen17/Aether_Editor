@@ -15,6 +15,7 @@ struct LayerActionPanel: View {
     let onAction: (String) -> Void
 
     private var supportsSpeed: Bool { asset.kind == .video || asset.kind == .audio }
+    private var supportsClipEditing: Bool { asset.kind == .video || asset.kind == .image || asset.kind == .audio }
     private var supportsVolume: Bool { asset.kind == .audio || (asset.kind == .video && hasAudio) }
 
     private var actions: [LayerPanelAction] {
@@ -33,7 +34,13 @@ struct LayerActionPanel: View {
             .init(title: "Shadow", symbol: "square.on.square", identifier: "Border and Shadow"),
             .init(title: "Presets", symbol: "square.grid.2x2", identifier: "Presets")
         ]
-        return values.filter { $0.identifier != "Volume" || supportsVolume }
+        return values.filter { action in
+            if action.identifier == "Volume" { return supportsVolume }
+            if action.identifier == "Cut From Left" || action.identifier == "Split From Center" {
+                return supportsClipEditing
+            }
+            return true
+        }
     }
 
     var body: some View {
@@ -58,7 +65,7 @@ struct LayerActionPanel: View {
                         .frame(width: 28, height: 28)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("ALL LAYERS")
+                    Text("SELECTED LAYER")
                         .font(.system(size: 8, weight: .bold, design: .monospaced))
                         .tracking(1)
                         .foregroundStyle(AetherTheme.secondaryText)
