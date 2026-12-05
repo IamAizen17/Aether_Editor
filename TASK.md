@@ -1,3 +1,440 @@
-undefined
+# Aether Editor Task Plan
+
+## Product constraints
+- Minimum deployment target: iOS/iPadOS 16.0; support iPhone X and newer hardware that can run iOS 16, plus iPad.
+- Use one SwiftUI codebase with adaptive layouts. Gate iOS 26+ visual enhancements behind availability checks; keep a complete iOS 16 fallback.
+- Use XcodeGen through `project.yml`. Never commit a generated `.xcodeproj`.
+- Keep active development on `test-flight` and update PR #2 only.
+- Vanta Studio is a technical reference for media workflows only. Do not port its compressor, compression UI, or source code.
+- Aether Editor is proprietary and closed source. Do not add an open-source license.
+- Engine implementation is active; prioritize the frame-based composition timeline and playback pipeline over UI-only placeholders.
+
+## App shell and project setup
+- [x] Home, Projects, centered create action, AI Features and Settings dock.
+- [x] Home quick-create action and latest three projects.
+- [x] Recent-project labels update on a minute cadence and show "just now" for the first minute.
+- [x] Project search, sorting, rename, duplicate, delete and manifest-only .aetherpjf export/import.
+- [x] Project row tap opens the editor; project selection is a separate multi-select workflow.
+- [x] Long-press project row opens contextual selection; context menu exposes project actions.
+- [x] Multi-project selection dock with close and confirmed destructive bulk delete.
+- [x] Import UI clearly distinguishes implemented .aetherpjf import from planned .aep support.
+- [x] Keep the app dock anchored to the screen bottom while the Projects search keyboard is visible.
+- [x] Add explicit keyboard dismissal and interactive scroll-to-dismiss for project search.
+- [x] Add shared system colour picker and validated six-digit HEX entry to default, new-composition and project background controls.
+- [x] Display named preset colours instead of raw HEX values in Settings.
+- [x] Center the New Composition heading and apply the uppercase display typography.
+- [x] Add Photos picker import for multiple images and videos, copied into project-owned media storage.
+- [x] Settings redesign, proprietary license information, repository/help links and device information.
+- [x] Add local CPU workload and Metal GPU compute diagnostics.
+- [x] Add Device Information fields for device/model, OS, RAM, storage, thermals, processor, GPU and app version/build, with copy-report action.
+- [ ] Validate diagnostics and device-information accuracy on physical iPhone and iPad hardware.
+- [x] Implement password-encrypted .aetherpjf packages with optional media bundling and authenticated import.
+- [ ] Implement After Effects .aep parsing and defined XML interchange formats.
+- [ ] Add real media-derived project thumbnails.
+- [ ] Add complete localized string catalogs and translated resources.
+
+## UI completion
+- [x] Rebuild the home dock with a centered create action and balanced destination spacing.
+- [x] Make preview quality interactive and explain Auto, Full, Half, Quarter and Eighth.
+- [x] Replace standard preview-setting sliders with custom Aether controls.
+- [x] Show custom dimensions only when the composition aspect preset is Custom.
+- [x] Persist the explicit aspect preset so custom dimensions remain custom even when their ratio matches a standard preset.
+- [x] Add preview scale presets, pinch scaling, double-tap reset and a persisted scale lock.
+- [x] Separate Main Camera selection from the future 3D Camera option.
+- [x] Refresh timeline presentation with a layer rail, clip lanes and ruler. Clip editing and timeline zoom behavior remain engine work.
+- [x] Add Aether Default, White, OLED Dark, Eye Protection and Custom appearance themes.
+- [x] Replace the composition Media dock action with a Photos / Files import menu and remove the separate Photos shortcut beside preview quality.
+- [x] Reorder transport controls to Previous, Play/Pause, Next, with a separate marker control and spacing for Undo/Redo and full-screen preview.
+- [x] Center the transport cluster independently of the left and right tool groups.
+- [x] Remove the decorative ACTIVE COMPOSITION overlay from the preview canvas.
+- [x] Connect ruler scrubbing to source playback time and keep the playhead fixed while ruler ticks, markers and layer lanes scroll beneath it.
+- [x] Snap ruler scrubbing to composition frames and nearby manual markers.
+- [x] Allow tapping the active layer or clip again to clear its selection, including when the layer is locked.
+- [x] Add a full-screen composition preview action.
+- [x] Remove the timeline add button and reduce layer-row and clip heights.
+- [x] Replace the normal bottom dock with a compact three-row contextual panel when a layer is selected.
+- [x] Add a selected-layer header with rename, 3D conversion entry, parenting entry, delete and overflow actions.
+- [x] Add layer overflow UI for motion blur, lock, hide, solo, keyframe tracks, duplicate, copy/paste, layer order, labels, precompose, replace media, media information and audio extraction.
+- [x] Implement layer rename, delete, duplicate, clipboard copy/paste, style-label copy/paste, layer reordering and media replacement.
+- [ ] Finish review of Home, Projects, AI Features, Settings, Help and Support.
+- [ ] Review multi-selection behavior, context menus and destructive confirmation on iPhone and iPad.
+- [ ] Validate accessibility labels, Dynamic Type, VoiceOver and landscape layout.
+- [ ] Complete physical iPhone/iPad UI review.
+
+## Engine implementation
+- [x] Add persisted frame-based timeline clip and marker models with backward-compatible project decoding.
+- [x] Replace the selected-source preview with a composition-level frame compositor, deterministic playback clock, multi-track layer scheduler and cache-backed preview path.
+- [x] Deterministic frame/timebase and tested frame conversion.
+- [x] Add frame-based clip placement data, trim/split/move primitives, shared timeline scrolling and playhead scrubbing.
+- [x] Render multiple clip segments on each layer using one shared ruler/playhead transform.
+- [ ] Wire clip drag/trim gestures, edge snapping, magnetic ripple edits and timeline zoom to the engine.
+- [ ] Implement clip cut-left, split-at-playhead, cut-right and speed changes.
+- [x] Add layer volume, mute and fade UI backed by persisted per-layer audio settings.
+- [x] Add audio extraction to a separate linked audio layer, cached PCM waveform generation, and audio layer volume/mute/fade inspection controls.
+- [ ] Persist layer visibility, solo, lock, motion blur, parenting, 3D state and keyframe-track visibility.
+- [x] Implement precomposition as a nested composition that replaces selected source layers with a single composition layer while preserving editable child layers.
+- [x] Persist frame-addressed markers; add/remove at the current playhead frame and navigate between markers.
+- [ ] Add marker labels, colours, contextual editing and marker inspector.
+- [x] Implement true compositing for multiple visible layers, solo/hide preview semantics, stable track order and opacity.
+- [ ] Project duration derived from the furthest clip end while preserving a user minimum.
+- [ ] Undo/redo command history, autosave and crash recovery.
+- [x] Synchronize selected-source playback to its clip start, source in-frame and playback rate.
+- [x] Build deterministic composition-frame scheduling and cache-backed preview prefetch across simultaneous tracks.
+- [ ] Complete real-time multi-track video preview synchronized to the playback clock.
+- [x] Position, scale, rotation, anchor and opacity properties are editable through the connected Move & Transform panel.
+- [ ] Add AE-compatible 3D transform model: XYZ position/anchor/scale, orientation, independent X/Y/Z rotation, axis mode, camera-space projection and keyframe mapping.
+- [x] Connect Border & Shadow, blending/opacity, shape editing and persistent layer presets; effect controls remain under the modular effect-runtime follow-up.
+- [ ] Precision numeric/ruler controls and continuous position trackpad.
+- [x] Add persisted keyframe models, interpolation evaluation and keyframe capture/track display.
+- [ ] Add draggable keyframe editing and Bezier graph editor.
+- [x] Add Metal-backed Core Image effect rendering and a multi-layer composition compositor foundation.
+- [x] Connect live playback scheduling and measured Auto preview quality adaptation.
+- [ ] Add active render-stall recovery and direction-aware decode scheduling.
+- [x] Make composition preview render resolution follow Auto/Full/Half/Quarter/Eighth quality tiers.
+- [x] Reduce decoded-frame prefetch resolution to 540 px to lower CPU, memory and decode pressure.
+- [x] Coalesce immediate composition preview renders during timeline scrubbing to avoid rendering every transient seek.
+- [x] Reduce decoded-frame memory budget and JPEG cache encoding cost for lower-memory devices.
+- [x] Add persisted effect stack, Radial/Zoom Blur control, shape and text layer models, vector point drawing and text styling controls.
+- [x] Add a central effect category catalogue and category-filtered effect library.
+- [ ] Complete advanced masks, SVG command coverage, layered PSD import and advanced effect graph.
+- [x] Complete text typography controls and app-owned custom font installation.
+- [x] Define the versioned .aethereffect directory-package manifest and strict metadata validation.
+- [x] Add bounded package loading, path/symlink checks, Metal kernel compilation validation and staged installation.
+- [x] Add installed-package browsing, `.aethereffect` folder import, package previews and manifest-driven parameter controls.
+- [x] Persist package effects per layer with enable/disable, reorder, duplicate and remove controls.
+- [ ] Merge package effects and legacy effects into one interleaved ordered layer stack with copy/paste and per-instance controls.
+- [ ] Add a single-file .aethereffect archive transport and package signing/trust policy.
+- [ ] Fixture-tested FFX parsing/conversion; keep shader implementation internal.
+- [ ] Implement first conservative FFX transform parser for 2D/3D transform properties and apply recognized values/keyframes on import.
+- [ ] Add Twixtor-style temporal retiming effect with documented controls; do not claim compatibility with RE:Vision's proprietary optical-flow implementation.
+- [x] Audio tracks, waveform generation and audio controls.
+- [ ] Beat/transient detection and marker generation.
+- [x] Export configuration, frame rendering, progress, cancellation, partial-file cleanup and synchronized audio muxing.
+- [ ] Export queue, background/interruption recovery and export history.
+
+## Media pipeline backlog
+- [ ] Import progress, cancellation and duplicate detection.
+- [x] Asynchronously inspect video/audio source durations and populate imported clip lengths in composition frames.
+- [x] Add asynchronous cached image/video project thumbnail generation for Home and Projects cards.
+- [ ] Add image duration/hold controls.
+- [x] Add a bounded decoded CVPixelBuffer cache fed by AVPlayerItemVideoOutput for video preview frames.
+- [x] Add idle frame prefetch, bounded cache pruning, memory-pressure cleanup and precomposition disk caching.
+- [x] Add cached PCM waveform generation and source-trim-aware timeline waveform display.
+- [ ] Add missing-media relinking.
+- [ ] Asset cleanup and missing-media recovery.
+
+## Release readiness
+- [ ] Accessibility, localization, privacy and permission review.
+- [ ] UI/integration tests and physical device matrix.
+- [ ] Configure Apple signing and App Store Connect credentials for signed TestFlight builds.
+- [ ] Verify signed archive and TestFlight upload only after credentials are configured.
+
+## Current status
+- The project is in engine development. Frame scheduling, decoded-video caching, Metal package execution, automatic bundled-effect discovery, manifest-driven package library controls, render cancellation, effect-aware cache identity, memory-pressure cleanup and a CADisplayLink-driven composition clock are implemented. The next milestone is unified ordered effect stacks, simultaneous visual-track playback and export.
+- The timeline persists frame-addressed clips and markers, supports clip move/trim/split primitives and renders multiple clip segments under a shared playhead transform. The compositor now uses deterministic active-layer/source-frame scheduling, supersedable render request identities, resolution/effect-stack-specific precomposition cache variants, and package-backed layer effects. The deterministic monotonic composition clock is connected to the workspace playhead and frame-preview prefetch. AVMutableComposition/AVAudioMix now schedules audible multi-track audio against the composition clock, while selected-source AVPlayer remains the video decode fallback. Export, interactive clip gestures, image hold-duration controls and full composition-wide render-graph migration remain in progress.
+- Project import currently supports Aether manifests only. After Effects .aep parsing and media bundling are not implemented.
+- Active development branch: `test-flight`; active PR: #2.
+
+
+## Editor interaction and multi-selection pass
+- [x] Selecting one layer filters the timeline to that layer; deselecting restores the full layer list.
+- [x] Multi-select mode exposes all layers and supports adding/removing layers from the selection.
+- [x] Multi-selection header and floating action dock with select-all, clear, done, pull-to-playhead, spacing-preserving pull, and left/center/right alignment.
+- [x] Layer action palette floats over the workspace instead of consuming a permanent layout row.
+- [x] Full-screen preview has a dedicated playback interface and dismisses with a downward swipe.
+- [x] Timeline expansion animates to a capped partial-height workspace rather than occupying the entire screen.
+- [x] Nested composition graph, editable precompositions, and parent-composition navigation.
+- [x] Alpha/luma track-matte relationships and transformed matte compositing.
+- [x] Null parenting, group hierarchy, cycle prevention, and inherited transform evaluation.
+
+
+## Engine progress: 2026-12-04
+
+- [x] Add encrypted .aetherpjf export/import. The package uses a password-derived key (PBKDF2-HMAC-SHA256, 200,000 rounds) and AES-256-GCM authenticated encryption. Passwords are never stored in the package.
+- [x] Let users include or omit imported media during export. Import verifies the authentication tag before writing project files and rejects unsafe or missing media paths.
+- [x] Import another saved project into the active composition as a nested project group, with an Include Media toggle and copied media paths.
+- [x] Add Elements panel entries for Null, Adjustment Layer, Empty Group, Project, Auto Caption and Camera. Auto Caption remains disabled until the Whisper model/runtime is integrated.
+- [x] Add vector drawing surface and trackpad point capture, plus a basic SVG point/path import entry.
+- [x] Add persisted text styling controls for font size, colour, weight, italic, alignment, letter spacing and shadow.
+- [x] Add an ordered per-layer effect model and first Radial/Zoom Blur effect using Core Image backed by a Metal CIContext.
+- [x] Apply adjustment-layer effects to the already-composited lower tracks during composition rendering.
+- [x] Route CPU and GPU diagnostics through the effect renderer and add a bounded memory-allocation assessment with preview-quality recommendation.
+- [ ] Implement full SVG path command/style/group import and true layered PSD decoding.
+- [ ] Integrate the Whisper transcription model, caption timing and editable caption tracks.
+- [ ] Add null parenting, group child management, camera transforms and full adjustment-layer property semantics.
+- [x] Connect multi-track audio to the composition playback clock.
+- [ ] Connect the full composition video compositor and export pipeline to the same clock.
+
+
+## Timeline, composition preview and cache
+- [x] Make the ruler and main timeline surface draggable with a consistent left-drag/left-content direction.
+- [x] Drag clips directly, snap to nearby clip boundaries and markers, and support playhead-based trim-in, trim-out and split.
+- [x] Display selected-layer keyframes at frame positions and capture transform keyframes with selectable easing.
+- [x] Add custom transform controls, shape sizing/fill controls and editable text styling.
+- [x] Render active compositions from multiple visual layers, including media, shapes, text, nested precompositions, mattes, parenting and adjustment effects.
+- [x] Add the Cache Frames When Idle setting. Pre-render the active composition and nested groups ahead of the playhead, reuse decoded source frames, and prune stale frame ranges.
+- [x] Invalidate precomposition caches when the composition revision changes. Clear preview caches when the project closes, when the app enters the background, and at app launch.
+- [x] Real-time multi-track audio mixing synchronized to the composition clock.
+- [ ] Composition-level multi-track video preview synchronized to the same clock.
+- [ ] Complete export pipeline with synchronized audio mixdown, queue recovery and history.
+- [ ] Graph Editor with editable Bezier handles, keyframe selection/move/copy/paste and spatial motion paths.
+- [ ] Frame blending, motion blur, 3D camera projection, full vector path editing and expanded effect graph.
+
+
+## Rendering foundation: Phase 1
+
+- [x] Add a shared render context that selects the CPU or Metal-backed Core Image backend and carries frame and output-size metadata.
+- [x] Centralize Metal device, command queue, Core Image contexts, shader compiler, compute dispatcher, pipeline cache and texture pool ownership.
+- [x] Add an ordered render graph and a composition-independent render executor for CIImage processing.
+- [x] Route built-in layer effects through the render graph without changing their persisted effect models or parameter ranges.
+- [x] Add Metal shader compilation, compute-pipeline caching, byte- and count-bounded reusable texture allocation, and compute dispatch primitives.
+- [x] Add unit coverage for render-node ordering, render output dimensions and CPU fallback when Metal is unavailable.
+- [x] Add simulator integration coverage for Metal kernel compilation, pipeline caching, compute dispatch, texture reuse, and all built-in Core Image effects.
+- [x] Validate the rendering foundation with the iOS Simulator workflow. PR #2 run 47364548084 completed successfully: project specification validation and iOS Simulator build/tests both passed.
+- [x] Connect package-backed Metal kernels to the render graph with an explicit, versioned shader input/output contract.
+- [x] Add GPU texture conversion and render-target integration for package effects; Simulator pixel verification is pending.
+- [x] Add ordered package render-graph nodes, request cancellation, stale-result suppression and bounded texture resource lifetime handling.
+
+Phase 1 establishes reusable CPU/Metal rendering services, executes installed .aethereffect kernels through the shared ordered effect graph, and routes package references from composition layers through that graph. The overall layer compositor still uses UIKit/Core Graphics for layer assembly; migrating the complete composition graph, verifying pixel-level GPU parity and integrating package browsing/controls remain separate milestones.
+
+
+### Phase 1 validation status (2026-12-04)
+- The initial Phase 1 simulator run exposed a Swift initializer function-reference mismatch in `MetalDeviceManager`; `RenderContext.swift` now uses an explicit closure.
+- PR #2 workflow run `47364548084` completed successfully. Both `Validate project specification` and `iOS Simulator build and tests` passed.
+- This validates compilation and the current automated test suite only. It does not validate physical-device GPU behavior, sustained playback, or export performance.
+
+
+## Rendering and playback roadmap
+
+### Phase 1: Shared rendering runtime and effect-package execution
+
+**Completed implementation:** Shader ABI v1 is defined and validated. The contract specifies the Metal entry-point signature, texture slots and format, pixel-coordinate origin, colour space, parameter-buffer layout/order, bounds checks, and error behavior. Manifest version validation and regression tests are present. Simulator validation of the ABI commit is tracked separately.
+Phase 1 is complete only when the shared renderer can execute built-in and installed package effects through one deterministic, cancellable frame-rendering path, with bounded resource ownership and regression coverage.
+
+**Implemented on `test-flight`:** RGBA16Float CIImage/Metal conversion, ABI parameter packing and capacity validation, package-kernel dispatch through ordered graph nodes, shader-digest pipeline cache identity, pooled texture lifetime management, package-backed timeline layer references, stale render cancellation, and resolution/effect-stack cache identity. The previous Simulator workflow for head `bc078ea93c32aa74811c9d0f450b336545da3724` completed successfully: PR run `47390325164` passed both project-specification validation and iOS Simulator build/tests. The modular-effect changes on the current head require a new Simulator validation run.
+
+- [x] Shared CPU/Metal render context, ordered graph and built-in Core Image effect routing.
+- [x] Metal shader compiler, compute-pipeline cache, bounded texture pool and dispatch primitives.
+- [x] Simulator tests for graph ordering, CPU fallback, Metal compilation/dispatch and built-in effects.
+- [x] Initial simulator build and test validation (run 47364548084).
+- [x] Define and document shader ABI v1: input/output textures, pixel format, coordinate origin, colour space, parameter buffer layout, thread bounds and failure contract.
+- [x] Validate ABI metadata and reject unsupported shader contract versions before package installation.
+- [x] Add CIImage-to-Metal texture conversion with explicit RGBA16Float format, top-left orientation, linear-sRGB conversion and premultiplied-alpha handling; Simulator pixel verification remains pending.
+- [x] Execute installed package kernels using the ABI, cached pipelines and pooled render targets.
+- [x] Add package-effect render graph nodes and deterministic parameter-buffer encoding.
+- [x] Add render request identity, cancellation and stale-result suppression in the compositor; newer requests invalidate older decode/render results.
+- [x] Integrate precomposition frame-cache keys with composition revision, frame index, output dimensions, linear-sRGB contract and effect-stack revision (composition revision).
+- [x] Route per-layer and adjustment-layer package effects through the shared render graph while preserving the existing UIKit layer assembly path. Full composition-wide graph migration remains open.
+- [x] Add package fixture, malformed ABI, parameter-capacity, cancellation identity, cache variant and legacy project decoding tests.
+- [x] Add pixel-level texture orientation/colour round-trip test; Simulator verification is pending.
+- [x] Add CPU/GPU pixel-parity coverage for built-in Core Image effects; device execution remains pending.
+- [x] Trigger the iOS Simulator build/test workflow for each implementation batch. Continue independent work while a run is active, then inspect the latest run and fix failures before declaring the batch verified.
+- [ ] Review the final diff and update architecture, limitations and version history.
+
+### Modular effect catalogue and package runtime
+
+- [x] Add a build-bundled AetherEffects directory and copy it into app/test bundles through XcodeGen.
+- [x] Automatically discover bundled .aethereffect folders, validate manifests, compare versions and shader digests, and install updates atomically.
+- [x] Compile each bundled Metal shader into an isolated runtime MTLLibrary and cache its kernel/pipeline through the existing render runtime.
+- [x] Drive the Effect Library categories and package parameter controls from manifests rather than a hardcoded catalogue.
+- [x] Add a bundled Soft Glow package as the first end-to-end fixture.
+- [x] Add tests that install and compile every bundled built-in package; current Simulator run is the validation gate.
+- [x] Route all existing TimelineEffectKind values through bundled Metal shader packages while preserving old project and saved-stack decoding.
+- [ ] Remove the legacy Core Image fallback and hardcoded effect parameter UI after a complete CPU fallback/migration strategy exists.
+- [ ] Add keyframe animation for manifest parameters, with per-instance keyframes and host-side interpolation before shader parameter packing.
+- [ ] Add declarative input-region expansion/output bounds for blur, glow and displacement effects in a versioned shader ABI v2.
+- [ ] Add effect runtime capability metadata for precision, temporal dependencies, deterministic rendering and concurrent execution.
+- [ ] Replace separate built-in/package effect arrays with one ordered effect-instance model so users can interleave all effects.
+- [ ] Add shader package signing, publisher identity, permission/trust policy and safe update/rollback UI.
+- [ ] Add static thumbnail validation and generated before/after previews to the bundled-effect build check.
+
+### Phase 2: Real-time composition playback and export pipeline
+Phase 2 builds on the shared renderer while Phase 1 composition-graph migration and regression hardening continue. The goal is one frame-accurate composition evaluator shared by preview and export, with synchronized audio/video playback and a recoverable export queue.
+
+- [x] Introduce a deterministic composition playback clock using the project frame rate and monotonic host-time input.
+- [x] Connect the clock to a CADisplayLink-driven workspace playhead, frame-accurate seeks and preview prefetch requests; selected-source AVPlayer supplies video decode while AVMutableComposition/AVAudioMix supplies synchronized multi-track audio.
+- [x] Add deterministic active-layer and source-frame scheduling for visible tracks at a requested composition frame and integrate it with the compositor.
+- [x] Resolve nested prefetch frame positions in both parent-to-child and child-to-parent frame rates; coalesce in-flight requests to the newest playhead frame and prefetch a bounded three-frame look-ahead.
+- [x] Resolve source time from clip start, source-in and playback rate; add reverse and held-frame mapping with explicit clip/source-zero boundaries.
+- [x] Persist measured source duration, clamp source-frame resolution and bound clip trim/split plus audio segments to valid source frames.
+- [ ] Add reverse/hold audio playback semantics and pitch-preserving time stretch.
+- [x] Use asynchronous AVAssetImageGenerator decoding, bounded decoded-frame caches and cancellable prefetch around the playhead; cancel obsolete requests after seeks, project changes and playback stops.
+- [ ] Add decode concurrency limits and measured prefetch windows for multi-track playback.
+- [x] Composite simultaneous tracks bottom-to-top so higher track indices appear above older layers, with visibility, solo/hide preview filtering and transform opacity.
+- [x] Add eight persisted blend modes and include blend settings in composition render/cache identity.
+- [x] Synchronize audio track scheduling to the same composition clock, including gain, mute, trim, playback rate and fades.
+- [ ] Mix audio to a defined PCM format and sample-rate timeline for export; handle gaps, overlaps and end-of-composition boundaries.
+- [x] Add play, pause, seek, loop and AVAudioSession interruption/route-change handling.
+- [ ] Add step-frame controls and active render recovery after render stalls.
+- [x] Add adaptive Auto preview quality based on measured render latency, device memory and thermal pressure; explicit user-selected quality remains authoritative.
+- [x] Implement export settings for dimensions, frame rate, H.264 codec, bitrate and colour format.
+- [x] Render export frames through the composition evaluator and shared render graph used by preview.
+- [x] Encode video with AVAssetWriter, mix scheduled multi-track audio with AVMutableComposition/AVAudioMix, and mux the mixed audio into the MP4 with AVAssetExportSession.
+- [x] Add export progress, cancellation and partial-file cleanup.
+- [ ] Add export queue, background/interruption handling and atomic finalization.
+- [ ] Persist export history and recover or clean incomplete jobs after relaunch.
+- [x] Add AVFoundation audio-mix and export-mux integration tests using generated CAF source assets.
+- [x] Add deterministic video export and audio-mux integration tests.
+- [ ] Validate sustained audio/video timing on physical devices.
+- [ ] Profile memory, frame latency and export throughput on supported physical devices before claiming real-time or performance targets.
+
+### Execution order and validation gate
+1. Keep Phase 1 package execution, full composition-graph migration and regression hardening moving together; do not expose partially rendered output.
+2. Build Phase 2 services in parallel where dependencies permit, then connect the clock, frame scheduler, compositor and AVFoundation playback into one live path.
+3. Implement audio synchronization/mixdown and export as connected vertical slices after frame timing and compositing contracts are stable.
+4. Every code batch must trigger the repository's iOS Simulator workflow. Continue independent implementation while workflows run, then inspect the latest run, fix failures and rerun.
+5. Do not mark a phase complete based on scaffolding, compilation alone, or documentation. All listed acceptance checks and regression tests must pass.
+
+- [x] Hold the nearest valid composition frame for up to six frames when the next playback render is late, with cache identity isolated by composition, revision and visibility state.
+
+
+### Composition export
+- [x] Add frame-by-frame H.264 MP4 export from the composition renderer with explicit output dimensions, frame rate, bitrate, progress reporting and cancellation.
+- [x] Propagate export resolution through nested compositions and video decoding; isolate render cache variants by output size.
+- [x] Add synchronized multi-track audio mixdown and muxing to exported MP4.
+- [x] Add export resolution/frame-rate/quality controls, progress/cancel presentation, Photos save and share workflow.
+- [ ] Verify full-resolution export performance and memory limits on iPhone X-class and newer devices.
+
+### AE and Alight Motion parity research follow-up
+- [x] Research public After Effects effect SDK, SmartFX pre-render/input-region contract, GPU/MFR capabilities and Alight Motion effect/keyframe/stack workflows.
+- [ ] Add per-effect parameter keyframes and host-side frame evaluation.
+- [ ] Implement a unified ordered effect-instance stack with effect copy/paste.
+- [ ] Design shader ABI v2 region-of-interest and output-bounds declarations.
+
+## Active milestone: engine wiring, timeline UX, media and project packages
+
+User-requested acceptance criteria, in priority order:
+
+### Playback and preview performance
+- [x] Connect the composition compositor to the live preview through exact-frame cache lookup, nearest-frame fallback, coalesced prefetch targets and stale-request rejection.
+- [ ] Add direction-aware prefetch; current prefetch coalesces to the newest requested frame and Auto preview resolution adapts to measured render latency.
+- [x] Bound decoded-frame and image caches for 4 GB devices, cap decoder generators, adapt Auto preview size to memory/thermal state, and release resources on close and memory warning.
+- [x] Adapt Auto preview dimensions to device memory and thermal state while preserving explicit Full/Half/Quarter/Eighth choices.
+- [ ] Validate frame pacing, memory and thermal behavior on the iPhone 11; simulator success is not physical-device evidence.
+
+### Timeline interaction and layer presentation
+- [x] Pinch out to zoom in and expand the timeline; pinch in to zoom out and compress it.
+- [x] Reduce layer rail width and row height; use compact source-type icons and truncated names.
+- [x] Ensure newly created layers appear above existing layers in timeline ordering and compositing, including root media synchronization.
+- [x] Tapping unused timeline space clears active layer selection.
+- [x] Add Settings > Editing option to show all layers with an active highlight or filter to the active layer.
+- [x] Confirm effect/property ruler gestures increase values on rightward movement and decrease on leftward movement.
+
+### Media and editing engines
+- [x] Add asynchronous metadata inspection for filename, file size, dimensions, aspect ratio, frame rate, codec, bitrate and media type.
+- [x] Replace Extract Audio placeholder with AVFoundation M4A extraction, a linked audio layer and original-video audio muting to avoid duplicate playback.
+- [x] Wire clip speed UI to persisted playbackRate, duration recalculation, preview, audio scheduling and composition export.
+- [x] Wire Precompose to the nested-composition engine, preserve clip timing and transforms, and remove dangling cross-composition parenting/matte references.
+- [ ] Add undo/redo, missing-media relinking and project recovery after core edit actions.
+
+### Shapes and typography
+- [x] Connect Move & Transform to persisted anchor, position, scale, rotation and opacity values used by preview and export.
+- [x] Connect Border & Shadow controls to persisted layer appearance and compositor rendering.
+- [x] Register persisted custom fonts during app startup so preview and export resolve them before the font panel opens.
+- [x] Preserve original filenames for Photos video and image imports by copying into per-item temporary directories.
+- [x] Add synchronized multi-track audio mixdown and muxing to exported MP4, with an export integration test.
+- [x] Composite timeline layers bottom-to-top so higher track indices appear above older layers.
+- [x] Replace the shape confirmation dialog with a dedicated grid picker for 23 shape primitives.
+- [x] Extend the shape model and renderer with editable fill, stroke, dimensions and rounded-rectangle geometry.
+- [x] Add app-owned TTF/OTF/TTC font import, Core Text registration and persisted font metadata.
+- [x] Add a dedicated font picker and connect font family, size, weight, style, alignment, tracking, leading and text shadow to the renderer.
+
+### Project package format correction
+- [x] Replace new .aetherpjf exports with a password-free, versioned LZFSE-compressed and Base64-encoded package format.
+- [x] Explicitly document that encoding is not cryptographic protection and cannot prevent reverse engineering.
+- [x] Keep bounded package sizes, path validation, SHA-256 corruption checks and legacy v1 AES-GCM import behind a legacy-only password prompt.
+- [x] Remove password creation and password prompts from new package export/import; only legacy v1 imports request a password.
+
+### Deferred follow-up requested by the user
+- [x] Research official After Effects effect SDK and Alight Motion public workflows, then document effect identity, descriptions, parameter naming/units/defaults/ranges, keyframe behavior and stack ordering.
+- [x] Document effect package authoring, validation, compilation, build-time bundling and runtime installation.
+- [ ] Remove the remaining hardcoded TimelineEffectKind/CPU effect registry so package discovery is the single source of truth.
+- [ ] Add typed parameter controls, parameter keyframes and one interleaved ordered stack for built-in and third-party effects.
+- [ ] Add plugin author/description/version detail UI and effect/stack copy-paste.
+- [ ] Continue FFX parsing only after the engine/UI milestone is stable.
+
+- [x] Generate cached PCM peak waveforms for audio assets and draw source-trim-aware waveforms in timeline clips.
+- [x] Cancel background waveform extraction on app background/close and resume from disk cache on foreground.
+- [ ] Add waveform zoom/detail levels, beat/transient detection and marker generation.
+
+
+## Active task: real-time preview profiling and optimization
+
+- [x] Instrument compositor frame renders and exact/nearest precomposition cache lookups with os_signpost.
+- [x] Confirm nonisolated async compositor work runs on the generic executor when awaited from the MainActor prefetch task; no MainActor isolation is applied to the render hot path.
+- [x] Remove synchronous precomposition disk decode and nearest-frame dictionary scans from the SwiftUI view body.
+- [x] Move media/precomposition decode, JPEG encode/write and cache directory maintenance off the main actor.
+- [x] Add a sorted per-composition frame index with binary-search nearest-frame lookup.
+- [x] Batch all package effects in one layer stack into one Metal command buffer and await completion asynchronously.
+- [x] Move layer transform, opacity, shadow, matte and blend composition into a CIImage graph with one final frame CGImage materialization.
+- [x] Use source-frame tolerance during real-time playback/prefetch and exact decode for paused/export frames.
+- [x] Memoize effect-stack signatures by composition revision.
+- [x] Use BGRA8Unorm for preview Metal textures and RGBA16Float for final/export, preserving conservative low-memory limits.
+- [x] Serialize AVAssetImageGenerator dictionary access across concurrent render/cancel/release and separate exact/realtime generator identities.
+- [x] Correct track-matte precomposition ordering so the matte remains in the parent composition and the fill is nested.
+- [x] Fix async Metal package pipeline cache-key interpolation so each package version and shader digest resolves to its own pipeline.
+- [x] Move media-frame cache pruning and full cache deletion off the main actor.
+- [x] Serialize debounced project writes and background flushes so an older in-flight write cannot overwrite the latest snapshot.
+- [x] Correct matte precomposition ordering for both default external-matte selection and explicit exclude-top-layer mode.
+- [x] Saturate extreme finite seconds-to-frame conversions and protect clip/layer end-frame arithmetic from integer overflow.
+- [x] Respect transient solo/hidden layer selection in the synchronized audio preview mix.
+- [x] Preserve disk-backed preview and project-thumbnail caches across application launches.
+- [x] Move project-package reads, decoding, media packaging, encoding and import copies off the Projects UI path with visible activity feedback.
+- [x] Download iCloud placeholders before duplicate fingerprinting so duplicate reuse is not skipped for cloud-only files.
+- [x] Fall back to a video's first frame when the preferred thumbnail timestamp is outside a short clip.
+- [x] Remove obsolete duplicate font-library initialization and clean Swift concurrency/deprecation warnings in the preview/audio path.
+- [x] Reject stale timeline-cache coverage results when the active preview variant changes.
+- [ ] Run and pass the complete iOS Simulator suite on the final combined audit commit.
+- [ ] Capture Instruments signpost traces and compare per-frame render/cache costs on physical iPhone X/A11 hardware and a newer iPhone.
+- [ ] Validate image orientation, transform/matte/blend parity and memory behavior on representative projects.
+
+## Active task: import, persistence and repository regression pass
+
+- [x] Make file import asynchronous while preserving security-scoped access and all existing path checks.
+- [x] Add iCloud download state, per-file progress, validation, duplicate decisions and retryable per-file failures.
+- [x] Generate and display cached media-derived project thumbnails.
+- [x] Debounce/coalesce edit saves and flush pending saves on backgrounding and editor close.
+- [x] Move the asynchronous save path's JSON encoding and atomic write off the main actor; add rotating .json.bak recovery.
+- [x] Reduce duplicate package-export buffers with file-backed media entries while preserving the v2 package schema and compression/checksum behavior. The final payload remains memory-resident.
+- [x] Fix partial media-copy rollback in project merge.
+- [x] Audit compositor synchronization and preview-cache I/O; serialize generator access and move cache file maintenance off the main actor.
+- [ ] Add semantic validation for decoded project manifests and package payloads before accepting their model graph.
+- [ ] Move large .aetherpjf reads, decode/encode and media packaging off the project-library UI path.
+- [x] Ensure duplicate detection downloads iCloud placeholders before computing the fingerprint.
+- [x] Align implementation and limitation documentation.
+- [ ] Run and wait for the iOS Simulator workflow after the full implementation batch.
+
+## Active task: synchronized preview and timeline interaction remake
+
+- [x] Remove normal-playback raw-layer fallback; show a rendering state until a composited frame is ready.
+- [x] Restrict raw single-source display to explicit solo/isolation mode and identify it with a visible isolation label and border.
+- [x] Retain the last valid composited frame for the current composition identity while a newer frame is loading.
+- [x] Route all direct-edit preview invalidations, including built-in and package effect changes, through the interactive refresh path.
+- [x] Use one center-locked TimelineCoordinateSpace for ruler ticks, markers, cache coverage, playhead and clip lanes.
+- [x] Rebuild track presentation with a primary visual row, lower visual layers, grouped audio rows, duration-scaled clips, draggable trim handles and in-row keyframe diamonds.
+- [x] Add asynchronous green-memory/blue-disk preview cache coverage directly beneath the ruler.
+- [x] Add preview publication signposts with requested/displayed frame and isolation state.
+- [ ] Run and pass the complete iOS Simulator suite on the final timeline/preview commit.
+- [ ] Capture Instruments playback/effect traces and validate the approximately 220 ms interactive refresh target on physical hardware.
+- [ ] Review touch gesture arbitration, trim behavior and layout on iPhone X/iOS 16 and a newer device.
+
+
+## Active task: preview cache and rasterization regression fixes
+- [x] Fix long visibility/quality cache variants and include render dimensions in decoded media-frame cache identity.
+- [x] Downsample and cache image layers; cache shape and text raster output by serialized content/style and render dimensions.
+- [x] Skip unsupported package effects on CPU and preserve unaffected layer rendering.
+- [x] Remove confirmed unreferenced compositor/cache prefetch implementations.
+- [x] Add pixel-level golden transform regression coverage for anchor, position, rotation and scale combinations.
+- [ ] Run the iOS Simulator build/test workflow and inspect the result; capture physical-device os_signpost traces before claiming frame-time improvements.
+
+### Effects ABI v2
+- [x] Keep ABI v1 packages and scalar packing intact while adding explicit ABI v2 validation and typed parameter serialization.
+- [x] Add a 16-byte header, 32-byte typed records, path-point buffer and declared v2 dependency limits.
+- [x] Persist typed parameter values separately from legacy scalar values.
+- [ ] Complete typed parameter controls in the Effects panel.
+- [ ] Implement layer-reference texture binding, input-region/output-bounds planning and temporal frame dependencies.
+- [ ] Rebuild built-in effects with verified After Effects-compatible names, parameters and behaviors.
+- [ ] Pass the full simulator suite after the complete effects/UI migration.
+
 - [x] Verify public After Effects effect names/categories against Adobe's effect list and community discussions; document the reference set and compatibility boundary.
 - [ ] Audit every shipped effect's actual parameter set, range, units, render semantics and multi-frame behavior before declaring it After Effects-compatible.
