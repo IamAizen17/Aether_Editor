@@ -2420,6 +2420,7 @@ struct EditorWorkspaceView: View {
                 )
             }
             refreshTimelineCacheCoverage()
+            scheduleActiveCompositionPreviewFrameLoad()
             compositionPrefetchTask = nil
             if pendingCompositionPrefetchFrame != nil {
                 schedulePrecompositionPrefetch(idle: false)
