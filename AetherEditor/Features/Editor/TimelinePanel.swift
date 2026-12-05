@@ -192,28 +192,32 @@ struct TimelinePanel: View {
             let firstTick = max(Int(floor((layout.playheadTime - visibleHalfSpan) / tickInterval)), 0)
             let lastTick = min(Int(ceil((layout.playheadTime + visibleHalfSpan) / tickInterval)), Int(ceil(duration / tickInterval)))
             ZStack(alignment: .topLeading) {
-                ForEach(firstTick...max(lastTick, firstTick), id: \.self) { tick in
-                    let tickTime = Double(tick) * tickInterval
-                    VStack(alignment: .center, spacing: 5) {
-                        Text(rulerLabel(tickTime))
+                Canvas { context, size in
+                    guard firstTick <= lastTick else { return }
+                    for tick in firstTick...lastTick {
+                        let tickTime = Double(tick) * tickInterval
+                        let x = layout.x(forSeconds: tickTime)
+                        let label = Text(rulerLabel(tickTime))
                             .font(.system(size: 7, weight: .medium, design: .monospaced))
-                            .foregroundStyle(AetherTheme.secondaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 8)
-                    }
-                    .frame(width: 30, alignment: .center)
-                    .offset(x: layout.centeredX(forSeconds: tickTime, itemWidth: 30))
+                            .foregroundColor(AetherTheme.secondaryText)
+                        context.draw(label, at: CGPoint(x: x, y: 8), anchor: .center)
+                        var majorTick = Path()
+                        majorTick.move(to: CGPoint(x: x, y: 20))
+                        majorTick.addLine(to: CGPoint(x: x, y: 29))
+                        context.stroke(majorTick, with: .color(AetherTheme.separator), lineWidth: 1)
 
-                    if layout.pointsPerSecond >= 12 {
-                        ForEach(1..<6, id: \.self) { subdivision in
-                            Rectangle()
-                                .fill(AetherTheme.separator.opacity(0.65))
-                                .frame(width: 1, height: 4)
-                                .offset(x: layout.x(forSeconds: tickTime + Double(subdivision) / 6))
+                        if layout.pointsPerSecond >= 12 && tickInterval <= 5 {
+                            for subdivision in 1..<6 {
+                                let subX = layout.x(forSeconds: tickTime + Double(subdivision) / 6)
+                                var minorTick = Path()
+                                minorTick.move(to: CGPoint(x: subX, y: 25))
+                                minorTick.addLine(to: CGPoint(x: subX, y: 29))
+                                context.stroke(minorTick, with: .color(AetherTheme.separator.opacity(0.65)), lineWidth: 1)
+                            }
                         }
                     }
                 }
+                .frame(width: layout.laneWidth, height: 35)
 
                 ForEach(markers) { marker in
                     let markerColor: Color = marker.color == "Orange" ? .orange : AetherTheme.accent
@@ -278,17 +282,25 @@ struct TimelinePanel: View {
     }
 
     private func cacheStatusStrip(layout: TimelineCoordinateSpace) -> some View {
-        HStack(spacing: 0) {
+        let memoryFrames = cacheRanges.filter { $0.level == .memory }
+            .reduce(0) { $0 + max($1.endFrame - $1.startFrame, 0) }
+        let diskFrames = cacheRanges.filter { $0.level == .disk }
+            .reduce(0) { $0 + max($1.endFrame - $1.startFrame, 0) }
+        return HStack(spacing: 0) {
             HStack(spacing: 3) {
-                Text("CACHE").font(.system(size: 6, weight: .bold, design: .monospaced)).tracking(0.5)
-                Text("RAM").font(.system(size: 5, weight: .bold, design: .monospaced))
                 Circle().fill(Color.green).frame(width: 4, height: 4)
-                Text("DISK").font(.system(size: 5, weight: .bold, design: .monospaced))
+                Text("M\(memoryFrames)")
+                    .font(.system(size: 5.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.green)
                 Circle().fill(Color.blue).frame(width: 4, height: 4)
+                Text("D\(diskFrames)")
+                    .font(.system(size: 5.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.blue)
             }
-            .foregroundStyle(AetherTheme.secondaryText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .frame(width: labelWidth, alignment: .leading)
-            .padding(.leading, 12)
+            .padding(.leading, 8)
 
             Canvas { context, size in
                 let width = max(size.width, 1)
@@ -309,7 +321,7 @@ struct TimelinePanel: View {
         }
         .frame(height: 12)
         .background(AetherTheme.background)
-        .accessibilityLabel("Preview cache status. Green is memory cached, blue is disk cached.")
+        .accessibilityLabel("Preview cache coverage: \(memoryFrames) frames in memory, \(diskFrames) frames on disk. Green is memory, blue is disk.")
     }
 
     private func trackRow(
@@ -650,10 +662,12 @@ struct TimelinePanel: View {
     }
 
     private func rulerTickInterval(for pointsPerSecond: CGFloat) -> Double {
-        if pointsPerSecond >= 12 { return 1 }
-        if pointsPerSecond >= 6 { return 5 }
-        if pointsPerSecond >= 3 { return 10 }
-        if pointsPerSecond >= 1.5 { return 30 }
+        if pointsPerSecond >= 42 { return 1 }
+        if pointsPerSecond >= 21 { return 2 }
+        if pointsPerSecond >= 8.4 { return 5 }
+        if pointsPerSecond >= 4.2 { return 10 }
+        if pointsPerSecond >= 2.8 { return 15 }
+        if pointsPerSecond >= 1.4 { return 30 }
         return 60
     }
 
