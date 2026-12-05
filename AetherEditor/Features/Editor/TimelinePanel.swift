@@ -172,13 +172,10 @@ struct TimelinePanel: View {
 
     private func ruler(layout: TimelineCoordinateSpace, duration: Double) -> some View {
         HStack(spacing: 0) {
-            HStack(spacing: 7) {
-                Image(systemName: "square.stack.3d.up").font(.system(size: 10, weight: .semibold))
-                Text("LAYERS").font(.system(size: 8, weight: .bold)).tracking(1)
-            }
-            .foregroundStyle(AetherTheme.secondaryText)
-            .frame(width: labelWidth, alignment: .leading)
-            .padding(.leading, 12)
+            Image(systemName: "square.stack.3d.up")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AetherTheme.secondaryText)
+                .frame(width: labelWidth, alignment: .center)
 
             let tickInterval = rulerTickInterval(for: layout.pointsPerSecond)
             let visibleHalfSpan = Double(layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
