@@ -995,6 +995,72 @@ enum TimelineEngine {
               abs(nearest - frame) <= threshold else { return max(frame, 0) }
         return max(nearest, 0)
     }
+    static func hasEmptyGaps(in clips: [TimelineClip]) -> Bool {
+        let ordered = clips.sorted {
+            if $0.startFrame == $1.startFrame { return $0.id.uuidString < $1.id.uuidString }
+            return $0.startFrame < $1.startFrame
+        }
+        guard ordered.count > 1 else { return false }
+        return zip(ordered, ordered.dropFirst()).contains { pair in
+            pair.1.startFrame > pair.0.endFrame
+        }
+    }
+
+    static func removeEmptyGaps(from clips: [TimelineClip]) -> [TimelineClip] {
+        var ordered = clips.sorted {
+            if $0.startFrame == $1.startFrame { return $0.id.uuidString < $1.id.uuidString }
+            return $0.startFrame < $1.startFrame
+        }
+        guard ordered.count > 1 else { return ordered }
+
+        var cursor = ordered[0].endFrame
+        for index in 1..<ordered.count {
+            if ordered[index].startFrame > cursor {
+                ordered[index].startFrame = cursor
+            }
+            cursor = max(cursor, ordered[index].endFrame)
+        }
+        return ordered
+    }
+
+    static func addTransformKeyframes(
+        to layer: TimelineLayer,
+        at frame: Int,
+        interpolation: TimelineInterpolation = .easeInOut
+    ) -> TimelineLayer {
+        var updated = layer
+        let transform = layer.transform
+        updated.keyframes = TimelineGraphEngine.addKeyframe(
+            updated.keyframes,
+            property: "position",
+            frame: frame,
+            values: [transform.positionX, transform.positionY],
+            interpolation: interpolation
+        )
+        updated.keyframes = TimelineGraphEngine.addKeyframe(
+            updated.keyframes,
+            property: "scale",
+            frame: frame,
+            values: [transform.scaleX, transform.scaleY],
+            interpolation: interpolation
+        )
+        updated.keyframes = TimelineGraphEngine.addKeyframe(
+            updated.keyframes,
+            property: "rotation",
+            frame: frame,
+            values: [transform.rotation],
+            interpolation: interpolation
+        )
+        updated.keyframes = TimelineGraphEngine.addKeyframe(
+            updated.keyframes,
+            property: "opacity",
+            frame: frame,
+            values: [transform.opacity],
+            interpolation: interpolation
+        )
+        return updated
+    }
+
 }
 
 enum TimelineGraphEngine {

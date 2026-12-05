@@ -700,6 +700,49 @@ final class TimelineEngineTests: XCTestCase {
         XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == groupID })?.source, .group)
     }
 
+
+    func testRemoveEmptyGapsCompactsOnlyPositiveGapsAndPreservesSourceTiming() {
+        let first = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 0, sourceStartFrame: 7, durationFrames: 10)
+        let second = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 25, sourceStartFrame: 40, durationFrames: 5)
+        let third = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 40, sourceStartFrame: 90, durationFrames: 10)
+
+        XCTAssertTrue(TimelineEngine.hasEmptyGaps(in: [first, second, third]))
+        let compacted = TimelineEngine.removeEmptyGaps(from: [third, first, second])
+
+        XCTAssertEqual(compacted.map(\.startFrame), [0, 10, 15])
+        XCTAssertEqual(compacted.map(\.durationFrames), [10, 5, 10])
+        XCTAssertEqual(compacted.map(\.sourceStartFrame), [7, 40, 90])
+        XCTAssertFalse(TimelineEngine.hasEmptyGaps(in: compacted))
+    }
+
+    func testRemoveEmptyGapsPreservesExistingOverlaps() {
+        let first = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 0, durationFrames: 10)
+        let overlapping = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 8, durationFrames: 5)
+        let later = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 30, durationFrames: 5)
+
+        let compacted = TimelineEngine.removeEmptyGaps(from: [first, overlapping, later])
+        XCTAssertEqual(compacted.map(\.startFrame), [0, 8, 13])
+    }
+
+    func testTransformKeyframeEngineUpdatesAllTransformPropertiesWithoutDuplicates() {
+        var layer = TimelineLayer(
+            name: "Animated",
+            trackIndex: 0,
+            source: .shape,
+            shape: TimelineShape(kind: .rectangle),
+            durationFrames: 90,
+            transform: TimelineTransform(positionX: 12, positionY: -5, scaleX: 120, scaleY: 80, rotation: 45, opacity: 65)
+        )
+        layer = TimelineEngine.addTransformKeyframes(to: layer, at: 24)
+        XCTAssertEqual(Set(layer.keyframes.map(\.property)), Set(["position", "scale", "rotation", "opacity"]))
+        XCTAssertEqual(layer.keyframes.count, 4)
+        XCTAssertEqual(layer.keyframes.first(where: { $0.property == "position" })?.values ?? [], [12, -5])
+
+        layer.transform.positionX = 30
+        layer = TimelineEngine.addTransformKeyframes(to: layer, at: 24)
+        XCTAssertEqual(layer.keyframes.count, 4)
+        XCTAssertEqual(layer.keyframes.first(where: { $0.property == "position" })?.values ?? [], [30, -5])
+    }
 }
 
 

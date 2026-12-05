@@ -56,6 +56,8 @@ struct TimelinePanel: View {
     @Binding var selectedAssetIDs: Set<UUID>
     @Binding var isSelectionMode: Bool
     var isSelectedLayerLocked: Bool = false
+    var clipSnappingEnabled: Bool = true
+    var magneticTimelineEnabled: Bool = true
     var showKeyframeTracks: Bool = false
     var markers: [TimelineMarker] = []
     var keyframes: [TimelineKeyframe] = []
@@ -534,8 +536,7 @@ struct TimelinePanel: View {
                                     return
                                 }
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
-                                let candidates = markers.map(\.frame) + self.clips.filter { $0.id != clip.id }.flatMap { [$0.startFrame, $0.endFrame] }
-                                let target = max(TimelineEngine.snappedFrame(max(origin + delta, 0), candidates: candidates, tolerance: max(fps / 8, 1)), 0)
+                                let target = snappedFrame(origin + delta, excluding: clip.id, frameRate: fps)
                                 onMoveClip(clip.id, target, true)
                                 draggingClipID = nil
                                 clipDragStartFrame = nil
@@ -627,24 +628,13 @@ struct TimelinePanel: View {
                     .onEnded { value in
                         guard !isSelectedLayerLocked else { return }
                         let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
-                        let candidates = markers.map(\.frame) + self.clips
-                            .filter { $0.id != clip.id }
-                            .flatMap { [$0.startFrame, $0.endFrame] }
                         let target: Int
                         switch edge {
                         case .leading:
-                            let proposed = TimelineEngine.snappedFrame(
-                                clip.startFrame + delta,
-                                candidates: candidates,
-                                tolerance: max(frameRate / 8, 1)
-                            )
+                            let proposed = snappedFrame(clip.startFrame + delta, excluding: clip.id, frameRate: frameRate)
                             target = min(max(proposed, 0), max(clip.endFrame - 1, 0))
                         case .trailing:
-                            let proposed = TimelineEngine.snappedFrame(
-                                clip.endFrame + delta,
-                                candidates: candidates,
-                                tolerance: max(frameRate / 8, 1)
-                            )
+                            let proposed = snappedFrame(clip.endFrame + delta, excluding: clip.id, frameRate: frameRate)
                             target = max(clip.startFrame + 1, proposed)
                         }
                         onTrimClip(clip.id, edge, target)
@@ -654,6 +644,27 @@ struct TimelinePanel: View {
                     }
             )
             .accessibilityLabel(edge == .leading ? "Trim clip start" : "Trim clip end")
+    }
+
+    private func snappedFrame(_ proposedFrame: Int, excluding clipID: UUID, frameRate: Int) -> Int {
+        var candidates: [Int] = []
+        if clipSnappingEnabled {
+            candidates += clips
+                .filter { $0.id != clipID }
+                .flatMap { [$0.startFrame, $0.endFrame] }
+        }
+        if magneticTimelineEnabled {
+            candidates += markers.map(\.frame)
+            candidates.append(TimelineTimebase.frame(for: currentTime, frameRate: frameRate))
+        }
+        return max(
+            TimelineEngine.snappedFrame(
+                proposedFrame,
+                candidates: candidates,
+                tolerance: max(frameRate / 8, 1)
+            ),
+            0
+        )
     }
 
     private func selectLayer(_ id: UUID) {

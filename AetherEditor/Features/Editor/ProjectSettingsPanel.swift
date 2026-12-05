@@ -3,12 +3,16 @@ import SwiftUI
 private enum ProjectSettingsTab: String, CaseIterable, Identifiable {
     case format = "Format"
     case preview = "Preview"
+    case editing = "Editing"
+    case mediaImport = "Import"
 
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .format: return "rectangle.expand"
         case .preview: return "eye"
+        case .editing: return "slider.horizontal.3"
+        case .mediaImport: return "square.and.arrow.down"
         }
     }
 }
@@ -64,6 +68,8 @@ struct ProjectSettingsPanel: View {
                     switch selectedTab {
                     case .format: formatContent
                     case .preview: previewContent
+                    case .editing: editingContent
+                    case .mediaImport: importContent
                     }
                 }
                 .padding(18)
@@ -180,7 +186,83 @@ struct ProjectSettingsPanel: View {
             .padding(10)
             .background(AetherTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
             settingsToggle("Lock Composition Scale", detail: "Disable pinch zoom and double-tap reset in the composition viewer.", value: $project.previewSettings.lockCompositionScale)
-            settingsToggle("Use 540p Video Proxies", detail: "Generate disk-backed proxies for 1080p and high-bitrate clips. Preview uses proxies; export always uses original media.", value: $project.previewSettings.useVideoProxies)
+        }
+    }
+
+    private var editingContent: some View {
+        VStack(alignment: .leading, spacing: 17) {
+            sectionTitle("TIMELINE BEHAVIOR")
+            settingsToggle(
+                "Clip Snapping",
+                detail: "Snap moved and trimmed clip edges to neighboring clip boundaries.",
+                value: $project.editingSettings.clipSnapping
+            )
+            settingsToggle(
+                "Magnetic Timeline",
+                detail: "Snap clips and trim edges to the playhead and timeline markers.",
+                value: $project.editingSettings.magneticTimeline
+            )
+
+            sectionTitle("KEYFRAMES")
+            settingsToggle(
+                "Keyframe All Layers",
+                detail: "Add transform keyframes to every unlocked layer when you add a keyframe.",
+                value: $project.editingSettings.keyframeAllLayers
+            )
+
+            sectionTitle("TIMELINE TOOLS")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Remove Empty Gaps")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("Close empty spaces between clips on each layer without changing source in-points, clip durations or overlaps.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AetherTheme.secondaryText)
+                Button(action: removeEmptyGaps) {
+                    Label("Remove Empty Gaps", systemImage: "arrow.left.and.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(AetherTheme.primaryText)
+                .disabled(!hasEmptyGaps)
+                .opacity(hasEmptyGaps ? 1 : 0.45)
+            }
+        }
+    }
+
+    private var importContent: some View {
+        VStack(alignment: .leading, spacing: 17) {
+            sectionTitle("VIDEO PROXY GENERATION")
+            settingsToggle(
+                "Use 540p Video Proxies",
+                detail: "Generate disk-backed proxies for 1080p and high-bitrate clips. Proxies are preview-only; final renders always use original media.",
+                value: $project.previewSettings.useVideoProxies
+            )
+            Text("Proxy generation is limited to high-resolution or high-bitrate video. Images, audio and smaller clips remain on their original media.")
+                .font(.system(size: 10))
+                .foregroundStyle(AetherTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var hasEmptyGaps: Bool {
+        project.compositions.contains { composition in
+            composition.layers.contains { TimelineEngine.hasEmptyGaps(in: $0.clips) }
+        }
+    }
+
+    private func removeEmptyGaps() {
+        for compositionIndex in project.compositions.indices {
+            var composition = project.compositions[compositionIndex]
+            for layerIndex in composition.layers.indices {
+                composition.layers[layerIndex].clips = TimelineEngine.removeEmptyGaps(
+                    from: composition.layers[layerIndex].clips
+                )
+            }
+            composition.revision += 1
+            project.compositions[compositionIndex] = composition
         }
     }
 

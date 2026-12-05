@@ -1296,6 +1296,8 @@ struct EditorWorkspaceView: View {
             selectedAssetIDs: $selectedAssetIDs,
             isSelectionMode: $isSelectionMode,
             isSelectedLayerLocked: layerLocked,
+            clipSnappingEnabled: project.editingSettings.clipSnapping,
+            magneticTimelineEnabled: project.editingSettings.magneticTimeline,
             showKeyframeTracks: showKeyframeTracks,
             markers: project.markers,
             keyframes: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.displayKeyframes ?? [],
@@ -2855,17 +2857,34 @@ struct EditorWorkspaceView: View {
 
     private func addCurrentKeyframe(interpolation: TimelineInterpolation = .easeInOut) {
         guard let layerID = selectedAssetID,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }) else { return }
-        let frame = TimelineTimebase.frame(for: currentTime, frameRate: project.frameRate)
-        var layer = project.compositions[compositionIndex].layers[layerIndex]
-        let transform = layer.transform
-        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "position", frame: frame, values: [transform.positionX, transform.positionY], interpolation: interpolation)
-        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "scale", frame: frame, values: [transform.scaleX, transform.scaleY], interpolation: interpolation)
-        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "rotation", frame: frame, values: [transform.rotation], interpolation: interpolation)
-        layer.keyframes = TimelineGraphEngine.addKeyframe(layer.keyframes, property: "opacity", frame: frame, values: [transform.opacity], interpolation: interpolation)
-        project.compositions[compositionIndex].layers[layerIndex] = layer
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: project.compositions[compositionIndex].id)
+              let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }) else { return }
+        var composition = project.compositions[compositionIndex]
+        let frame = TimelineTimebase.frame(for: currentTime, frameRate: composition.frameRate)
+        let targetLayerIDs: Set<UUID>
+        if project.editingSettings.keyframeAllLayers {
+            targetLayerIDs = Set(composition.layers.filter { !$0.isLocked }.map(\.id))
+        } else {
+            guard let selectedLayer = composition.layers.first(where: { $0.id == layerID }),
+                  !selectedLayer.isLocked else {
+                showNotice("Unlock the selected layer before adding keyframes.")
+                return
+            }
+            targetLayerIDs = [layerID]
+        }
+        guard !targetLayerIDs.isEmpty else {
+            showNotice("There are no unlocked layers to keyframe.")
+            return
+        }
+        for index in composition.layers.indices where targetLayerIDs.contains(composition.layers[index].id) {
+            composition.layers[index] = TimelineEngine.addTransformKeyframes(
+                to: composition.layers[index],
+                at: frame,
+                interpolation: interpolation
+            )
+        }
+        composition.revision += 1
+        project.compositions[compositionIndex] = composition
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: composition.id)
         store.save(project)
         showKeyframeTracks = true
         refreshCompositionPreview(idle: false)

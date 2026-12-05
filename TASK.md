@@ -633,3 +633,12 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Replace URL-backed ImageIO cache reads with detached Data-backed decoding so a normal missing cache frame does not emit an ImageIO file-open error.
 - [x] Make the timeline cache strip readable and show memory/disk frame counts plus whether the playhead is cached.
 - [ ] Verify cache coverage and indicator updates on-device during play, pause, scrub and cache invalidation.
+
+
+## Editing settings engines
+
+- [x] Add functional clip-boundary snapping and independent magnetic playhead/marker snapping controls.
+- [x] Add keyframe-all-unlocked-layers behavior using the active composition frame rate.
+- [x] Add a remove-empty-gaps engine that preserves source in-points, durations and existing overlaps.
+- [x] Add Editing and Import project-settings tabs; proxy controls now live under Import.
+- [ ] Verify these gestures and settings on iPhone and iPad hardware.
