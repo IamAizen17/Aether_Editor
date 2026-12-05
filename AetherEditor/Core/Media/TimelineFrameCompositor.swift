@@ -75,7 +75,15 @@ final class TimelineFrameCompositor {
         let cacheVariant = Self.cacheVariant(for: composition, project: project, renderScaleOverride: scale, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         let (retainedEndCandidate, retainedEndOverflow) = end.addingReportingOverflow(6)
         let retainedEnd = min(retainedEndOverflow ? Int.max : retainedEndCandidate, maximumFrame)
-        await cache.retainPrecompositionFrames(projectID: project.id, compositionID: composition.id, revision: composition.revision, keeping: max(start - 6, 0)...retainedEnd, cacheVariant: cacheVariant)
+        if !isRealTimePlayback {
+            await cache.retainPrecompositionFrames(
+                projectID: project.id,
+                compositionID: composition.id,
+                revision: composition.revision,
+                keeping: max(start - 6, 0)...retainedEnd,
+                cacheVariant: cacheVariant
+            )
+        }
         for layer in composition.layers where layer.source == .media {
             guard let mediaID = layer.sourceMediaID,
                   let asset = project.media.first(where: { $0.id == mediaID }),
@@ -104,22 +112,36 @@ final class TimelineFrameCompositor {
             let upperBound = max(sourceFrame, sourceEnd)
             let lowerWithMargin = max(lowerBound - 3, 0)
             let upperWithMargin = upperBound > Int.max - 3 ? Int.max : upperBound + 3
-            await cache.retainMediaFrames(
-                projectID: project.id,
-                mediaID: mediaID,
-                keeping: lowerWithMargin...upperWithMargin
-            )
+            if !isRealTimePlayback {
+                await cache.retainMediaFrames(
+                    projectID: project.id,
+                    mediaID: mediaID,
+                    keeping: lowerWithMargin...upperWithMargin
+                )
+            }
         }
 
         for frame in start..<end {
             guard !Task.isCancelled, requestCoordinator.isCurrent(requestID) else { return }
-            if await cache.precompositionFrame(
-                projectID: project.id,
-                compositionID: composition.id,
-                revision: composition.revision,
-                frame: frame,
-                cacheVariant: cacheVariant
-            ) != nil { continue }
+            let cachedFrame: UIImage?
+            if isRealTimePlayback {
+                cachedFrame = await cache.cachedPrecompositionFrame(
+                    projectID: project.id,
+                    compositionID: composition.id,
+                    revision: composition.revision,
+                    frame: frame,
+                    cacheVariant: cacheVariant
+                )
+            } else {
+                cachedFrame = await cache.precompositionFrame(
+                    projectID: project.id,
+                    compositionID: composition.id,
+                    revision: composition.revision,
+                    frame: frame,
+                    cacheVariant: cacheVariant
+                )
+            }
+            if cachedFrame != nil { continue }
             guard requestCoordinator.isCurrent(requestID) else { return }
 
             let renderStartedAt = ProcessInfo.processInfo.systemUptime
