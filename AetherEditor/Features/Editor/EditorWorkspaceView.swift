@@ -2606,7 +2606,8 @@ struct EditorWorkspaceView: View {
                 compositionID: compositionID,
                 revision: revision,
                 frameCount: frameCount,
-                cacheVariant: variant
+                cacheVariant: variant,
+                includeDisk: !playbackDriver.isPlaying
             )
             guard project.id == projectID,
                   activeComposition?.id == compositionID,
