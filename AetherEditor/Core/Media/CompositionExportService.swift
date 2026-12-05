@@ -58,9 +58,9 @@ enum CompositionExportError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidSettings:
-            return "The export dimensions, frame rate or bitrate are invalid."
+            return "The render dimensions, frame rate or bitrate are invalid."
         case .invalidOutputURL:
-            return "The export destination must be an MP4 file."
+            return "The render destination must be an MP4 file."
         case .writerSetupFailed(let reason):
             return "Could not initialize the video encoder: \(reason)"
         case .frameRenderFailed(let frame):
@@ -70,7 +70,7 @@ enum CompositionExportError: LocalizedError {
         case .writerAppendFailed(let reason):
             return "The video encoder rejected a frame: \(reason)"
         case .exportCancelled:
-            return "The export was cancelled."
+            return "The render was cancelled."
         }
     }
 }
