@@ -416,7 +416,7 @@ enum TimelineEffectKind: String, Codable, CaseIterable, Identifiable {
     var parameterDefinitions: [EffectParameterDefinition] {
         switch self {
         case .radialBlur: return [.init(key: "radius", title: "Amount", range: 0...100, step: 1, suffix: "")]
-        case .gaussianBlur: return [.init(key: "radius", title: "Blur Radius", range: 0...80, step: 0.5, suffix: " px")]
+        case .gaussianBlur: return [.init(key: "radius", title: "Blurriness", range: 0...80, step: 0.5, suffix: " px")]
         case .brightnessContrast:
             return [.init(key: "brightness", title: "Brightness", range: -1...1, step: 0.01, suffix: ""),
                     .init(key: "contrast", title: "Contrast", range: 0...3, step: 0.01, suffix: "")]

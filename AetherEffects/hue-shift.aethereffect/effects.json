@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "shaderContractVersion": 1,
+  "shaderContractVersion": 2,
   "id": "com.aether.builtin.hue-shift",
   "name": "Hue Shift",
-  "category": "Color & Light",
-  "version": "1.0.0",
+  "category": "Color Correction",
+  "version": "2.0.0",
   "description": "Rotates hue around the neutral RGB axis.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
@@ -19,5 +19,30 @@
       "step": 1,
       "unit": "°"
     }
-  ]
+  ],
+  "typedParameters": [
+    {
+      "key": "angle",
+      "title": "Angle",
+      "type": "angle",
+      "defaultValue": {
+        "type": "angle",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -180,
+      "maximum": 180,
+      "step": 1,
+      "unit": "°",
+      "animatable": true,
+      "group": "Basic"
+    }
+  ],
+  "rendering": {
+    "inputPadding": 0,
+    "outputExpansion": 0,
+    "temporalFrameOffsets": [],
+    "layerInputs": []
+  }
 }

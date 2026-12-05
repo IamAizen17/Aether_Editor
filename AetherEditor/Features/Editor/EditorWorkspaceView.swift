@@ -917,6 +917,7 @@ struct EditorWorkspaceView: View {
                     effects: layer.effects ?? [],
                     packageEffects: layer.packageEffects ?? [],
                     currentFrame: currentFrame,
+                    availableLayers: activeComposition?.layers ?? [],
                     onChange: updateSelectedLayerEffects,
                     onPackageChange: updateSelectedLayerPackageEffects
                 )

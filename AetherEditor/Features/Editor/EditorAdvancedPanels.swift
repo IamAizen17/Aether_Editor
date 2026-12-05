@@ -596,6 +596,7 @@ struct EffectsPanel: View {
     let effects: [TimelineEffect]
     let packageEffects: [TimelinePackageEffect]
     let currentFrame: Int
+    let availableLayers: [TimelineLayer]
     let onChange: ([TimelineEffect]) -> Void
     let onPackageChange: ([TimelinePackageEffect]) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -988,7 +989,7 @@ struct EffectsPanel: View {
                 }
                 Spacer()
                 Menu {
-                    Button { updatePackage(effect.id) { $0.parameters = [:] } } label: { Label("Reset Parameters", systemImage: "arrow.counterclockwise") }
+                    Button { updatePackage(effect.id) { $0.parameters = [:]; $0.typedParameters = nil } } label: { Label("Reset Parameters", systemImage: "arrow.counterclockwise") }
                     Button {
                         var duplicate = effect
                         duplicate.id = UUID()
@@ -1019,9 +1020,7 @@ struct EffectsPanel: View {
                         $0.manifest.id == effect.packageID && $0.manifest.version == effect.packageVersion
                     }) {
                         if package.manifest.shaderContractVersion == 2 {
-                            ForEach(package.manifest.typedParameters ?? []) { parameter in
-                                typedPackageParameterControl(parameter, effect: effect)
-                            }
+                            typedPackageParameterSections(package.manifest.typedParameters ?? [], effect: effect, package: package)
                             if (package.manifest.typedParameters ?? []).isEmpty {
                                 Text("This package has no adjustable parameters.")
                                     .font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
@@ -1081,15 +1080,34 @@ struct EffectsPanel: View {
     }
 
     @ViewBuilder
-    private func typedPackageParameterControl(_ parameter: EffectPackageTypedParameter, effect: TimelinePackageEffect) -> some View {
-        let current = effect.typedParameters?[parameter.key] ?? parameter.defaultValue
-        if let group = parameter.group, !group.isEmpty {
-            Text(group.uppercased())
-                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                .tracking(0.9)
-                .foregroundStyle(AetherTheme.accent)
-                .frame(maxWidth: .infinity, alignment: .leading)
+    private func typedPackageParameterSections(
+        _ parameters: [EffectPackageTypedParameter],
+        effect: TimelinePackageEffect,
+        package: CompiledEffectPackage
+    ) -> some View {
+        let groups = Dictionary(grouping: parameters, by: { ($0.group?.isEmpty == false ? $0.group! : "General") })
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(groups.keys.sorted(), id: \.self) { group in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(group.uppercased())
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .tracking(1)
+                        .foregroundStyle(AetherTheme.accent)
+                    ForEach(groups[group] ?? []) { parameter in
+                        typedPackageParameterControl(parameter, effect: effect, package: package)
+                    }
+                }
+            }
         }
+    }
+
+    @ViewBuilder
+    private func typedPackageParameterControl(
+        _ parameter: EffectPackageTypedParameter,
+        effect: TimelinePackageEffect,
+        package: CompiledEffectPackage
+    ) -> some View {
+        let current = effect.typedParameters?[parameter.key] ?? parameter.defaultValue
         switch parameter.type {
         case .group:
             Text(parameter.title.uppercased())
@@ -1098,10 +1116,23 @@ struct EffectsPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 5)
         case .button:
-            Label(parameter.title, systemImage: "bolt")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(AetherTheme.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                updatePackage(effect.id) { instance in
+                    var values = instance.typedParameters ?? [:]
+                    for item in package.manifest.typedParameters ?? [] where item.group == parameter.group {
+                        if let value = item.defaultValue { values[item.key] = value }
+                    }
+                    instance.typedParameters = values
+                }
+            } label: {
+                Label(parameter.title, systemImage: "arrow.counterclockwise")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AetherTheme.primaryText)
+                    .frame(maxWidth: .infinity)
+                    .padding(11)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
         case .float, .angle, .integer:
             let fallback = current?.components?.first ?? Double(current?.integer ?? 0)
             let lower = parameter.minimum ?? (fallback - 100)
@@ -1177,19 +1208,59 @@ struct EffectsPanel: View {
             .padding(10)
             .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
         case .path:
-            Text("\(parameter.title) · \(current?.points?.count ?? 0) points")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(AetherTheme.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+            let points = current?.points ?? []
+            VStack(alignment: .leading, spacing: 8) {
+                Text(parameter.title).font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                ForEach(points.indices, id: \.self) { index in
+                    HStack(spacing: 8) {
+                        Text("#\(index + 1)").font(.system(size: 9, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
+                        TextField("X", value: Binding(
+                            get: { points[index][0] },
+                            set: { value in var next = current?.points ?? points; next[index][0] = value; setTypedPackageParameter(effect.id, key: parameter.key, value: .path(next)) }
+                        ), format: .number.precision(.fractionLength(0...3)))
+                        .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                        TextField("Y", value: Binding(
+                            get: { points[index][1] },
+                            set: { value in var next = current?.points ?? points; next[index][1] = value; setTypedPackageParameter(effect.id, key: parameter.key, value: .path(next)) }
+                        ), format: .number.precision(.fractionLength(0...3)))
+                        .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                    }
+                }
+                HStack {
+                    Button("Add Point") {
+                        guard points.count < EffectShaderABIV2.maximumPathPoints else { return }
+                        var next = points
+                        next.append(next.last ?? [0, 0])
+                        setTypedPackageParameter(effect.id, key: parameter.key, value: .path(next))
+                    }
+                    .disabled(points.count >= EffectShaderABIV2.maximumPathPoints)
+                    Button("Remove Last") {
+                        guard !points.isEmpty else { return }
+                        var next = points
+                        next.removeLast()
+                        setTypedPackageParameter(effect.id, key: parameter.key, value: .path(next))
+                    }
+                    .disabled(points.isEmpty)
+                }
+                .font(.system(size: 9, weight: .semibold))
+                .tint(AetherTheme.accent)
+            }
+            .padding(12)
+            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
         case .layer:
-            TextField(parameter.title, text: Binding(
+            Picker(parameter.title, selection: Binding(
                 get: { current?.string ?? "" },
                 set: { setTypedPackageParameter(effect.id, key: parameter.key, value: .layer($0.isEmpty ? nil : $0)) }
-            ))
-            .textFieldStyle(.roundedBorder)
-            .font(.system(size: 10))
+            )) {
+                Text("None").tag("")
+                ForEach(availableLayers) { layer in
+                    Text(layer.name).tag(layer.id.uuidString)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(AetherTheme.accent)
+            .padding(10)
+            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
         }
     }
 
@@ -1396,42 +1467,55 @@ private struct EffectLibraryPanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(24)
                 } else {
-                    List {
-                        ForEach(filtered, id: \.manifest.id) { package in
-                            Button {
-                                onAdd(package)
-                                dismiss()
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "shippingbox.fill")
-                                        .font(.system(size: 17))
-                                        .foregroundStyle(AetherTheme.accent)
-                                        .frame(width: 38, height: 38)
-                                        .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(package.manifest.name)
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(AetherTheme.primaryText)
-                                        Text("\(package.manifest.category.uppercased()) · V\(package.manifest.version)")
-                                            .font(.system(size: 8, weight: .medium, design: .monospaced))
-                                            .foregroundStyle(AetherTheme.secondaryText)
-                                        if !package.manifest.description.isEmpty {
-                                            Text(package.manifest.description)
-                                                .font(.system(size: 9))
-                                                .foregroundStyle(AetherTheme.subtleText)
-                                                .lineLimit(2)
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
+                            ForEach(filtered, id: \.manifest.id) { package in
+                                Button {
+                                    onAdd(package)
+                                    dismiss()
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        HStack {
+                                            Image(systemName: categorySymbol(package.manifest.category))
+                                                .font(.system(size: 17, weight: .semibold))
+                                                .foregroundStyle(AetherTheme.accent)
+                                                .frame(width: 38, height: 38)
+                                                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 11))
+                                            Spacer()
+                                            Image(systemName: "plus.circle.fill")
+                                                .font(.system(size: 18))
+                                                .foregroundStyle(AetherTheme.accent)
                                         }
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(package.manifest.name)
+                                                .font(.system(size: 12, weight: .bold))
+                                                .foregroundStyle(AetherTheme.primaryText)
+                                                .lineLimit(2)
+                                            Text(package.manifest.category.uppercased())
+                                                .font(.system(size: 8, weight: .medium, design: .monospaced))
+                                                .foregroundStyle(AetherTheme.accent)
+                                            Text(package.manifest.description.isEmpty ? "GPU effect package" : package.manifest.description)
+                                                .font(.system(size: 9))
+                                                .foregroundStyle(AetherTheme.secondaryText)
+                                                .lineLimit(3)
+                                            Text("v\(package.manifest.version)")
+                                                .font(.system(size: 8, design: .monospaced))
+                                                .foregroundStyle(AetherTheme.subtleText)
+                                        }
+                                        Spacer(minLength: 0)
                                     }
-                                    Spacer()
-                                    Image(systemName: "plus.circle.fill")
-                                        .foregroundStyle(AetherTheme.accent)
+                                    .padding(12)
+                                    .frame(maxWidth: .infinity, minHeight: 154, alignment: .topLeading)
+                                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(AetherTheme.separator, lineWidth: 1))
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Add \(package.manifest.name)")
                             }
-                            .listRowBackground(AetherTheme.surface)
                         }
+                        .padding(14)
                     }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
+                    .scrollIndicators(.hidden)
                 }
             }
             .background(AetherTheme.background)
@@ -1441,6 +1525,25 @@ private struct EffectLibraryPanel: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private func categorySymbol(_ category: String) -> String {
+        switch category {
+        case "Blur & Sharpen": return "drop.halffull"
+        case "Channel": return "circle.lefthalf.filled"
+        case "Color Correction": return "slider.horizontal.3"
+        case "Distort": return "waveform.path"
+        case "Generate": return "sparkles.rectangle.stack"
+        case "Keying": return "person.crop.rectangle"
+        case "Matte": return "square.dashed"
+        case "Noise & Grain": return "circle.dotted"
+        case "Perspective": return "camera.aperture"
+        case "Simulation": return "water.waves"
+        case "Stylize": return "sparkles"
+        case "Time": return "clock"
+        case "Transition": return "arrow.left.arrow.right"
+        default: return "shippingbox"
+        }
     }
 
     private func categoryChip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
