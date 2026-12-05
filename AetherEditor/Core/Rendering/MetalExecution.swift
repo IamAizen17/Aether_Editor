@@ -100,10 +100,16 @@ final class MetalTexturePool {
     private let device: MTLDevice
     private let lock = NSLock()
     private let maximumPooledTextures: Int
-    private let maximumPooledBytes: Int
+    private var maximumPooledBytes: Int
     private var available: [Key: [MTLTexture]] = [:]
     private var pooledCount = 0
     private var pooledBytes = 0
+
+    var pooledByteCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return pooledBytes
+    }
 
     init(
         device: MTLDevice,
@@ -170,6 +176,24 @@ final class MetalTexturePool {
         available[key, default: []].append(texture)
         pooledCount += 1
         pooledBytes += byteCount
+    }
+
+    func updateMemoryBudget(maximumPooledBytes: Int) {
+        lock.lock()
+        self.maximumPooledBytes = max(maximumPooledBytes, 0)
+        while pooledBytes > self.maximumPooledBytes,
+              let key = available.keys.first,
+              var textures = available[key],
+              let texture = textures.popLast() {
+            pooledBytes -= estimatedByteCount(for: texture)
+            pooledCount -= 1
+            if textures.isEmpty {
+                available.removeValue(forKey: key)
+            } else {
+                available[key] = textures
+            }
+        }
+        lock.unlock()
     }
 
     func removeAll() {
