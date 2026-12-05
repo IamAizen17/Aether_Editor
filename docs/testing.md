@@ -16,7 +16,9 @@ The GitHub Actions Test Run workflow:
 - Quarantine of unreadable manifests without blocking valid projects.
 - Rejection of media paths that escape the project directory.
 - Media import validation, supported-file copying, duplicate fingerprints and project-relative asset paths.
-- Asynchronous precomposition cache reads/writes, output-variant isolation, nearest-frame lookup and preview/final Metal texture-format selection.
+- Asynchronous precomposition cache reads/writes, output-variant isolation, nearest-frame lookup, transient memory-only playback frames and preview/final Metal texture-format selection.
+- Composition playback-clock operation without a selected source player.
+- Timeline duration derived from composition/layer/clip ends, deterministic layer reordering with synchronized clip track indices, and frame-zero move clamping.
 - Composition timeline scheduling, nested precomposition, matte and package-effect runtime behavior.
 
 The latest successful full Simulator run executed 122 tests with zero failures on commit 22a4d76. It verified both external track-matte precomposition modes, nested audio scheduling, audio solo/hidden filtering, compositor rendering, Metal texture execution, cache variants, timeline cache-strip rendering and composition export. The current combined audit changes still require a fresh run. The eight earlier nested-audio failures were caused by a test fixture using a different UUID from its MediaAsset; that fixture was corrected. The current suite also covers preview content-mode selection and the shared center-locked timeline coordinate transform.
