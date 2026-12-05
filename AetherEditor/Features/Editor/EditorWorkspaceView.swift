@@ -89,6 +89,7 @@ struct EditorWorkspaceView: View {
     @StateObject private var frameCache = DecodedFrameCache()
     @StateObject private var previewCache = PreviewFrameCache()
     @StateObject private var exportService = CompositionExportService()
+    @StateObject private var renderQueueService = RenderQueueService()
     @State private var frameCompositor = TimelineFrameCompositor()
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
@@ -423,7 +424,8 @@ struct EditorWorkspaceView: View {
                     project: project,
                     composition: composition,
                     repository: repository,
-                    service: exportService
+                    service: exportService,
+                    queueService: renderQueueService
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
