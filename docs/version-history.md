@@ -1,3 +1,12 @@
+## 2026-12-05: Proactive memory management and export coordination
+- Added a shared Dispatch memory-pressure monitor for warning and critical events, with process-available-memory budgets, device-tier fallback values and foreground recovery.
+- Added adjustable preview-frame, decoded-frame and Metal texture-pool budgets with explicit LRU trimming and cache occupancy accounting.
+- Preserved the existing full memory-warning teardown and added a lighter warning path that reduces preview quality without clearing all resources.
+- Added Settings cache occupancy diagnostics plus separate preview-memory and all-cache purge actions.
+- Coordinated live editor and export cache budgets; export resources are also registered with the shared pressure monitor and restored on every exit path.
+- Fixed Metal texture-pool acquire accounting and made full preview-cache purge wait for cancelled disk writes.
+- Added regression coverage for memory budgets, cache trimming, Metal pool reuse and export lease restoration. Final Simulator verification is pending.
+
 # Version history
 
 ## 2026-12-05: Timeline interaction and render workflow
