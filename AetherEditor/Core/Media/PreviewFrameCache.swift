@@ -551,10 +551,7 @@ final class PreviewFrameCache: ObservableObject {
         cancelPrefetch()
         for entry in diskWriteTasks.values { entry.task.cancel() }
         diskWriteTasks.removeAll()
-        memory.removeAllObjects()
-        mediaFrameKeys.removeAll()
-        precompositionFrameKeys.removeAll()
-        precompositionFrameIndex.removeAll()
+        clearMemory()
         cachedFrameCount = 0
         guard let root = try? fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Aether/TimelineFrames", isDirectory: true) else { return }
