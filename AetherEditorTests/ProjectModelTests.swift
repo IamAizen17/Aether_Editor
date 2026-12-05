@@ -1394,7 +1394,8 @@ final class PreviewFrameCacheVariantTests: XCTestCase {
             compositionID: compositionID,
             revision: 3,
             frameCount: 20,
-            cacheVariant: "playback-memory"
+            cacheVariant: "playback-memory",
+            includeDisk: false
         )
         XCTAssertTrue(coverage.contains { $0.level == .memory && $0.startFrame == 12 && $0.endFrame == 13 })
         cache.close(projectID: projectID)
