@@ -70,18 +70,19 @@ struct TimelinePanel: View {
         let visual = media.filter { $0.kind != .audio }
         let audio = media.filter { $0.kind == .audio }
         let trackByMediaID = Dictionary(grouping: clips, by: \.mediaID).mapValues { group in
-            group.map(\.trackIndex).min() ?? Int.max
+            group.map(\.trackIndex).max() ?? Int.min
         }
-        let primary = visual.min {
-            (trackByMediaID[$0.id] ?? Int.max) < (trackByMediaID[$1.id] ?? Int.max)
-        }
-        let remaining = visual.filter { $0.id != primary?.id }.sorted {
-            (trackByMediaID[$0.id] ?? Int.max) > (trackByMediaID[$1.id] ?? Int.max)
+        let orderedVisual = visual.sorted {
+            let left = trackByMediaID[$0.id] ?? Int.min
+            let right = trackByMediaID[$1.id] ?? Int.min
+            return left == right ? $0.id.uuidString < $1.id.uuidString : left > right
         }
         let orderedAudio = audio.sorted {
-            (trackByMediaID[$0.id] ?? Int.max) > (trackByMediaID[$1.id] ?? Int.max)
+            let left = trackByMediaID[$0.id] ?? Int.min
+            let right = trackByMediaID[$1.id] ?? Int.min
+            return left == right ? $0.id.uuidString < $1.id.uuidString : left > right
         }
-        return ([primary].compactMap { $0 } + remaining + orderedAudio)
+        return orderedVisual + orderedAudio
     }
 
     var body: some View {
