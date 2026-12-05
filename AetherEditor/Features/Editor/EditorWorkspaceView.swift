@@ -1493,7 +1493,7 @@ struct EditorWorkspaceView: View {
                         .frame(width: 40, height: 40)
                         .background(AetherTheme.accent, in: Circle())
                 }
-                .disabled(player == nil)
+                .disabled(activeComposition == nil)
                 .accessibilityLabel(isPlaying ? "Pause" : "Play")
                 .onLongPressGesture(minimumDuration: 0.45) {
                     loopEnabled.toggle()
