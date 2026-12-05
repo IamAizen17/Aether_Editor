@@ -1299,9 +1299,10 @@ struct EditorWorkspaceView: View {
                 } else {
                     // A cache miss is a foreground render request, not permission to
                     // leave the playhead displaying an arbitrarily old frame.
-                    compositionPrefetchTask?.cancel()
-                    compositionPrefetchTask = nil
-                    pendingCompositionPrefetchFrame = nil
+                    if compositionPrefetchTask != nil {
+                        compositionPrefetchTask?.cancel()
+                        pendingCompositionPrefetchFrame = frameToLoad
+                    }
                     frameCompositor.cancelActiveRender()
                     if let rendered = await frameCompositor.render(
                         composition: snapshot,
@@ -1352,6 +1353,8 @@ struct EditorWorkspaceView: View {
             activeCompositionPreviewLoadTask = nil
             if pendingActiveCompositionPreviewFrame != nil {
                 scheduleActiveCompositionPreviewFrameLoad()
+            } else if playbackDriver.isPlaying {
+                schedulePrecompositionPrefetch(idle: false)
             }
         }
     }
