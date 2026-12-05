@@ -463,7 +463,7 @@ final class MediaImporterTests: XCTestCase {
         try data.write(to: source)
         try data.write(to: existing)
         let asset = MediaAsset(originalName: "existing.png", relativePath: "Media/existing.png", kind: .image)
-        let match = await MediaImporter().duplicateMatch(for: source, in: [asset], projectID: projectID, repository: repository, progress: { _ in })
+        let match = try await MediaImporter().duplicateMatch(for: source, in: [asset], projectID: projectID, repository: repository, progress: { _ in })
         XCTAssertEqual(match?.id, asset.id)
     }
 }
