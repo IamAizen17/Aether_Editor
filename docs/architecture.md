@@ -79,7 +79,7 @@ Timeline clips map composition frames through destination start, source start an
 
 
 ## Playback prefetch window
-During playback, the workspace schedules a bounded six-frame preview window at a cadence derived from the active composition frame rate. The compositor decodes and caches frames sequentially under one cancellable render request. Nested composition prefetch maps parent-local frames into each child frame rate and maps child frames back into ancestor frame rates; seeks and project changes cancel obsolete prefetch work. This is a cache-backed preview path, not a guarantee of real-time frame delivery. Physical-device profiling is still required.
+During playback, the workspace keeps a bounded look-ahead window sized to the memory cache budget (12 frames on devices with 4 GB RAM or less, up to 26 on higher-memory devices). It schedules the active composition independently of the idle-cache preference, and uses memory-only entries for transient playback frames. The preview checks memory for the exact playhead frame on every display-link update; a miss preempts lower-priority prefetch and requests that exact frame, then resumes look-ahead work. Nested composition prefetch maps parent-local frames into child frame rates and maps child frames back into ancestor frame rates. Seeking and project changes invalidate obsolete work. This prioritizes frame correctness and bounded latency, but does not guarantee sustained 60 fps; physical-device profiling is still required.
 
 
 ## Layer visibility, solo and opacity
