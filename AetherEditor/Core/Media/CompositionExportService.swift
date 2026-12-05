@@ -115,6 +115,10 @@ final class CompositionExportService: ObservableObject {
     @Published private(set) var isExporting = false
     @Published private(set) var progress: Double = 0
 
+    init() {
+        compositor.updateMemoryBudget(metalPoolBytes: 16 * 1_024 * 1_024)
+    }
+
     func cancel() {
         cancellationRequested = true
         activeWriter?.cancelWriting()
@@ -151,11 +155,15 @@ final class CompositionExportService: ObservableObject {
             throw CompositionExportError.invalidSettings
         }
 
+        let memoryMonitor = MemoryPressureMonitor.shared
+        let memoryRegistrationIDs = memoryMonitor.prepareForExport()
         isExporting = true
         cancellationRequested = false
         let exportCache = PreviewFrameCache()
+        exportCache.updateMemoryBudget(bytes: 8 * 1_024 * 1_024)
         progress = 0
         defer {
+            memoryMonitor.restoreAfterExport(memoryRegistrationIDs)
             isExporting = false
             activeWriter = nil
             activeAudioExportSession = nil
