@@ -1378,7 +1378,9 @@ struct EditorWorkspaceView: View {
             } while !Task.isCancelled
 
             activeCompositionPreviewLoadTask = nil
-            refreshTimelineCacheCoverage()
+            if !playbackDriver.isPlaying {
+                refreshTimelineCacheCoverage()
+            }
             if pendingActiveCompositionPreviewFrame != nil {
                 scheduleActiveCompositionPreviewFrameLoad()
             }
