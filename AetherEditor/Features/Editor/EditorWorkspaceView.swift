@@ -1004,10 +1004,9 @@ struct EditorWorkspaceView: View {
     }
 
     private var moreToolsSheet: some View {
-        MoreEditorToolsPanel { title in
+        MoreEditorToolsPanel { _ in
             showingMore = false
-            if title == "Vector Drawing" { showingVectorDrawing = true }
-            else { showNotice("\(title) will be enabled as its editor engine is implemented.") }
+            showingVectorDrawing = true
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
