@@ -2462,6 +2462,8 @@ final class TimelineInteractionRegressionTests: XCTestCase {
         XCTAssertEqual(leftLayer.clips.first?.durationFrames, 40)
         XCTAssertEqual(rightLayer.trackIndex, source.trackIndex + 1)
         XCTAssertEqual(rightLayer.clips.count, 1)
+        XCTAssertEqual(rightLayer.sourceMediaID, splitLayerID)
+        XCTAssertEqual(rightLayer.clips.first?.mediaID, splitLayerID)
         XCTAssertEqual(rightLayer.clips.first?.startFrame, 50)
         XCTAssertEqual(rightLayer.clips.first?.sourceStartFrame, 45)
         XCTAssertEqual(rightLayer.clips.first?.durationFrames, 60)
