@@ -714,7 +714,10 @@ extension ProjectModelTests {
         XCTAssertEqual(glow.manifest.shaderContractVersion, 2)
         XCTAssertEqual(glow.manifest.typedParameters?.map(\.key), [
             "threshold", "radius", "intensity", "glowBasedOn", "compositeOriginal",
-            "glowDimensions", "glowColors", "colorA", "colorB"
+            "glowOperation", "glowDimensions", "glowColors", "colorA", "colorB"
+        ])
+        XCTAssertEqual(glow.manifest.typedParameters?.first(where: { $0.key == "glowOperation" })?.options?.map(\.id), [
+            "add", "screen", "colorDodge", "lighten", "multiply", "overlay", "softLight", "hardLight"
         ])
         let radial = try XCTUnwrap(packages.first { $0.manifest.id == "com.aether.builtin.radial-blur" })
         XCTAssertEqual(radial.manifest.typedParameters?.map(\.key), ["radius", "center", "type", "antialiasing"])

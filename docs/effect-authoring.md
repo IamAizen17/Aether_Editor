@@ -283,3 +283,8 @@ The shipped effects follow the public names and property conventions documented 
 The official [Glow reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html) lists Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Operation, Glow Colors, Color Looping, Color Loops, Color Phase, A & B Midpoint, Color A, Color B and Glow Dimensions. The current package implements only a subset. Missing controls and render behavior must remain tracked as incomplete rather than being represented as full Glow parity.
 
 The [Hue/Saturation reference](https://helpx.adobe.com/archive/en/after-effects/cc/2015/after_effects_reference.pdf) documents Channel Control, Channel Range, Master Hue, Master Saturation, Master Lightness and Colorize controls. The current implementation has the Master and Colorize groups but not per-color channel ranges; full parity remains incomplete.
+
+
+The Glow package now includes a native Glow Operation menu for Add, Screen, Color Dodge, Lighten, Multiply, Overlay, Soft Light and Hard Light. The shader implements these blend modes when Composite Original is On Top. Behind composites the glow behind the source, and None emits the glow-only result. This is a supported subset of Adobe's broader Glow Operation choices; Silhouette Alpha, arbitrary maps, full Color Looping, Color Loops, Color Phase and A & B Midpoint are not implemented yet.
+
+Glow Radius maps to the spatial sample radius in pixels. The current fixed 5×5 kernel samples at offsets spanning approximately the requested radius; larger radii remain a performance/quality trade-off and should be replaced with a separable or multi-pass blur before production-grade large-radius parity.

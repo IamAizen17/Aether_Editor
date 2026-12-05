@@ -32,13 +32,14 @@ kernel void aether_main(
     const float intensity = clamp(parameters->records[2].value.x, 0.0, 3.0);
     const uint basedOn = uint(max(parameters->records[3].value.x, 0.0) + 0.5);
     const uint composite = uint(max(parameters->records[4].value.x, 0.0) + 0.5);
-    const uint dimensions = uint(max(parameters->records[5].value.x, 0.0) + 0.5);
-    const uint colors = uint(max(parameters->records[6].value.x, 0.0) + 0.5);
-    const float3 colorA = parameters->records[7].value.rgb;
-    const float3 colorB = parameters->records[8].value.rgb;
+    const uint operation = uint(max(parameters->records[5].value.x, 0.0) + 0.5);
+    const uint dimensions = uint(max(parameters->records[6].value.x, 0.0) + 0.5);
+    const uint colors = uint(max(parameters->records[7].value.x, 0.0) + 0.5);
+    const float3 colorA = parameters->records[8].value.rgb;
+    const float3 colorB = parameters->records[9].value.rgb;
     const float4 source = float4(inputTexture.read(position));
     constexpr float weights[5] = {1.0, 4.0, 6.0, 4.0, 1.0};
-    const int sampleRadius = max(int(round(radius * 0.1)), 0);
+    const int sampleRadius = max(int(round(radius * 0.5)), 0);
     float3 bloom = float3(0.0);
     float bloomAlpha = 0.0;
     float weightTotal = 0.0;
@@ -68,18 +69,54 @@ kernel void aether_main(
     bloom /= max(weightTotal, 1.0);
     bloomAlpha = clamp((bloomAlpha / max(weightTotal, 1.0)) * intensity, 0.0, 1.0);
     const float3 glowRGB = max(bloom * intensity, float3(0.0));
-    float4 outputColor = source;
+    const float sourceAlpha = clamp(source.a, 0.0, 1.0);
+    const float glowAlpha = clamp(bloomAlpha, 0.0, 1.0);
+    const float3 sourceStraight = sourceAlpha > 0.00001 ? source.rgb / sourceAlpha : float3(0.0);
+    float3 blendedGlow;
+    switch (operation) {
+        case 1: blendedGlow = 1.0 - (1.0 - sourceStraight) * (1.0 - glowRGB); break;
+        case 2: blendedGlow = sourceStraight / max(1.0 - glowRGB, float3(0.0001)); break;
+        case 3: blendedGlow = max(sourceStraight, glowRGB); break;
+        case 4: blendedGlow = sourceStraight * glowRGB; break;
+        case 5: blendedGlow = mix(
+            2.0 * sourceStraight * glowRGB,
+            1.0 - 2.0 * (1.0 - sourceStraight) * (1.0 - glowRGB),
+            step(float3(0.5), sourceStraight)
+        ); break;
+        case 6: {
+            const float3 curve = select(
+                ((16.0 * sourceStraight - 12.0) * sourceStraight + 4.0) * sourceStraight,
+                sqrt(max(sourceStraight, float3(0.0))),
+                sourceStraight > 0.25
+            );
+            blendedGlow = sourceStraight + (2.0 * glowRGB - 1.0) * (curve - sourceStraight);
+            break;
+        }
+        case 7: blendedGlow = mix(
+            2.0 * sourceStraight * glowRGB,
+            1.0 - 2.0 * (1.0 - sourceStraight) * (1.0 - glowRGB),
+            step(float3(0.5), glowRGB)
+        ); break;
+        default: blendedGlow = sourceStraight + glowRGB;
+    }
 
+    float4 outputColor;
     if (composite == 2) {
-        outputColor = float4(glowRGB * bloomAlpha, bloomAlpha);
-    } else if (composite == 1) {
-        const float outAlpha = source.a + bloomAlpha * (1.0 - source.a);
-        const float3 outRGB = source.rgb + glowRGB * bloomAlpha * (1.0 - source.a);
-        outputColor = float4(outRGB, outAlpha);
+        outputColor = float4(glowRGB * glowAlpha, glowAlpha);
     } else {
-        const float outAlpha = source.a + bloomAlpha * (1.0 - source.a);
-        const float3 outRGB = source.rgb + glowRGB * bloomAlpha;
-        outputColor = float4(outRGB, outAlpha);
+        const float outAlpha = sourceAlpha + glowAlpha * (1.0 - sourceAlpha);
+        if (composite == 1) {
+            outputColor = float4(
+                source.rgb + glowRGB * glowAlpha * (1.0 - sourceAlpha),
+                outAlpha
+            );
+        } else {
+            const float3 outPremultiplied =
+                source.rgb * (1.0 - glowAlpha)
+                + glowRGB * glowAlpha * (1.0 - sourceAlpha)
+                + blendedGlow * sourceAlpha * glowAlpha;
+            outputColor = float4(outPremultiplied, outAlpha);
+        }
     }
 
     outputTexture.write(half4(half3(max(outputColor.rgb, float3(0.0))), half(clamp(outputColor.a, 0.0, 1.0))), position);

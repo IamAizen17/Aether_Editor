@@ -130,6 +130,52 @@
       ]
     },
     {
+      "key": "glowOperation",
+      "title": "Glow Operation",
+      "type": "enumeration",
+      "defaultValue": {
+        "type": "enumeration",
+        "string": "add"
+      },
+      "animatable": false,
+      "interpolation": "hold",
+      "group": "Composite",
+      "options": [
+        {
+          "id": "add",
+          "title": "Add"
+        },
+        {
+          "id": "screen",
+          "title": "Screen"
+        },
+        {
+          "id": "colorDodge",
+          "title": "Color Dodge"
+        },
+        {
+          "id": "lighten",
+          "title": "Lighten"
+        },
+        {
+          "id": "multiply",
+          "title": "Multiply"
+        },
+        {
+          "id": "overlay",
+          "title": "Overlay"
+        },
+        {
+          "id": "softLight",
+          "title": "Soft Light"
+        },
+        {
+          "id": "hardLight",
+          "title": "Hard Light"
+        }
+      ]
+    },
+    {
       "key": "glowDimensions",
       "title": "Glow Dimensions",
       "type": "enumeration",

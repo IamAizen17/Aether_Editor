@@ -463,3 +463,6 @@ User-requested acceptance criteria, in priority order:
 - [x] Preserve legacy Glow Threshold values when migrating the normalized 0–1 scale to the native 0–100 percentage control.
 - [x] Add Low, Medium and High antialiasing choices to Radial Blur; document that this is an Aether quality extension beyond Adobe's Draft/Best quality control.
 - [x] Preserve manifest group and parameter order in the generated Effect Controls UI.
+- [x] Add Glow Operation menu and Metal blend modes for Add, Screen, Color Dodge, Lighten, Multiply, Overlay, Soft Light and Hard Light.
+- [x] Correct Glow Radius to scale the shader's sample footprint in pixel units.
+- [ ] Complete Adobe Glow Operation choices, arbitrary maps and Color Looping/Loops/Phase/A & B Midpoint.
