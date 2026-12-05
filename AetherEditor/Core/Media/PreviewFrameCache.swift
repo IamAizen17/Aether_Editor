@@ -240,7 +240,9 @@ final class PreviewFrameCache: ObservableObject {
         cacheVariant: String = "default"
     ) -> UIImage? {
         let key = precompositionKey(projectID, compositionID, revision, frame, variant: normalizedCacheVariant(cacheVariant))
-        return memory.object(forKey: key as NSString)
+        let image = memory.object(forKey: key as NSString)
+        if image != nil { touchMemoryKey(key) }
+        return image
     }
 
     func precompositionFrame(
@@ -259,7 +261,10 @@ final class PreviewFrameCache: ObservableObject {
         let normalizedFrame = max(frame, 0)
         let variant = normalizedCacheVariant(cacheVariant)
         let key = precompositionKey(projectID, compositionID, revision, normalizedFrame, variant: variant)
-        if let image = memory.object(forKey: key as NSString) { return image }
+        if let image = memory.object(forKey: key as NSString) {
+            touchMemoryKey(key)
+            return image
+        }
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return nil }
         let url = directory.appendingPathComponent("\(normalizedFrame).jpg")
         let image = await Self.decodeImage(at: url, priority: .userInitiated)
