@@ -36,6 +36,9 @@ This document reflects the current `test-flight` implementation and distinguishe
 - Normal composition playback never substitutes a selected raw source when the composite is missing. The last valid composite is retained for the current render identity while a newer frame is pending; raw source display is reserved for explicit solo/isolation mode and is visibly labeled.
 - Interactive layer/effect edits request the non-idle preview path. The workspace publishes a composite after pre-render completes and records requested/displayed frame, stale-frame distance and isolation state with a CompositionPreviewPublished signpost.
 - The timeline uses one center-locked coordinate transform for ruler and lanes, shows in-row keyframes and trim handles, groups audio at the bottom, and displays async green-memory/blue-disk cache coverage.
+- Preview proxy selection is quality-aware: Full preview always decodes original media, and reduced preview modes use the 540p proxy only when the requested preview raster fits the proxy's supported long-edge ceiling. Final render always uses original media.
+- The layer-info column supports additive vertical range selection. Project snapshot undo/redo captures project edits in a 20-snapshot in-session history; history is not persisted across app relaunch.
+- The time ruler uses one Canvas drawing pass for bounded visible ticks/labels. The cache strip shows memory and disk frame counts as well as colored coverage ranges.
 - Render/cache signposts are present under the PreviewPerformance log category. No physical iPhone X Instruments trace or before/after latency benchmark has yet been captured.
 - Auto preview quality adapts to device memory, thermal state and measured render cost, but sustained frame pacing and thermal behavior still require physical-device profiling.
 
@@ -46,6 +49,7 @@ This document reflects the current `test-flight` implementation and distinguishe
 - Composition export renders H.264 MP4 frames, mixes scheduled audio through an intermediate M4A and muxes it into the final MP4. Nested precomposition audio flattening, background execution while the app is suspended or terminated, and physical-device performance validation remain incomplete. The persistent render queue and completed-job history are implemented.
 - The Render sheet estimates output size from configured bitrates and composition duration, checks available storage, and derives a remaining-time estimate from measured progress. Estimates are approximate; the audio mix/mux tail can vary by source complexity.
 - Export frame rendering and writer append stages now emit separate RenderPerformance signposts. No physical-device Instruments profile has yet established a bottleneck or measured throughput.
+- Orientation regression coverage includes an asymmetric pixel-buffer-to-MP4 round trip and a rotated source fixture comparing the NV12 decoder against AVAssetImageGenerator with preferred-track-transform enabled. A complete physical-device export from representative portrait and landscape source files is still required.
 - Full-resolution export and large-project memory use have not been profiled on representative physical devices.
 - `.aep` parsing is not implemented. Layered PSD parsing is not implemented. SVG import remains limited to supported point/path data.
 - Auto Caption remains disabled until the Whisper runtime and caption-alignment pipeline are integrated.
