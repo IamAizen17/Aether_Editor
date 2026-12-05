@@ -1,5 +1,14 @@
 # Version history
 
+## 2026-12-05: Timeline interaction and render workflow
+- Added layer-info-column swipe range selection with additive selection and focused selection-model coverage.
+- Split clip right-hand segments onto a dedicated layer above the source, with independent media identity and bounded project-snapshot undo/redo.
+- Added frame-boundary trim snapping, cache residency counts and a Canvas-based time ruler with zoom-aware tick spacing.
+- Added render storage/output-size estimates, elapsed/remaining timing, audio-stage progress and a persistent sequential render queue with recovery of interrupted jobs.
+- Added RenderPerformance signposts for per-frame composition rendering and encoder append costs.
+- Removed unfinished UI controls that had no active engine implementation.
+- Added encoded MP4 and preferred-track-transform orientation regression fixtures. Simulator verification is pending.
+
 ## 2026-12-05: NV12 preview decoding and proxy pipeline
 - Added a bounded NV12 bi-planar AVAssetReader decoder with two reusable sequential reader sessions and AVAssetImageGenerator fallback.
 - Prevented incomplete visual-source renders from publishing transparent or partial frames, retaining the last valid composite during decode failures.
