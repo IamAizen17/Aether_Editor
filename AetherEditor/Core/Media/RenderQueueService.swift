@@ -242,6 +242,8 @@ final class RenderQueueService: ObservableObject {
                     jobs[currentIndex].progress = 1
                     jobs[currentIndex].remainingSeconds = 0
                     jobs[currentIndex].finishedAt = Date()
+                } else {
+                    try? FileManager.default.removeItem(at: jobs[currentIndex].outputURL)
                 }
             } catch {
                 guard let currentIndex = jobs.firstIndex(where: { $0.id == jobID }) else { continue }
@@ -286,10 +288,18 @@ final class RenderQueueService: ObservableObject {
     }
 
     private func restore() {
-        guard let data = try? Data(contentsOf: queueFileURL),
-              let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
-        jobs = snapshot.jobs
-        isPaused = snapshot.isPaused
+        guard FileManager.default.fileExists(atPath: queueFileURL.path) else { return }
+        do {
+            let data = try Data(contentsOf: queueFileURL)
+            let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
+            jobs = snapshot.jobs
+            isPaused = snapshot.isPaused
+        } catch {
+            let quarantineURL = queueFileURL.appendingPathExtension("corrupt")
+            try? FileManager.default.moveItem(at: queueFileURL, to: quarantineURL)
+            persistenceError = "Saved render queue is unreadable and was preserved for recovery: \(error.localizedDescription)"
+            return
+        }
         var recoveredInterruptedJob = false
         for index in jobs.indices where jobs[index].state == .rendering {
             jobs[index].state = .queued
@@ -315,6 +325,7 @@ final class RenderQueueService: ObservableObject {
             let snapshot = Snapshot(jobs: jobs, isPaused: isPaused)
             let data = try JSONEncoder().encode(snapshot)
             try data.write(to: queueFileURL, options: .atomic)
+            persistenceError = nil
         } catch {
             assertionFailure("Could not persist render queue: \(error.localizedDescription)")
         }
