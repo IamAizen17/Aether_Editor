@@ -247,7 +247,7 @@ struct CompositionExportPanel: View {
                 .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 13))
             }
             .buttonStyle(.plain)
-            .disabled(queueService.isWorking || queueService.jobs.contains { $0.state == .rendering })
+            .disabled(queueService.isWorking || queueService.jobs.contains { $0.state == .queued || $0.state == .rendering })
             Button(action: queueRender) {
                 Label("Add to Render Queue", systemImage: "text.badge.plus")
                     .font(.system(size: 12, weight: .semibold))
