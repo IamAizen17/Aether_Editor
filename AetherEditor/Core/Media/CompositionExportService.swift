@@ -156,14 +156,54 @@ final class CompositionExportService: ObservableObject {
         }
 
         let memoryMonitor = MemoryPressureMonitor.shared
+        let exportCache = PreviewFrameCache()
+        let exportPreviewBudget = 8 * 1_024 * 1_024
+        let exportMetalBudget = 16 * 1_024 * 1_024
+        exportCache.updateMemoryBudget(bytes: exportPreviewBudget)
+        let exportRegistration = memoryMonitor.register(MemoryPressureParticipant(
+            applyBudgets: { budgets in
+                exportCache.updateMemoryBudget(bytes: min(exportPreviewBudget, budgets.previewFrameBytes))
+                compositor.updateMemoryBudget(metalPoolBytes: min(exportMetalBudget, budgets.metalTextureBytes))
+            },
+            handleWarning: {
+                exportCache.trimMemory(to: min(exportPreviewBudget, memoryMonitor.currentBudgets.previewFrameBytes))
+                compositor.reduceForMemoryPressure(metalPoolBytes: min(exportMetalBudget, memoryMonitor.currentBudgets.metalTextureBytes))
+            },
+            handleCritical: {
+                self.cancel()
+                exportCache.clearMemory()
+                compositor.releaseResources()
+            },
+            prepareForExport: {},
+            restoreAfterExport: {
+                exportCache.updateMemoryBudget(bytes: min(exportPreviewBudget, memoryMonitor.currentBudgets.previewFrameBytes))
+                compositor.updateMemoryBudget(metalPoolBytes: min(exportMetalBudget, memoryMonitor.currentBudgets.metalTextureBytes))
+            },
+            purgePreviewCaches: {
+                self.cancel()
+                exportCache.clearMemory()
+                compositor.releaseResources()
+            },
+            purgeAllCaches: {
+                self.cancel()
+                await exportCache.clearAll()
+                compositor.releaseResources()
+            },
+            cacheUsage: {
+                MemoryCacheUsage(
+                    previewFrameBytes: exportCache.memoryCostBytes,
+                    decodedFrameBytes: 0,
+                    metalTextureBytes: compositor.pooledMetalTextureBytes
+                )
+            }
+        ))
         let memoryRegistrationIDs = memoryMonitor.prepareForExport()
         isExporting = true
         cancellationRequested = false
-        let exportCache = PreviewFrameCache()
-        exportCache.updateMemoryBudget(bytes: 8 * 1_024 * 1_024)
         progress = 0
         defer {
             memoryMonitor.restoreAfterExport(memoryRegistrationIDs)
+            memoryMonitor.unregister(exportRegistration)
             isExporting = false
             activeWriter = nil
             activeAudioExportSession = nil
