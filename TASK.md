@@ -550,3 +550,21 @@ User-requested acceptance criteria, in priority order:
 - [ ] Batch B simulator suite after [P4], [P5], [P14], [P15], [P16].
 - [ ] Batch C simulator suite after [P2], [P6], [P7].
 - [ ] Batch D simulator suite after [P8], [P9], [P10], [P12]; [P11] only if profiling justifies it.
+
+### Implementation progress: 2026-12-05
+
+The following implementation changes are in the branch; completion remains gated on the full Simulator workflow:
+
+- [P5] Layer-info-column vertical swipes now select a contiguous range and preserve the existing selection as an additive set. The gesture is isolated to the metadata column and uses a 14-point vertical threshold.
+- [P14] Splitting a media clip now keeps the left segment on the source layer and places the right segment on a new layer directly above it. The new layer receives a distinct media identity while reusing the original media path and proxy metadata.
+- [P14] Added bounded project-snapshot undo/redo history for split edits, with a maximum of 20 snapshots.
+- [P15] Leading/trailing trim handles snap to nearby markers and other clip edges and clamp to valid frame boundaries.
+- [P6] Cache strip now reports memory-resident and disk-resident frame counts.
+- [P7] Ruler ticks/labels are drawn through one bounded Canvas pass; tick density is reduced at zoom levels where labels would overlap.
+- [P8] Render UI now reports available storage, estimated output size, elapsed time and a progress-derived remaining-time estimate. Audio mix and mux stages contribute progress rather than leaving the countdown frozen at video completion.
+- [P9] Added separate render-frame and writer-append signposts. Physical-device Instruments profiling remains required before changing the encoder architecture.
+- [P10] Added a persistent sequential render queue with queued/rendering/done/failed/cancelled states, queue reordering, pause-after-current, cancellation, retry and completed-output sharing. Interrupted jobs are requeued after partial output cleanup.
+- [P2] Removed inactive controls for 3D conversion/camera, shutter-sampled motion blur, Auto Caption, PSD import, unfinished settings tabs and unsupported layer actions. The current settings surface exposes only active Format and Preview controls.
+- [P13] Added asymmetric encoded-MP4 and rotated-source fixtures comparing NV12 decode orientation against AVAssetImageGenerator's preferred-transform output.
+
+No issue above is marked verified until the Simulator build and test suite passes on the final implementation commit. Physical iPhone orientation, gesture and sustained-performance checks remain separate.
