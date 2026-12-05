@@ -37,6 +37,43 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertFalse(ProjectPackageService.requiresLegacyPassword(currentHeader))
     }
 
+    func testPreviewContentModeNeverUsesRawSourceForNormalCompositionPlayback() {
+        XCTAssertEqual(
+            EditorPreviewContentMode.resolve(
+                hasComposite: false,
+                isIsolatedLayerMode: false,
+                hasIsolatedSource: true,
+                isCompositionRendering: true
+            ),
+            .rendering
+        )
+        XCTAssertEqual(
+            EditorPreviewContentMode.resolve(
+                hasComposite: true,
+                isIsolatedLayerMode: true,
+                hasIsolatedSource: true,
+                isCompositionRendering: true
+            ),
+            .composite
+        )
+        XCTAssertEqual(
+            EditorPreviewContentMode.resolve(
+                hasComposite: false,
+                isIsolatedLayerMode: true,
+                hasIsolatedSource: true,
+                isCompositionRendering: true
+            ),
+            .isolatedSource
+        )
+    }
+
+    func testTimelineCoordinateSpaceKeepsRulerAndLanesCenterLocked() {
+        let layout = TimelineCoordinateSpace(laneWidth: 300, pointsPerSecond: 10, playheadTime: 1)
+        XCTAssertEqual(layout.x(forSeconds: 1), 150, accuracy: 0.001)
+        XCTAssertEqual(layout.x(forFrame: 30, frameRate: 30), 150, accuracy: 0.001)
+        XCTAssertEqual(layout.frameDelta(forTranslation: 10, frameRate: 30), 30)
+    }
+
     func testPrecomposeUsesHighestTrackAsExternalMatteLayer() throws {
         let bottom = TimelineLayer(name: "Bottom", trackIndex: 0, source: .shape, durationFrames: 30)
         let top = TimelineLayer(name: "Top Matte", trackIndex: 5, source: .shape, durationFrames: 30)

@@ -5,6 +5,19 @@ import ImageIO
 import UIKit
 import os
 
+enum PreviewFrameCacheLevel: Int, Equatable {
+    case disk
+    case memory
+}
+
+struct PreviewFrameCacheRange: Identifiable, Equatable {
+    var startFrame: Int
+    var endFrame: Int
+    let level: PreviewFrameCacheLevel
+
+    var id: String { "\(level.rawValue)-\(startFrame)-\(endFrame)" }
+}
+
 @MainActor
 final class PreviewFrameCache: ObservableObject {
     private static let performanceLog = OSLog(
@@ -294,6 +307,68 @@ final class PreviewFrameCache: ObservableObject {
                 cacheVariant: variant
               ) else { return nil }
         return (candidate, image)
+    }
+
+    func cacheCoverage(
+        projectID: UUID,
+        compositionID: UUID,
+        revision: Int,
+        frameCount: Int,
+        cacheVariant: String = "default"
+    ) async -> [PreviewFrameCacheRange] {
+        guard frameCount > 0 else { return [] }
+        let variant = normalizedCacheVariant(cacheVariant)
+        let indexKey = PrecompositionIndexKey(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: revision,
+            cacheVariant: variant
+        )
+        let memoryFrames = precompositionFrameKeys.compactMap { key, metadata -> Int? in
+            guard metadata.projectID == projectID,
+                  metadata.compositionID == compositionID,
+                  metadata.revision == revision,
+                  metadata.cacheVariant == variant,
+                  memory.object(forKey: key as NSString) != nil else { return nil }
+            return metadata.frame
+        }
+        guard let directory = precompositionDirectory(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: revision,
+            cacheVariant: variant
+        ) else { return [] }
+        let diskFrames = await Task.detached(priority: .utility) {
+            let files = (try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            return files.compactMap { url -> Int? in
+                guard url.pathExtension.lowercased() == "jpg" else { return nil }
+                return Int(url.deletingPathExtension().lastPathComponent)
+            }.filter { $0 >= 0 && $0 < frameCount }
+        }.value
+
+        var levels: [Int: PreviewFrameCacheLevel] = [:]
+        for frame in diskFrames { levels[frame] = .disk }
+        for frame in memoryFrames where frame >= 0 && frame < frameCount {
+            levels[frame] = .memory
+        }
+        let sortedFrames = levels.keys.sorted()
+        var ranges: [PreviewFrameCacheRange] = []
+        for frame in sortedFrames {
+            guard let level = levels[frame] else { continue }
+            if let lastIndex = ranges.indices.last,
+               ranges[lastIndex].level == level,
+               ranges[lastIndex].endFrame == frame {
+                ranges[lastIndex].endFrame = frame + 1
+            } else {
+                ranges.append(PreviewFrameCacheRange(startFrame: frame, endFrame: frame + 1, level: level))
+            }
+        }
+        precompositionFrameIndex[indexKey] = Array(Set((precompositionFrameIndex[indexKey] ?? []) + diskFrames)).sorted()
+        return ranges
     }
 
     private func indexPrecompositionFrame(

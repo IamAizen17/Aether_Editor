@@ -1,5 +1,32 @@
 import SwiftUI
 
+enum TimelineTrimEdge: Equatable {
+    case leading
+    case trailing
+}
+
+struct TimelineCoordinateSpace: Equatable {
+    let laneWidth: CGFloat
+    let pointsPerSecond: CGFloat
+    let playheadTime: Double
+
+    var contentOffset: CGFloat {
+        laneWidth / 2 - CGFloat(max(playheadTime, 0)) * pointsPerSecond
+    }
+
+    func x(forSeconds seconds: Double) -> CGFloat {
+        contentOffset + CGFloat(max(seconds, 0)) * pointsPerSecond
+    }
+
+    func x(forFrame frame: Int, frameRate: Int) -> CGFloat {
+        x(forSeconds: TimelineTimebase.seconds(for: frame, frameRate: frameRate))
+    }
+
+    func frameDelta(forTranslation translation: CGFloat, frameRate: Int) -> Int {
+        Int((translation / max(pointsPerSecond, 0.001) * CGFloat(TimelineTimebase.normalizedFrameRate(frameRate))).rounded())
+    }
+}
+
 struct TimelinePanel: View {
     let media: [MediaAsset]
     let clips: [TimelineClip]
@@ -10,48 +37,94 @@ struct TimelinePanel: View {
     var showKeyframeTracks: Bool = false
     var markers: [TimelineMarker] = []
     var keyframes: [TimelineKeyframe] = []
+    var layerKeyframes: [UUID: [TimelineKeyframe]] = [:]
     var waveforms: [UUID: AudioWaveformData] = [:]
+    var cacheRanges: [PreviewFrameCacheRange] = []
     @Binding var currentTime: Double
     var duration: Double
     var frameRate: Int
     var onSeek: (Double) -> Void
     var onScrub: (Double) -> Void
     var onMoveClip: (UUID, Int, Bool) -> Void
+    var onTrimClip: (UUID, TimelineTrimEdge, Int) -> Void
 
     @State private var panStartTime: Double?
     @State private var rulerStartTime: Double?
     @State private var draggingClipID: UUID?
     @State private var clipDragStartFrame: Int?
     @State private var clipDragTranslation: CGFloat = 0
+    @State private var draggingTrimClipID: UUID?
+    @State private var draggingTrimEdge: TimelineTrimEdge?
+    @State private var trimTranslation: CGFloat = 0
     @State private var zoomStartScale: CGFloat?
     @State private var zoomScale: CGFloat = 1
 
-    private let labelWidth: CGFloat = 78
+    private let labelWidth: CGFloat = 104
     private let basePointsPerSecond: CGFloat = 68.0 / 30.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * zoomScale }
+
+    private var orderedMedia: [MediaAsset] {
+        let visual = media.filter { $0.kind != .audio }
+        let audio = media.filter { $0.kind == .audio }
+        let trackByMediaID = Dictionary(grouping: clips, by: \.mediaID).mapValues { group in
+            group.map(\.trackIndex).min() ?? Int.max
+        }
+        let primary = visual.min {
+            (trackByMediaID[$0.id] ?? Int.max) < (trackByMediaID[$1.id] ?? Int.max)
+        }
+        let remaining = visual.filter { $0.id != primary?.id }.sorted {
+            (trackByMediaID[$0.id] ?? Int.max) > (trackByMediaID[$1.id] ?? Int.max)
+        }
+        let orderedAudio = audio.sorted {
+            (trackByMediaID[$0.id] ?? Int.max) > (trackByMediaID[$1.id] ?? Int.max)
+        }
+        return ([primary].compactMap { $0 } + remaining + orderedAudio)
+    }
+
+    private var primaryAssetID: UUID? {
+        orderedMedia.first(where: { $0.kind != .audio })?.id
+    }
+
+    private var firstAudioAssetID: UUID? {
+        orderedMedia.first(where: { $0.kind == .audio })?.id
+    }
 
     var body: some View {
         GeometryReader { geometry in
             let laneWidth = max(geometry.size.width - labelWidth, 1)
+            let layout = TimelineCoordinateSpace(
+                laneWidth: laneWidth,
+                pointsPerSecond: pointsPerSecond,
+                playheadTime: currentTime
+            )
             let safeDuration = max(duration.isFinite ? duration : 60, 1)
+            let durationFrames = max(TimelineTimebase.frame(for: safeDuration, frameRate: frameRate), 1)
             let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
-            let offset = laneWidth / 2 - CGFloat(max(currentTime, 0)) * pointsPerSecond
 
             VStack(spacing: 0) {
-                ruler(laneWidth: laneWidth, offset: offset, duration: safeDuration)
-                if media.isEmpty {
+                ruler(layout: layout, duration: safeDuration)
+                cacheStatusStrip(layout: layout, durationFrames: durationFrames)
+                if orderedMedia.isEmpty {
                     emptyState
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(spacing: 0) {
-                            ForEach(media.indices, id: \.self) { index in
-                                let asset = media[index]
+                            ForEach(orderedMedia) { asset in
+                                if asset.id == firstAudioAssetID {
+                                    audioSectionHeader
+                                }
                                 let assetClips = (clipsByMediaID[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
                                 if !assetClips.isEmpty {
-                                    trackRow(asset, clips: assetClips, index: index, laneWidth: laneWidth, offset: offset)
+                                    trackRow(
+                                        asset,
+                                        clips: assetClips,
+                                        index: orderedMedia.firstIndex(where: { $0.id == asset.id }) ?? 0,
+                                        isPrimary: asset.id == primaryAssetID,
+                                        layout: layout
+                                    )
                                 }
                                 if showKeyframeTracks && selectedAssetID == asset.id {
-                                    keyframeTrackRow(laneWidth: laneWidth, offset: offset)
+                                    keyframeTrackRow(layout: layout)
                                 }
                             }
                         }
@@ -60,9 +133,11 @@ struct TimelinePanel: View {
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
                             .onChanged { value in
-                                guard draggingClipID == nil, abs(value.translation.width) > abs(value.translation.height) else { return }
+                                guard draggingClipID == nil,
+                                      draggingTrimClipID == nil,
+                                      abs(value.translation.width) > abs(value.translation.height) else { return }
                                 if panStartTime == nil { panStartTime = currentTime }
-                                let delta = value.translation.width / pointsPerSecond
+                                let delta = value.translation.width / max(layout.pointsPerSecond, 0.001)
                                 onScrub(frameAlignedTime(max((panStartTime ?? currentTime) - Double(delta), 0)))
                             }
                             .onEnded { _ in
@@ -76,9 +151,9 @@ struct TimelinePanel: View {
             .overlay(alignment: .topLeading) {
                 Rectangle()
                     .fill(AetherTheme.accent)
-                    .frame(width: 1.5, height: max(geometry.size.height - 35, 1))
+                    .frame(width: 1.5, height: max(geometry.size.height - 47, 1))
                     .shadow(color: AetherTheme.accent.opacity(0.35), radius: 3)
-                    .offset(x: labelWidth + laneWidth / 2, y: 35)
+                    .offset(x: labelWidth + layout.laneWidth / 2, y: 47)
                     .allowsHitTesting(false)
             }
         }
@@ -94,7 +169,7 @@ struct TimelinePanel: View {
         .background(AetherTheme.background)
     }
 
-    private func ruler(laneWidth: CGFloat, offset: CGFloat, duration: Double) -> some View {
+    private func ruler(layout: TimelineCoordinateSpace, duration: Double) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "square.stack.3d.up").font(.system(size: 10, weight: .semibold))
@@ -104,75 +179,125 @@ struct TimelinePanel: View {
             .frame(width: labelWidth, alignment: .leading)
             .padding(.leading, 12)
 
-            GeometryReader { proxy in
-                let tickInterval = rulerTickInterval
-                let visibleHalfSpan = Double(laneWidth / 2) / Double(pointsPerSecond)
-                let firstTick = max(Int(floor((currentTime - visibleHalfSpan) / tickInterval)), 0)
-                let lastTick = min(Int(ceil((currentTime + visibleHalfSpan) / tickInterval)), Int(ceil(duration / tickInterval)))
-                ZStack(alignment: .topLeading) {
-                    ForEach(firstTick...max(lastTick, firstTick), id: \.self) { tick in
-                        let tickTime = Double(tick) * tickInterval
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(rulerLabel(tickTime))
-                                .font(.system(size: 8, weight: .medium, design: .monospaced))
-                                .foregroundStyle(AetherTheme.secondaryText)
-                            Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 8)
-                        }
-                        .offset(x: offset + CGFloat(tickTime) * pointsPerSecond)
+            let tickInterval = rulerTickInterval(for: layout.pointsPerSecond)
+            let visibleHalfSpan = Double(layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
+            let firstTick = max(Int(floor((layout.playheadTime - visibleHalfSpan) / tickInterval)), 0)
+            let lastTick = min(Int(ceil((layout.playheadTime + visibleHalfSpan) / tickInterval)), Int(ceil(duration / tickInterval)))
+            ZStack(alignment: .topLeading) {
+                ForEach(firstTick...max(lastTick, firstTick), id: \.self) { tick in
+                    let tickTime = Double(tick) * tickInterval
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(rulerLabel(tickTime))
+                            .font(.system(size: 8, weight: .medium, design: .monospaced))
+                            .foregroundStyle(AetherTheme.secondaryText)
+                        Rectangle().fill(AetherTheme.separator).frame(width: 1, height: 8)
                     }
-
-                    ForEach(markers) { marker in
-                        let markerColor: Color = marker.color == "Orange" ? .orange : AetherTheme.accent
-                        Button {
-                            onSeek(TimelineTimebase.seconds(for: marker.frame, frameRate: frameRate))
-                        } label: {
-                            VStack(spacing: 0) {
-                                Image(systemName: "diamond.fill")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(markerColor)
-                                Rectangle().fill(markerColor.opacity(0.85)).frame(width: 1, height: 17)
-                            }
-                            .frame(width: 16, height: 28)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Marker at frame \(marker.frame), \(TimelineTimebase.timecode(for: marker.frame, frameRate: frameRate))")
-                        .contextMenu {
-                            Text("Frame \(marker.frame)")
-                            Text("Time \(TimelineTimebase.timecode(for: marker.frame, frameRate: frameRate))")
-                            Text("Timeline position \(marker.positionInFrames) frames")
-                        }
-                        .offset(x: offset + CGFloat(TimelineTimebase.seconds(for: marker.frame, frameRate: frameRate)) * pointsPerSecond)
-                    }
+                    .offset(x: layout.x(forSeconds: tickTime))
                 }
-                .frame(width: proxy.size.width, height: 35, alignment: .topLeading)
-                .clipped()
-                .contentShape(Rectangle())
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            if rulerStartTime == nil {
-                                rulerStartTime = currentTime + Double(value.startLocation.x - laneWidth / 2) / Double(pointsPerSecond)
-                            }
-                            let delta = Double(value.translation.width) / Double(pointsPerSecond)
-                            onScrub(frameAlignedTime(max((rulerStartTime ?? currentTime) - delta, 0)))
+
+                ForEach(markers) { marker in
+                    let markerColor: Color = marker.color == "Orange" ? .orange : AetherTheme.accent
+                    Button {
+                        onSeek(TimelineTimebase.seconds(for: marker.frame, frameRate: frameRate))
+                    } label: {
+                        VStack(spacing: 0) {
+                            Image(systemName: "diamond.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(markerColor)
+                            Rectangle().fill(markerColor.opacity(0.85)).frame(width: 1, height: 17)
                         }
-                        .onEnded { _ in
-                            rulerStartTime = nil
-                            onSeek(currentTime)
-                        }
-                )
+                        .frame(width: 16, height: 28)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Marker at frame \(marker.frame), \(TimelineTimebase.timecode(for: marker.frame, frameRate: frameRate))")
+                    .contextMenu {
+                        Text("Frame \(marker.frame)")
+                        Text("Time \(TimelineTimebase.timecode(for: marker.frame, frameRate: frameRate))")
+                        Text("Timeline position \(marker.positionInFrames) frames")
+                    }
+                    .offset(x: layout.x(forFrame: marker.frame, frameRate: frameRate))
+                }
             }
-            .frame(width: laneWidth, height: 35)
+            .frame(width: layout.laneWidth, height: 35, alignment: .topLeading)
+            .clipped()
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if rulerStartTime == nil {
+                            rulerStartTime = layout.playheadTime + Double(value.startLocation.x - layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
+                        }
+                        let delta = Double(value.translation.width) / Double(max(layout.pointsPerSecond, 0.001))
+                        onScrub(frameAlignedTime(max((rulerStartTime ?? layout.playheadTime) - delta, 0)))
+                    }
+                    .onEnded { _ in
+                        rulerStartTime = nil
+                        onSeek(currentTime)
+                    }
+            )
+            .frame(width: layout.laneWidth, height: 35)
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
         }
         .frame(height: 35)
         .background(AetherTheme.surface)
     }
 
-    private func trackRow(_ asset: MediaAsset, clips: [TimelineClip], index: Int, laneWidth: CGFloat, offset: CGFloat) -> some View {
+    private var audioSectionHeader: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "waveform").font(.system(size: 8, weight: .bold))
+            Text("AUDIO TRACKS").font(.system(size: 7, weight: .bold, design: .monospaced)).tracking(1)
+            Spacer()
+        }
+        .foregroundStyle(AetherTheme.secondaryText)
+        .padding(.leading, 12)
+        .frame(height: 17)
+        .background(AetherTheme.surface.opacity(0.95))
+        .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+    }
+
+    private func cacheStatusStrip(layout: TimelineCoordinateSpace, durationFrames: Int) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Text("CACHE").font(.system(size: 6, weight: .bold, design: .monospaced)).tracking(0.6)
+                Circle().fill(Color.green).frame(width: 4, height: 4)
+                Circle().fill(Color.blue).frame(width: 4, height: 4)
+            }
+            .foregroundStyle(AetherTheme.secondaryText)
+            .frame(width: labelWidth, alignment: .leading)
+            .padding(.leading, 12)
+
+            Canvas { context, size in
+                let width = max(size.width, 1)
+                let total = CGFloat(max(durationFrames, 1))
+                for range in cacheRanges {
+                    let x = CGFloat(range.startFrame) / total * width
+                    let endX = CGFloat(range.endFrame) / total * width
+                    let rect = CGRect(x: x, y: 2, width: max(endX - x, 1), height: 6)
+                    let color = range.level == .memory ? Color.green : Color.blue
+                    context.fill(Path(rect), with: .color(color))
+                }
+            }
+            .frame(width: layout.laneWidth, height: 10)
+            .background(AetherTheme.elevated.opacity(0.55))
+            .clipped()
+        }
+        .frame(height: 12)
+        .background(AetherTheme.background)
+        .accessibilityLabel("Preview cache status. Green is memory cached, blue is disk cached.")
+    }
+
+    private func trackRow(
+        _ asset: MediaAsset,
+        clips: [TimelineClip],
+        index: Int,
+        isPrimary: Bool,
+        layout: TimelineCoordinateSpace
+    ) -> some View {
         let selected = selectedAssetIDs.contains(asset.id) || selectedAssetID == asset.id
         let tint = color(for: asset.labelColor)
+        let rowKeyframes = layerKeyframes[asset.id] ?? []
+        let fps = TimelineTimebase.normalizedFrameRate(frameRate)
 
         return HStack(spacing: 0) {
             Button {
@@ -182,7 +307,7 @@ struct TimelinePanel: View {
                     Text(String(format: "%02d", index + 1))
                         .font(.system(size: 7, weight: .bold, design: .monospaced))
                         .foregroundStyle(selected ? AetherTheme.background : AetherTheme.secondaryText)
-                        .frame(width: 14, height: 14)
+                        .frame(width: 15, height: 15)
                         .background(selected ? tint : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 4))
                     Image(systemName: icon(for: asset.kind))
                         .font(.system(size: 10, weight: .semibold))
@@ -190,19 +315,25 @@ struct TimelinePanel: View {
                         .frame(width: 12)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(asset.originalName)
-                            .font(.system(size: 7.5, weight: .semibold))
+                            .font(.system(size: 8, weight: .semibold))
                             .foregroundStyle(AetherTheme.primaryText)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Text(asset.kind.rawValue.uppercased())
-                            .font(.system(size: 5.5, weight: .medium, design: .monospaced))
-                            .foregroundStyle(AetherTheme.secondaryText)
+                        Text(isPrimary ? "PRIMARY" : asset.kind.rawValue.uppercased())
+                            .font(.system(size: 5.5, weight: .bold, design: .monospaced))
+                            .tracking(0.45)
+                            .foregroundStyle(isPrimary ? AetherTheme.accent : AetherTheme.secondaryText)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 5)
-                .frame(width: labelWidth, height: 38)
-                .background(selected ? AetherTheme.elevated : AetherTheme.surface)
+                .frame(width: labelWidth, height: 42)
+                .background(isPrimary ? AetherTheme.elevated.opacity(0.95) : (selected ? AetherTheme.elevated : AetherTheme.surface))
+                .overlay(alignment: .leading) {
+                    if isPrimary {
+                        Rectangle().fill(AetherTheme.accent).frame(width: 2)
+                    }
+                }
             }
             .buttonStyle(.plain)
             .contextMenu {
@@ -214,95 +345,155 @@ struct TimelinePanel: View {
                 } label: { Label("Select Multiple", systemImage: "checkmark.circle.badge.plus") }
             }
 
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    ForEach(clips) { clip in
-                        let startSeconds = TimelineTimebase.seconds(for: clip.startFrame, frameRate: frameRate)
-                        let durationSeconds = Double(clip.durationFrames) / Double(TimelineTimebase.normalizedFrameRate(frameRate))
-                        let clipWidth = max(CGFloat(durationSeconds) * pointsPerSecond, 18)
-                        let clipOffset = offset + CGFloat(startSeconds) * pointsPerSecond + (draggingClipID == clip.id ? clipDragTranslation : 0)
+            ZStack(alignment: .topLeading) {
+                ForEach(clips) { clip in
+                    let startSeconds = TimelineTimebase.seconds(for: clip.startFrame, frameRate: fps)
+                    let durationSeconds = Double(clip.durationFrames) / Double(fps)
+                    let clipWidth = max(CGFloat(durationSeconds) * layout.pointsPerSecond, 10)
+                    let clipOffset = layout.x(forSeconds: startSeconds)
+                    let trimming = draggingTrimClipID == clip.id
+                    let leadingDelta = trimming && draggingTrimEdge == .leading ? trimTranslation : 0
+                    let trailingDelta = trimming && draggingTrimEdge == .trailing ? trimTranslation : 0
+                    let visibleOffset = clipOffset + leadingDelta
+                    let visibleWidth = max(clipWidth - leadingDelta + trailingDelta, 10)
+
+                    ZStack(alignment: .leading) {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(selected ? tint.opacity(0.25) : tint.opacity(0.13))
-                            .frame(width: clipWidth, height: 24)
-                            .overlay {
-                                ZStack {
-                                    if asset.kind == .audio, let waveform = waveforms[asset.id] {
-                                        let startFraction = min(max(Double(clip.sourceStartFrame) / Double(TimelineTimebase.normalizedFrameRate(frameRate)) / max(waveform.durationSeconds, 0.001), 0), 1)
-                                        let sourceDuration = Double(clip.durationFrames) * clip.playbackRate / Double(TimelineTimebase.normalizedFrameRate(frameRate))
-                                        let endFraction = min(max(startFraction + sourceDuration / max(waveform.durationSeconds, 0.001), startFraction), 1)
-                                        AudioWaveformShape(
-                                            samples: waveform.samples,
-                                            startFraction: startFraction,
-                                            endFraction: endFraction,
-                                            reversed: clip.reversesPlayback
-                                        )
-                                        .stroke(tint.opacity(selected ? 0.9 : 0.65), lineWidth: 0.8)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .offset(y: 4)
-                                    }
-                                    HStack(spacing: 6) {
-                                        Capsule().fill(tint).frame(width: 3, height: 14)
-                                        if asset.kind == .audio { Image(systemName: "waveform").font(.system(size: 9, weight: .bold)) }
-                                        Text(asset.originalName).font(.system(size: 8, weight: .semibold)).lineLimit(1)
-                                        Spacer(minLength: 4)
-                                    }
-                                    .foregroundStyle(selected ? tint : AetherTheme.primaryText)
-                                    .padding(.horizontal, 5)
-                                }
-                            }
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.32), lineWidth: selected ? 1.4 : 0.8))
-                            .overlay(alignment: .leading) { Capsule().fill(tint).frame(width: 4, height: 19).padding(.leading, 1) }
-                            .overlay(alignment: .trailing) { Capsule().fill(tint).frame(width: 4, height: 19).padding(.trailing, 1) }
-                            .offset(x: clipOffset)
-                            .contentShape(Rectangle())
-                            .onTapGesture { selectLayer(asset.id) }
-                            .gesture(
-                                DragGesture(minimumDistance: 5)
-                                    .onChanged { value in
-                                        guard !isSelectedLayerLocked else { return }
-                                        if draggingClipID != clip.id {
-                                            draggingClipID = clip.id
-                                            clipDragStartFrame = clip.startFrame
-                                        }
-                                        guard draggingClipID == clip.id, let origin = clipDragStartFrame else { return }
-                                        clipDragTranslation = value.translation.width
-                                    }
-                                    .onEnded { value in
-                                        guard let origin = clipDragStartFrame else {
-                                            draggingClipID = nil
-                                            clipDragTranslation = 0
-                                            return
-                                        }
-                                        let delta = Int((value.translation.width / pointsPerSecond * CGFloat(TimelineTimebase.normalizedFrameRate(frameRate))).rounded())
-                                        let candidates = markers.map(\.frame) + self.clips.filter { $0.id != clip.id }.flatMap { [$0.startFrame, $0.endFrame] }
-                                        let target = TimelineEngine.snappedFrame(max(origin + delta, 0), candidates: candidates, tolerance: max(frameRate / 8, 1))
-                                        onMoveClip(clip.id, target, true)
-                                        draggingClipID = nil
-                                        clipDragStartFrame = nil
-                                        clipDragTranslation = 0
-                                    }
+                            .fill(selected ? tint.opacity(0.28) : tint.opacity(0.16))
+                        if asset.kind == .audio, let waveform = waveforms[asset.id] {
+                            let startFraction = min(max(Double(clip.sourceStartFrame) / Double(fps) / max(waveform.durationSeconds, 0.001), 0), 1)
+                            let sourceDuration = Double(clip.durationFrames) * clip.playbackRate / Double(fps)
+                            let endFraction = min(max(startFraction + sourceDuration / max(waveform.durationSeconds, 0.001), startFraction), 1)
+                            AudioWaveformShape(
+                                samples: waveform.samples,
+                                startFraction: startFraction,
+                                endFraction: endFraction,
+                                reversed: clip.reversesPlayback
                             )
-                    }
-                }
-                .frame(width: proxy.size.width, height: 38, alignment: .leading)
-                .background {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            selectedAssetID = nil
-                            selectedAssetIDs.removeAll()
-                            isSelectionMode = false
+                            .stroke(tint.opacity(selected ? 0.95 : 0.72), lineWidth: 0.8)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                         }
+                        HStack(spacing: 5) {
+                            Capsule().fill(tint).frame(width: 3, height: 18)
+                            if asset.kind == .audio {
+                                Image(systemName: "waveform").font(.system(size: 9, weight: .bold))
+                            }
+                            Text(asset.originalName)
+                                .font(.system(size: 8, weight: .semibold))
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                        }
+                        .foregroundStyle(selected ? tint : AetherTheme.primaryText)
+                        .padding(.horizontal, 6)
+                    }
+                    .frame(width: visibleWidth, height: 32)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.42), lineWidth: selected ? 1.5 : 0.8))
+                    .overlay(alignment: .leading) {
+                        trimHandle(clip: clip, edge: .leading, visibleWidth: visibleWidth, layout: layout)
+                    }
+                    .overlay(alignment: .trailing) {
+                        trimHandle(clip: clip, edge: .trailing, visibleWidth: visibleWidth, layout: layout)
+                    }
+                    .offset(x: visibleOffset, y: 4)
+                    .contentShape(Rectangle())
+                    .onTapGesture { selectLayer(asset.id) }
+                    .gesture(
+                        DragGesture(minimumDistance: 5)
+                            .onChanged { value in
+                                guard !isSelectedLayerLocked, draggingTrimClipID == nil else { return }
+                                if draggingClipID != clip.id {
+                                    draggingClipID = clip.id
+                                    clipDragStartFrame = clip.startFrame
+                                }
+                                clipDragTranslation = value.translation.width
+                            }
+                            .onEnded { value in
+                                guard let origin = clipDragStartFrame else {
+                                    draggingClipID = nil
+                                    clipDragTranslation = 0
+                                    return
+                                }
+                                let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
+                                let candidates = markers.map(\.frame) + self.clips.filter { $0.id != clip.id }.flatMap { [$0.startFrame, $0.endFrame] }
+                                let target = TimelineEngine.snappedFrame(max(origin + delta, 0), candidates: candidates, tolerance: max(fps / 8, 1))
+                                onMoveClip(clip.id, target, true)
+                                draggingClipID = nil
+                                clipDragStartFrame = nil
+                                clipDragTranslation = 0
+                            }
+                    )
                 }
-                .clipped()
+
+                ForEach(rowKeyframes) { keyframe in
+                    Button {
+                        onSeek(TimelineTimebase.seconds(for: keyframe.frame, frameRate: fps))
+                    } label: {
+                        Image(systemName: "diamond.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(AetherTheme.accent)
+                            .frame(width: 14, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: layout.x(forFrame: keyframe.frame, frameRate: fps) - 7, y: 0)
+                    .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
+                }
             }
-            .frame(width: laneWidth, height: 38)
-            .background(AetherTheme.background.opacity(0.8))
+            .frame(width: layout.laneWidth, height: 42, alignment: .topLeading)
+            .background(isPrimary ? AetherTheme.surface.opacity(0.75) : AetherTheme.background.opacity(0.8))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                selectedAssetID = nil
+                selectedAssetIDs.removeAll()
+                isSelectionMode = false
+            }
+            .clipped()
         }
         .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
     }
 
+    private func trimHandle(
+        clip: TimelineClip,
+        edge: TimelineTrimEdge,
+        visibleWidth: CGFloat,
+        layout: TimelineCoordinateSpace
+    ) -> some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.96))
+            .frame(width: 3, height: 25)
+            .overlay(Capsule().stroke(Color.black.opacity(0.25), lineWidth: 0.5))
+            .frame(width: 14, height: 36)
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 2)
+                    .onChanged { value in
+                        guard !isSelectedLayerLocked else { return }
+                        if draggingTrimClipID != clip.id || draggingTrimEdge != edge {
+                            draggingTrimClipID = clip.id
+                            draggingTrimEdge = edge
+                        }
+                        trimTranslation = value.translation.width
+                    }
+                    .onEnded { value in
+                        guard !isSelectedLayerLocked else { return }
+                        let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
+                        let target: Int
+                        switch edge {
+                        case .leading:
+                            target = min(max(clip.startFrame + delta, 0), max(clip.endFrame - 1, 0))
+                        case .trailing:
+                            target = max(clip.startFrame + 1, clip.endFrame + delta)
+                        }
+                        onTrimClip(clip.id, edge, target)
+                        draggingTrimClipID = nil
+                        draggingTrimEdge = nil
+                        trimTranslation = 0
+                    }
+            )
+            .offset(x: edge == .leading ? 0 : max(visibleWidth - 14, 0))
+            .accessibilityLabel(edge == .leading ? "Trim clip start" : "Trim clip end")
+    }
 
     private func selectLayer(_ id: UUID) {
         if isSelectionMode {
@@ -319,7 +510,7 @@ struct TimelinePanel: View {
         }
     }
 
-    private func keyframeTrackRow(laneWidth: CGFloat, offset: CGFloat) -> some View {
+    private func keyframeTrackRow(layout: TimelineCoordinateSpace) -> some View {
         HStack(spacing: 0) {
             Text("KEYFRAMES")
                 .font(.system(size: 7, weight: .bold, design: .monospaced))
@@ -327,28 +518,25 @@ struct TimelinePanel: View {
                 .foregroundStyle(AetherTheme.secondaryText)
                 .frame(width: labelWidth, alignment: .leading)
                 .padding(.leading, 12)
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(AetherTheme.accent.opacity(0.22)).frame(height: 1)
-                    ForEach(keyframes) { keyframe in
-                        Button {
-                            onSeek(TimelineTimebase.seconds(for: keyframe.frame, frameRate: frameRate))
-                        } label: {
-                            Image(systemName: "diamond.fill")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(AetherTheme.accent)
-                                .frame(width: 14, height: 20)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .offset(x: offset + CGFloat(TimelineTimebase.seconds(for: keyframe.frame, frameRate: frameRate)) * pointsPerSecond)
-                        .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
+            ZStack(alignment: .leading) {
+                Rectangle().fill(AetherTheme.accent.opacity(0.22)).frame(height: 1)
+                ForEach(keyframes) { keyframe in
+                    Button {
+                        onSeek(TimelineTimebase.seconds(for: keyframe.frame, frameRate: frameRate))
+                    } label: {
+                        Image(systemName: "diamond.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(AetherTheme.accent)
+                            .frame(width: 14, height: 20)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .offset(x: layout.x(forFrame: keyframe.frame, frameRate: frameRate) - 7)
+                    .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
                 }
-                .frame(width: proxy.size.width, height: 22)
-                .clipped()
             }
-            .frame(width: laneWidth, height: 22)
+            .frame(width: layout.laneWidth, height: 22)
+            .clipped()
         }
         .background(AetherTheme.surface.opacity(0.65))
     }
@@ -362,7 +550,7 @@ struct TimelinePanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var rulerTickInterval: Double {
+    private func rulerTickInterval(for pointsPerSecond: CGFloat) -> Double {
         if pointsPerSecond >= 12 { return 1 }
         if pointsPerSecond >= 6 { return 5 }
         if pointsPerSecond >= 3 { return 10 }

@@ -4,6 +4,25 @@ import CoreVideo
 import SwiftUI
 import UIKit
 
+enum EditorPreviewContentMode: Equatable {
+    case composite
+    case isolatedSource
+    case rendering
+    case empty
+
+    static func resolve(
+        hasComposite: Bool,
+        isIsolatedLayerMode: Bool,
+        hasIsolatedSource: Bool,
+        isCompositionRendering: Bool
+    ) -> EditorPreviewContentMode {
+        if hasComposite { return .composite }
+        if isIsolatedLayerMode && hasIsolatedSource { return .isolatedSource }
+        if isCompositionRendering { return .rendering }
+        return .empty
+    }
+}
+
 struct EditorPreviewCanvas: View {
     let project: EditorProject
     let selectedAsset: MediaAsset?
@@ -13,10 +32,22 @@ struct EditorPreviewCanvas: View {
     var cachedImage: UIImage? = nil
     var compositionFrame: UIImage? = nil
     var textStyle: TimelineTextStyle? = nil
+    var isIsolatedLayerMode: Bool = false
+    var isolatedLayerName: String? = nil
+    var isCompositionRendering: Bool = false
     @Binding var scale: Double
     var isScaleLocked: Bool = false
     var showGrid: Bool = false
     @State private var pinchStartScale: Double?
+
+    private var contentMode: EditorPreviewContentMode {
+        EditorPreviewContentMode.resolve(
+            hasComposite: compositionFrame != nil,
+            isIsolatedLayerMode: isIsolatedLayerMode,
+            hasIsolatedSource: selectedAsset != nil && mediaURL != nil,
+            isCompositionRendering: isCompositionRendering
+        )
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -30,15 +61,46 @@ struct EditorPreviewCanvas: View {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(Color(hex: project.backgroundHex))
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.13), lineWidth: 1))
-                    if let compositionFrame {
-                        Image(uiImage: compositionFrame).resizable().scaledToFit()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if let asset = selectedAsset, let mediaURL {
-                        mediaContent(for: asset, at: mediaURL, cachedFrame: cachedFrame).clipShape(RoundedRectangle(cornerRadius: 6))
-                    } else {
+                    switch contentMode {
+                    case .composite:
+                        if let compositionFrame {
+                            Image(uiImage: compositionFrame).resizable().scaledToFit()
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    case .isolatedSource:
+                        if let asset = selectedAsset, let mediaURL {
+                            mediaContent(for: asset, at: mediaURL, cachedFrame: cachedFrame)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        } else {
+                            renderingPreview
+                        }
+                    case .rendering:
+                        renderingPreview
+                    case .empty:
                         emptyPreview
                     }
                     if showGrid { CompositionGridOverlay() }
+                    if isIsolatedLayerMode {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(Color.orange.opacity(0.95), lineWidth: 1.5)
+                            .allowsHitTesting(false)
+                        VStack {
+                            HStack {
+                                Text("EDITING \(isolatedLayerName ?? "LAYER") IN ISOLATION")
+                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    .tracking(0.6)
+                                    .lineLimit(1)
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 6)
+                                    .background(Color.orange.opacity(0.9), in: Capsule())
+                                Spacer(minLength: 0)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(9)
+                        .allowsHitTesting(false)
+                    }
                 }
                 .frame(width: baseWidth * CGFloat(scale), height: baseHeight * CGFloat(scale))
                 .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
@@ -137,6 +199,19 @@ struct EditorPreviewCanvas: View {
         VStack(spacing: 9) {
             Image(systemName: symbol).font(.system(size: 30, weight: .light)).foregroundStyle(AetherTheme.accent)
             Text(title).font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(AetherTheme.secondaryText)
+        }
+    }
+
+    private var renderingPreview: some View {
+        VStack(spacing: 9) {
+            ProgressView().tint(AetherTheme.accent)
+            Text("RENDERING…")
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .tracking(1.1)
+                .foregroundStyle(AetherTheme.secondaryText)
+            Text("Waiting for the composited frame")
+                .font(.system(size: 10))
+                .foregroundStyle(AetherTheme.subtleText)
         }
     }
 

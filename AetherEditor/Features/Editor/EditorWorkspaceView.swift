@@ -2,6 +2,7 @@ import AVFoundation
 import AVKit
 import SwiftUI
 import UIKit
+import os
 import PhotosUI
 import CoreTransferable
 import CoreVideo
@@ -59,6 +60,10 @@ private struct ImportedPhotoImage: Transferable {
 }
 
 struct EditorWorkspaceView: View {
+    private static let previewDisplayLog = OSLog(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
+        category: "PreviewPerformance"
+    )
     @EnvironmentObject private var store: ProjectStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -151,6 +156,7 @@ struct EditorWorkspaceView: View {
     @State private var activeCompositionPreviewIdentity: String?
     @State private var activeCompositionPreviewLoadTask: Task<Void, Never>?
     @State private var pendingActiveCompositionPreviewFrame: Int?
+    @State private var timelineCacheRanges: [PreviewFrameCacheRange] = []
 
     private let repository = ProjectRepository()
 
@@ -450,7 +456,10 @@ struct EditorWorkspaceView: View {
         .background(AetherTheme.background)
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedAssetIDs)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: timelineExpanded)
-        .onAppear(perform: prepareWorkspace)
+        .onAppear {
+            prepareWorkspace()
+            refreshTimelineCacheCoverage()
+        }
         .onChange(of: selectedAssetID, perform: handleSelectionChange)
         .onChange(of: layerSolo) { _ in
             refreshCompositionPreview(idle: false)
@@ -467,7 +476,10 @@ struct EditorWorkspaceView: View {
             handleMediaChange(media)
             refreshAudioMix()
         }
-        .onChange(of: project.compositions) { _ in refreshAudioMix() }
+        .onChange(of: project.compositions) { _ in
+            refreshAudioMix()
+            refreshTimelineCacheCoverage()
+        }
         .onChange(of: playbackClockConfiguration) { _ in configurePlaybackClock() }
         .onChange(of: activeCompositionID) { _ in
             configurePlaybackClock()
@@ -726,7 +738,7 @@ struct EditorWorkspaceView: View {
             isImportingMedia = false
             importProgress = nil
             if pendingImportDuplicates.isEmpty && failedImportURLs.isEmpty { cleanupTemporaryImports() }
-            refreshCompositionPreview()
+            refreshCompositionPreview(idle: false)
         }
     }
 
@@ -794,7 +806,10 @@ struct EditorWorkspaceView: View {
                     textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
                     scale: $compositionScale,
                     isScaleLocked: project.previewSettings.lockCompositionScale,
-                    showGrid: showGrid
+                    showGrid: showGrid,
+                    isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
+                    isolatedLayerName: selectedAsset?.originalName,
+                    isCompositionRendering: activeComposition?.layers.isEmpty == false
                 )
                 .padding(.horizontal, 18)
                 .frame(maxHeight: .infinity)
@@ -869,12 +884,12 @@ struct EditorWorkspaceView: View {
             selectedAssetID = id
             selectedAssetIDs = [id]
             isSelectionMode = false
-            refreshCompositionPreview()
+            refreshCompositionPreview(idle: false)
         }, onImportProject: { source, includeMedia in
             project = store.mergeProject(source, into: project, includeMedia: includeMedia, compositionID: activeCompositionID)
             selectedAssetID = nil
             selectedAssetIDs.removeAll()
-            refreshCompositionPreview()
+            refreshCompositionPreview(idle: false)
         })
         .environmentObject(store)
         .presentationDetents([.medium, .large])
@@ -888,7 +903,7 @@ struct EditorWorkspaceView: View {
             selectedAssetID = id
             selectedAssetIDs = [id]
             isSelectionMode = false
-            refreshCompositionPreview()
+            refreshCompositionPreview(idle: false)
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -1196,10 +1211,15 @@ struct EditorWorkspaceView: View {
             waveforms: audioWaveforms,
             currentTime: $currentTime,
             duration: timelineDuration,
-            frameRate: project.frameRate,
+            frameRate: activeComposition?.frameRate ?? project.frameRate,
             onSeek: { seekTimeline(to: $0) },
             onScrub: scrubTimeline,
-            onMoveClip: moveTimelineClip
+            onMoveClip: moveTimelineClip,
+            onTrimClip: trimTimelineClip,
+            layerKeyframes: Dictionary(
+                uniqueKeysWithValues: (activeComposition?.layers ?? []).map { ($0.id, $0.displayKeyframes) }
+            ),
+            cacheRanges: timelineCacheRanges
         )
     }
 
@@ -1215,10 +1235,7 @@ struct EditorWorkspaceView: View {
     }
 
     private var activeCompositionFrame: UIImage? {
-        guard activeCompositionPreviewIdentity == activeCompositionPreviewIdentityKey,
-              let frame = activeCompositionPreviewFrameIndex,
-              currentFrame >= frame,
-              currentFrame - frame <= 6 else { return nil }
+        guard activeCompositionPreviewIdentity == activeCompositionPreviewIdentityKey else { return nil }
         return activeCompositionPreviewImage
     }
 
@@ -1274,14 +1291,20 @@ struct EditorWorkspaceView: View {
                       activeComposition?.id == compositionID,
                       activeComposition?.revision == revision,
                       identityKey == activeCompositionPreviewIdentityKey else { break }
-                if let result, currentFrame >= result.frame, currentFrame - result.frame <= 6 {
+                if let result, currentFrame >= result.frame {
                     activeCompositionPreviewImage = result.image
                     activeCompositionPreviewFrameIndex = result.frame
                     activeCompositionPreviewIdentity = identityKey
-                } else if activeCompositionPreviewIdentity != identityKey ||
-                          activeCompositionPreviewFrameIndex.map({ currentFrame < $0 || currentFrame - $0 > 6 }) != false {
-                    activeCompositionPreviewImage = nil
-                    activeCompositionPreviewFrameIndex = nil
+                    os_signpost(
+                        .event,
+                        log: Self.previewDisplayLog,
+                        name: "CompositionPreviewPublished",
+                        "requestedFrame=%d displayedFrame=%d staleFrames=%d isolated=%d",
+                        frameToLoad,
+                        result.frame,
+                        max(currentFrame - result.frame, 0),
+                        solo == nil ? 0 : 1
+                    )
                 }
                 guard let pending = pendingActiveCompositionPreviewFrame else { break }
                 frameToLoad = pending
@@ -1326,7 +1349,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: TimelineFrameCompositor.cacheVariant(for: $0, project: project)) } } : nil, compositionFrame: activeCompositionFrame, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: TimelineFrameCompositor.cacheVariant(for: $0, project: project)) } } : nil, compositionFrame: activeCompositionFrame, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -1570,7 +1593,7 @@ struct EditorWorkspaceView: View {
         selectedAssetIDs = Set(duplicatedIDs)
         selectedAssetID = duplicatedIDs.first
         isSelectionMode = duplicatedIDs.count > 1
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func applySelectedTimelineClips(_ operation: ([TimelineClip]) -> [TimelineClip]) {
@@ -1609,7 +1632,7 @@ struct EditorWorkspaceView: View {
         }
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func pullSelectedClipsToPlayhead(preserveSpacing: Bool) {
@@ -2116,6 +2139,51 @@ struct EditorWorkspaceView: View {
     }
 
 
+    private func trimTimelineClip(_ id: UUID, edge: TimelineTrimEdge, to frame: Int) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
+                  $0.id == id || $0.clips.contains(where: { $0.id == id })
+              }) else { return }
+
+        if project.compositions[compositionIndex].layers[layerIndex].id == id,
+           project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
+            var layer = project.compositions[compositionIndex].layers[layerIndex]
+            let originalEnd = layer.endFrame
+            switch edge {
+            case .leading:
+                layer.startFrame = min(max(frame, 0), max(originalEnd - 1, 0))
+                layer.durationFrames = max(originalEnd - layer.startFrame, 1)
+            case .trailing:
+                layer.durationFrames = max(frame - layer.startFrame, 1)
+            }
+            project.compositions[compositionIndex].layers[layerIndex] = layer
+        } else if let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id }) {
+            let clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
+            let trimmed: TimelineClip?
+            switch edge {
+            case .leading: trimmed = TimelineEngine.trimStart(clip, to: frame)
+            case .trailing: trimmed = TimelineEngine.trimEnd(clip, to: frame)
+            }
+            guard let trimmed else { return }
+            project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = trimmed
+            if compositionID == project.rootCompositionID,
+               let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
+                project.clips[projectClipIndex] = trimmed
+            }
+            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+            let first = layerClips.map(\.startFrame).min() ?? 0
+            let last = layerClips.map(\.endFrame).max() ?? first + 1
+            project.compositions[compositionIndex].layers[layerIndex].startFrame = first
+            project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
+        }
+
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshAudioMix()
+        refreshCompositionPreview(idle: false)
+    }
+
     private func moveTimelineClip(_ id: UUID, to startFrame: Int, commit: Bool) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
@@ -2146,7 +2214,7 @@ struct EditorWorkspaceView: View {
         if commit {
             TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
             store.save(project)
-            refreshCompositionPreview()
+            refreshCompositionPreview(idle: false)
         }
     }
 
@@ -2179,7 +2247,7 @@ struct EditorWorkspaceView: View {
             return
         }
         store.save(project)
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func createNullParentForSelectedLayer() {
@@ -2189,14 +2257,14 @@ struct EditorWorkspaceView: View {
         store.save(project)
         selectedAssetID = nullID
         selectedAssetIDs = [nullID]
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func unparentSelectedLayers() {
         guard !selectedAssetIDs.isEmpty else { return }
         TimelineGraphEngine.unparentLayers(in: &project, layerIDs: selectedAssetIDs, compositionID: activeCompositionID)
         store.save(project)
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func groupSelectedLayers() {
@@ -2208,7 +2276,7 @@ struct EditorWorkspaceView: View {
         selectedAssetID = groupID
         selectedAssetIDs = [groupID]
         isSelectionMode = false
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func precomposeSelected(matteMode: TimelineMatteMode?, excludeTopLayer: Bool) {
@@ -2235,7 +2303,7 @@ struct EditorWorkspaceView: View {
         selectedAssetIDs = Set(project.compositions.first(where: { $0.id == parentID })?.layers.filter { $0.precompositionID == compositionID }.map(\.id) ?? [])
         selectedAssetID = selectedAssetIDs.first
         isSelectionMode = false
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func removeGraphLayer(_ id: UUID) {
@@ -2252,7 +2320,7 @@ struct EditorWorkspaceView: View {
         }
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: activeID)
         store.save(project)
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func refreshCompositionPreview(idle: Bool = true) {
@@ -2410,7 +2478,7 @@ struct EditorWorkspaceView: View {
         }
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
 
@@ -2429,7 +2497,7 @@ struct EditorWorkspaceView: View {
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: project.compositions[compositionIndex].id)
         store.save(project)
         showKeyframeTracks = true
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func addMarker() {
@@ -2816,7 +2884,7 @@ struct EditorWorkspaceView: View {
         project.compositions[index].layers[layerIndex].packageEffects = effects
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func updateSelectedLayerEffects(_ effects: [TimelineEffect]) {
@@ -2828,7 +2896,7 @@ struct EditorWorkspaceView: View {
         project.compositions[index].layers[layerIndex].effects = effects
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
     }
 
     private func addShapeLayer(_ kind: TimelineShapeKind) {
@@ -2837,7 +2905,7 @@ struct EditorWorkspaceView: View {
         selectedAssetID = id
         selectedAssetIDs = [id]
         isSelectionMode = false
-        refreshCompositionPreview()
+        refreshCompositionPreview(idle: false)
         layerHidden = false
         layerSolo = false
     }
