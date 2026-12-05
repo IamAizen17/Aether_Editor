@@ -173,6 +173,10 @@ final class MemoryPressureMonitor: ObservableObject {
         refreshMetrics()
     }
 
+    func handleUIKitMemoryWarning() {
+        receive(.critical)
+    }
+
     func purgePreviewCaches() {
         for participant in participants.values {
             participant.purgePreviewCaches()
