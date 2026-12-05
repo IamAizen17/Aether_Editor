@@ -4,8 +4,8 @@
   "id": "com.aether.builtin.brightness-contrast",
   "name": "Brightness & Contrast",
   "category": "Color Correction",
-  "version": "2.0.0",
-  "description": "Adjusts image brightness and contrast.",
+  "version": "2.1.0",
+  "description": "Adjusts image brightness and contrast, with a legacy adjustment mode.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
   "previewFile": null,
@@ -63,6 +63,18 @@
       "unit": null,
       "animatable": true,
       "group": "Basic"
+    },
+    {
+      "key": "useLegacy",
+      "title": "Use Legacy",
+      "type": "boolean",
+      "defaultValue": {
+        "type": "boolean",
+        "boolean": false
+      },
+      "animatable": false,
+      "interpolation": "hold",
+      "group": "Brightness & Contrast"
     }
   ],
   "rendering": {
@@ -72,6 +84,7 @@
     "layerInputs": []
   },
   "compatibleVersions": [
+    "2.0.0",
     "1.0.0"
   ]
 }

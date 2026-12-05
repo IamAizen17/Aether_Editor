@@ -16,13 +16,24 @@ struct AetherEffectParameterBufferV2 {
     AetherEffectParameterRecordV2 records[64];
 };
 
-kernel void aether_main(texture2d<half, access::read> inputTexture [[texture(0)]], texture2d<half, access::write> outputTexture [[texture(1)]], constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
-    device const float2 *pathPoints [[buffer(1)]], uint2 position [[thread_position_in_grid]]) {
+kernel void aether_main(
+    texture2d<half, access::read> inputTexture [[texture(0)]],
+    texture2d<half, access::write> outputTexture [[texture(1)]],
+    constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
+    device const float2 *pathPoints [[buffer(1)]],
+    uint2 position [[thread_position_in_grid]]
+) {
     if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
-    const float4 source = float4(inputTexture.read(position));
-    const float brightness = clamp(parameters->records[0].value.x, -1.0, 1.0);
-    const float contrast = clamp(parameters->records[1].value.x, 0.0, 3.0);
-    const float3 straight = source.a > 0.00001 ? source.rgb / source.a : float3(0.0);
-    const float3 adjusted = clamp((straight - 0.5) * contrast + 0.5 + brightness, 0.0, 1.0);
-    outputTexture.write(half4(half3(adjusted * source.a), half(source.a)), position);
+    float4 source = float4(inputTexture.read(position));
+    float brightness = parameters->records[0].value.x;
+    float contrast = max(parameters->records[1].value.x, 0.0);
+    bool useLegacy = parameters->records[2].value.x >= 0.5;
+
+    float3 adjusted;
+    if (useLegacy) {
+        adjusted = (source.rgb - 0.5) * contrast + 0.5 + brightness;
+    } else {
+        adjusted = (source.rgb + brightness - 0.5) * contrast + 0.5;
+    }
+    outputTexture.write(half4(clamp(adjusted, 0.0, 1.0), source.a), position);
 }
