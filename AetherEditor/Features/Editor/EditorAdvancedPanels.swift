@@ -1196,18 +1196,32 @@ struct EffectsPanel: View {
                     .padding(12)
                     .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                 case .enumeration:
-                    Picker(parameter.title, selection: Binding(
-                        get: { current?.string ?? parameter.options?.first?.id ?? "" },
-                        set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .enumeration($0), atFrame: currentFrame) }
-                    )) {
-                        ForEach(parameter.options ?? []) { option in
-                            Text(option.title).tag(option.id)
+                    let options = parameter.options ?? []
+                    if options.count == 2 {
+                        Picker(parameter.title, selection: Binding(
+                            get: { current?.string ?? options.first?.id ?? "" },
+                            set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .enumeration($0), atFrame: currentFrame) }
+                        )) {
+                            ForEach(options) { option in
+                                Text(option.title).tag(option.id)
+                            }
                         }
+                        .pickerStyle(.segmented)
+                        .tint(AetherTheme.accent)
+                    } else {
+                        Picker(parameter.title, selection: Binding(
+                            get: { current?.string ?? options.first?.id ?? "" },
+                            set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .enumeration($0), atFrame: currentFrame) }
+                        )) {
+                            ForEach(options) { option in
+                                Text(option.title).tag(option.id)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(AetherTheme.accent)
+                        .padding(10)
+                        .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                     }
-                    .pickerStyle(.menu)
-                    .tint(AetherTheme.accent)
-                    .padding(10)
-                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                 case .color:
                     let components = current?.components ?? [1, 1, 1, 1]
                     ColorPicker(parameter.title, selection: Binding(
