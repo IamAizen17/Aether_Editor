@@ -9,7 +9,7 @@ final class TimelineFrameCompositor {
     static let previewProxyMaximumLongEdge: CGFloat = 960
 
     static func shouldUsePreviewProxy(enabled: Bool, settings: EditorPreviewSettings, renderSize: CGSize) -> Bool {
-        guard enabled, settings.useVideoProxies,
+        guard enabled, settings.useVideoProxies, settings.quality != "Full",
               renderSize.width.isFinite, renderSize.height.isFinite,
               renderSize.width > 0, renderSize.height > 0 else { return false }
         return max(renderSize.width, renderSize.height) <= previewProxyMaximumLongEdge
