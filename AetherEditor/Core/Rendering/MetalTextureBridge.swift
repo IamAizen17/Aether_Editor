@@ -45,6 +45,7 @@ final class MetalTextureBridge {
               extent.minX.isFinite, extent.minY.isFinite,
               extent.width.isFinite, extent.height.isFinite,
               extent.width > 0, extent.height > 0,
+              extent.width <= 16_384, extent.height <= 16_384,
               extent.width <= CGFloat(Int.max), extent.height <= CGFloat(Int.max) else {
             throw MetalTextureBridgeError.invalidExtent
         }
@@ -434,11 +435,15 @@ final class MetalPackageEffectExecutor {
             textures[10 + index] = texture
         }
 
-        let outputWidth = Int(plan.outputBounds.width)
-        let outputHeight = Int(plan.outputBounds.height)
+        let outputBounds = plan.outputBounds.integral
+        guard outputBounds.width.isFinite, outputBounds.height.isFinite,
+              outputBounds.width > 0, outputBounds.height > 0,
+              outputBounds.width <= 16_384, outputBounds.height <= 16_384 else {
+            throw MetalTextureBridgeError.invalidExtent
+        }
+        let outputWidth = Int(outputBounds.width)
+        let outputHeight = Int(outputBounds.height)
         guard outputWidth > 0, outputHeight > 0,
-              outputWidth <= 16_384,
-              outputHeight <= 16_384,
               let output = pool.acquire(
                 width: outputWidth,
                 height: outputHeight,
@@ -528,11 +533,15 @@ final class MetalPackageEffectExecutor {
             textures[10 + index] = texture
         }
 
-        let outputWidth = Int(plan.outputBounds.width)
-        let outputHeight = Int(plan.outputBounds.height)
+        let outputBounds = plan.outputBounds.integral
+        guard outputBounds.width.isFinite, outputBounds.height.isFinite,
+              outputBounds.width > 0, outputBounds.height > 0,
+              outputBounds.width <= 16_384, outputBounds.height <= 16_384 else {
+            throw MetalTextureBridgeError.invalidExtent
+        }
+        let outputWidth = Int(outputBounds.width)
+        let outputHeight = Int(outputBounds.height)
         guard outputWidth > 0, outputHeight > 0,
-              outputWidth <= 16_384,
-              outputHeight <= 16_384,
               let output = pool.acquire(
                 width: outputWidth,
                 height: outputHeight,

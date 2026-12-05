@@ -654,3 +654,22 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Add regression coverage for fallback/live budget calculations, zero headroom, cache cost accounting, Metal pool reuse and export lease restoration.
 - [x] GitHub Actions iOS Simulator build and test passed: 178 tests, 0 failures on commit f9779636.
 - [ ] Profile memory headroom, peak export memory and pressure recovery on iPhone X/A11-class and iPhone 11 hardware.
+
+
+## Effect ABI v2 render-contract completion
+
+- [x] Add a pre-render region planner that computes required input region and output bounds from the requested output region plus manifest padding/expansion.
+- [x] Add ABI v2 render-context buffer and extended Metal texture bindings for region, temporal and layer inputs.
+- [x] Add temporal look-back/look-ahead declarations, composition-boundary resolution, temporal frame caching and render-plan cache identity.
+- [x] Resolve `.layer` typed parameters through the composition dependency graph; render dependencies first and reject missing references/cycles.
+- [x] Include installed package shader digests and render-contract declarations in the compositor effect-stack cache identity.
+- [ ] Run the complete iOS Simulator suite green after this ABI v2 batch.
+- [ ] Validate extended MSL texture-array binding and partial-region output on Metal-capable physical devices.
+- [ ] Profile command-buffer batching for compatible extended effect stacks.
+
+## Built-in effect library research gate
+
+- [x] Review Adobe effect documentation and SmartFX pre-render guidance.
+- [x] Decode the available real FFX samples and record hashes, effect identities and observed parameter values.
+- [ ] Obtain matching decoded presets for Curves, Levels, Color Balance, Tritone, Bilateral Blur, Directional Blur, Displacement Map, Turbulent/Fractal Noise, Mesh Warp, Find Edges, Mosaic, Posterize, Cartoon, Echo, Time Displacement and Posterize Time.
+- [ ] Author new `.aethereffect` manifests only after the matching documentation and decoded preset evidence is recorded.

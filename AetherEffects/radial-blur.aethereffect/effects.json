@@ -105,7 +105,8 @@
     "inputPadding": 0,
     "outputExpansion": 0,
     "temporalFrameOffsets": [],
-    "layerInputs": []
+    "layerInputs": [],
+    "requiresFullFrame": true
   },
   "compatibleVersions": [
     "2.0.0",

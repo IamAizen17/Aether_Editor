@@ -175,4 +175,18 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
         XCTAssertTrue(EffectShaderABI.hasValidKernelSignature(shader, contractVersion: 2, requiresRenderContext: true))
     }
 
+    func testFullFrameEffectsKeepFullInputForPartialOutputRequests() throws {
+        let plan = try EffectPackageRenderPlanner.makePlan(
+            manifest: manifest(requiresFullFrame: true),
+            shaderDigest: "full-frame",
+            inputExtent: CGRect(x: 0, y: 0, width: 320, height: 180),
+            requestedOutputBounds: CGRect(x: 20, y: 30, width: 100, height: 60),
+            frame: 4,
+            compositionFrameCount: 12,
+            typedValues: [:]
+        )
+        XCTAssertEqual(plan.inputRegion, CGRect(x: 0, y: 0, width: 320, height: 180))
+        XCTAssertEqual(plan.outputBounds, CGRect(x: 20, y: 30, width: 100, height: 60))
+    }
+
 }

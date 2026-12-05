@@ -256,8 +256,20 @@ enum EffectPackageValidator {
         guard shaderSource.utf8.count <= maximumShaderBytes else {
             throw EffectPackageError.invalidPackage("shader.metal exceeds the 1 MB limit.")
         }
-        guard EffectShaderABI.hasValidKernelSignature(shaderSource, contractVersion: manifest.shaderContractVersion) else {
-            throw EffectPackageError.invalidPackage("aether_main does not match shader ABI v\\(manifest.shaderContractVersion).")
+        let renderContract = manifest.rendering ?? EffectPackageRenderContract()
+        let requiresRenderContext = manifest.shaderContractVersion == 2 && (
+            renderContract.inputPadding > 0 ||
+            renderContract.outputExpansion > 0 ||
+            renderContract.requiresFullFrame == true ||
+            !renderContract.temporalFrameOffsets.isEmpty ||
+            !renderContract.layerInputs.isEmpty
+        )
+        guard EffectShaderABI.hasValidKernelSignature(
+            shaderSource,
+            contractVersion: manifest.shaderContractVersion,
+            requiresRenderContext: requiresRenderContext
+        ) else {
+            throw EffectPackageError.invalidPackage("aether_main does not match shader ABI v\\(manifest.shaderContractVersion) render contract.")
         }
         guard manifest.parameters.count <= maximumParameters else {
             throw EffectPackageError.invalidPackage("An effect can define at most 32 parameters.")

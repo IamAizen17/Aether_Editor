@@ -257,7 +257,7 @@
     }
   ],
   "rendering": {
-    "inputPadding": 0,
+    "inputPadding": 100,
     "outputExpansion": 0,
     "temporalFrameOffsets": [],
     "layerInputs": []

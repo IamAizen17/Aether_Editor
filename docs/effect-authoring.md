@@ -294,3 +294,25 @@ Invert now exposes the full documented Channel groups: RGB/Red/Green/Blue, HLS/H
 
 
 Hue/Saturation now includes a Channel Control dropdown for Master and the six color ranges. Each selection exposes its own Hue, Saturation and Lightness controls; the Colorize toggle reveals Colorize Hue/Saturation/Lightness. The channel ranges currently use a fixed 30-degree core with 30-degree feather on each side. Adobe's Channel Range graph remains a separate feature and is not yet editable.
+
+
+## ABI v2 region, temporal and layer inputs
+
+Use the extended render context only when a package needs a declared input region, output expansion, temporal frame dependencies or referenced-layer inputs. The host plans bounds before dispatch and binds auxiliary textures; do not make shaders infer dependencies from texture dimensions.
+
+- Set `inputPadding` to the maximum sample radius/offset required by all valid parameter values.
+- Set `outputExpansion` when the effect can generate pixels outside the requested input bounds.
+- Declare non-zero temporal offsets in `temporalFrameOffsets`; the host provides sorted, cached frames at those offsets.
+- Declare each `.layer` parameter in `layerInputs`; use a UUID value and never hash the UUID into a float parameter.
+- Check `renderContext.counts` before reading an optional layer or temporal texture.
+- Use `renderContext.temporalOffsets` to map a temporal offset to its texture-array index.
+- Use global coordinates from `outputRegion` and `sourceExtent` for spatially stable effects; use `inputRegion` to translate to the cropped input texture.
+- Return an error for a required input that cannot be resolved. Never silently substitute the current layer or a raw source frame.
+
+Legacy ABI v2 kernels remain supported when they do not declare these dependencies. New render-contract declarations require the extended kernel signature.
+
+## Research gate for new built-in effects
+
+Aether's effect catalogue follows a research-before-build rule: verify the actual control model in current documentation and decode a real preset before creating a package manifest. The decoded samples currently available include ADBE Sharpen, BCC Unsharp Mask, Sapphire Sharpen, Hue/Saturation, Sapphire Glow/Vignette, Sapphire BlurMoCurves and Twixtor Pro. They do not provide direct preset evidence for Curves, Levels, Color Balance, Tritone, Bilateral Blur, Directional Blur, Displacement Map, Turbulent/Fractal Noise, Mesh Warp, Find Edges, Mosaic, Posterize, Cartoon, Echo, Time Displacement or Posterize Time.
+
+No new manifests for those requested effects have been authored. Do not invent defaults, parameter ranges, enum labels or color values to fill this gap. Add the requested packages only after a matching decoded preset and the relevant effect documentation have been recorded in `docs/research.md`.

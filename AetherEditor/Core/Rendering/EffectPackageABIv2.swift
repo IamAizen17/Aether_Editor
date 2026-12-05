@@ -107,9 +107,19 @@ struct EffectPackageRenderContract: Codable, Equatable {
     let outputExpansion: Int
     let temporalFrameOffsets: [Int]
     let layerInputs: [EffectPackageLayerInput]
-    init(inputPadding: Int = 0, outputExpansion: Int = 0, temporalFrameOffsets: [Int] = [], layerInputs: [EffectPackageLayerInput] = []) {
-        self.inputPadding = inputPadding; self.outputExpansion = outputExpansion
-        self.temporalFrameOffsets = temporalFrameOffsets; self.layerInputs = layerInputs
+    let requiresFullFrame: Bool?
+    init(
+        inputPadding: Int = 0,
+        outputExpansion: Int = 0,
+        temporalFrameOffsets: [Int] = [],
+        layerInputs: [EffectPackageLayerInput] = [],
+        requiresFullFrame: Bool = false
+    ) {
+        self.inputPadding = inputPadding
+        self.outputExpansion = outputExpansion
+        self.temporalFrameOffsets = temporalFrameOffsets
+        self.layerInputs = layerInputs
+        self.requiresFullFrame = requiresFullFrame
     }
 }
 struct EffectParameterBufferHeaderV2 {

@@ -415,3 +415,48 @@ Auto Caption, Whisper transcription, beat detection, editable masks, full SVG pa
 The 2026-12-05 asymmetric fixtures showed that CGImage rows passed to the bitmap CGContext are already in the expected upright order for the export pixel-buffer path. A second vertical flip is incorrect for this input and is intentionally absent. The test suite validates both raw CVPixelBuffer quadrant placement and the encoded MP4 frame after AVAssetReader decodes it.
 
 For source tracks with non-identity preferredTransform, the preview decoder currently uses AVAssetImageGenerator with appliesPreferredTrackTransform enabled. This is a correctness fallback, not the final high-performance NV12 path. The next optimization is to prove the equivalent Core Image transform with the same asymmetric rotated fixture, then remove the fallback only after parity tests pass.
+
+
+## 12.7 Effect library documentation and decoded FFX evidence (2026-12-05)
+
+### Official references reviewed
+
+- Adobe SmartFX pre-render/render selectors: https://ae-plugins.docsforadobe.dev/smartfx/smartfx/
+- Adobe multi-frame rendering guidance: https://ae-plugins.docsforadobe.dev/effect-details/multi-frame-rendering-in-ae/
+- Adobe color correction reference (Curves, Levels, Color Balance and related controls): https://helpx.adobe.com/after-effects/desktop/adjust-colors/work-with-color-correction-effects/color-correction-effects.html
+- Adobe Blur and Sharpen reference (Gaussian Blur, Directional Blur, Bilateral Blur, Radial Blur, Smart Blur, Unsharp Mask): https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/blur-sharpen-effects.html
+- Adobe Distort reference (Displacement Map, Turbulent Displace and other distortion controls): https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/distort-effects.html
+- Adobe Stylize reference (Cartoon, Find Edges, Mosaic and Posterize): https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html
+- Adobe Time effects reference (Echo, Posterize Time and Time Displacement): https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/time-effects.html
+- Adobe effect list, including multi-frame and GPU-support matrices: https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/effects-and-animation-presets/effect-list.html
+- Archived After Effects effect reference for legacy controls including Tritone: https://helpx.adobe.com/archive/en/after-effects/cc/2015/after_effects_reference.pdf
+- Metal Shading Language Specification: https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf
+
+The SmartFX pre-render selector is the host model for region planning: the effect declares required input and output extents before pixel execution. Adobe's Echo and Time Displacement descriptions also confirm that time effects need source frames at other composition times, not static spatial filters.
+
+### Parser provenance
+
+- Parser: `ffx_parser_updated.py`
+- Parser SHA-256: `11da30d0349300419aaf99084c426dcfc6c6e813e03667e460d8d78971f32766`
+- The parser recognizes RIFF/RIFX-style containers and decodes effect records only where the expected record blocks exist. A parse error is retained as unsupported evidence, not guessed around.
+
+### Decoded samples
+
+| Sample | SHA-256 | Observed effects / parameters |
+|---|---|---|
+| `GE Chromatic CC.ffx` | `a05b40979bd0bdbb6c15bb2d25704a3c10f73872d67a6cf3116550fd34d245d7` | ADBE Sharpen; BCC Unsharp Mask Radius 12, Amount 6, Threshold 0 |
+| `GE Quality CC.ffx` | `2213a26849fb74d4eac09a28facf3146fe5c88286a41780df852c86c5d8adcf0` | Sapphire Sharpen Amp 0.689, Edge Threshold 0.12, Small Detail Size 3; BCC Unsharp Mask Radius 11, Amount 6, Threshold 0; ADBE Hue/Saturation; S_Glow Threshold 0.5; S_Vignette Radius about 1.468 |
+| `GE holly. Greenish CC.ffx` | `5e13f1b43af74dacb65dc6f6444c7095afa4ca73f6909fbbbe8581cd2ddcbcbd` | Sapphire/Boris color, sharpen, glow and vignette effects |
+| `sonhei reverse real.ffx` | `7f1c96dc3d13ae1f0f7bc667e2929e5a91d99b53dfce0ac6b9aff595342d53e6` | Twixtor Pro Time Remap Mode 1, Frame Interp 3; S_BlurMoCurves Shutter Duration 1, Shutter Shift 0, Exposure Bias 0.5 |
+| `SONHEI BUILDUP SHAKE.ffx` | `6406e971adc53e3d65ba7d63af1ce32fd96733e56860802c5b1ed0a9be73fc8b` | Twitch, Exposure and Sapphire Flicker controls |
+| `sonhei main shake.ffx` | `52cc1fdbf0b3ffcb2e77b222c99b189e68d392cece13cbedeb80a6f3e608f7db` | Sapphire Shake and Flicker |
+| `Nightstick's Aesthetic Twixtor 1.ffx` | `a027fccaef05b0882d1c45f3e63501441ddd1da8be1e774e7b37d99856a8e59e` | Twixtor Pro and transform data |
+| `Nightstick's Zoom In.ffx` | `4cc479f6bea263518dc72c78438a17c01952d3c12540e935f51113e5db6c2b81` | Transform/scale data |
+
+These values are observed in individual presets and are not universal effect defaults. Two other files did not expose the parser's expected effect-record block and remain unsupported inputs.
+
+The decoded corpus does not contain matching effect instances for Curves, Levels, Color Balance, Tritone, Bilateral Blur, Directional Blur, Displacement Map, Turbulent/Fractal Noise, Mesh Warp, Find Edges, Mosaic, Posterize, Cartoon, Echo, Time Displacement or Posterize Time. The Adobe documentation confirms the controls and semantics, but it does not establish Aether package defaults. No manifests or guessed defaults were authored for those effects. Obtain matching decoded presets before authoring their manifests.
+
+### ABI v2 render-plan/cache evidence
+
+The ABI v2 render planner computes the input region and output bounds before GPU dispatch. Temporal frames are resolved and cached by project, composition, revision, layer, resolved frame, output dimensions and render-plan identity. The render-plan identity includes package identity/version, shader digest, source/input/output bounds, current frame, resolved temporal frames and layer references. The compositor effect-stack cache identity incorporates the installed package's render contract and shader digest. Missing temporal frames, missing layer IDs and dependency cycles are explicit render errors; no raw-source fallback is allowed.

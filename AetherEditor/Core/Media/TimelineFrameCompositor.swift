@@ -21,7 +21,7 @@ final class TimelineFrameCompositor {
     }
 
     private static let signatureLock = NSLock()
-    private static var signatureCache: [UUID: (revision: Int, signature: String)] = [:]
+    private static var signatureCache: [UUID: (revision: Int, packageSignature: String, signature: String)] = [:]
     private static let performanceLog = OSLog(
         subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
         category: "PreviewPerformance"
@@ -44,6 +44,7 @@ final class TimelineFrameCompositor {
     private let packageService = try? EffectPackageService()
     private let packageCacheLock = NSLock()
     private var compiledPackages: [String: CompiledEffectPackage]?
+    private var bundledPackagesForCache: [String: CompiledEffectPackage]?
     private let effectTemporalFrameCache = EffectPackageTemporalFrameCache()
     private let rasterLayerCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
@@ -95,7 +96,7 @@ final class TimelineFrameCompositor {
             hiddenLayerID: hiddenLayerID
         )
         defer { requestCoordinator.finish(requestID) }
-        let cacheVariant = Self.cacheVariant(for: composition, project: project, renderScaleOverride: scale, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
+        let cacheVariant = cacheVariantWithContracts(for: composition, project: project, renderScaleOverride: scale, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         let (retainedEndCandidate, retainedEndOverflow) = end.addingReportingOverflow(6)
         let retainedEnd = min(retainedEndOverflow ? Int.max : retainedEndCandidate, maximumFrame)
         await cache.retainPrecompositionFrames(
@@ -421,7 +422,7 @@ final class TimelineFrameCompositor {
 
     private func coreImage(from image: UIImage) -> CIImage? {
         if let converted = CIImage(image: image) { return converted }
-        return image.cgImage.map(CIImage.init(cgImage:))
+        return image.cgImage.map { CIImage(cgImage: $0) }
     }
 
     private func effectLayerCacheKey(
@@ -792,7 +793,19 @@ final class TimelineFrameCompositor {
 
     func reduceForMemoryPressure(metalPoolBytes: Int) {
         updateMemoryBudget(metalPoolBytes: metalPoolBytes)
+        effectTemporalFrameCache.removeAll()
         previewQualityController.reduceForMemoryPressure()
+    }
+
+    func reloadInstalledEffectPackages() {
+        packageCacheLock.lock()
+        compiledPackages = nil
+        bundledPackagesForCache = nil
+        packageCacheLock.unlock()
+        Self.signatureLock.lock()
+        Self.signatureCache.removeAll(keepingCapacity: true)
+        Self.signatureLock.unlock()
+        effectRenderer.reloadBundledEffectPackages()
     }
 
     func cancelActiveRender() {
@@ -821,7 +834,7 @@ final class TimelineFrameCompositor {
         return requestCoordinator.begin(RenderRequestIdentity(projectID: projectID, compositionID: composition.id,
             compositionRevision: composition.revision, frame: max(frame, 0), width: max(width, 1), height: max(height, 1),
             colourSpace: "linear-srgb-premultiplied-v2-nv12",
-            effectStackRevision: Self.effectStackSignature(for: composition) + (soloLayerID.map { ":solo:\($0.uuidString)" } ?? "") + (hiddenLayerID.map { ":hidden:\($0.uuidString)" } ?? "")))
+            effectStackRevision: effectStackSignature(for: composition) + (soloLayerID.map { ":solo:\($0.uuidString)" } ?? "") + (hiddenLayerID.map { ":hidden:\($0.uuidString)" } ?? "")))
     }
 
     func previewRenderScale(
@@ -858,7 +871,7 @@ final class TimelineFrameCompositor {
             soloLayerID: soloLayerID,
             hiddenLayerID: hiddenLayerID
         )
-        return Self.cacheVariant(
+        return cacheVariantWithContracts(
             for: composition,
             project: project,
             renderScaleOverride: scale,
@@ -907,13 +920,91 @@ final class TimelineFrameCompositor {
                 .map { "\($0.id.uuidString):\($0.previewProxyPath ?? "original")" }.joined(separator: "|")
             : "disabled"
         let proxyHash = proxyDescriptor.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
-        return "w\(width)-h\(height)-linear-srgb-v2-nv12-p\(String(proxyHash, radix: 16))-e\(effectStackSignature(for: composition))\(soloVariant)\(hiddenVariant)"
+        return "w\(width)-h\(height)-linear-srgb-v2-nv12-p\(String(proxyHash, radix: 16))-e\(Self.staticEffectStackSignature(for: composition))\(soloVariant)\(hiddenVariant)"
     }
 
-    private static func effectStackSignature(for composition: TimelineComposition) -> String {
-        signatureLock.lock()
-        if let cached = signatureCache[composition.id], cached.revision == composition.revision {
-            signatureLock.unlock()
+    private func installedPackageSnapshot() -> [String: CompiledEffectPackage] {
+        packageCacheLock.lock()
+        let cached = compiledPackages
+        packageCacheLock.unlock()
+        if let cached { return cached }
+        guard let packageService, let loaded = try? packageService.installedPackages() else { return [:] }
+        let packages = Dictionary(uniqueKeysWithValues: loaded.map { ($0.manifest.id, $0) })
+        packageCacheLock.lock()
+        if compiledPackages == nil { compiledPackages = packages }
+        let result = compiledPackages ?? packages
+        packageCacheLock.unlock()
+        return result
+    }
+
+    private func bundledPackageSnapshot() -> [String: CompiledEffectPackage] {
+        packageCacheLock.lock()
+        let cached = bundledPackagesForCache
+        packageCacheLock.unlock()
+        if let cached { return cached }
+        guard let packageService, let loaded = try? packageService.bundledPackages() else { return [:] }
+        let packages = Dictionary(uniqueKeysWithValues: loaded.map { ($0.manifest.id, $0) })
+        packageCacheLock.lock()
+        if bundledPackagesForCache == nil { bundledPackagesForCache = packages }
+        let result = bundledPackagesForCache ?? packages
+        packageCacheLock.unlock()
+        return result
+    }
+
+    private func packageContractSignature(for composition: TimelineComposition) -> String {
+        let installedReferences = composition.layers.flatMap { $0.packageEffects ?? [] }
+        let builtInEffects = composition.layers.flatMap { ($0.effects ?? []).filter(\.isEnabled) }
+        guard !installedReferences.isEmpty || !builtInEffects.isEmpty else { return "" }
+
+        let installed = installedReferences.isEmpty ? [:] : installedPackageSnapshot()
+        let bundled = builtInEffects.isEmpty ? [:] : bundledPackageSnapshot()
+        var descriptors: [String] = []
+
+        for layer in composition.layers {
+            for reference in layer.packageEffects ?? [] {
+                guard let package = installed[reference.packageID] else {
+                    descriptors.append("installed:\(layer.id):\(reference.packageID):\(reference.packageVersion):unavailable")
+                    continue
+                }
+                let contract = package.manifest.rendering ?? EffectPackageRenderContract()
+                let offsets = contract.temporalFrameOffsets.sorted().map(String.init).joined(separator: ",")
+                let inputs = contract.layerInputs.map { "\($0.key):\($0.required)" }.joined(separator: ",")
+                descriptors.append([
+                    "installed", layer.id.uuidString, reference.packageID, reference.packageVersion,
+                    package.manifest.version, package.shaderDigest,
+                    String(contract.inputPadding), String(contract.outputExpansion), String(contract.requiresFullFrame == true), offsets, inputs
+                ].joined(separator: ":"))
+            }
+            for effect in (layer.effects ?? []).filter(\.isEnabled) {
+                let packageID = effect.kind.builtInPackageID
+                guard let package = bundled[packageID] else {
+                    descriptors.append("builtin:\(layer.id):\(packageID):unavailable")
+                    continue
+                }
+                let contract = package.manifest.rendering ?? EffectPackageRenderContract()
+                let offsets = contract.temporalFrameOffsets.sorted().map(String.init).joined(separator: ",")
+                let inputs = contract.layerInputs.map { "\($0.key):\($0.required)" }.joined(separator: ",")
+                descriptors.append([
+                    "builtin", layer.id.uuidString, packageID,
+                    package.manifest.version, package.shaderDigest,
+                    String(contract.inputPadding), String(contract.outputExpansion), offsets, inputs
+                ].joined(separator: ":"))
+            }
+        }
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in descriptors.joined(separator: "|").utf8 {
+            hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
+        }
+        return String(hash, radix: 16)
+    }
+
+    private func effectStackSignature(for composition: TimelineComposition) -> String {
+        let packageSignature = packageContractSignature(for: composition)
+        Self.signatureLock.lock()
+        if let cached = Self.signatureCache[composition.id],
+           cached.revision == composition.revision,
+           cached.packageSignature == packageSignature {
+            Self.signatureLock.unlock()
             return cached.signature
         }
         struct Descriptor: Codable {
@@ -926,19 +1017,65 @@ final class TimelineFrameCompositor {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let data = (try? encoder.encode(descriptors)) ?? Data()
+        var data = (try? encoder.encode(descriptors)) ?? Data()
+        data.append(Data(packageSignature.utf8))
         var hash: UInt64 = 14_695_981_039_346_656_037
         for byte in data {
-            hash ^= UInt64(byte)
-            hash = hash &* 1_099_511_628_211
+            hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
         }
         let signature = String(hash, radix: 16)
-        if signatureCache.count >= 128 && signatureCache[composition.id] == nil {
-            signatureCache.removeAll(keepingCapacity: true)
+        if Self.signatureCache.count >= 128 && Self.signatureCache[composition.id] == nil {
+            Self.signatureCache.removeAll(keepingCapacity: true)
         }
-        signatureCache[composition.id] = (composition.revision, signature)
-        signatureLock.unlock()
+        Self.signatureCache[composition.id] = (composition.revision, packageSignature, signature)
+        Self.signatureLock.unlock()
         return signature
+    }
+
+    private func cacheVariantWithContracts(
+        for composition: TimelineComposition,
+        project: EditorProject,
+        renderScaleOverride: CGFloat? = nil,
+        soloLayerID: UUID? = nil,
+        hiddenLayerID: UUID? = nil
+    ) -> String {
+        let dimension: CGFloat
+        switch project.previewSettings.quality {
+        case "Full": dimension = 1080
+        case "Half": dimension = 540
+        case "Quarter": dimension = 270
+        case "Eighth": dimension = 135
+        default: dimension = 540
+        }
+        let previewScale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
+        let scale = renderScaleOverride.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? previewScale
+        let width = max(Int(CGFloat(composition.width) * scale), 1)
+        let height = max(Int(CGFloat(composition.height) * scale), 1)
+        let soloVariant = soloLayerID.map { "-solo-\($0.uuidString)" } ?? ""
+        let hiddenVariant = hiddenLayerID.map { "-hidden-\($0.uuidString)" } ?? ""
+        let proxyDescriptor = project.previewSettings.useVideoProxies
+            ? project.media.filter { $0.kind == .video }.sorted { $0.id.uuidString < $1.id.uuidString }
+                .map { "\($0.id.uuidString):\($0.previewProxyPath ?? "original")" }.joined(separator: "|")
+            : "disabled"
+        let proxyHash = proxyDescriptor.utf8.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
+        return "w\(width)-h\(height)-linear-srgb-v2-nv12-p\(String(proxyHash, radix: 16))-e\(effectStackSignature(for: composition))\(soloVariant)\(hiddenVariant)"
+    }
+
+    private static func staticEffectStackSignature(for composition: TimelineComposition) -> String {
+        struct Descriptor: Codable {
+            let layerID: UUID
+            let effects: [TimelineEffect]?
+            let packageEffects: [TimelinePackageEffect]?
+        }
+        let descriptors = composition.layers.map {
+            Descriptor(layerID: $0.id, effects: $0.effects, packageEffects: $0.packageEffects)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = (try? encoder.encode(descriptors)) ?? Data()
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in data { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        return String(hash, radix: 16)
     }
 
     private func makeRenderer(size: CGSize) -> UIGraphicsImageRenderer {

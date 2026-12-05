@@ -99,7 +99,9 @@ enum EffectPackageRenderPlanner {
         let padding = CGFloat(contract.inputPadding)
         let outputBounds = requestedOutputBounds.integral.insetBy(dx: -expansion, dy: -expansion)
         let requiredInput = outputBounds.insetBy(dx: -padding, dy: -padding).integral
-        let inputRegion = requiredInput.intersection(inputExtent.integral)
+        let inputRegion = contract.requiresFullFrame == true
+            ? inputExtent.integral
+            : requiredInput.intersection(inputExtent.integral)
         guard isFiniteNonEmpty(outputBounds), isFiniteNonEmpty(inputRegion) else {
             throw EffectPackageRenderPlanningError.invalidExtent
         }
