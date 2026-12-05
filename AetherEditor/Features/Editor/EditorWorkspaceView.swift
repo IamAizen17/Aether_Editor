@@ -2789,7 +2789,7 @@ struct EditorWorkspaceView: View {
                 project.media.append(splitAsset)
             }
             if compositionID == project.rootCompositionID {
-                project.clips = project.compositions[compositionIndex].layers.flatMap(\\.clips)
+                project.clips = project.compositions[compositionIndex].layers.flatMap(\.clips)
             }
             selectedAssetID = splitLayerID
             selectedAssetIDs = [splitLayerID]
