@@ -34,3 +34,15 @@ Composition duration must be computed from the maximum clip end time, while reta
 Current connected behavior includes composition-level frame scheduling, nested precomposition, transforms, opacity, mattes, blend modes, shape/text rendering, per-layer effects, preview-quality scaling, Auto quality adaptation, source-frame tolerance selection, synchronized multi-track audio scheduling and composition export. Motion blur, advanced snapping/ripple edits, full keyframe graph editing, undo/redo, full SVG/PSD interchange and physical-device performance qualification remain incomplete.
 
 Preview uses BGRA8Unorm for Metal package textures; final/export uses RGBA16Float. The low-memory path retains conservative CIContext caching, cache count/byte limits and texture-pool budgets for devices with 4 GB RAM or less. These settings include iPhone X-class devices.
+
+
+## Playback, cache and layer interaction requirements
+
+- The composition playback clock is authoritative and must run with no selected layer or no AVPlayer. AVPlayer is a source-media helper, not a prerequisite for composition playback.
+- On each requested playback frame, display an exact cached frame when available. On a cache miss, render that frame asynchronously and publish only if it still matches the active composition identity and requested frame. Coalesce requests so slow renders cannot build an unbounded queue.
+- Maintain a bounded pre-render window around the playhead. Use the exact adaptive preview dimensions in cache identity, otherwise Auto-quality frames can be written under a different key from the display/cache-coverage lookup.
+- Memory cache insertion must not depend on a successful disk write. Disk persistence is an asynchronous secondary tier and may be skipped for transient playback frames.
+- The cache strip represents real frame coverage: green for resident memory frames and blue for disk-only frames. It must use the same composition revision and output variant as the preview.
+- The visible timeline extent is at least the maximum of the composition duration, every layer end frame and every clip end frame.
+- Clip start positions are frame-zero bounded during both drag feedback and commit. Snapping remains frame-based.
+- Layer rows are ordered top-to-bottom by descending track index, matching the compositor's bottom-to-top ascending render order. A dedicated move grip and vertical drag on a clip body both reorder the layer; horizontal drag continues to move the clip in time.

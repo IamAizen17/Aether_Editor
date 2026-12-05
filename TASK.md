@@ -481,3 +481,18 @@ User-requested acceptance criteria, in priority order:
 - [x] Add Channel Control selection for Master, Reds, Yellows, Greens, Cyans, Blues and Magentas to Hue/Saturation.
 - [x] Add manifest-driven conditional Effect Controls groups so only the selected Hue/Saturation channel is shown; Colorize controls appear only when enabled.
 - [ ] Add editable Channel Range graph controls and validate per-channel Hue/Saturation against Adobe reference renders.
+
+
+## Active task: playback preview and timeline interaction regression
+
+- [ ] Make composition playback independent of selected-layer AVPlayer availability.
+- [ ] Render the requested composition frame when it is not already cached; retain latest-frame coalescing and reject stale render publications.
+- [ ] Pre-cache a bounded frame window around the playhead and keep RAM/disk cache coverage aligned with the actual adaptive preview render size.
+- [ ] Insert frames into memory cache before asynchronous disk persistence; make disk persistence optional for transient playback frames.
+- [ ] Reorder timeline layers vertically from both a dedicated drag handle and the clip body, preserving compositor track order and audio/visual grouping.
+- [ ] Clamp live clip drag preview and committed positions to frame zero; keep snapping to markers and clip edges.
+- [ ] Derive timeline extent from composition duration and the maximum layer/clip end frame.
+- [ ] Add regression tests for playback without a selected player, memory-only cache coverage, timeline duration and layer reordering.
+- [ ] Fix the two existing simulator test failures observed in run 47520023408 (bundled effect manifest validation and GPU backend output).
+- [ ] Run the full iOS Simulator suite and keep fixing regressions until green.
+- [ ] Record remaining physical-device 60 fps profiling requirements; do not claim measured 60 fps without an iPhone X/A11 trace.

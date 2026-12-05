@@ -76,3 +76,14 @@ This document reflects the current `test-flight` implementation and distinguishe
 - ProjectStore's thumbnail progress callback had a redundant await; removed.
 - Gaussian Blur now models Repeat Edge Pixels=false as zero-valued out-of-bounds samples; simulator shader compilation and render regression tests are pending.
 - Invert's public channel groups and Blend With Original semantics now match Adobe's documented control model; the YIQ/HLS shader transforms are independent approximations and still need pixel-reference fixtures.
+
+
+## Playback and timeline defects confirmed 2026-12-05
+
+- The Play button was disabled whenever no AVPlayer existed, even though composition playback uses an independent display-link clock.
+- The composition preview loader only read exact/nearest cached frames; a cache miss did not request a render for the current frame.
+- Playback prefetch was scheduled at roughly 10 Hz and rendered only three active-composition frames per batch. Idle prefetch rendered only one active-composition frame.
+- The cache wrote to disk before inserting into memory. A disk write failure therefore discarded a successfully rendered in-memory frame.
+- Adaptive Auto preview dimensions differed between the instance compositor and the static cache-variant calculation on low-memory devices, causing cache lookups and coverage to use different identities.
+- The timeline row drag handled horizontal clip movement only. Its drag feedback could cross frame zero before commit clamped the final frame.
+- The timeline duration calculation did not include layer/clip ends that exceeded the stored composition duration.
