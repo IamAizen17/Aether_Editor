@@ -1100,7 +1100,7 @@ struct EffectsPanel: View {
         effect: TimelinePackageEffect,
         package: CompiledEffectPackage
     ) -> some View {
-        let evaluated = EffectShaderABIv2.evaluatedValues(
+        let evaluated = EffectShaderABIV2.evaluatedValues(
             definitions: parameters,
             baseValues: effect.typedParameters ?? [:],
             keyframes: effect.keyframes ?? [],
