@@ -67,6 +67,8 @@ struct TimelinePanel: View {
     @State private var draggingTrimClipID: UUID?
     @State private var draggingTrimEdge: TimelineTrimEdge?
     @State private var trimTranslation: CGFloat = 0
+    @State private var rangeSelectionAnchorIndex: Int?
+    @State private var rangeSelectionBaseIDs: Set<UUID> = []
     @State private var zoomStartScale: CGFloat?
     @State private var zoomScale: CGFloat = 1
 
@@ -355,6 +357,30 @@ struct TimelinePanel: View {
                     selectedAssetID = asset.id
                 } label: { Label("Select Multiple", systemImage: "checkmark.circle.badge.plus") }
             }
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 14)
+                    .onChanged { value in
+                        guard abs(value.translation.height) > abs(value.translation.width) * 1.2 else { return }
+                        if rangeSelectionAnchorIndex == nil {
+                            rangeSelectionAnchorIndex = index
+                            rangeSelectionBaseIDs = selectedAssetIDs
+                            isSelectionMode = true
+                        }
+                        guard let anchor = rangeSelectionAnchorIndex, !rows.isEmpty else { return }
+                        let delta = Int((value.translation.height / rowHeight).rounded())
+                        let target = min(max(anchor + delta, 0), rows.count - 1)
+                        let lower = min(anchor, target)
+                        let upper = max(anchor, target)
+                        let rangeIDs = rows[lower...upper].map(\\.id)
+                        selectedAssetIDs = rangeSelectionBaseIDs.union(rangeIDs)
+                        selectedAssetID = asset.id
+                    }
+                    .onEnded { _ in
+                        rangeSelectionAnchorIndex = nil
+                        rangeSelectionBaseIDs.removeAll()
+                    }
+            )
+            .accessibilityHint("Swipe vertically in the layer column to select a range")
 
             ZStack(alignment: .topLeading) {
                 Color.clear
