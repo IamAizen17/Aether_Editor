@@ -175,8 +175,8 @@ struct CompositionExportPanel: View {
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(service.isExporting)
         .onChange(of: service.progress, perform: updateRenderEstimate)
-        .task(id: service.isExporting) {
-            while service.isExporting {
+        .task(id: service.isExporting || queueService.isWorking) {
+            while service.isExporting || queueService.isWorking {
                 renderClock = Date()
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
@@ -498,7 +498,9 @@ struct CompositionExportPanel: View {
     private var remainingRenderLabel: String {
         guard let secondsPerProgress = smoothedSecondsPerProgress,
               service.progress < 1 else { return service.progress >= 1 ? "00:00" : "Calculating…" }
-        return formatDuration(secondsPerProgress * (1 - service.progress))
+        let estimatedRemaining = secondsPerProgress * (1 - service.progress)
+        let elapsedSinceUpdate = lastProgressAt.map { max(renderClock.timeIntervalSince($0), 0) } ?? 0
+        return formatDuration(max(estimatedRemaining - elapsedSinceUpdate, 0))
     }
 
     private func formatDuration(_ seconds: TimeInterval) -> String {
