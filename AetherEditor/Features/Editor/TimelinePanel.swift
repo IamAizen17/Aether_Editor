@@ -297,15 +297,15 @@ struct TimelinePanel: View {
 
     private func cacheStatusStrip(layout: TimelineCoordinateSpace) -> some View {
         let memoryFrames = cacheRanges.filter { $0.level == .memory }
-            .reduce(0) { $0 + max($1.endFrame - $1.startFrame + 1, 0) }
+            .reduce(0) { $0 + max($1.endFrame - $1.startFrame, 0) }
         let diskFrames = cacheRanges.filter { $0.level == .disk }
-            .reduce(0) { $0 + max($1.endFrame - $1.startFrame + 1, 0) }
+            .reduce(0) { $0 + max($1.endFrame - $1.startFrame, 0) }
         let playheadFrame = TimelineTimebase.frame(for: currentTime, frameRate: frameRate)
         let memoryAtPlayhead = cacheRanges.contains {
-            $0.level == .memory && playheadFrame >= $0.startFrame && playheadFrame <= $0.endFrame
+            $0.level == .memory && playheadFrame >= $0.startFrame && playheadFrame < $0.endFrame
         }
         let diskAtPlayhead = cacheRanges.contains {
-            $0.level == .disk && playheadFrame >= $0.startFrame && playheadFrame <= $0.endFrame
+            $0.level == .disk && playheadFrame >= $0.startFrame && playheadFrame < $0.endFrame
         }
         let playheadStatus = memoryAtPlayhead ? "READY" : (diskAtPlayhead ? "DISK" : "MISS")
 
@@ -344,7 +344,7 @@ struct TimelinePanel: View {
                 let width = max(size.width, 1)
                 for range in cacheRanges {
                     let startX = layout.x(forFrame: range.startFrame, frameRate: frameRate)
-                    let endX = layout.x(forFrame: range.endFrame + 1, frameRate: frameRate)
+                    let endX = layout.x(forFrame: range.endFrame, frameRate: frameRate)
                     let left = max(min(startX, endX), 0)
                     let right = min(max(startX, endX), width)
                     guard right > left else { continue }
