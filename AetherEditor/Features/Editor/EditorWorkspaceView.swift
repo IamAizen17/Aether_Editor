@@ -69,6 +69,8 @@ struct EditorWorkspaceView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var project: EditorProject
     @State private var timelineHistory = TimelineProjectHistory()
+    @State private var lastHistoryProject: EditorProject
+    @State private var isApplyingHistory = false
     @State private var activeCompositionID: UUID?
     @State private var player: AVPlayer?
     @State private var videoOutput: AVPlayerItemVideoOutput?
@@ -168,6 +170,7 @@ struct EditorWorkspaceView: View {
 
     init(project: EditorProject) {
         _project = State(initialValue: project)
+        _lastHistoryProject = State(initialValue: project)
         _previewQuality = State(initialValue: project.previewSettings.quality)
     }
 
@@ -271,6 +274,7 @@ struct EditorWorkspaceView: View {
             workspaceLayout(geometry: geometry)
         }
         .background(AetherTheme.background.ignoresSafeArea())
+        .onChange(of: project, perform: handleProjectHistoryChange)
         .task(id: activeCompositionPreviewRequestKey) {
             scheduleActiveCompositionPreviewFrameLoad()
         }
@@ -2720,8 +2724,18 @@ struct EditorWorkspaceView: View {
         }
     }
 
+    private func handleProjectHistoryChange(_ updatedProject: EditorProject) {
+        if isApplyingHistory {
+            isApplyingHistory = false
+        } else {
+            timelineHistory.record(lastHistoryProject)
+        }
+        lastHistoryProject = updatedProject
+    }
+
     private func undoTimelineEdit() {
         guard let snapshot = timelineHistory.undo(current: project) else { return }
+        isApplyingHistory = true
         project = snapshot
         selectedAssetID = nil
         selectedAssetIDs.removeAll()
@@ -2733,6 +2747,7 @@ struct EditorWorkspaceView: View {
 
     private func redoTimelineEdit() {
         guard let snapshot = timelineHistory.redo(current: project) else { return }
+        isApplyingHistory = true
         project = snapshot
         selectedAssetID = nil
         selectedAssetIDs.removeAll()
@@ -2768,7 +2783,6 @@ struct EditorWorkspaceView: View {
             }
             project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = trimmed
         case "Split From Center":
-            let previousProject = project
             guard let splitLayerID = TimelineEngine.splitClipIntoNewLayer(
                 clip.id,
                 at: currentFrame,
@@ -2777,7 +2791,6 @@ struct EditorWorkspaceView: View {
                 showNotice("The playhead must be inside the clip to split it.")
                 return
             }
-            timelineHistory.record(previousProject)
             let originalMediaID = project.compositions[compositionIndex].layers[layerIndex].sourceMediaID
             if let splitMediaID = project.compositions[compositionIndex].layers
                 .first(where: { $0.id == splitLayerID })?.sourceMediaID,
