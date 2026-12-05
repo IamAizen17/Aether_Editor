@@ -1,0 +1,97 @@
+import XCTest
+@testable import AetherEditor
+
+final class EffectPackageABIv2Tests: XCTestCase {
+    func testTypedParameterBufferUsesAlignedStableRecordsAndSeparatePathPayload() throws {
+        XCTAssertEqual(MemoryLayout<EffectParameterBufferHeaderV2>.size, 16)
+        XCTAssertEqual(MemoryLayout<EffectParameterRecordV2>.size, 32)
+        XCTAssertEqual(MemoryLayout<EffectParameterRecordV2>.alignment, 16)
+
+        let definitions = [
+            EffectPackageTypedParameter(
+                key: "amount", title: "Amount", type: .float, defaultValue: .float(0.5),
+                minimum: 0, maximum: 1, step: 0.01, unit: nil, animatable: true,
+                interpolation: nil, group: "Blur", options: nil
+            ),
+            EffectPackageTypedParameter(
+                key: "path", title: "Path", type: .path, defaultValue: .path([[0, 0], [1, 1]]),
+                minimum: nil, maximum: nil, step: nil, unit: nil, animatable: false,
+                interpolation: nil, group: nil, options: nil
+            )
+        ]
+        let payload = try EffectShaderABIV2.pack(definitions: definitions, overrides: ["amount": .float(0.75)])
+        XCTAssertEqual(payload.records.count, 16 + 2 * 32)
+        XCTAssertEqual(payload.pathPoints.count, 2 * MemoryLayout<SIMD2<Float>>.size)
+    }
+
+    func testTypedParameterPackingRejectsTypeMismatchAndUnknownKeys() {
+        let definition = EffectPackageTypedParameter(
+            key: "enabled", title: "Enabled", type: .boolean, defaultValue: .boolean(false),
+            minimum: nil, maximum: nil, step: nil, unit: nil, animatable: false,
+            interpolation: nil, group: nil, options: nil
+        )
+        XCTAssertThrowsError(try EffectShaderABIv2.pack(definitions: [definition], overrides: ["enabled": .float(1)]))
+        XCTAssertThrowsError(try EffectShaderABIv2.pack(definitions: [definition], overrides: ["unknown": .boolean(true)]))
+    }
+
+    func testV2ManifestValidatesAgainstItsTypedMetalContract() throws {
+        let parameter = EffectPackageTypedParameter(
+            key: "amount", title: "Amount", type: .float, defaultValue: .float(0.5),
+            minimum: 0, maximum: 1, step: 0.01, unit: nil, animatable: true,
+            interpolation: nil, group: nil, options: nil
+        )
+        let manifest = EffectPackageManifest(
+            schemaVersion: 1, shaderContractVersion: 2, id: "com.aether.test.v2",
+            name: "Typed Test", category: "Stylize", version: "2.0.0", description: "",
+            entryPoint: "aether_main", shaderFile: "shader.metal", previewFile: nil,
+            parameters: [], typedParameters: [parameter]
+        )
+        XCTAssertNoThrow(try EffectPackageValidator.validate(manifest: manifest, shaderSource: validV2Shader))
+    }
+
+    func testLegacyPackageEffectDecodesWithoutTypedValues() throws {
+        let json = """
+        {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "packageID": "com.aether.legacy",
+          "packageVersion": "1.0.0",
+          "isEnabled": true,
+          "parameters": { "amount": 0.5 }
+        }
+        """
+        let decoded = try JSONDecoder().decode(TimelinePackageEffect.self, from: Data(json.utf8))
+        XCTAssertNil(decoded.typedParameters)
+        XCTAssertEqual(decoded.parameters["amount"], 0.5)
+    }
+
+    private var validV2Shader: String {
+        """
+        #include <metal_stdlib>
+        using namespace metal;
+        struct AetherEffectParameterRecordV2 {
+            uint keyHash;
+            uint typeTag;
+            uint flags;
+            uint payloadOffset;
+            float4 value;
+        };
+        struct AetherEffectParameterBufferV2 {
+            uint magic;
+            uint version;
+            uint recordCount;
+            uint pathPointCount;
+            AetherEffectParameterRecordV2 records[64];
+        };
+        kernel void aether_main(
+            texture2d<half, access::read> inputTexture [[texture(0)]],
+            texture2d<half, access::write> outputTexture [[texture(1)]],
+            constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
+            device const float2 *pathPoints [[buffer(1)]],
+            uint2 position [[thread_position_in_grid]]
+        ) {
+            if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
+            outputTexture.write(inputTexture.read(position), position);
+        }
+        """
+    }
+}

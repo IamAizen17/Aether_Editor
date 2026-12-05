@@ -306,20 +306,16 @@ final class ProjectModelTests: XCTestCase {
 final class TimelineEffectCatalogTests: XCTestCase {
     func testEveryBuiltInEffectBelongsToAnAvailableCategory() {
         let available = Set(TimelineEffectCatalog.availableCategories)
-        XCTAssertEqual(available.count, 2)
+        XCTAssertEqual(available.count, 4)
         XCTAssertTrue(TimelineEffectKind.allCases.allSatisfy { available.contains($0.categoryGroup) })
     }
 
     func testEffectCatalogFiltersBuiltInsByCategory() {
-        XCTAssertEqual(
-            TimelineEffectCatalog.effects(in: .blurAndSharpen).map(\.title),
-            ["Radial Blur", "Gaussian Blur"]
-        )
-        XCTAssertEqual(
-            TimelineEffectCatalog.effects(in: .colorAndLight).count,
-            5
-        )
-        XCTAssertTrue(TimelineEffectCatalog.effects(in: .temporal).isEmpty)
+        XCTAssertEqual(TimelineEffectCatalog.effects(in: .blurAndSharpen).map(\.title), ["Radial Blur", "Gaussian Blur"])
+        XCTAssertEqual(TimelineEffectCatalog.effects(in: .colorCorrection).count, 3)
+        XCTAssertEqual(TimelineEffectCatalog.effects(in: .channel).count, 1)
+        XCTAssertEqual(TimelineEffectCatalog.effects(in: .stylize).count, 1)
+        XCTAssertTrue(TimelineEffectCatalog.effects(in: .time).isEmpty)
     }
 }
 
