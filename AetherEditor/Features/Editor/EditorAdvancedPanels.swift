@@ -604,7 +604,6 @@ struct CompositionExportPanel: View {
                 compositionID: composition.id,
                 settings: makeSettings()
             )
-            queueService.resume()
         } catch {
             errorMessage = error.localizedDescription
         }
