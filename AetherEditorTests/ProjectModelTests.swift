@@ -2302,7 +2302,28 @@ final class CompositionExportTests: XCTestCase {
         )
         let exportedAsset = AVURLAsset(url: result)
         let audioTracks = try await exportedAsset.loadTracks(withMediaType: .audio)
+        let videoTracks = try await exportedAsset.loadTracks(withMediaType: .video)
         XCTAssertEqual(audioTracks.count, 1)
+        let audioTrack = try XCTUnwrap(audioTracks.first)
+        let videoTrack = try XCTUnwrap(videoTracks.first)
+        let audioRange = try await audioTrack.load(.timeRange)
+        let videoRange = try await videoTrack.load(.timeRange)
+        XCTAssertEqual(audioRange.start.seconds, videoRange.start.seconds, accuracy: 0.05)
+        XCTAssertEqual(audioRange.duration.seconds, videoRange.duration.seconds, accuracy: 0.1)
+
+        let reader = try AVAssetReader(asset: exportedAsset)
+        let audioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
+        XCTAssertTrue(reader.canAdd(audioOutput))
+        reader.add(audioOutput)
+        XCTAssertTrue(reader.startReading(), reader.error?.localizedDescription ?? "Audio reader failed.")
+        var audioSampleTimes: [Double] = []
+        while let sample = audioOutput.copyNextSampleBuffer() {
+            audioSampleTimes.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds)
+        }
+        XCTAssertFalse(audioSampleTimes.isEmpty)
+        XCTAssertLessThanOrEqual(audioSampleTimes.first ?? .infinity, 0.05)
+        XCTAssertTrue(audioSampleTimes.contains { (0.9...1.1).contains($0) })
+        XCTAssertGreaterThanOrEqual(audioSampleTimes.last ?? 0, 1.9)
         let exportedDuration = try await exportedAsset.load(.duration)
         XCTAssertGreaterThan(exportedDuration.seconds, 1.5)
     }
