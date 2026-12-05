@@ -16,7 +16,7 @@ The GitHub Actions Test Run workflow:
 - Quarantine of unreadable manifests without blocking valid projects.
 - Rejection of media paths that escape the project directory.
 - Media import validation, supported-file copying, duplicate fingerprints and project-relative asset paths.
-- Asynchronous media/precomposition cache reads and writes, output-variant isolation, nearest-frame lookup, transient memory-only source and composition frames, and preview/final Metal texture-format selection.
+- Asynchronous media/precomposition cache reads and writes, output-variant isolation, nearest-frame lookup, transient memory-only source and composition frames, memory-only cache coverage, and preview/final Metal texture-format selection.
 - Composition playback-clock operation without a selected source player.
 - Timeline duration derived from composition/layer/clip ends, deterministic layer reordering with synchronized clip track indices, and frame-zero move clamping.
 - Composition timeline scheduling, nested precomposition, matte and package-effect runtime behavior.
