@@ -75,15 +75,14 @@ final class TimelineFrameCompositor {
         let cacheVariant = Self.cacheVariant(for: composition, project: project, renderScaleOverride: scale, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         let (retainedEndCandidate, retainedEndOverflow) = end.addingReportingOverflow(6)
         let retainedEnd = min(retainedEndOverflow ? Int.max : retainedEndCandidate, maximumFrame)
-        if !isRealTimePlayback {
-            await cache.retainPrecompositionFrames(
-                projectID: project.id,
-                compositionID: composition.id,
-                revision: composition.revision,
-                keeping: max(start - 6, 0)...retainedEnd,
-                cacheVariant: cacheVariant
-            )
-        }
+        await cache.retainPrecompositionFrames(
+            projectID: project.id,
+            compositionID: composition.id,
+            revision: composition.revision,
+            keeping: max(start - 6, 0)...retainedEnd,
+            cacheVariant: cacheVariant,
+            pruneDisk: !isRealTimePlayback
+        )
         for layer in composition.layers where layer.source == .media {
             guard let mediaID = layer.sourceMediaID,
                   let asset = project.media.first(where: { $0.id == mediaID }),
@@ -112,13 +111,12 @@ final class TimelineFrameCompositor {
             let upperBound = max(sourceFrame, sourceEnd)
             let lowerWithMargin = max(lowerBound - 3, 0)
             let upperWithMargin = upperBound > Int.max - 3 ? Int.max : upperBound + 3
-            if !isRealTimePlayback {
-                await cache.retainMediaFrames(
-                    projectID: project.id,
-                    mediaID: mediaID,
-                    keeping: lowerWithMargin...upperWithMargin
-                )
-            }
+            await cache.retainMediaFrames(
+                projectID: project.id,
+                mediaID: mediaID,
+                keeping: lowerWithMargin...upperWithMargin,
+                pruneDisk: !isRealTimePlayback
+            )
         }
 
         for frame in start..<end {
