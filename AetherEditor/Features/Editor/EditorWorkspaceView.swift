@@ -68,6 +68,8 @@ struct EditorWorkspaceView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var project: EditorProject
+    @State private var undoProjectSnapshots: [EditorProject] = []
+    @State private var redoProjectSnapshots: [EditorProject] = []
     @State private var activeCompositionID: UUID?
     @State private var player: AVPlayer?
     @State private var videoOutput: AVPlayerItemVideoOutput?
@@ -1543,10 +1545,12 @@ struct EditorWorkspaceView: View {
     private var transport: some View {
         HStack(spacing: 0) {
             HStack(spacing: 9) {
-                Button {} label: { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(true).accessibilityLabel("Undo")
-                Button {} label: { Image(systemName: "arrow.uturn.forward") }
-                    .disabled(true).accessibilityLabel("Redo")
+                Button(action: undoTimelineEdit) { Image(systemName: "arrow.uturn.backward") }
+                    .disabled(undoProjectSnapshots.isEmpty)
+                    .accessibilityLabel("Undo")
+                Button(action: redoTimelineEdit) { Image(systemName: "arrow.uturn.forward") }
+                    .disabled(redoProjectSnapshots.isEmpty)
+                    .accessibilityLabel("Redo")
                 Button { showingFullscreenComposition = true } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .frame(width: 30, height: 36)
@@ -2732,6 +2736,30 @@ struct EditorWorkspaceView: View {
         }
     }
 
+    private func undoTimelineEdit() {
+        guard let snapshot = undoProjectSnapshots.popLast() else { return }
+        redoProjectSnapshots.append(project)
+        project = snapshot
+        selectedAssetID = nil
+        selectedAssetIDs.removeAll()
+        isSelectionMode = false
+        store.save(project)
+        refreshAudioMix()
+        refreshCompositionPreview(idle: false)
+    }
+
+    private func redoTimelineEdit() {
+        guard let snapshot = redoProjectSnapshots.popLast() else { return }
+        undoProjectSnapshots.append(project)
+        project = snapshot
+        selectedAssetID = nil
+        selectedAssetIDs.removeAll()
+        isSelectionMode = false
+        store.save(project)
+        refreshAudioMix()
+        refreshCompositionPreview(idle: false)
+    }
+
     private func editSelectedClip(_ action: String) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
@@ -2758,12 +2786,40 @@ struct EditorWorkspaceView: View {
             }
             project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = trimmed
         case "Split From Center":
-            guard let (left, right) = TimelineEngine.split(clip, at: currentFrame) else {
+            let previousProject = project
+            guard let splitLayerID = TimelineEngine.splitClipIntoNewLayer(
+                clip.id,
+                at: currentFrame,
+                in: &project.compositions[compositionIndex]
+            ) else {
                 showNotice("The playhead must be inside the clip to split it.")
                 return
             }
-            project.compositions[compositionIndex].layers[layerIndex].clips.remove(at: clipIndex)
-            project.compositions[compositionIndex].layers[layerIndex].clips.append(contentsOf: [left, right])
+            undoProjectSnapshots.append(previousProject)
+            if undoProjectSnapshots.count > 20 { undoProjectSnapshots.removeFirst() }
+            redoProjectSnapshots.removeAll()
+            if let sourceMediaID = project.compositions[compositionIndex].layers
+                .first(where: { $0.id == splitLayerID })?.sourceMediaID,
+               let sourceAsset = project.media.first(where: { $0.id == project.compositions[compositionIndex].layers
+                    .first(where: { $0.id == layer.id })?.sourceMediaID }) {
+                var splitAsset = sourceAsset
+                splitAsset.id = sourceMediaID
+                splitAsset.originalName = "\(sourceAsset.originalName) Split"
+                project.media.append(splitAsset)
+            }
+            let splitClips = project.compositions[compositionIndex].layers
+                .first(where: { $0.id == splitLayerID })?.clips ?? []
+            if compositionID == project.rootCompositionID {
+                project.clips.append(contentsOf: splitClips)
+            }
+            selectedAssetID = splitLayerID
+            selectedAssetIDs = [splitLayerID]
+            isSelectionMode = false
+            TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+            store.save(project)
+            refreshAudioMix()
+            refreshCompositionPreview(idle: false)
+            return
         default:
             return
         }
