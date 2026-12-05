@@ -1088,7 +1088,7 @@ extension ProjectModelTests {
 
 
 final class RenderGraphTests: XCTestCase {
-    func testRenderGraphExecutesNodesInOrder() {
+    func testRenderGraphExecutesNodesInOrder() throws {
         let context = RenderContext(
             backend: .cpu,
             imageContext: CIContext(options: [.cacheIntermediates: false])
@@ -1102,7 +1102,7 @@ final class RenderGraphTests: XCTestCase {
         }
 
         let input = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 20, height: 20))
-        let output = graph.execute(input: input, context: context)
+        let output = try graph.execute(input: input, context: context)
 
         XCTAssertEqual(graph.nodeCount, 2)
         XCTAssertEqual(output.extent.origin.x, 20, accuracy: 0.001)
