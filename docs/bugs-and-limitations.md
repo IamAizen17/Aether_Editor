@@ -115,3 +115,17 @@ The first simulator pass exposed two test-only failures: the cache restoration t
 - The layer-info column now supports vertical range selection with additive selection. Gesture behavior still requires physical-device review against ScrollView movement and row taps.
 - The timeline ruler draws bounded visible ticks in Canvas instead of creating a SwiftUI view per tick; the cache strip reports memory/disk frame counts.
 - The Render sheet no longer claims audio muxing is in development. The persistent render queue is implemented; background rendering while the app is suspended remains unsupported.
+
+
+## Engine audit additions: 2026-12-05
+
+The following are source-level findings from the test-flight branch. They are implementation boundaries, not claims about unobserved device runtime behavior.
+
+- **3D and camera:** TimelineTransform is 2D-only. TimelineLayerSource.camera is declared, but the compositor returns no source image for .camera, and the inspected layer/composition models contain no camera projection or optical settings. A 3D conversion affordance must not be treated as a working 3D engine.
+- **Auto Caption:** The Elements panel currently contains Null, Empty Group and Project. There is no end-to-end Whisper model/runtime, transcription job, timestamp-to-caption conversion or editable caption-track path. Keep Auto Caption unavailable until all stages and cancellation are tested.
+- **Effect stack:** Built-in TimelineEffect and installed TimelinePackageEffect are stored and rendered through separate paths. Unified ordering across both kinds is not complete.
+- **Animation:** Core timeline interpolation supports hold, linear and simple ease-in/ease-out/ease-in-out. Cubic Bezier temporal handles, spatial tangents and a full Graph Editor remain incomplete.
+- **Temporal rendering:** Motion blur, frame blending and optical-flow retiming are not equivalent to the existing per-frame spatial filters. They require frame-history/future dependencies, evaluated transform samples, bounded frame access and explicit cache identity.
+- **Interchange:** SVG import currently creates a basic point/path representation. Full SVG commands/styles/groups and layered PSD decoding are not implemented.
+- **Audio analysis:** Multi-track audio scheduling/mixing is connected, but beat/transient analysis and generated markers are not implemented.
+- **Verification:** Simulator CI can validate compilation and deterministic model/service tests, but cannot qualify Metal performance, memory pressure, touch gesture arbitration or A/V synchronization on iPhone X/A11 and iPhone 11 hardware.

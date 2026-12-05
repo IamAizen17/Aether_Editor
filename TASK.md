@@ -568,3 +568,48 @@ The following implementation changes are in the branch; completion remains gated
 - [P13] Added asymmetric encoded-MP4 and rotated-source fixtures comparing NV12 decode orientation against AVAssetImageGenerator's preferred-transform output.
 
 No issue above is marked verified until the Simulator build and test suite passes on the final implementation commit. Physical iPhone orientation, gesture and sustained-performance checks remain separate.
+
+
+## Engine implementation program: UI-to-engine completion
+
+The editor must not expose controls that only mutate presentation state. Every visible tool must be backed by persisted model state, deterministic evaluation, rendering/playback integration, and regression tests. If a feature is not ready, hide it or show an explicit unavailable state until its capability is implemented.
+
+### Phase A: correctness and interaction contracts
+- [ ] Re-verify preview proxy selection against Auto/Half/Quarter/Eighth and Full quality; Full must use original media and export must always use original media.
+- [ ] Prove export orientation with an asymmetric color-quadrant fixture through CGImage -> CVPixelBuffer -> MP4 -> AVAssetReader. Fix only the boundary demonstrated by the fixture.
+- [ ] Keep ruler, playhead, marker, clip and keyframe positions on one center-anchored frame-to-x transform.
+- [ ] Add gesture tests for horizontal clip movement, edge trimming, vertical layer reorder and layer-column range selection; test gesture arbitration on iPhone and iPad.
+- [ ] Verify split creates an independent right-side layer, preserves the original media source, shifts track order correctly and undo restores the pre-split project.
+
+### Phase B: animation and scene graph
+- [ ] Introduce a versioned, backward-compatible 3D transform model: XYZ position/anchor/scale, orientation and independent X/Y/Z rotation.
+- [ ] Implement deterministic 3D transform evaluation and parent-chain composition; preserve existing 2D transform results for legacy projects.
+- [ ] Implement a real camera model with projection, field of view, near/far planes and animated camera transform; connect camera selection and preview/export projection.
+- [ ] Persist layer visibility, solo, lock, motion-blur enablement, camera/3D state and keyframe-track visibility instead of relying on transient view state.
+- [ ] Add typed keyframe interpolation with cubic Bezier temporal handles and spatial tangents; add keyframe move/copy/paste and a Graph Editor.
+- [ ] Implement undo/redo command transactions for timeline, layer, effect, keyframe and composition edits; coalesce continuous drags and persist recovery-safe snapshots.
+
+### Phase C: composition and effects runtime
+- [ ] Unify built-in and installed package effects into one ordered, versioned effect-instance stack with per-instance typed parameters, animation, copy/paste and cache identity.
+- [ ] Add render planning with declared input dependencies, temporal look-back/look-ahead and output bounds before pixel execution.
+- [ ] Implement editable mask paths, feather/expansion, alpha/luma modes and mask animation; preserve existing track-matte behavior.
+- [ ] Implement temporal motion blur from evaluated transform samples and shutter settings; never approximate it with a static Gaussian blur.
+- [ ] Implement frame blending and frame-rate-aware retiming; label optical-flow interpolation as an approximation unless a real optical-flow engine is integrated.
+- [ ] Complete synchronized multi-track visual playback using bounded decode sessions, frame scheduling and cancellation; preserve audio clock synchronization.
+- [ ] Profile the GPU-first composition target and CVPixelBufferPool/CVMetalTextureCache path before replacing the existing compositor. Keep a tested fallback.
+
+### Phase D: media, audio and interchange engines
+- [ ] Integrate an on-device Whisper transcription runtime with model download/storage, cancellation, language selection, timestamps and editable caption layers. Auto Caption remains unavailable until end-to-end tests pass.
+- [ ] Add beat/transient analysis from decoded PCM and optional marker generation; make analysis cancellable and cache results by media fingerprint.
+- [ ] Complete SVG path command, style and group import with bounded parsing and fixture coverage.
+- [ ] Add layered PSD decoding only through a maintained, compatible parser or documented native implementation; preserve layer order, visibility, opacity and blend modes.
+- [ ] Add missing-media relinking and asset cleanup with path validation and recovery tests.
+
+### Phase E: UI completion and release validation
+- [ ] Audit every editor control against a capability registry and the underlying model/service call. No decorative or transient-only controls may imply persisted functionality.
+- [ ] Keep the Aether visual system; use After Effects and Alight Motion only as interaction/feature references.
+- [ ] Complete accessibility, Dynamic Type, VoiceOver, iPad layout, iPhone X/iOS 16 fallback and physical-device performance validation.
+- [ ] Update architecture, design, research, bug ledger and this task plan after each completed engine batch.
+
+### Engine acceptance gate
+A feature is complete only when model persistence, frame/time evaluation, preview behavior, export parity, cancellation/error behavior and targeted tests are all verified. UI availability must be driven by implemented capability, not by a planned feature name.

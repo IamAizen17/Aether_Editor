@@ -355,3 +355,56 @@ Primary references:
 These sources establish public-facing controls and observed workflows. They do not provide Adobe's proprietary shader implementation or pixel-exact reference output. Aether's kernels are independent implementations and must be validated against legally available reference renders before claiming render parity.
 
 The Gaussian Blur shader now includes the weight of out-of-bounds taps while leaving their sample contribution at zero when Repeat Edge Pixels is disabled. When enabled, it clamps each sample to the nearest edge pixel. This matches Adobe's documented edge-sampling semantics.
+
+
+## 12. Engine architecture research: After Effects and Alight Motion
+
+Research is used to derive Aether-native contracts. It is not a requirement to reproduce either application's internal implementation or proprietary assets.
+
+### 12.1 After Effects effect lifecycle and render planning
+
+Adobe's effect SDK models parameters as time-varying streams. Public parameter types include sliders, angles, points, colours, paths and layer inputs; interpolation and parameter management are host responsibilities. Aether's typed package ABI is the correct direction, but legacy built-in effects still need migration into the same instance/parameter/evaluation model.
+
+SmartFX separates render planning from pixel execution. The pre-render stage declares required source inputs/regions and output bounds; the render stage may access only inputs checked out during pre-render. This is a useful design for Aether's future blur, glow, displacement, mask and temporal effects: each effect must declare input expansion, output bounds and temporal dependencies before execution. Aether must retain strict bounds and cancellation validation.
+
+After Effects Multi-Frame Rendering requires render selectors and shared state to be thread-safe. Adobe specifically warns against unsynchronized global/static state and mutable per-instance data in concurrent render calls. Aether should keep effect evaluation immutable per frame, use explicit render contexts, and share only synchronized or immutable compiled resources.
+
+### 12.2 Alight Motion feature and interaction references
+
+Alight Motion's public product material describes keyframe animation, camera control, hierarchical parenting, advanced easing, video/image/text/graphics layers, a large effect library, masking groups, blending, chroma/luma keying and vector illustration. Its public effect catalogue demonstrates that effects are individual tools with effect-specific parameters rather than generic sliders.
+
+Its performance guide recommends matching source media resolution/frame rate to the project, avoiding unnecessary 4K workloads, limiting expensive blur/glow/shadow stacks, and hiding layers that are not needed during editing. Aether's proxy and adaptive preview strategy should therefore remain separate from final render quality and should never substitute proxies in export.
+
+### 12.3 Aether capability audit: confirmed implementation boundaries
+
+The current model has a 2D TimelineTransform containing anchor X/Y, position X/Y, scale X/Y, rotation and opacity. It does not yet represent 3D position, orientation, independent axis rotations, camera projection or camera optics.
+
+TimelineLayerSource.camera exists in the Codable layer-source enum, but the compositor's source-image switch returns no image for .camera; there is no camera model in the inspected TimelineLayer or TimelineComposition data structures. The Elements panel currently offers Null, Empty Group and Project, not a functional camera or Auto Caption tool. Camera/3D controls must not be presented as operational until a real camera/3D evaluation path is connected to preview and export.
+
+Null and group layers are non-raster control/organization nodes. Their usefulness depends on hierarchy and inherited transform semantics, not on producing a source image. Adjustment layers already apply their effect stack to the accumulated lower-layer composite. These semantics should be retained when the render graph is generalized.
+
+The current built-in effect enum contains seven legacy effects. Installed .aethereffect packages have a separate typed-parameter path and per-layer package stack. The task ledger already identifies merging built-in and package effects into one ordered stack as unfinished. The current graph evaluator supports hold, linear and simple ease curves; cubic Bezier handles and spatial tangents are not yet represented by the core keyframe model.
+
+Auto Caption, Whisper transcription, beat detection, editable masks, full SVG parsing, layered PSD import, temporal motion blur, frame blending and optical-flow retiming remain planned engine work. They must not be surfaced as functional controls before their complete execution paths exist.
+
+### 12.4 Design decisions derived from the references
+
+- Keep project/composition/layer/property/effect/renderer/render-queue concepts separate.
+- Model every animatable property as a typed, frame-addressed stream with explicit interpolation and units.
+- Keep effect metadata, parameter evaluation, render planning and GPU execution separate.
+- Make temporal dependencies and output bounds explicit; never disguise a temporal effect as a static image filter.
+- Make cache identity include every render-affecting property, source fingerprint, temporal dependency and renderer contract.
+- Require thread-safe immutable render inputs, bounded resource pools, cancellation and deterministic output.
+- Preserve preview/export parity; preview proxies and reduced preview resolution must never leak into final export.
+- Gate UI affordances on actual engine capability and test coverage.
+
+### 12.5 References
+
+- Adobe After Effects SDK: Parameters — https://ae-plugins.docsforadobe.dev/effect-basics/parameters/
+- Adobe After Effects SDK: PF_ParamDef — https://ae-plugins.docsforadobe.dev/effect-basics/PF_ParamDef/
+- Adobe After Effects SDK: SmartFX — https://ae-plugins.docsforadobe.dev/smartfx/smartfx/
+- Adobe After Effects SDK: Multi-Frame Rendering — https://ae-plugins.docsforadobe.dev/effect-details/multi-frame-rendering-in-ae/
+- Adobe After Effects developer overview — https://developer.adobe.com/after-effects/
+- Alight Motion feature overview — https://alightmotion.com/
+- Alight Motion effects catalogue — https://guide.alightmotion.com/effects/
+- Alight Motion performance guide — https://support.alightmotion.com/hc/en-us/articles/10537513451793-Performance-Guide
