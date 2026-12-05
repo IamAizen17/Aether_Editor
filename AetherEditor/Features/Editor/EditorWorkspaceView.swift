@@ -147,7 +147,6 @@ struct EditorWorkspaceView: View {
     @State private var loopEnabled = false
     @State private var showGrid = false
     @State private var compositionScale = 1.0
-    @State private var cameraMode = "Main Camera"
     @State private var timelineExpanded = false
     @State private var previewQuality = "Auto"
     @State private var compositionPrefetchTask: Task<Void, Never>?
@@ -594,7 +593,6 @@ struct EditorWorkspaceView: View {
         layerHidden = false
         layerSolo = false
         layerLocked = false
-        layerMotionBlurEnabled = false
         showKeyframeTracks = false
         layerDockExpanded = false
     }
@@ -1588,10 +1586,6 @@ struct EditorWorkspaceView: View {
                     Button("Reset to 100%") { compositionScale = 1.0 }
                         .disabled(project.previewSettings.lockCompositionScale)
                     Divider()
-                    Picker("Camera", selection: $cameraMode) {
-                        Text("Main Camera").tag("Main Camera")
-                        Text("3D Camera · Coming Soon").tag("3D Camera").disabled(true)
-                    }
                     Toggle("Grid", isOn: $showGrid)
                     Toggle("Loop Preview", isOn: $loopEnabled)
                 } label: { Image(systemName: "square.dashed").frame(width: 30, height: 38) }
