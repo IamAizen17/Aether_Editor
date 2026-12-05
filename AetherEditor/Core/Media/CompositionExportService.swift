@@ -338,7 +338,7 @@ final class CompositionExportService: ObservableObject {
         audioExport.outputFileType = .m4a
         audioExport.audioMix = audioComposition.audioMix
         activeAudioExportSession = audioExport
-        try await runAudioExport(audioExport)
+        try await runAudioExport(audioExport, progressRange: 0.9...0.95)
         activeAudioExportSession = nil
         try checkCancellation()
 
@@ -384,7 +384,7 @@ final class CompositionExportService: ObservableObject {
         muxSession.outputURL = muxedVideoURL
         muxSession.outputFileType = .mp4
         activeAudioExportSession = muxSession
-        try await runAudioExport(muxSession)
+        try await runAudioExport(muxSession, progressRange: 0.95...1.0)
         activeAudioExportSession = nil
         try checkCancellation()
 
@@ -399,8 +399,21 @@ final class CompositionExportService: ObservableObject {
         }
     }
 
-    private func runAudioExport(_ session: AVAssetExportSession) async throws {
+    private func runAudioExport(
+        _ session: AVAssetExportSession,
+        progressRange: ClosedRange<Double>
+    ) async throws {
         let sessionBox = AssetExportSessionBox(session)
+        let progressTask = Task { @MainActor [weak self] in
+            while session.status == .unknown || session.status == .waiting || session.status == .exporting {
+                let fraction = min(max(Double(session.progress), 0), 1)
+                self?.progress = progressRange.lowerBound
+                    + fraction * (progressRange.upperBound - progressRange.lowerBound)
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+        }
+        defer { progressTask.cancel() }
+
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 sessionBox.session.exportAsynchronously {
@@ -424,6 +437,7 @@ final class CompositionExportService: ObservableObject {
         } onCancel: {
             sessionBox.cancel()
         }
+        progress = progressRange.upperBound
     }
 
     private func checkCancellation() throws {
