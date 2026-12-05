@@ -5,7 +5,7 @@
   "name": "Invert",
   "category": "Channel",
   "version": "2.1.0",
-  "description": "Inverts selected RGB, HLS, YIQ or alpha channels and blends the result with the original image.",
+  "description": "Inverts RGB or an individual colour channel, with a blend control.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
   "previewFile": null,
@@ -40,38 +40,6 @@
           "title": "Blue"
         },
         {
-          "id": "hls",
-          "title": "HLS"
-        },
-        {
-          "id": "hue",
-          "title": "Hue"
-        },
-        {
-          "id": "lightness",
-          "title": "Lightness"
-        },
-        {
-          "id": "saturation",
-          "title": "Saturation"
-        },
-        {
-          "id": "yiq",
-          "title": "YIQ"
-        },
-        {
-          "id": "luminance",
-          "title": "Luminance"
-        },
-        {
-          "id": "inPhase",
-          "title": "In Phase Chrominance"
-        },
-        {
-          "id": "quadrature",
-          "title": "Quadrature Chrominance"
-        },
-        {
           "id": "alpha",
           "title": "Alpha"
         }
@@ -84,7 +52,7 @@
       "defaultValue": {
         "type": "float",
         "components": [
-          0
+          100
         ]
       },
       "minimum": 0,
