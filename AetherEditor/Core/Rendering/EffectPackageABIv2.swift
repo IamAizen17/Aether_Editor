@@ -126,12 +126,69 @@ struct EffectParameterRecordV2 {
     var value: SIMD4<Float>
 }
 struct EffectParameterBufferPayloadV2 { let records: Data; let pathPoints: Data }
+
+enum EffectPackageExecutionContextV2 {
+    static let temporalOffsetCapacity = 36
+
+    static func pack(_ plan: EffectPackageRenderPlan, layerInputCount: Int) throws -> Data {
+        func vector(_ rect: CGRect) throws -> SIMD4<Int32> {
+            let values = [Double(rect.minX), Double(rect.minY), Double(rect.width), Double(rect.height)]
+            guard values.allSatisfy({
+                $0.isFinite && $0 >= Double(Int32.min) && $0 <= Double(Int32.max)
+            }) else {
+                throw EffectPackageError.invalidPackage("Render bounds exceed the ABI v2 coordinate range.")
+            }
+            return SIMD4<Int32>(
+                Int32(values[0].rounded(.towardZero)),
+                Int32(values[1].rounded(.towardZero)),
+                Int32(values[2].rounded(.towardZero)),
+                Int32(values[3].rounded(.towardZero))
+            )
+        }
+
+        guard layerInputCount >= 0, layerInputCount <= EffectShaderABIV2.maximumLayerInputs,
+              plan.temporalFrames.count <= temporalOffsetCapacity else {
+            throw EffectPackageError.invalidPackage("Render dependencies exceed ABI v2 execution-context limits.")
+        }
+
+        var data = Data()
+        var inputRegion = try vector(plan.inputRegion)
+        var outputRegion = try vector(plan.outputBounds)
+        var sourceExtent = try vector(plan.sourceExtent)
+        var counts = SIMD4<UInt32>(
+            UInt32(plan.temporalFrames.count),
+            UInt32(layerInputCount),
+            0,
+            0
+        )
+        withUnsafeBytes(of: &inputRegion) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: &outputRegion) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: &sourceExtent) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: &counts) { data.append(contentsOf: $0) }
+
+        let offsets = plan.temporalFrames.map { Int32($0.offset) }
+        for chunkStart in stride(from: 0, to: temporalOffsetCapacity, by: 4) {
+            let chunk = (0..<4).map { index -> Int32 in
+                let offsetIndex = chunkStart + index
+                return offsetIndex < offsets.count ? offsets[offsetIndex] : 0
+            }
+            var vector = SIMD4<Int32>(chunk[0], chunk[1], chunk[2], chunk[3])
+            withUnsafeBytes(of: &vector) { data.append(contentsOf: $0) }
+        }
+        return data
+    }
+}
+
 enum EffectShaderABIV2 {
     static let parameterCapacity = 64
     static let maximumPathPoints = 256
     static let maximumLayerInputs = 8
     static let maximumTemporalOffset = 16
-    static func pack(definitions: [EffectPackageTypedParameter], overrides: [String: EffectParameterValue]) throws -> EffectParameterBufferPayloadV2 {
+    static func pack(
+        definitions: [EffectPackageTypedParameter],
+        overrides: [String: EffectParameterValue],
+        layerInputIndices: [String: Int] = [:]
+    ) throws -> EffectParameterBufferPayloadV2 {
         let shaderDefinitions = definitions.filter { $0.type.isShaderValue }
         guard shaderDefinitions.count <= parameterCapacity, Set(definitions.map(\.key)).count == definitions.count,
               Set(overrides.keys).isSubset(of: Set(definitions.map(\.key))) else {
@@ -186,7 +243,16 @@ enum EffectShaderABIV2 {
                 payload.x = Float(path.count); tag = 9
             case .layer:
                 let reference = value.string ?? ""
-                payload.x = reference.isEmpty ? -1 : Float(stableHash(reference)); tag = 10
+                if reference.isEmpty {
+                    payload.x = -1
+                } else {
+                    guard let index = layerInputIndices[definition.key],
+                          index >= 0, index < maximumLayerInputs else {
+                        throw EffectPackageError.invalidPackage("Layer parameter \(definition.key) has no resolved ABI v2 texture binding.")
+                    }
+                    payload.x = Float(index)
+                }
+                tag = 10
             case .group, .button: continue
             }
             records.append(.init(keyHash: hash, typeTag: tag, flags: definition.supportsAnimation ? 1 : 0, payloadOffset: offset, value: payload))

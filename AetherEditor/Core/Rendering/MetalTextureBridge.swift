@@ -258,7 +258,7 @@ final class MetalPackageEffectExecutor {
             let buffers: [Int: MTLBuffer]
             if effect.package.manifest.shaderContractVersion == 2 {
                 let typed = resolvedTypedValues(for: effect)
-                let payload = try EffectShaderABIv2.pack(
+                let payload = try EffectShaderABIV2.pack(
                     definitions: effect.package.manifest.typedParameters ?? [],
                     overrides: typed
                 )
@@ -330,7 +330,7 @@ final class MetalPackageEffectExecutor {
             let buffers: [Int: MTLBuffer]
             if effect.package.manifest.shaderContractVersion == 2 {
                 let typed = resolvedTypedValues(for: effect)
-                let payload = try EffectShaderABIv2.pack(
+                let payload = try EffectShaderABIV2.pack(
                     definitions: effect.package.manifest.typedParameters ?? [],
                     overrides: typed
                 )
@@ -396,7 +396,7 @@ final class MetalPackageEffectExecutor {
         for (index, declaration) in layerDeclarations.enumerated() where resolved.layerInputs[declaration.key] != nil {
             layerIndices[declaration.key] = index
         }
-        let payload = try EffectShaderABIv2.pack(
+        let payload = try EffectShaderABIV2.pack(
             definitions: effect.package.manifest.typedParameters ?? [],
             overrides: typed,
             layerInputIndices: layerIndices
@@ -437,8 +437,8 @@ final class MetalPackageEffectExecutor {
         let outputWidth = Int(plan.outputBounds.width)
         let outputHeight = Int(plan.outputBounds.height)
         guard outputWidth > 0, outputHeight > 0,
-              outputWidth <= device.maxTextureDimension2D,
-              outputHeight <= device.maxTextureDimension2D,
+              outputWidth <= 16_384,
+              outputHeight <= 16_384,
               let output = pool.acquire(
                 width: outputWidth,
                 height: outputHeight,
@@ -491,7 +491,7 @@ final class MetalPackageEffectExecutor {
         for (index, declaration) in layerDeclarations.enumerated() where resolved.layerInputs[declaration.key] != nil {
             layerIndices[declaration.key] = index
         }
-        let payload = try EffectShaderABIv2.pack(
+        let payload = try EffectShaderABIV2.pack(
             definitions: effect.package.manifest.typedParameters ?? [],
             overrides: typed,
             layerInputIndices: layerIndices
@@ -531,8 +531,8 @@ final class MetalPackageEffectExecutor {
         let outputWidth = Int(plan.outputBounds.width)
         let outputHeight = Int(plan.outputBounds.height)
         guard outputWidth > 0, outputHeight > 0,
-              outputWidth <= device.maxTextureDimension2D,
-              outputHeight <= device.maxTextureDimension2D,
+              outputWidth <= 16_384,
+              outputHeight <= 16_384,
               let output = pool.acquire(
                 width: outputWidth,
                 height: outputHeight,

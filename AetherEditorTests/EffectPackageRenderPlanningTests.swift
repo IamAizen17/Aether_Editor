@@ -147,12 +147,12 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
             minimum: nil, maximum: nil, step: nil, unit: nil, animatable: false,
             interpolation: .hold, group: nil, options: nil
         )
-        XCTAssertNoThrow(try EffectShaderABIv2.pack(
+        XCTAssertNoThrow(try EffectShaderABIV2.pack(
             definitions: [definition],
             overrides: [:],
             layerInputIndices: ["matte": 3]
         ))
-        XCTAssertThrowsError(try EffectShaderABIv2.pack(
+        XCTAssertThrowsError(try EffectShaderABIV2.pack(
             definitions: [definition],
             overrides: [:]
         ))

@@ -335,7 +335,7 @@ enum EffectPackageValidator {
                 throw EffectPackageError.invalidPackage("Every ABI v2 layer parameter must have exactly one matching render-contract input.")
             }
             guard (0...256).contains(render.inputPadding), (0...256).contains(render.outputExpansion),
-                  render.temporalFrameOffsets.count <= 33, render.temporalFrameOffsets.allSatisfy({ (-16...16).contains($0) }),
+                  render.temporalFrameOffsets.count <= 32, render.temporalFrameOffsets.allSatisfy({ (-16...16).contains($0) && $0 != 0 }),
                   Set(render.temporalFrameOffsets).count == render.temporalFrameOffsets.count,
                   render.layerInputs.count <= EffectShaderABIV2.maximumLayerInputs,
                   Set(render.layerInputs.map(\.key)).count == render.layerInputs.count,
