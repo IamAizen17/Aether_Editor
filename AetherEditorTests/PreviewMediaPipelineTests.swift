@@ -43,6 +43,36 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertEqual(try repository.previewMediaURL(for: media, projectID: projectID, useProxy: false), original)
         XCTAssertEqual(try repository.mediaURL(for: media, projectID: projectID), original)
     }
+    func testFullPreviewQualityNeverUsesReducedResolutionProxy() {
+        var settings = EditorPreviewSettings()
+        settings.useVideoProxies = true
+        settings.quality = "Full"
+        XCTAssertFalse(TimelineFrameCompositor.shouldUsePreviewProxy(
+            enabled: true,
+            settings: settings,
+            renderSize: CGSize(width: 720, height: 1280)
+        ))
+
+        settings.quality = "Half"
+        XCTAssertTrue(TimelineFrameCompositor.shouldUsePreviewProxy(
+            enabled: true,
+            settings: settings,
+            renderSize: CGSize(width: 720, height: 1280)
+        ))
+        settings.quality = "Auto"
+        XCTAssertTrue(TimelineFrameCompositor.shouldUsePreviewProxy(
+            enabled: true,
+            settings: settings,
+            renderSize: CGSize(width: 720, height: 1280)
+        ))
+        settings.useVideoProxies = false
+        XCTAssertFalse(TimelineFrameCompositor.shouldUsePreviewProxy(
+            enabled: true,
+            settings: settings,
+            renderSize: CGSize(width: 720, height: 1280)
+        ))
+    }
+
     func testNV12DecoderMatchesPreferredTransformImageGenerator() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AetherSourceOrientation-\\(UUID().uuidString)", isDirectory: true)
