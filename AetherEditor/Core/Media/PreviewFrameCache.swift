@@ -29,6 +29,7 @@ final class PreviewFrameCache: ObservableObject {
 
     private let memory = NSCache<NSString, UIImage>()
     private var prefetchTask: Task<Void, Never>?
+    private var diskWriteTasks: [String: (projectID: UUID, task: Task<Void, Never>)] = [:]
     private var activeProjectID: UUID?
     private var memoryWarningObserver: NSObjectProtocol?
     private var mediaFrameKeys: [String: (projectID: UUID, mediaID: UUID, frame: Int)] = [:]
@@ -59,6 +60,7 @@ final class PreviewFrameCache: ObservableObject {
     deinit {
         if let memoryWarningObserver { NotificationCenter.default.removeObserver(memoryWarningObserver) }
         prefetchTask?.cancel()
+        for entry in diskWriteTasks.values { entry.task.cancel() }
     }
 
     func configure(projectID: UUID) {
@@ -138,10 +140,20 @@ final class PreviewFrameCache: ObservableObject {
     ) async {
         let variant = normalizedCacheVariant(cacheVariant)
         guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return }
-        let url = directory.appendingPathComponent("\(max(frame, 0)).jpg")
-        let saved = await Task.detached(priority: .utility) {
-            autoreleasepool {
-                guard let data = image.jpegData(compressionQuality: 0.82) else { return false }
+        let normalizedFrame = max(frame, 0)
+        let url = directory.appendingPathComponent("\(normalizedFrame).jpg")
+        let key = precompositionKey(projectID, compositionID, revision, normalizedFrame, variant: variant)
+
+        // Publish to the memory cache before scheduling disk persistence. Playback must
+        // never wait for JPEG encoding or filesystem latency to display a rendered frame.
+        memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
+        precompositionFrameKeys[key] = (projectID, compositionID, revision, normalizedFrame, variant)
+        indexPrecompositionFrame(projectID: projectID, compositionID: compositionID, revision: revision, frame: normalizedFrame, cacheVariant: variant)
+
+        diskWriteTasks[key]?.task.cancel()
+        let writeTask = Task.detached(priority: .utility) { [weak self] in
+            let saved = autoreleasepool {
+                guard !Task.isCancelled, let data = image.jpegData(compressionQuality: 0.82) else { return false }
                 do {
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                     try data.write(to: url, options: .atomic)
@@ -150,13 +162,13 @@ final class PreviewFrameCache: ObservableObject {
                     return false
                 }
             }
-        }.value
-        guard saved else { return }
-        let key = precompositionKey(projectID, compositionID, revision, frame, variant: variant)
-        memory.setObject(image, forKey: key as NSString, cost: imageCost(image))
-        precompositionFrameKeys[key] = (projectID, compositionID, revision, max(frame, 0), variant)
-        indexPrecompositionFrame(projectID: projectID, compositionID: compositionID, revision: revision, frame: max(frame, 0), cacheVariant: variant)
-        cachedFrameCount += 1
+            await MainActor.run {
+                guard let self else { return }
+                self.diskWriteTasks.removeValue(forKey: key)
+                if saved { self.cachedFrameCount += 1 }
+            }
+        }
+        diskWriteTasks[key] = (projectID, writeTask)
     }
 
     func cachedPrecompositionFrame(
@@ -381,6 +393,11 @@ final class PreviewFrameCache: ObservableObject {
     }
 
     func close(projectID: UUID) {
+        let staleWrites = diskWriteTasks.filter { $0.value.projectID == projectID }.map(\.key)
+        for key in staleWrites {
+            diskWriteTasks[key]?.task.cancel()
+            diskWriteTasks.removeValue(forKey: key)
+        }
         prefetchTask?.cancel()
         prefetchTask = nil
         memory.removeAllObjects()
@@ -407,6 +424,8 @@ final class PreviewFrameCache: ObservableObject {
 
     func clearAll() async {
         cancelPrefetch()
+        for entry in diskWriteTasks.values { entry.task.cancel() }
+        diskWriteTasks.removeAll()
         memory.removeAllObjects()
         mediaFrameKeys.removeAll()
         precompositionFrameKeys.removeAll()
