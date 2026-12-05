@@ -681,7 +681,10 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         self.shadow = shadow
     }
 
-    var endFrame: Int { startFrame + durationFrames }
+    var endFrame: Int {
+        let (end, overflow) = max(startFrame, 0).addingReportingOverflow(max(durationFrames, 0))
+        return overflow ? Int.max : end
+    }
 
     var displayKeyframes: [TimelineKeyframe] {
         let effectKeyframes = (packageEffects ?? []).flatMap { effect in

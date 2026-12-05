@@ -635,7 +635,7 @@ final class TimelineFrameCompositor {
         }
         let pixelRect = CGRect(
             x: drawRect.minX * renderScale,
-            y: (canvas.height - drawRect.maxY) * renderScale,
+            y: drawRect.minY * renderScale,
             width: drawRect.width * renderScale,
             height: drawRect.height * renderScale
         )
