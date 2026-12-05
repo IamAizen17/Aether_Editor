@@ -70,14 +70,14 @@ struct MemoryCacheUsage: Equatable {
 }
 
 struct MemoryPressureParticipant {
-    let applyBudgets: (MemoryCacheBudgets) -> Void
-    let handleWarning: () -> Void
-    let handleCritical: () -> Void
-    let prepareForExport: () -> Void
-    let restoreAfterExport: () -> Void
-    let purgePreviewCaches: () -> Void
-    let purgeAllCaches: () async -> Void
-    let cacheUsage: () -> MemoryCacheUsage
+    let applyBudgets: @MainActor (MemoryCacheBudgets) -> Void
+    let handleWarning: @MainActor () -> Void
+    let handleCritical: @MainActor () -> Void
+    let prepareForExport: @MainActor () -> Void
+    let restoreAfterExport: @MainActor () -> Void
+    let purgePreviewCaches: @MainActor () -> Void
+    let purgeAllCaches: @MainActor () async -> Void
+    let cacheUsage: @MainActor () -> MemoryCacheUsage
 }
 
 @MainActor
