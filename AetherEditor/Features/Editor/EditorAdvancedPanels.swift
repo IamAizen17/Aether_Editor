@@ -2199,7 +2199,7 @@ struct VectorDrawingPanel: View {
                             .onEnded { _ in if !currentStroke.isEmpty { strokes.append(currentStroke) }; currentStroke.removeAll() })
                 }
                 HStack(spacing: 10) {
-                    Button { importingPSD = false; showingImporter = true } label: {
+                    Button { showingImporter = true } label: {
                         Label("Import SVG", systemImage: "curlybraces").frame(maxWidth: .infinity).padding(12).background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 11))
                     }
                 }
