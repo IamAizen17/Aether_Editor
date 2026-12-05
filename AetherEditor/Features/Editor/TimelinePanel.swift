@@ -431,6 +431,17 @@ struct TimelinePanel: View {
                     .overlay(alignment: .trailing) {
                         trimHandle(clip: clip, edge: .trailing, layout: layout)
                     }
+                    .overlay(alignment: .trailing) {
+                        if visibleWidth > 42 {
+                            Image(systemName: "line.3.horizontal")
+                                .font(.system(size: 7, weight: .bold))
+                                .foregroundStyle(tint.opacity(0.9))
+                                .frame(width: 14, height: 18)
+                                .background(AetherTheme.background.opacity(0.62), in: Capsule())
+                                .padding(.trailing, 13)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .offset(x: max(visibleOffset, layout.x(forFrame: 0, frameRate: fps)), y: 4)
                     .contentShape(Rectangle())
                     .onTapGesture { selectLayer(asset.id) }
