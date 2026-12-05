@@ -264,20 +264,9 @@ Imported FFX presets must be mapped through a conversion layer. A parsed preset 
 
 ## 12. Export experience
 
-Provide a simple export path and an advanced configuration path.
+The current Render sheet provides H.264 MP4 output with Original, 480p, 720p, 1080p, 1440p and 2160p resolution presets, frame-rate selection and bitrate quality presets. It displays available storage, an approximate output-size estimate, elapsed time and a progress-derived remaining-time estimate. Scheduled timeline audio is mixed and muxed when present.
 
-Potential controls:
-- Container and codec.
-- Resolution and custom dimensions.
-- Frame rate.
-- Bitrate and quality preset.
-- Audio inclusion, codec, and sample rate.
-- Hardware/software encoding selection when supported.
-- Fast/best-quality presets.
-- Estimated file size where a defensible estimate is available.
-- Queue, progress, cancellation, error recovery, and history.
-
-Only expose options supported by the actual platform and encoding engine. Preserve existing compression functionality where compatible; verify its interfaces before integrating.
+The next render workflow milestone is a persistent queue with explicit queued/rendering/done/failed/cancelled states, reorder, pause-after-current, per-job cancellation and history. Do not expose hardware/software encoder selection or other controls until the active AVFoundation path supports and validates them.
 
 ## 13. Settings
 
