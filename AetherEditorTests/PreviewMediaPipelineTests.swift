@@ -1,4 +1,8 @@
+import AVFoundation
+import CoreImage
+import CoreVideo
 import Foundation
+import UIKit
 import XCTest
 @testable import AetherEditor
 
@@ -39,6 +43,118 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertEqual(try repository.previewMediaURL(for: media, projectID: projectID, useProxy: false), original)
         XCTAssertEqual(try repository.mediaURL(for: media, projectID: projectID), original)
     }
+    func testNV12DecoderMatchesPreferredTransformImageGenerator() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherSourceOrientation-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let imageFormat = UIGraphicsImageRendererFormat()
+        imageFormat.scale = 1
+        imageFormat.opaque = true
+        let sourceImage = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 32), format: imageFormat).image { renderer in
+            let context = renderer.cgContext
+            context.setFillColor(UIColor.red.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: 32, height: 16))
+            context.setFillColor(UIColor.green.cgColor)
+            context.fill(CGRect(x: 32, y: 0, width: 32, height: 16))
+            context.setFillColor(UIColor.blue.cgColor)
+            context.fill(CGRect(x: 0, y: 16, width: 32, height: 16))
+            context.setFillColor(UIColor.yellow.cgColor)
+            context.fill(CGRect(x: 32, y: 16, width: 32, height: 16))
+        }
+        let sourceCGImage = try XCTUnwrap(sourceImage.cgImage)
+        let videoURL = root.appendingPathComponent("rotated-source.mp4")
+        let writer = try AVAssetWriter(outputURL: videoURL, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: 64,
+            AVVideoHeightKey: 32,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 1_000_000]
+        ])
+        input.transform = CGAffineTransform(rotationAngle: .pi / 2)
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: 64,
+                kCVPixelBufferHeightKey as String: 32,
+                kCVPixelBufferCGImageCompatibilityKey as String: true,
+                kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+            ]
+        )
+        XCTAssertTrue(writer.canAdd(input))
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting(), writer.error?.localizedDescription ?? "Writer failed to start.")
+        writer.startSession(atSourceTime: .zero)
+        var optionalBuffer: CVPixelBuffer?
+        let pool = try XCTUnwrap(adaptor.pixelBufferPool)
+        XCTAssertEqual(CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &optionalBuffer), kCVReturnSuccess)
+        try CompositionPixelBufferConverter.draw(sourceCGImage, into: try XCTUnwrap(optionalBuffer))
+        XCTAssertTrue(adaptor.append(try XCTUnwrap(optionalBuffer), withPresentationTime: .zero))
+        input.markAsFinished()
+        await withCheckedContinuation { continuation in writer.finishWriting { continuation.resume() } }
+        XCTAssertEqual(writer.status, .completed, writer.error?.localizedDescription ?? "Writer failed.")
+
+        let asset = AVURLAsset(url: videoURL)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(videoTracks.first)
+        let preferredTransform = try await track.load(.preferredTransform)
+        XCTAssertNotEqual(preferredTransform, .identity)
+
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 64, height: 64)
+        let generated = try await generator.image(at: .zero)
+        let decoder = PreviewVideoFrameDecoder()
+        let decoded = try XCTUnwrap(await decoder.image(
+            at: videoURL,
+            frame: 0,
+            frameRate: 1,
+            maximumSize: CGSize(width: 64, height: 64)
+        ))
+        let referenceImage = UIImage(cgImage: generated.image)
+        XCTAssertEqual(decoded.cgImage?.width, referenceImage.cgImage?.width)
+        XCTAssertEqual(decoded.cgImage?.height, referenceImage.cgImage?.height)
+
+        func sample(_ image: UIImage, x: Int, y: Int) throws -> [Int] {
+            let cgImage = try XCTUnwrap(image.cgImage)
+            let width = cgImage.width
+            let height = cgImage.height
+            var buffer: CVPixelBuffer?
+            XCTAssertEqual(CVPixelBufferCreate(
+                kCFAllocatorDefault,
+                width,
+                height,
+                kCVPixelFormatType_32BGRA,
+                [
+                    kCVPixelBufferCGImageCompatibilityKey as String: true,
+                    kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+                ] as CFDictionary,
+                &buffer
+            ), kCVReturnSuccess)
+            let pixelBuffer = try XCTUnwrap(buffer)
+            CIContext(options: [.cacheIntermediates: false]).render(CIImage(cgImage: cgImage), to: pixelBuffer)
+            XCTAssertEqual(CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly), kCVReturnSuccess)
+            defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+            let bytes = try XCTUnwrap(CVPixelBufferGetBaseAddress(pixelBuffer)).assumingMemoryBound(to: UInt8.self)
+            let offset = y * CVPixelBufferGetBytesPerRow(pixelBuffer) + x * 4
+            return [Int(bytes[offset + 2]), Int(bytes[offset + 1]), Int(bytes[offset])]
+        }
+
+        let width = try XCTUnwrap(decoded.cgImage?.width)
+        let height = try XCTUnwrap(decoded.cgImage?.height)
+        for (x, y) in [(width / 4, height / 4), (width * 3 / 4, height / 4),
+                       (width / 4, height * 3 / 4), (width * 3 / 4, height * 3 / 4)] {
+            let decodedPixel = try sample(decoded, x: x, y: y)
+            let generatedPixel = try sample(referenceImage, x: x, y: y)
+            for channel in 0..<3 {
+                XCTAssertLessThanOrEqual(abs(decodedPixel[channel] - generatedPixel[channel]), 20)
+            }
+        }
+    }
+
     func testProjectPackageDoesNotPersistProxyCachePaths() throws {
         var project = EditorProject.make(name: "Proxy Package")
         var media = MediaAsset(originalName: "Source.mov", relativePath: "Media/source.mov", kind: .video)
