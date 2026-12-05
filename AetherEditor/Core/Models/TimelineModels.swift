@@ -882,15 +882,16 @@ enum TimelineEngine {
             }
         }
 
-        var right = rightClip
-        right.trackIndex = newTrackIndex
         let newLayerID = UUID()
+        var right = rightClip
+        right.mediaID = newLayerID
+        right.trackIndex = newTrackIndex
         let splitLayer = TimelineLayer(
             id: newLayerID,
             name: "\(sourceLayer.name) Split",
             trackIndex: newTrackIndex,
             source: sourceLayer.source,
-            sourceMediaID: sourceLayer.sourceMediaID,
+            sourceMediaID: newLayerID,
             precompositionID: sourceLayer.precompositionID,
             shape: sourceLayer.shape,
             text: sourceLayer.text,
