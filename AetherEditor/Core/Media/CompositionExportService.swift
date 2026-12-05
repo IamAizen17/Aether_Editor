@@ -178,7 +178,7 @@ final class CompositionExportService: ObservableObject {
             prepareForExport: {},
             restoreAfterExport: {
                 exportCache.updateMemoryBudget(bytes: min(exportPreviewBudget, memoryMonitor.currentBudgets.previewFrameBytes))
-                compositor.updateMemoryBudget(metalPoolBytes: min(exportMetalBudget, memoryMonitor.currentBudgets.metalTextureBytes))
+                exportCompositor.updateMemoryBudget(metalPoolBytes: min(exportMetalBudget, memoryMonitor.currentBudgets.metalTextureBytes))
             },
             purgePreviewCaches: { [weak self] in
                 self?.cancel()
