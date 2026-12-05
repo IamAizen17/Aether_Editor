@@ -1327,7 +1327,8 @@ struct EditorWorkspaceView: View {
                         soloLayerID: solo,
                         hiddenLayerID: hidden
                     )
-                    if let rendered = await frameCompositor.render(
+                    let renderStartedAt = ProcessInfo.processInfo.systemUptime
+                    let rendered = await frameCompositor.render(
                         composition: snapshot,
                         project: projectSnapshot,
                         repository: repository,
@@ -1342,7 +1343,13 @@ struct EditorWorkspaceView: View {
                         soloLayerID: solo,
                         hiddenLayerID: hidden,
                         isRealTimePlayback: true
-                    ) {
+                    )
+                    frameCompositor.recordForegroundRender(
+                        duration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
+                        frameRate: snapshot.frameRate,
+                        project: projectSnapshot
+                    )
+                    if let rendered {
                         await previewCache.cachePrecompositionFrame(
                             rendered,
                             projectID: projectID,
