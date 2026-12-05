@@ -1,6 +1,11 @@
 # Version history
 
 ## 2026-12-05
+- Corrected collapsed-timeline composition sizing, compacted layer metadata, moved layer reordering to a dedicated right-side row control, centered ruler labels on their tick coordinates and added frame subdivision ticks at high zoom.
+- Replaced unavailable Shapes and Preview tab symbols with iOS-compatible SF Symbols.
+- Updated the render-request coordinator regression test for concurrent request lifetimes and explicit global cancellation. Simulator verification is pending.
+
+## 2026-12-05
 - Added bounded multi-layer composition preview scheduling with a fixed two-request ceiling and latest-pending-frame replacement; retained AVAssetImageGenerator/CIImage rendering as the compatibility fallback.
 - Added independent render-request token tracking so two concurrent preview frames do not cancel one another.
 - Added pump concurrency/drop regression tests. Simulator verification is pending.

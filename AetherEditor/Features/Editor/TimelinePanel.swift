@@ -62,9 +62,9 @@ struct TimelinePanel: View {
     @State private var zoomStartScale: CGFloat?
     @State private var zoomScale: CGFloat = 1
 
-    private let labelWidth: CGFloat = 40
-    private let reorderControlWidth: CGFloat = 22
-    private let rowHeight: CGFloat = 32
+    private let labelWidth: CGFloat = 74
+    private let reorderControlWidth: CGFloat = 24
+    private let rowHeight: CGFloat = 36
     private let basePointsPerSecond: CGFloat = 68.0 / 30.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * zoomScale }
 
@@ -197,15 +197,6 @@ struct TimelinePanel: View {
                     }
                     .frame(width: 30, alignment: .center)
                     .offset(x: layout.x(forSeconds: tickTime) - 15)
-
-                    if layout.pointsPerSecond >= 12 {
-                        ForEach(1..<6, id: \.self) { subdivision in
-                            Rectangle()
-                                .fill(AetherTheme.separator.opacity(0.65))
-                                .frame(width: 1, height: 4)
-                                .offset(x: layout.x(forSeconds: tickTime + Double(subdivision) / 6))
-                        }
-                    }
                 }
 
                 ForEach(markers) { marker in
@@ -328,8 +319,13 @@ struct TimelinePanel: View {
                         .frame(width: 12, height: 12)
                         .background(selected ? tint : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 3))
                     Image(systemName: icon(for: asset.kind))
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(selected ? tint : AetherTheme.secondaryText)
+                    Text(asset.originalName)
+                        .font(.system(size: 6.5, weight: .semibold))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 4)
@@ -353,7 +349,7 @@ struct TimelinePanel: View {
 
             ZStack(alignment: .topLeading) {
                 Color.clear
-                    .frame(width: layout.laneWidth, height: rowHeight)
+                    .frame(width: layout.laneWidth, height: 42)
                     .contentShape(Rectangle())
                     .onTapGesture {
                         selectedAssetID = nil

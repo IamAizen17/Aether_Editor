@@ -9,6 +9,14 @@
 - Aether Editor is proprietary and closed source. Do not add an open-source license.
 - Engine implementation is active; prioritize the frame-based composition timeline and playback pipeline over UI-only placeholders.
 
+## Composition and timeline layout corrections
+- [ ] Verify collapsed-timeline composition is centered and scaled down consistently; preserve expanded-timeline sizing.
+- [ ] Align the ruler zero tick with the fixed playhead origin and keep clip/marker coordinates frame-accurate.
+- [ ] Keep second labels legible at maximum zoom and add unobtrusive frame subdivision ticks without duplicate time labels.
+- [ ] Reduce the layer metadata strip to compact number/type glyphs, approximately 70% less footprint.
+- [ ] Put an independent reorder handle in a fixed right-side column for every visible layer row.
+- [ ] Verify Shapes dock and Preview settings icons render on the iOS 16 deployment target.
+
 ## App shell and project setup
 - [x] Home, Projects, centered create action, AI Features and Settings dock.
 - [x] Home quick-create action and latest three projects.
