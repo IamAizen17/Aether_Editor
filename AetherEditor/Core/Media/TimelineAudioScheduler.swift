@@ -19,8 +19,18 @@ struct TimelineAudioSegment: Identifiable, Equatable {
 }
 
 enum TimelineAudioScheduler {
-    static func signature(in composition: TimelineComposition, project: EditorProject) -> String {
-        let segments = segments(in: composition, project: project)
+    static func signature(
+        in composition: TimelineComposition,
+        project: EditorProject,
+        soloLayerID: UUID? = nil,
+        hiddenLayerID: UUID? = nil
+    ) -> String {
+        let segments = segments(
+            in: composition,
+            project: project,
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID
+        )
         let mediaIDs = Set(segments.map(\.mediaID))
         let mediaIdentity = project.media
             .filter { mediaIDs.contains($0.id) }
@@ -44,7 +54,12 @@ enum TimelineAudioScheduler {
         return String(hash, radix: 16)
     }
 
-    static func segments(in composition: TimelineComposition, project: EditorProject) -> [TimelineAudioSegment] {
+    static func segments(
+        in composition: TimelineComposition,
+        project: EditorProject,
+        soloLayerID: UUID? = nil,
+        hiddenLayerID: UUID? = nil
+    ) -> [TimelineAudioSegment] {
         var result: [TimelineAudioSegment] = []
         var visited = Set<UUID>()
         appendSegments(
@@ -58,6 +73,9 @@ enum TimelineAudioScheduler {
             inheritedMute: false,
             inheritedFadeInEndTime: nil,
             inheritedFadeOutStartTime: nil,
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID,
+            isWithinSoloScope: false,
             ancestors: &visited,
             into: &result
         )
@@ -68,6 +86,23 @@ enum TimelineAudioScheduler {
             if $0.trackIndex != $1.trackIndex { return $0.trackIndex > $1.trackIndex }
             return $0.id.uuidString < $1.id.uuidString
         }
+    }
+
+    private static func containsLayer(
+        _ layerID: UUID,
+        in composition: TimelineComposition,
+        project: EditorProject,
+        visited: inout Set<UUID>
+    ) -> Bool {
+        guard visited.insert(composition.id).inserted else { return false }
+        defer { visited.remove(composition.id) }
+        if composition.layers.contains(where: { $0.id == layerID }) { return true }
+        for layer in composition.layers where layer.source == .precomposition {
+            guard let nestedID = layer.precompositionID,
+                  let nested = project.compositions.first(where: { $0.id == nestedID }) else { continue }
+            if containsLayer(layerID, in: nested, project: project, visited: &visited) { return true }
+        }
+        return false
     }
 
     private static func appendSegments(
@@ -81,6 +116,9 @@ enum TimelineAudioScheduler {
         inheritedMute: Bool,
         inheritedFadeInEndTime: Double?,
         inheritedFadeOutStartTime: Double?,
+        soloLayerID: UUID?,
+        hiddenLayerID: UUID?,
+        isWithinSoloScope: Bool,
         ancestors: inout Set<UUID>,
         into result: inout [TimelineAudioSegment]
     ) {
@@ -91,6 +129,24 @@ enum TimelineAudioScheduler {
 
         let frameRate = Double(composition.frameRate)
         for layer in composition.layers where layer.isVisible {
+            guard layer.id != hiddenLayerID else { continue }
+            let matchesSolo = layer.id == soloLayerID
+            let nestedContainsSolo: Bool
+            if let soloLayerID, layer.source == .precomposition,
+               let nestedID = layer.precompositionID,
+               let nested = project.compositions.first(where: { $0.id == nestedID }) {
+                var searchPath = ancestors
+                nestedContainsSolo = containsLayer(
+                    soloLayerID,
+                    in: nested,
+                    project: project,
+                    visited: &searchPath
+                )
+            } else {
+                nestedContainsSolo = false
+            }
+            guard soloLayerID == nil || isWithinSoloScope || matchesSolo || nestedContainsSolo else { continue }
+            let childSoloScope = isWithinSoloScope || matchesSolo
             let settings = layer.audioSettings ?? TimelineAudioSettings()
             let volume = inheritedVolume * (settings.volume.isFinite ? min(max(settings.volume, 0), 4) : 1)
             let isMuted = inheritedMute || settings.isMuted

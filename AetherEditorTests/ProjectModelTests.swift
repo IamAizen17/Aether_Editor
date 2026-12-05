@@ -1900,6 +1900,51 @@ final class TimelineAudioSchedulerTests: XCTestCase {
 
 
 final class TimelineAudioMixSignatureTests: XCTestCase {
+    func testAudioSchedulerRespectsTransientSoloAndHiddenLayerSelection() {
+        let firstID = UUID()
+        let secondID = UUID()
+        let firstLayer = TimelineLayer(
+            name: "First Audio",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: firstID,
+            durationFrames: 60
+        )
+        let secondLayer = TimelineLayer(
+            name: "Second Audio",
+            trackIndex: 1,
+            source: .media,
+            sourceMediaID: secondID,
+            durationFrames: 60
+        )
+        let firstAsset = MediaAsset(id: firstID, originalName: "first.m4a", relativePath: "Media/first.m4a", kind: .audio)
+        let secondAsset = MediaAsset(id: secondID, originalName: "second.m4a", relativePath: "Media/second.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Solo Audio")
+        project.media = [firstAsset, secondAsset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 60
+        composition.layers = [firstLayer, secondLayer]
+        project.compositions = [composition]
+
+        let soloSegments = TimelineAudioScheduler.segments(
+            in: composition,
+            project: project,
+            soloLayerID: secondLayer.id
+        )
+        XCTAssertEqual(soloSegments.map(\\.layerID), [secondLayer.id])
+
+        let hiddenSegments = TimelineAudioScheduler.segments(
+            in: composition,
+            project: project,
+            hiddenLayerID: secondLayer.id
+        )
+        XCTAssertEqual(hiddenSegments.map(\\.layerID), [firstLayer.id])
+        XCTAssertNotEqual(
+            TimelineAudioScheduler.signature(in: composition, project: project),
+            TimelineAudioScheduler.signature(in: composition, project: project, soloLayerID: secondLayer.id)
+        )
+    }
+
     func testAudioMixSignatureChangesWhenAudioParametersChange() {
         let mediaID = UUID()
         let layer = TimelineLayer(name: "Music", trackIndex: 0, source: .media,

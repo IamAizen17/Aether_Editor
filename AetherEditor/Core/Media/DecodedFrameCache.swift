@@ -11,6 +11,7 @@ private final class PixelBufferReference {
     }
 }
 
+@MainActor
 final class DecodedFrameCache: ObservableObject {
     @Published private(set) var latestFrameIndex: Int?
     private let frames = NSCache<NSNumber, PixelBufferReference>()

@@ -1853,7 +1853,12 @@ struct EditorWorkspaceView: View {
             player?.isMuted = false
             return
         }
-        let signature = TimelineAudioScheduler.signature(in: composition, project: project)
+        let signature = TimelineAudioScheduler.signature(
+            in: composition,
+            project: project,
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID
+        )
         guard signature != audioMixSignature, signature != audioMixPendingSignature else { return }
         audioMixTask?.cancel()
         let generation = UUID()
@@ -1866,7 +1871,9 @@ struct EditorWorkspaceView: View {
                 let item = try await TimelineAudioMixer().makePlayerItem(
                     project: projectSnapshot,
                     composition: composition,
-                    repository: repositorySnapshot
+                    repository: repositorySnapshot,
+                    soloLayerID: soloLayerID,
+                    hiddenLayerID: hiddenLayerID
                 )
                 guard !Task.isCancelled, audioMixGeneration == generation else { return }
                 audioMixSignature = signature

@@ -24,9 +24,17 @@ final class TimelineAudioMixer {
     func makePlayerItem(
         project: EditorProject,
         composition: TimelineComposition,
-        repository: ProjectRepository
+        repository: ProjectRepository,
+        soloLayerID: UUID? = nil,
+        hiddenLayerID: UUID? = nil
     ) async throws -> AVPlayerItem? {
-        guard let mixed = try await makeAudioComposition(project: project, composition: composition, repository: repository) else {
+        guard let mixed = try await makeAudioComposition(
+            project: project,
+            composition: composition,
+            repository: repository,
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID
+        ) else {
             return nil
         }
         let playerItem = AVPlayerItem(asset: mixed.asset)
@@ -37,9 +45,16 @@ final class TimelineAudioMixer {
     func makeAudioComposition(
         project: EditorProject,
         composition: TimelineComposition,
-        repository: ProjectRepository
+        repository: ProjectRepository,
+        soloLayerID: UUID? = nil,
+        hiddenLayerID: UUID? = nil
     ) async throws -> TimelineAudioComposition? {
-        let segments = TimelineAudioScheduler.segments(in: composition, project: project)
+        let segments = TimelineAudioScheduler.segments(
+            in: composition,
+            project: project,
+            soloLayerID: soloLayerID,
+            hiddenLayerID: hiddenLayerID
+        )
         guard !segments.isEmpty else { return nil }
 
         let output = AVMutableComposition()
