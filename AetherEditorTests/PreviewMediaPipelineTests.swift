@@ -108,12 +108,13 @@ final class PreviewMediaPipelineTests: XCTestCase {
         generator.maximumSize = CGSize(width: 64, height: 64)
         let generated = try await generator.image(at: .zero)
         let decoder = PreviewVideoFrameDecoder()
-        let decoded = try XCTUnwrap(await decoder.image(
+        let decodedImage = await decoder.image(
             at: videoURL,
             frame: 0,
             frameRate: 1,
             maximumSize: CGSize(width: 64, height: 64)
-        ))
+        )
+        let decoded = try XCTUnwrap(decodedImage)
         let referenceImage = UIImage(cgImage: generated.image)
         XCTAssertEqual(decoded.cgImage?.width, referenceImage.cgImage?.width)
         XCTAssertEqual(decoded.cgImage?.height, referenceImage.cgImage?.height)
