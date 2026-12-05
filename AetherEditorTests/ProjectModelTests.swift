@@ -2540,6 +2540,21 @@ final class TimelineInteractionRegressionTests: XCTestCase {
         XCTAssertEqual(TimelineEngine.move(clip, to: -30).startFrame, 0)
     }
 
+    func testTimelineClipMovePreservesDurationAndTrack() {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 4, startFrame: 12, durationFrames: 20)
+        let moved = TimelineEngine.move(clip, to: 90)
+        XCTAssertEqual(moved.startFrame, 90)
+        XCTAssertEqual(moved.endFrame, 110)
+        XCTAssertEqual(moved.durationFrames, clip.durationFrames)
+        XCTAssertEqual(moved.trackIndex, clip.trackIndex)
+    }
+
+    func testTimelineSnappingUsesNearestFrameBoundaryWithinTolerance() {
+        XCTAssertEqual(TimelineEngine.snappedFrame(98, candidates: [40, 100, 160], tolerance: 3), 100)
+        XCTAssertEqual(TimelineEngine.snappedFrame(96, candidates: [40, 100, 160], tolerance: 3), 96)
+        XCTAssertEqual(TimelineEngine.snappedFrame(-4, candidates: [0], tolerance: 3), 0)
+    }
+
     func testTimelineProjectHistoryRestoresSplitSnapshotsWithUndoAndRedo() throws {
         let original = EditorProject.make(name: "Before Split")
         var edited = original
