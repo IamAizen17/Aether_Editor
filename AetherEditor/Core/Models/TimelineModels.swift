@@ -669,25 +669,87 @@ enum TimelineMatteMode: String, Codable {
     case lumaInverted
 }
 
+enum AudioEffectPackageKind: String, Codable, CaseIterable, Identifiable {
+    case parametricEQ
+    case reverb
+    case delay
+
+    var id: String { rawValue }
+
+    var packageID: String {
+        "com.aether.audio.\(rawValue)"
+    }
+
+    var title: String {
+        switch self {
+        case .parametricEQ: return "Parametric EQ"
+        case .reverb: return "Reverb"
+        case .delay: return "Delay"
+        }
+    }
+}
+
+struct AudioEffectPackage: Codable, Identifiable, Equatable {
+    var id: UUID
+    var packageID: String
+    var packageVersion: String
+    var kind: AudioEffectPackageKind
+    var isEnabled: Bool
+    var parameters: [String: Double]
+
+    init(
+        id: UUID = UUID(),
+        kind: AudioEffectPackageKind,
+        packageVersion: String = "1.0.0",
+        isEnabled: Bool = true,
+        parameters: [String: Double]? = nil
+    ) {
+        self.id = id
+        self.packageID = kind.packageID
+        self.packageVersion = packageVersion
+        self.kind = kind
+        self.isEnabled = isEnabled
+        self.parameters = parameters ?? Self.defaults(for: kind)
+    }
+
+    private static func defaults(for kind: AudioEffectPackageKind) -> [String: Double] {
+        switch kind {
+        case .parametricEQ:
+            return [
+                "band1Enabled": 1, "band1Frequency": 120, "band1Bandwidth": 1, "band1BoostCut": 0,
+                "band2Enabled": 1, "band2Frequency": 1_000, "band2Bandwidth": 1, "band2BoostCut": 0,
+                "band3Enabled": 1, "band3Frequency": 8_000, "band3Bandwidth": 1, "band3BoostCut": 0
+            ]
+        case .reverb:
+            return ["preset": 1, "wetDryMix": 25]
+        case .delay:
+            return ["delayTime": 0.35, "feedback": 20, "lowPassCutoff": 15_000, "wetDryMix": 25]
+        }
+    }
+}
+
 struct TimelineAudioSettings: Codable, Equatable {
     var volume: Double
     var isMuted: Bool
     var fadeInFrames: Int
     var fadeOutFrames: Int
     var volumeKeyframes: [TimelineKeyframe]?
+    var effects: [AudioEffectPackage]?
 
     init(
         volume: Double = 1,
         isMuted: Bool = false,
         fadeInFrames: Int = 0,
         fadeOutFrames: Int = 0,
-        volumeKeyframes: [TimelineKeyframe]? = nil
+        volumeKeyframes: [TimelineKeyframe]? = nil,
+        effects: [AudioEffectPackage]? = nil
     ) {
         self.volume = volume.isFinite ? min(max(volume, 0), 4) : 1
         self.isMuted = isMuted
         self.fadeInFrames = max(fadeInFrames, 0)
         self.fadeOutFrames = max(fadeOutFrames, 0)
         self.volumeKeyframes = volumeKeyframes?.isEmpty == false ? volumeKeyframes : nil
+        self.effects = effects?.isEmpty == false ? effects : nil
     }
 }
 
