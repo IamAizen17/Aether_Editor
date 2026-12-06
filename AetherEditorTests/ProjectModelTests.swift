@@ -3075,12 +3075,12 @@ final class RenderQueuePersistenceTests: XCTestCase {
         let first = TimelineFrameScheduler.sourceFrameSample(for: layer, at: 0)
         XCTAssertEqual(first?.lowerFrame, 0)
         XCTAssertEqual(first?.upperFrame, 1)
-        XCTAssertEqual(first?.blendFraction, 0, accuracy: 0.0001)
+        XCTAssertEqual(first?.blendFraction ?? -1, 0, accuracy: 0.0001)
 
         let last = TimelineFrameScheduler.sourceFrameSample(for: layer, at: 9)
         XCTAssertEqual(last?.lowerFrame, 29)
         XCTAssertEqual(last?.upperFrame, 29)
-        XCTAssertEqual(last?.blendFraction, 0, accuracy: 0.0001)
+        XCTAssertEqual(last?.blendFraction ?? -1, 0, accuracy: 0.0001)
     }
 
     func testSplitRebasesEveryLayerLocalAnimationTrack() throws {
