@@ -3536,7 +3536,22 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
-        project.compositions[index].layers[layerIndex].audioSettings = settings
+        var layer = project.compositions[index].layers[layerIndex]
+        let previous = layer.audioSettings ?? TimelineAudioSettings()
+        var updated = settings
+        let localFrame = max(currentFrame - layer.startFrame, 0)
+        if previous.volume != settings.volume,
+           autoKeyframeEnabled || (updated.volumeKeyframes ?? []).contains(where: { $0.property == "audioVolume" }) {
+            updated.volumeKeyframes = TimelineGraphEngine.addKeyframe(
+                updated.volumeKeyframes ?? [],
+                property: "audioVolume",
+                frame: localFrame,
+                values: [settings.volume],
+                interpolation: .easeInOut
+            )
+        }
+        layer.audioSettings = updated
+        project.compositions[index].layers[layerIndex] = layer
         store.save(project)
         refreshAudioMix()
     }
@@ -3546,7 +3561,30 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
-        project.compositions[index].layers[layerIndex].packageEffects = effects
+        var layer = project.compositions[index].layers[layerIndex]
+        let previousEffects = layer.packageEffects ?? []
+        var updatedEffects = effects
+        let localFrame = max(currentFrame - layer.startFrame, 0)
+        for effectIndex in updatedEffects.indices {
+            guard let previous = previousEffects.first(where: { $0.id == updatedEffects[effectIndex].id }) else { continue }
+            let changedParameters = updatedEffects[effectIndex].parameters.filter { name, value in
+                previous.parameters[name] != value
+            }
+            guard !changedParameters.isEmpty else { continue }
+            var keyframes = updatedEffects[effectIndex].keyframes ?? []
+            for (name, value) in changedParameters where autoKeyframeEnabled || keyframes.contains(where: { $0.property == name }) {
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: name,
+                    frame: localFrame,
+                    values: [value],
+                    interpolation: .easeInOut
+                )
+            }
+            updatedEffects[effectIndex].keyframes = keyframes.isEmpty ? nil : keyframes
+        }
+        layer.packageEffects = updatedEffects
+        project.compositions[index].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
@@ -3623,7 +3661,33 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
-        project.compositions[compositionIndex].layers[layerIndex].shape = shape
+        var layer = project.compositions[compositionIndex].layers[layerIndex]
+        var updatedShape = shape
+        let previousOperators = layer.shape?.operators ?? []
+        let localFrame = max(currentFrame - layer.startFrame, 0)
+        if var operators = updatedShape.operators {
+            for operatorIndex in operators.indices {
+                guard let previous = previousOperators.first(where: { $0.id == operators[operatorIndex].id }) else { continue }
+                let current = operators[operatorIndex]
+                var keyframes = current.keyframes ?? []
+                if previous.startPercent != current.startPercent,
+                   autoKeyframeEnabled || keyframes.contains(where: { $0.property == "trimStart" }) {
+                    keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "trimStart", frame: localFrame, values: [current.startPercent], interpolation: .easeInOut)
+                }
+                if previous.endPercent != current.endPercent,
+                   autoKeyframeEnabled || keyframes.contains(where: { $0.property == "trimEnd" }) {
+                    keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "trimEnd", frame: localFrame, values: [current.endPercent], interpolation: .easeInOut)
+                }
+                if previous.offsetPercent != current.offsetPercent,
+                   autoKeyframeEnabled || keyframes.contains(where: { $0.property == "trimOffset" }) {
+                    keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "trimOffset", frame: localFrame, values: [current.offsetPercent], interpolation: .easeInOut)
+                }
+                operators[operatorIndex].keyframes = keyframes.isEmpty ? nil : keyframes
+            }
+            updatedShape.operators = operators
+        }
+        layer.shape = updatedShape
+        project.compositions[compositionIndex].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
@@ -3717,11 +3781,38 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        var layer = project.compositions[compositionIndex].layers[layerIndex]
         let value = text.trimmingCharacters(in: .newlines)
-        project.compositions[compositionIndex].layers[layerIndex].text = value
-        project.compositions[compositionIndex].layers[layerIndex].name = value.isEmpty ? "Text" : String(value.prefix(32))
-        project.compositions[compositionIndex].layers[layerIndex].textStyle = style
-        project.compositions[compositionIndex].layers[layerIndex].textAnimators = animators.isEmpty ? nil : animators
+        let previousAnimators = layer.textAnimators ?? []
+        var updatedAnimators = animators
+        let localFrame = max(currentFrame - layer.startFrame, 0)
+        for animatorIndex in updatedAnimators.indices {
+            guard let previous = previousAnimators.first(where: { $0.id == updatedAnimators[animatorIndex].id }) else { continue }
+            let current = updatedAnimators[animatorIndex]
+            var keyframes = current.keyframes ?? []
+            if previous.opacity != current.opacity,
+               autoKeyframeEnabled || keyframes.contains(where: { $0.property == "opacity" }) {
+                keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "opacity", frame: localFrame, values: [current.opacity], interpolation: .easeInOut)
+            }
+            if previous.positionX != current.positionX || previous.positionY != current.positionY,
+               autoKeyframeEnabled || keyframes.contains(where: { $0.property == "position" }) {
+                keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "position", frame: localFrame, values: [current.positionX, current.positionY], interpolation: .easeInOut)
+            }
+            if previous.scaleX != current.scaleX || previous.scaleY != current.scaleY,
+               autoKeyframeEnabled || keyframes.contains(where: { $0.property == "scale" }) {
+                keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "scale", frame: localFrame, values: [current.scaleX, current.scaleY], interpolation: .easeInOut)
+            }
+            if previous.tracking != current.tracking,
+               autoKeyframeEnabled || keyframes.contains(where: { $0.property == "tracking" }) {
+                keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "tracking", frame: localFrame, values: [current.tracking], interpolation: .easeInOut)
+            }
+            updatedAnimators[animatorIndex].keyframes = keyframes.isEmpty ? nil : keyframes
+        }
+        layer.text = value
+        layer.name = value.isEmpty ? "Text" : String(value.prefix(32))
+        layer.textStyle = style
+        layer.textAnimators = updatedAnimators.isEmpty ? nil : updatedAnimators
+        project.compositions[compositionIndex].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
