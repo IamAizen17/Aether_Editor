@@ -129,6 +129,7 @@ struct EditorWorkspaceView: View {
     @State private var showingVectorDrawing = false
     @State private var showingEffectsPanel = false
     @State private var showingGraphEditor = false
+    @State private var showingTimeRemapEditor = false
     @State private var showingAudioSettings = false
     @State private var showingSpeedSettings = false
     @State private var showingTextSettings = false
@@ -309,6 +310,21 @@ struct EditorWorkspaceView: View {
                 TimelineGraphEditorPanel(keyframes: layer.keyframes, onApply: updateSelectedKeyframes)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
+            }
+        }
+        .sheet(isPresented: $showingTimeRemapEditor) {
+            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                TimelineTimeRemapPanel(
+                    durationFrames: max(layer.endFrame - layer.startFrame, layer.durationFrames),
+                    currentOutputFrame: max(currentFrame - layer.startFrame, 0),
+                    currentSourceFrame: TimelineFrameScheduler.sourceFrame(for: layer, at: currentFrame) ?? 0,
+                    sourceDurationFrames: layer.clips.first?.sourceDurationFrames ?? layer.durationFrames,
+                    keyframes: layer.timeRemapKeyframes,
+                    interpolation: layer.timeRemapInterpolation,
+                    onApply: updateSelectedTimeRemap
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
             }
         }
     }
@@ -1294,6 +1310,8 @@ struct EditorWorkspaceView: View {
                 Toggle("Show Keyframe Tracks", isOn: $showKeyframeTracks)
                 Button { showingGraphEditor = true } label: { Label("Graph Editor", systemImage: "point.topleft.down.curvedto.point.bottomright.up") }
                     .disabled(activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.keyframes.isEmpty != false)
+                Button { showingTimeRemapEditor = true } label: { Label("Time Remapping", systemImage: "clock.arrow.2.circlepath") }
+                    .disabled(activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.source != .media)
                 Divider()
                 Button { duplicateSelectedLayer() } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
                 Button { copySelectedLayer() } label: { Label("Copy Layer", systemImage: "doc.on.doc") }
@@ -3432,6 +3450,25 @@ struct EditorWorkspaceView: View {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].shape = shape
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
+    }
+
+    private func updateSelectedTimeRemap(
+        _ keyframes: [TimelineKeyframe]?,
+        _ interpolation: TimelineTimeRemapInterpolation
+    ) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        let normalized = keyframes?.map { keyframe -> TimelineKeyframe in
+            var updated = keyframe
+            updated.property = "timeRemap"
+            return updated
+        }.sorted { $0.frame < $1.frame }
+        project.compositions[compositionIndex].layers[layerIndex].timeRemapKeyframes = normalized?.isEmpty == false ? normalized : nil
+        project.compositions[compositionIndex].layers[layerIndex].timeRemapInterpolation = normalized?.isEmpty == false ? interpolation : nil
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
