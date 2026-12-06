@@ -137,7 +137,7 @@ struct TimelinePanel: View {
                     emptyState
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 0) {
+                        VStack(spacing: 4) {
                             ForEach(rows) { asset in
                                 if asset.id == firstAudioID {
                                     audioSectionHeader
@@ -378,7 +378,7 @@ struct TimelinePanel: View {
         layout: TimelineCoordinateSpace
     ) -> some View {
         let selected = selectedAssetIDs.contains(asset.id) || selectedAssetID == asset.id
-        let tint = color(for: asset.labelColor)
+        let tint = trackTint(for: asset)
         let rowKeyframes = layerKeyframes[asset.id] ?? []
         let fps = TimelineTimebase.normalizedFrameRate(frameRate)
 
@@ -420,7 +420,7 @@ struct TimelinePanel: View {
                         }
                         let layerRows = orderedMedia
                         guard let anchor = rangeSelectionAnchorIndex, !layerRows.isEmpty else { return }
-                        let delta = Int((value.translation.height / rowHeight).rounded())
+                        let delta = Int((value.translation.height / (rowHeight + 4)).rounded())
                         let target = min(max(anchor + delta, 0), layerRows.count - 1)
                         selectedAssetIDs = TimelineLayerSelection.rangeSelection(
                             layerIDs: layerRows.map(\.id),
@@ -742,6 +742,27 @@ struct TimelinePanel: View {
     private func frameAlignedTime(_ seconds: Double) -> Double {
         let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
         return TimelineTimebase.seconds(for: max(frame, 0), frameRate: frameRate)
+    }
+
+    private func trackTint(for asset: MediaAsset) -> Color {
+        switch asset.kind {
+        case .video, .image:
+            return Color(hex: "#194859")
+        case .audio:
+            return Color(hex: "#164C39")
+        case .text:
+            return Color(hex: "#552A52")
+        case .shape:
+            return Color(hex: "#3C306D")
+        case .group, .precomposition:
+            return Color(hex: "#553E16")
+        case .camera, .null:
+            return Color(hex: "#582630")
+        case .adjustment:
+            return Color(hex: "#1D4947")
+        case .unknown:
+            return color(for: asset.labelColor)
+        }
     }
 
     private func color(for name: String) -> Color {
