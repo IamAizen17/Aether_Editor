@@ -449,6 +449,7 @@ struct EditorWorkspaceView: View {
             if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
                 TimelineGraphEditorPanel(
                     keyframes: layer.keyframes,
+                    currentFrame: max(currentFrame - layer.startFrame, 0),
                     onSeekFrame: { frame in
                         let frameRate = activeComposition?.frameRate ?? project.frameRate
                         seekTimeline(to: TimelineTimebase.seconds(for: frame, frameRate: frameRate))
