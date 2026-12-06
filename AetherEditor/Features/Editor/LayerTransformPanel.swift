@@ -49,6 +49,7 @@ struct LayerTransformPanel: View {
                         AetherRulerSlider(title: "Opacity", value: $transform.opacity, range: 0...100, step: 1, suffix: "%")
                     }
                     group("ANCHOR POINT") {
+                        keyframeTrackButton("Anchor Point", property: "anchor", values: [transform.anchorX, transform.anchorY])
                         AetherRulerSlider(title: "Anchor X", value: $transform.anchorX, range: 0...1, step: 0.01)
                         AetherRulerSlider(title: "Anchor Y", value: $transform.anchorY, range: 0...1, step: 0.01)
                     }
