@@ -23,7 +23,7 @@ enum EditorPreviewContentMode: Equatable {
     }
 }
 
-enum EditorMotionPathHandle {
+enum EditorMotionPathHandle: Equatable {
     case incoming
     case outgoing
 }
