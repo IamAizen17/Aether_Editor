@@ -1815,7 +1815,6 @@ final class TimelineFrameCompositor {
                 let origin = current
                 for step in 1...16 {
                     let t = CGFloat(step) / 16
-                    let inverse = 1 - t
                     append(CGPoint.quadratic(from: origin, control: control, to: end, t: t))
                 }
                 current = end
@@ -1826,7 +1825,6 @@ final class TimelineFrameCompositor {
                 let origin = current
                 for step in 1...24 {
                     let t = CGFloat(step) / 24
-                    let inverse = 1 - t
                     append(CGPoint.cubic(from: origin, control1: control1, control2: control2, to: end, t: t))
                 }
                 current = end
