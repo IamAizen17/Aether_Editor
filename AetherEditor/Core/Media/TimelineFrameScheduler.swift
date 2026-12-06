@@ -74,7 +74,12 @@ enum TimelineFrameScheduler {
         guard let sourceValue = evaluated.first, sourceValue.isFinite, sourceValue >= 0, sourceValue < Double(Int.max - 1) else {
             return nil
         }
-        let maximumSourceFrame = clip?.sourceDurationFrames.map { max($0 - 1, 0) } ?? Int.max - 1
+        let maximumSourceFrame: Int
+        if let sourceDurationFrames = clip?.sourceDurationFrames {
+            maximumSourceFrame = max(sourceDurationFrames - 1, 0)
+        } else {
+            maximumSourceFrame = Int.max - 2
+        }
         let boundedSourceFrame = min(sourceValue, Double(maximumSourceFrame))
         if layer.timeRemapInterpolation == .frameBlend {
             let lower = min(max(Int(floor(boundedSourceFrame)), 0), maximumSourceFrame)
