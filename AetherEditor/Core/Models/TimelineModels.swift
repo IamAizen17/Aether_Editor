@@ -1194,7 +1194,17 @@ enum TimelineEngine {
             source: sourceLayer.source,
             sourceMediaID: newLayerID,
             precompositionID: sourceLayer.precompositionID,
-            shape: sourceLayer.shape,
+            shape: sourceLayer.shape.map { shape in
+                var updatedShape = shape
+                updatedShape.operators = shape.operators?.map { operation in
+                    var updatedOperation = operation
+                    updatedOperation.keyframes = operation.keyframes.map {
+                        TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                    }
+                    return updatedOperation
+                }
+                return updatedShape
+            },
             text: sourceLayer.text,
             clips: [right],
             transform: sourceLayer.transform,
@@ -1221,8 +1231,20 @@ enum TimelineEngine {
             matteSourceLayerID: sourceLayer.matteSourceLayerID,
             matteMode: sourceLayer.matteMode,
             effects: sourceLayer.effects,
-            packageEffects: sourceLayer.packageEffects,
-            audioSettings: sourceLayer.audioSettings,
+            packageEffects: sourceLayer.packageEffects?.map { effect in
+                var updated = effect
+                updated.keyframes = effect.keyframes.map {
+                    TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                }
+                return updated
+            },
+            audioSettings: sourceLayer.audioSettings.map { settings in
+                var updated = settings
+                updated.volumeKeyframes = settings.volumeKeyframes.map {
+                    TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                }
+                return updated
+            },
             textStyle: sourceLayer.textStyle,
             blendMode: sourceLayer.blendMode,
             border: sourceLayer.border,
