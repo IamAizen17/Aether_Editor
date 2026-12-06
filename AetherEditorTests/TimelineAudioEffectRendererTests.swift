@@ -45,20 +45,35 @@ final class TimelineAudioEffectRendererTests: XCTestCase {
             segment: base,
             frameRate: 30
         )
-        var equalized = base
-        equalized.effects = [
-            AudioEffectPackage(
-                kind: .parametricEQ,
-                parameters: [
-                    "band1Enabled": 1,
-                    "band1Frequency": 440,
-                    "band1Bandwidth": 1,
-                    "band1BoostCut": -24,
-                    "band2Enabled": 0,
-                    "band3Enabled": 0
-                ]
-            )
-        ]
+        let equalized = TimelineAudioSegment(
+            id: UUID(),
+            layerID: base.layerID,
+            mediaID: base.mediaID,
+            trackIndex: base.trackIndex,
+            sourceStartFrame: base.sourceStartFrame,
+            destinationStartFrame: base.destinationStartFrame,
+            durationFrames: base.durationFrames,
+            sourceDurationFrames: base.sourceDurationFrames,
+            playbackRate: base.playbackRate,
+            volume: base.volume,
+            isMuted: base.isMuted,
+            fadeInFrames: base.fadeInFrames,
+            fadeOutFrames: base.fadeOutFrames,
+            volumeKeyframes: base.volumeKeyframes,
+            effects: [
+                AudioEffectPackage(
+                    kind: .parametricEQ,
+                    parameters: [
+                        "band1Enabled": 1,
+                        "band1Frequency": 440,
+                        "band1Bandwidth": 1,
+                        "band1BoostCut": -24,
+                        "band2Enabled": 0,
+                        "band3Enabled": 0
+                    ]
+                )
+            ]
+        )
         let effectedURL = try await TimelineAudioEffectRenderer.renderSegment(
             sourceURL: sourceURL,
             segment: equalized,
