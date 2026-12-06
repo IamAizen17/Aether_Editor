@@ -467,13 +467,10 @@ struct EditorWorkspaceView: View {
                 let lastClip = orderedClips.last
                 let sourceDuration = orderedClips.compactMap(\.sourceDurationFrames).max() ?? layer.durationFrames
                 let startOffset = max(layer.startFrame - (firstClip?.startFrame ?? layer.startFrame), 0)
-                let endOffset: Int
-                if let lastClip {
-                    let finalFrame = min(max(layer.endFrame - 1, lastClip.startFrame), lastClip.endFrame - 1)
-                    endOffset = max(finalFrame - lastClip.startFrame, 0)
-                } else {
-                    endOffset = max(layer.durationFrames - 1, 0)
-                }
+                let endOffset = lastClip.map { clip in
+                    let finalFrame = min(max(layer.endFrame - 1, clip.startFrame), clip.endFrame - 1)
+                    return max(finalFrame - clip.startFrame, 0)
+                } ?? max(layer.durationFrames - 1, 0)
                 TimelineTimeRemapPanel(
                     durationFrames: max(layer.endFrame - layer.startFrame, layer.durationFrames),
                     currentOutputFrame: max(currentFrame - layer.startFrame, 0),
