@@ -65,6 +65,7 @@ struct EditorWorkspaceView: View {
         category: "PreviewPerformance"
     )
     @EnvironmentObject private var store: ProjectStore
+    @EnvironmentObject private var renderQueueService: RenderQueueService
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var project: EditorProject
@@ -90,11 +91,11 @@ struct EditorWorkspaceView: View {
     @StateObject private var frameCache = DecodedFrameCache()
     @StateObject private var previewCache = PreviewFrameCache()
     @StateObject private var exportService = CompositionExportService()
-    @StateObject private var renderQueueService = RenderQueueService()
     @State private var frameCompositor = TimelineFrameCompositor()
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
     @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
+    @AppStorage("aether.editor.haptics") private var hapticsEnabled = true
     @State private var layerDockExpanded = false
     @State private var selectedAssetID: UUID?
     @State private var selectedAssetIDs: Set<UUID> = []
@@ -141,6 +142,7 @@ struct EditorWorkspaceView: View {
     @State private var showingBlendSettings = false
     @State private var mediaInformationAsset: MediaAsset?
     @State private var showingExportSheet = false
+    @State private var showingRenderQueue = false
     @State private var notice = ""
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
@@ -152,7 +154,7 @@ struct EditorWorkspaceView: View {
     @State private var loopEnabled = false
     @State private var showGrid = false
     @State private var compositionScale = 1.0
-    @State private var timelineExpanded = false
+    @State private var timelineExpanded = true
     @State private var previewQuality = "Auto"
     @State private var compositionPrefetchTask: Task<Void, Never>?
     @State private var compositionPrefetchGeneration = UUID()
@@ -229,12 +231,51 @@ struct EditorWorkspaceView: View {
         return visibleLayers
     }
 
+    private var timelineVisibility: [UUID: Bool] {
+        var result: [UUID: Bool] = [:]
+        for layer in activeComposition?.layers ?? [] {
+            let assetID = layer.source == .media ? layer.sourceMediaID : layer.id
+            if let assetID {
+                result[assetID] = layer.isVisible
+            }
+        }
+        return result
+    }
+
     private var timelineClips: [TimelineClip] {
         guard let activeComposition else { return project.clips }
         return activeComposition.layers.flatMap { layer in
             if layer.source == .media { return layer.clips }
             return [TimelineClip(id: layer.id, mediaID: layer.id, trackIndex: layer.trackIndex, startFrame: layer.startFrame, durationFrames: layer.durationFrames)]
         }
+    }
+
+    private func toggleLayerVisibility(_ assetID: UUID) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
+        var changed = false
+        for layerIndex in project.compositions[compositionIndex].layers.indices {
+            let layer = project.compositions[compositionIndex].layers[layerIndex]
+            let matches = layer.id == assetID || (layer.source == .media && layer.sourceMediaID == assetID)
+            guard matches else { continue }
+            project.compositions[compositionIndex].layers[layerIndex].isVisible.toggle()
+            changed = true
+        }
+        guard changed else { return }
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
+        refreshAudioMix()
+        performHaptic(.soft)
+    }
+
+    private var activeRenderCount: Int {
+        renderQueueService.jobs.filter { $0.state == .queued || $0.state == .rendering }.count
+    }
+
+    private func performHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        guard hapticsEnabled else { return }
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 
     private var selectedAsset: MediaAsset? { timelineMedia.first { $0.id == selectedAssetID } }
@@ -650,6 +691,13 @@ struct EditorWorkspaceView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showingRenderQueue) {
+            NavigationStack {
+                RenderQueuePanel()
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
 
         .alert(Text(isRenamingLayer ? "Rename Layer" : "Rename Project"), isPresented: $showingRename) {
             TextField(isRenamingLayer ? "Layer name" : "Project name", text: $renameValue)
@@ -668,7 +716,7 @@ struct EditorWorkspaceView: View {
 
     private func workspaceLayout(geometry: GeometryProxy) -> some View {
         let wide = geometry.size.width >= 760
-        return ZStack(alignment: .bottom) {
+        return ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
                 header.transition(.move(edge: .top).combined(with: .opacity))
                 if wide {
@@ -677,11 +725,9 @@ struct EditorWorkspaceView: View {
                     compactWorkspace(geometry: geometry)
                 }
             }
-            .padding(.bottom, 8)
 
             bottomDock
-                .padding(.horizontal, 10)
-                .padding(.bottom, 10)
+                .padding(.bottom, 16)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .zIndex(5)
         }
@@ -776,10 +822,19 @@ struct EditorWorkspaceView: View {
     }
 
     private func compactWorkspace(geometry: GeometryProxy) -> some View {
-        VStack(spacing: 0) {
-            preview.frame(maxWidth: .infinity, maxHeight: .infinity)
+        let timelineHeight = timelineExpanded
+            ? min(max(geometry.size.height * 0.44, 260), 360)
+            : min(max(geometry.size.height * 0.25, 150), 220)
+        let previewHeight = max(160, geometry.size.height - 44 - 44 - 24 - timelineHeight)
+
+        return VStack(spacing: 0) {
+            preview
+                .frame(maxWidth: .infinity)
+                .frame(height: previewHeight)
             transport
+                .frame(height: 44)
             timelineHeader
+                .frame(height: 24)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 18)
                         .onEnded { value in
@@ -791,7 +846,7 @@ struct EditorWorkspaceView: View {
                         }
                 )
             timelinePanel
-                .frame(height: timelineExpanded ? min(geometry.size.height * 0.62, 360) : 184)
+                .frame(height: timelineHeight)
         }
     }
 
@@ -1396,44 +1451,97 @@ struct EditorWorkspaceView: View {
     }
 
     private var compositionHeader: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 5) {
             Button { dismiss() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
-                    .frame(width: 38, height: 38)
-                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(AetherTheme.primaryText)
+                    .frame(width: 34, height: 36)
+                    .contentShape(Rectangle())
             }
-            .accessibilityLabel("Back")
+            .accessibilityLabel("Back to projects")
+
             Button {
                 renameValue = project.name
                 showingRename = true
             } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(project.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(project.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .lineLimit(1)
+                    Text("\(project.width) × \(project.height) · \(project.frameRate) fps")
                         .font(.system(size: 9, weight: .medium, design: .monospaced))
                         .foregroundStyle(AetherTheme.secondaryText)
+                        .lineLimit(1)
                 }
-                .foregroundStyle(AetherTheme.primaryText).frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Rename composition")
+
+            Menu {
+                Toggle("Composition Grid", isOn: $showGrid)
+                Toggle("Loop Preview", isOn: $loopEnabled)
+                Divider()
+                Button {
+                    showingFullscreenComposition = true
+                } label: {
+                    Label("Full Screen Preview", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+            } label: {
+                Image(systemName: "eye.circle")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(AetherTheme.primaryText)
+                    .frame(width: 34, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Preview view options")
+
             Button { showingSettings = true } label: {
-                Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .semibold))
-                    .frame(width: 38, height: 38).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+                Image(systemName: "gearshape")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(AetherTheme.primaryText)
+                    .frame(width: 34, height: 36)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("Composition settings")
-            Button { showingExportSheet = true } label: {
-                Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(AetherTheme.background).frame(width: 40, height: 38)
-                    .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 12))
+
+            Button { showingRenderQueue = true } label: {
+                Image(systemName: "tray.and.arrow.up")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(renderQueueService.isWorking ? Color(hex: "#38BDF8") : AetherTheme.primaryText)
+                    .frame(width: 34, height: 36)
+                    .overlay(alignment: .topTrailing) {
+                        if activeRenderCount > 0 {
+                            Circle()
+                                .fill(AetherTheme.accent)
+                                .frame(width: 7, height: 7)
+                                .overlay(Circle().stroke(AetherTheme.background, lineWidth: 1))
+                                .offset(x: -2, y: 3)
+                        }
+                    }
+                    .contentShape(Rectangle())
             }
-            .accessibilityLabel("Render")
+            .accessibilityLabel("Render queue, \(activeRenderCount) active jobs")
+
+            Button { showingExportSheet = true } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(AetherTheme.accentInk)
+                    .frame(width: 52, height: 32)
+                    .background(AetherTheme.accent, in: Capsule())
+            }
+            .accessibilityLabel("Export composition")
         }
-        .foregroundStyle(AetherTheme.primaryText).padding(.horizontal, 13).padding(.vertical, 8)
+        .foregroundStyle(AetherTheme.primaryText)
+        .padding(.horizontal, 7)
+        .frame(height: 44)
         .background(AetherTheme.background)
-        .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(AetherTheme.separator).frame(height: 1)
+        }
     }
 
     private var layerHeader: some View {
@@ -1545,21 +1653,21 @@ struct EditorWorkspaceView: View {
                 onAlignCenter: { alignSelectedClips(edge: .center) },
                 onAlignRight: { alignSelectedClips(edge: .right) },
                 onPrecompose: precomposeSelectedLayers
-            )
+            ).padding(.horizontal, 10)
         } else if let selectedAsset = selectedAsset {
             LayerActionPanel(asset: selectedAsset, isLocked: layerLocked, hasAudio: selectedAssetHasAudio, isExpanded: $layerDockExpanded) { action in
                 handleLayerAction(action)
-            }
+            }.padding(.horizontal, 10)
         } else {
             EditorToolDock(
                 selection: $selectedTool,
                 onImportMedia: { startImport(.media) },
                 onImportPhotosAction: { showingPhotosPicker = true },
-                onImportPhotos: { showingPhotosPicker = true },
                 onImportAudio: { startImport(.audio) },
                 onMore: { showingMore = true },
                 onSelectTool: chooseTool
             )
+            .padding(.trailing, 16)
         }
     }
 
@@ -1581,6 +1689,8 @@ struct EditorWorkspaceView: View {
             ),
             waveforms: audioWaveforms,
             cacheRanges: timelineCacheRanges,
+            visibilityByAssetID: timelineVisibility,
+            onToggleVisibility: toggleLayerVisibility,
             currentTime: $currentTime,
             duration: timelineDuration,
             frameRate: activeComposition?.frameRate ?? project.frameRate,
@@ -1828,86 +1938,73 @@ struct EditorWorkspaceView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AetherTheme.background)
+        .background(AetherTheme.stage)
+        .overlay(alignment: .bottomTrailing) {
+            Menu {
+                ForEach([0.25, 0.5, 0.75, 1.0, 2.0], id: \.self) { scale in
+                    Button("\(Int(scale * 100))%") {
+                        compositionScale = scale
+                    }
+                }
+                Button("Reset Zoom") { compositionScale = 1.0 }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 9, weight: .semibold))
+                    Text("\(Int(compositionScale * 100))%")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(AetherTheme.primaryText)
+                .frame(width: 80, height: 28)
+                .background(AetherTheme.surface.opacity(0.92), in: Capsule())
+                .overlay(Capsule().stroke(AetherTheme.separator, lineWidth: 1))
+            }
+            .accessibilityLabel("Canvas zoom, \(Int(compositionScale * 100)) percent")
+            .padding(.trailing, 16)
+            .padding(.bottom, 14)
+        }
     }
 
     private var transport: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 9) {
-                Button(action: undoTimelineEdit) { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(!timelineHistory.canUndo)
-                    .accessibilityLabel("Undo")
-                Button(action: redoTimelineEdit) { Image(systemName: "arrow.uturn.forward") }
-                    .disabled(!timelineHistory.canRedo)
-                    .accessibilityLabel("Redo")
-                Button { showingFullscreenComposition = true } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .frame(width: 30, height: 36)
+            HStack(spacing: 0) {
+                Button(action: undoTimelineEdit) {
+                    Image(systemName: "arrow.uturn.backward")
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Full screen composition")
+                .disabled(!timelineHistory.canUndo)
+                .accessibilityLabel("Undo")
+
+                Button(action: redoTimelineEdit) {
+                    Image(systemName: "arrow.uturn.forward")
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .disabled(!timelineHistory.canRedo)
+                .accessibilityLabel("Redo")
             }
-            .frame(width: 104, alignment: .leading)
+            .foregroundStyle(AetherTheme.primaryText)
 
             Spacer(minLength: 0)
 
-            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Button { stepFrame(-1) } label: {
+                    Image(systemName: "backward.frame.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Previous frame")
 
-            HStack(spacing: 7) {
-                Button { addMarker() } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark")
-                            .font(.system(size: 12, weight: .bold))
-                        Text("MARK").font(.system(size: 7, weight: .heavy, design: .monospaced))
-                    }
-                    .foregroundStyle(hasMarkerAtPlayhead ? AetherTheme.accent : AetherTheme.secondaryText)
-                    .frame(width: 40, height: 38)
-                    .background((hasMarkerAtPlayhead ? AetherTheme.accent : AetherTheme.secondaryText).opacity(hasMarkerAtPlayhead ? 0.16 : 0.08), in: RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke((hasMarkerAtPlayhead ? AetherTheme.accent : AetherTheme.secondaryText).opacity(0.32), lineWidth: 1))
-                    .shadow(color: hasMarkerAtPlayhead ? AetherTheme.accent.opacity(0.55) : .clear, radius: 7)
-                    
-                }
-                .accessibilityLabel(hasMarkerAtPlayhead ? "Remove marker at frame \(currentFrame)" : "Add marker at frame \(currentFrame)")
-                Menu {
-                    Button { selectedAssetID = project.media.first?.id; selectedAssetIDs = Set(project.media.first.map { [$0.id] } ?? []) } label: { Label("Select First Layer", systemImage: "square.stack") }
-                    Button { duplicateSelectedLayer() } label: { Label("Duplicate Layer", systemImage: "plus.square.on.square") }.disabled(selectedAsset == nil)
-                    Button { copySelectedLayer() } label: { Label("Copy Layer", systemImage: "doc.on.doc") }.disabled(selectedAsset == nil)
-                    Button { pasteLayer() } label: { Label("Paste Layer", systemImage: "doc.on.clipboard") }.disabled(copiedAsset == nil)
-                    Button { copyStyle() } label: { Label("Copy Style", systemImage: "paintbrush.pointed") }.disabled(selectedAsset == nil)
-                    Button { pasteStyle() } label: { Label("Paste Style", systemImage: "paintbrush") }.disabled(copiedStyleColor == nil || selectedAsset == nil)
-                } label: { Image(systemName: "square.stack.3d.up").frame(width: 30, height: 38) }
-                .accessibilityLabel("Layer clipboard")
-                Menu {
-                    Picker("Composition Scale", selection: $compositionScale) {
-                        Text("25%").tag(0.25)
-                        Text("50%").tag(0.50)
-                        Text("75%").tag(0.75)
-                        Text("100%").tag(1.0)
-                        Text("200%").tag(2.0)
-                    }
-                    .disabled(project.previewSettings.lockCompositionScale)
-                    Button("Reset to 100%") { compositionScale = 1.0 }
-                        .disabled(project.previewSettings.lockCompositionScale)
-                    Divider()
-                    Toggle("Grid", isOn: $showGrid)
-                    Toggle("Loop Preview", isOn: $loopEnabled)
-                } label: { Image(systemName: "square.dashed").frame(width: 30, height: 38) }
-                .accessibilityLabel("Composition view")
-            }
-            .frame(width: 116, alignment: .trailing)
-        }
-        .overlay(alignment: .center) {
-            HStack(spacing: 13) {
-                Button { jumpToMarker(-1) } label: {
-                    Image(systemName: "backward.end.fill").frame(width: 26, height: 36)
-                }
-                .accessibilityLabel("Previous marker")
                 Button {
                     togglePlayback()
                 } label: {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(AetherTheme.background)
-                        .frame(width: 40, height: 40)
+                        .foregroundStyle(AetherTheme.accentInk)
+                        .frame(width: 36, height: 36)
                         .background(AetherTheme.accent, in: Circle())
                 }
                 .disabled(activeComposition == nil)
@@ -1915,56 +2012,143 @@ struct EditorWorkspaceView: View {
                 .onLongPressGesture(minimumDuration: 0.45) {
                     loopEnabled.toggle()
                     playbackDriver.setLoopEnabled(loopEnabled)
+                    performHaptic(.medium)
                     if loopEnabled {
                         playbackDriver.seek(to: 0)
                         playbackDriver.play()
                     }
                 }
-                Button { jumpToMarker(1) } label: {
-                    Image(systemName: "forward.end.fill").frame(width: 26, height: 36)
+
+                Button { stepFrame(1) } label: {
+                    Image(systemName: "forward.frame.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Next marker")
+                .accessibilityLabel("Next frame")
             }
-            .frame(width: 124)
+            .foregroundStyle(AetherTheme.primaryText)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 0) {
+                Text(timecode(currentTime))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(AetherTheme.primaryText)
+                    .frame(width: 68, height: 44)
+
+                Button { addMarker() } label: {
+                    Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(hasMarkerAtPlayhead ? AetherTheme.accent : AetherTheme.secondaryText)
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(hasMarkerAtPlayhead ? "Remove marker at current frame" : "Add marker at current frame")
+
+                Menu {
+                    Button {
+                        selectAllLayers()
+                    } label: {
+                        Label("Select All Layers", systemImage: "square.stack")
+                    }
+                    Button {
+                        duplicateSelectedLayer()
+                    } label: {
+                        Label("Duplicate Layer", systemImage: "plus.square.on.square")
+                    }
+                    .disabled(selectedAsset == nil)
+                    Button {
+                        copySelectedLayer()
+                    } label: {
+                        Label("Copy Layer", systemImage: "doc.on.doc")
+                    }
+                    .disabled(selectedAsset == nil)
+                    Button {
+                        pasteLayer()
+                    } label: {
+                        Label("Paste Layer", systemImage: "doc.on.clipboard")
+                    }
+                    .disabled(copiedAsset == nil)
+                    Button {
+                        copyStyle()
+                    } label: {
+                        Label("Copy Style", systemImage: "paintbrush.pointed")
+                    }
+                    .disabled(selectedAsset == nil)
+                    Button {
+                        pasteStyle()
+                    } label: {
+                        Label("Paste Style", systemImage: "paintbrush")
+                    }
+                    .disabled(copiedStyleColor == nil || selectedAsset == nil)
+                } label: {
+                    Image(systemName: "checklist")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Layer utility menu")
+            }
         }
-        .font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-        .padding(.horizontal, 8).frame(height: 52)
+        .font(.system(size: 12, weight: .semibold))
+        .frame(height: 44)
+        .padding(.horizontal, 4)
         .background(AetherTheme.surface)
-        .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+        .overlay(alignment: .top) {
+            Rectangle().fill(AetherTheme.separator).frame(height: 1)
+        }
+    }
+
+    private func stepFrame(_ delta: Int) {
+        let fps = TimelineTimebase.normalizedFrameRate(activeComposition?.frameRate ?? project.frameRate)
+        let targetFrame = max(currentFrame + delta, 0)
+        seekTimeline(to: TimelineTimebase.seconds(for: targetFrame, frameRate: fps))
     }
 
     private var timelineHeader: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             if (activeCompositionID ?? project.rootCompositionID) != project.rootCompositionID {
                 Button {
                     returnToParentComposition()
                 } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
-                        .frame(width: 24, height: 24).background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 9, weight: .bold))
+                        .frame(width: 22, height: 22)
+                        .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 6))
                 }
                 .accessibilityLabel("Return to parent composition")
             }
-            Text(activeComposition?.name.uppercased() ?? "TIMELINE").font(.system(size: 9, weight: .bold)).tracking(1.3)
+            Text(activeComposition?.name.uppercased() ?? "TIMELINE")
+                .font(.system(size: 9, weight: .bold))
+                .tracking(1.2)
                 .foregroundStyle(AetherTheme.secondaryText)
-            Text("\(timelineMedia.count) LAYERS").font(.system(size: 8, weight: .semibold))
+                .lineLimit(1)
+            Text("\(timelineMedia.count) LAYERS")
+                .font(.system(size: 8, weight: .semibold, design: .monospaced))
                 .foregroundStyle(AetherTheme.subtleText)
             Spacer()
-            Text(timecode(currentTime))
-                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.75))
-            Button { withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded.toggle() } } label: {
+            Button {
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                    timelineExpanded.toggle()
+                }
+            } label: {
                 Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.secondaryText)
-                    .frame(width: 26, height: 26)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AetherTheme.secondaryText)
+                    .frame(width: 24, height: 22)
             }
-            .accessibilityLabel("Resize timeline")
+            .accessibilityLabel(timelineExpanded ? "Collapse timeline" : "Expand timeline")
         }
-        .padding(.horizontal, 13).padding(.vertical, 6)
-        .overlay(alignment: .top) { Capsule().fill(AetherTheme.secondaryText.opacity(0.32)).frame(width: 34, height: 3).padding(.top, 2) }
+        .padding(.horizontal, 10)
+        .frame(height: 24)
         .background(AetherTheme.surface)
-        .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+        .overlay(alignment: .top) {
+            Rectangle().fill(AetherTheme.separator).frame(height: 1)
+        }
     }
-
 
     private enum ClipAlignment { case left, center, right }
 
@@ -2734,6 +2918,7 @@ struct EditorWorkspaceView: View {
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
+        performHaptic(.medium)
     }
 
 
@@ -3108,6 +3293,7 @@ struct EditorWorkspaceView: View {
             store.save(project)
             refreshAudioMix()
             refreshCompositionPreview(idle: false)
+            performHaptic(.heavy)
             return
         default:
             return
@@ -3127,6 +3313,7 @@ struct EditorWorkspaceView: View {
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
+        performHaptic(.medium)
     }
 
 

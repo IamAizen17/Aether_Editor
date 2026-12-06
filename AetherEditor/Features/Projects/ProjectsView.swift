@@ -11,9 +11,11 @@ struct ProjectsView: View {
     @EnvironmentObject private var store: ProjectStore
     let onOpen: (EditorProject) -> Void
     @Binding var selectedProjectIDs: Set<UUID>
+    @Binding var shouldImportPackage: Bool
     @State private var searchText = ""
     @FocusState private var isSearchFocused: Bool
     @State private var sort: ProjectSort = .recent
+    @State private var gridLayout = false
     @State private var showingImporter = false
     @State private var selectedProject: EditorProject?
     @State private var renameText = ""
@@ -66,12 +68,22 @@ struct ProjectsView: View {
                         .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
                     }
-                    Button { showingImporter = true } label: {
-                        Image(systemName: "square.and.arrow.down").font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(AetherTheme.background).frame(width: 40, height: 40)
-                            .background(AetherTheme.accent, in: Circle())
+                    Button { gridLayout.toggle() } label: {
+                        Image(systemName: gridLayout ? "list.bullet" : "square.grid.2x2")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                            .frame(width: 38, height: 38)
+                            .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
                     }
-                    .accessibilityLabel("Import project file")
+                    .accessibilityLabel(gridLayout ? "Show projects as a list" : "Show projects as a grid")
+                    Button { showingImporter = true } label: {
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(AetherTheme.accentInk)
+                            .frame(width: 38, height: 38)
+                            .background(AetherTheme.accent, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .accessibilityLabel("Import project package")
                 }
 
                 HStack(spacing: 9) {
@@ -97,19 +109,6 @@ struct ProjectsView: View {
                 .padding(13).background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 13))
                 .overlay(RoundedRectangle(cornerRadius: 13).stroke(AetherTheme.separator, lineWidth: 1))
 
-                HStack(spacing: 8) {
-                    Image(systemName: "doc.badge.arrow.up").foregroundStyle(AetherTheme.accent)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Import project file").font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                        Text("Aether Project Files (.aetherpjf) are supported for project import and export.")
-                            .font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(12).background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 13))
-                .overlay(RoundedRectangle(cornerRadius: 13).stroke(AetherTheme.separator, lineWidth: 1))
-
                 if visibleProjects.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "rectangle.stack").font(.system(size: 30, weight: .ultraLight)).foregroundStyle(AetherTheme.accent)
@@ -119,16 +118,29 @@ struct ProjectsView: View {
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 38)
                     .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 18))
+                } else if gridLayout {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(visibleProjects) { project in projectGridCard(project) }
+                    }
                 } else {
-                    ForEach(visibleProjects) { project in projectRow(project) }
+                    LazyVStack(spacing: 9) {
+                        ForEach(visibleProjects) { project in projectRow(project) }
+                    }
                 }
                 if let error = store.lastError { Text(error).font(.footnote).foregroundStyle(.orange) }
             }
-            .padding(.horizontal, 18).padding(.top, 25).padding(.bottom, 25)
+            .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 25)
             .frame(maxWidth: 850).frame(maxWidth: .infinity)
         }
         .background(AetherTheme.background)
         .scrollDismissesKeyboard(.interactively)
+        .onAppear(perform: consumePackageImportRequest)
+        .onChange(of: shouldImportPackage) { requested in
+            if requested {
+                showingImporter = true
+                shouldImportPackage = false
+            }
+        }
         .overlay {
             if let packageActivity {
                 VStack(spacing: 10) {
@@ -222,50 +234,109 @@ struct ProjectsView: View {
 
     private func projectRow(_ project: EditorProject) -> some View {
         let isSelected = selectedProjectIDs.contains(project.id)
-        return HStack(spacing: 0) {
+        return HStack(spacing: 9) {
             Button {
                 if selectedProjectIDs.isEmpty { onOpen(project) }
                 else { toggleSelection(project) }
             } label: {
-                HStack(spacing: 12) {
-                    ProjectThumbnail(project: project, height: 86).frame(width: 94)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(project.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(AetherTheme.primaryText).lineLimit(1)
-                        Text("\(project.aspectRatioLabel)  ·  \(project.width) × \(project.height)")
-                            .font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
-                        HStack(spacing: 9) {
-                            Text("\(project.frameRate) FPS")
-                            Text("·")
-                            Text(project.modifiedAt, style: .date)
-                        }
-                        .font(.system(size: 10)).foregroundStyle(AetherTheme.subtleText)
-                        Text(projectSize(project)).font(.system(size: 9, weight: .medium, design: .monospaced))
+                HStack(spacing: 11) {
+                    ProjectThumbnail(project: project, height: 66)
+                        .frame(width: 66)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(project.name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                            .lineLimit(1)
+                        Text("\(project.aspectRatioLabel) · \(project.width) × \(project.height)")
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
                             .foregroundStyle(AetherTheme.secondaryText)
+                        HStack(spacing: 5) {
+                            Text("\(project.frameRate) fps")
+                            Text("·")
+                            Text(String(format: "%.1fs", max(project.duration, 0)))
+                            Text("·")
+                            Text(projectSize(project))
+                        }
+                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .foregroundStyle(AetherTheme.subtleText)
                     }
                     Spacer(minLength: 0)
                     if isSelected {
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: 22)).foregroundStyle(AetherTheme.accent)
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 21))
+                            .foregroundStyle(AetherTheme.accent)
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .contextMenu { projectContextMenu(project, isSelected: isSelected) }
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45)
+                    .onEnded { _ in toggleSelection(project) }
+            )
 
             if !isSelected {
                 Menu {
                     projectActionMenu(project)
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(AetherTheme.secondaryText).frame(width: 40, height: 54)
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                        .frame(width: 34, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Project actions for \(project.name)")
             }
         }
-        .padding(10)
-        .background(isSelected ? AetherTheme.accent.opacity(0.09) : AetherTheme.surface, in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(isSelected ? AetherTheme.accent.opacity(0.65) : AetherTheme.separator, lineWidth: 1))
+        .padding(8)
+        .frame(minHeight: 82)
+        .background(isSelected ? AetherTheme.accent.opacity(0.09) : AetherTheme.surface, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(isSelected ? AetherTheme.accent.opacity(0.65) : AetherTheme.separator, lineWidth: 1))
+    }
+
+    private func projectGridCard(_ project: EditorProject) -> some View {
+        let isSelected = selectedProjectIDs.contains(project.id)
+        return Button {
+            if selectedProjectIDs.isEmpty { onOpen(project) }
+            else { toggleSelection(project) }
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                ProjectThumbnail(project: project, height: 112)
+                Text(project.name)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AetherTheme.primaryText)
+                    .lineLimit(1)
+                Text("\(project.aspectRatioLabel) · \(project.frameRate) fps")
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AetherTheme.secondaryText)
+                    .lineLimit(1)
+            }
+            .padding(9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(isSelected ? AetherTheme.accent : AetherTheme.separator, lineWidth: 1))
+            .overlay(alignment: .topTrailing) {
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 19))
+                        .foregroundStyle(AetherTheme.accent)
+                        .padding(8)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu { projectContextMenu(project, isSelected: isSelected) }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45)
+                .onEnded { _ in toggleSelection(project) }
+        )
+    }
+
+    private func consumePackageImportRequest() {
+        guard shouldImportPackage else { return }
+        showingImporter = true
+        shouldImportPackage = false
     }
 
     @ViewBuilder

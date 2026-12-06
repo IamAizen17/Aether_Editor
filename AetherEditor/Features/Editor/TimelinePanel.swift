@@ -23,9 +23,10 @@ struct TimelineCoordinateSpace: Equatable {
     let laneWidth: CGFloat
     let pointsPerSecond: CGFloat
     let playheadTime: Double
+    var playheadOffset: CGFloat = 0
 
     var contentOffset: CGFloat {
-        laneWidth / 2 - CGFloat(max(playheadTime, 0)) * pointsPerSecond
+        laneWidth / 2 + playheadOffset - CGFloat(max(playheadTime, 0)) * pointsPerSecond
     }
 
     func x(forSeconds seconds: Double) -> CGFloat {
@@ -64,6 +65,8 @@ struct TimelinePanel: View {
     var layerKeyframes: [UUID: [TimelineKeyframe]] = [:]
     var waveforms: [UUID: AudioWaveformData] = [:]
     var cacheRanges: [PreviewFrameCacheRange] = []
+    var visibilityByAssetID: [UUID: Bool] = [:]
+    var onToggleVisibility: (UUID) -> Void = { _ in }
     @Binding var currentTime: Double
     var duration: Double
     var frameRate: Int
@@ -88,9 +91,9 @@ struct TimelinePanel: View {
     @State private var zoomStartScale: CGFloat?
     @State private var zoomScale: CGFloat = 1
 
-    private let labelWidth: CGFloat = 40
-    private let reorderControlWidth: CGFloat = 22
-    private let rowHeight: CGFloat = 32
+    private let labelWidth: CGFloat = 44
+    private let reorderControlWidth: CGFloat = 32
+    private let rowHeight: CGFloat = 38
     private let basePointsPerSecond: CGFloat = 68.0 / 30.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * zoomScale }
 
@@ -119,7 +122,8 @@ struct TimelinePanel: View {
             let layout = TimelineCoordinateSpace(
                 laneWidth: laneWidth,
                 pointsPerSecond: pointsPerSecond,
-                playheadTime: currentTime
+                playheadTime: currentTime,
+                playheadOffset: -6
             )
             let safeDuration = max(duration.isFinite ? duration : 60, 1)
             let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
@@ -135,7 +139,7 @@ struct TimelinePanel: View {
                     emptyState
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 0) {
+                        VStack(spacing: 4) {
                             ForEach(rows) { asset in
                                 if asset.id == firstAudioID {
                                     audioSectionHeader
@@ -176,12 +180,19 @@ struct TimelinePanel: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                Rectangle()
-                    .fill(AetherTheme.accent)
-                    .frame(width: 1.5, height: max(geometry.size.height - 47, 1))
-                    .shadow(color: AetherTheme.accent.opacity(0.35), radius: 3)
-                    .offset(x: labelWidth + layout.laneWidth / 2, y: 47)
-                    .allowsHitTesting(false)
+                VStack(spacing: 0) {
+                    TimelinePlayheadCap()
+                        .fill(AetherTheme.accent)
+                        .frame(width: 10, height: 10)
+                    Rectangle()
+                        .fill(Color.white)
+                        .frame(width: 2)
+                        .frame(maxHeight: .infinity)
+                        .shadow(color: Color.white.opacity(0.25), radius: 2)
+                }
+                .frame(width: 10, height: geometry.size.height)
+                .offset(x: labelWidth + layout.laneWidth / 2 + layout.playheadOffset - 5)
+                .allowsHitTesting(false)
             }
         }
         .simultaneousGesture(
@@ -198,10 +209,10 @@ struct TimelinePanel: View {
 
     private func ruler(layout: TimelineCoordinateSpace, duration: Double) -> some View {
         HStack(spacing: 0) {
-            Image(systemName: "square.stack.3d.up")
-                .font(.system(size: 10, weight: .semibold))
+            Image(systemName: "eye")
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(AetherTheme.secondaryText)
-                .frame(width: labelWidth, alignment: .center)
+                .frame(width: labelWidth, height: 24, alignment: .center)
 
             let tickInterval = rulerTickInterval(for: layout.pointsPerSecond)
             let visibleHalfSpan = Double(layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
@@ -214,26 +225,26 @@ struct TimelinePanel: View {
                         let tickTime = Double(tick) * tickInterval
                         let x = layout.x(forSeconds: tickTime)
                         let label = Text(rulerLabel(tickTime))
-                            .font(.system(size: 7, weight: .medium, design: .monospaced))
+                            .font(.system(size: 8, weight: .medium, design: .monospaced))
                             .foregroundColor(AetherTheme.secondaryText)
-                        context.draw(label, at: CGPoint(x: x, y: 8), anchor: .center)
+                        context.draw(label, at: CGPoint(x: x, y: 7), anchor: .center)
                         var majorTick = Path()
-                        majorTick.move(to: CGPoint(x: x, y: 20))
-                        majorTick.addLine(to: CGPoint(x: x, y: 29))
+                        majorTick.move(to: CGPoint(x: x, y: 15))
+                        majorTick.addLine(to: CGPoint(x: x, y: 23))
                         context.stroke(majorTick, with: .color(AetherTheme.separator), lineWidth: 1)
 
                         if layout.pointsPerSecond >= 12 && tickInterval <= 5 {
                             for subdivision in 1..<6 {
                                 let subX = layout.x(forSeconds: tickTime + Double(subdivision) / 6)
                                 var minorTick = Path()
-                                minorTick.move(to: CGPoint(x: subX, y: 25))
-                                minorTick.addLine(to: CGPoint(x: subX, y: 29))
+                                minorTick.move(to: CGPoint(x: subX, y: 19))
+                                minorTick.addLine(to: CGPoint(x: subX, y: 23))
                                 context.stroke(minorTick, with: .color(AetherTheme.separator.opacity(0.65)), lineWidth: 1)
                             }
                         }
                     }
                 }
-                .frame(width: layout.laneWidth, height: 35)
+                .frame(width: layout.laneWidth, height: 24)
 
                 ForEach(markers) { marker in
                     let markerColor: Color = marker.color == "Orange" ? .orange : AetherTheme.accent
@@ -242,11 +253,11 @@ struct TimelinePanel: View {
                     } label: {
                         VStack(spacing: 0) {
                             Image(systemName: "diamond.fill")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.system(size: 8, weight: .bold))
                                 .foregroundStyle(markerColor)
-                            Rectangle().fill(markerColor.opacity(0.85)).frame(width: 1, height: 17)
+                            Rectangle().fill(markerColor.opacity(0.85)).frame(width: 1, height: 10)
                         }
-                        .frame(width: 16, height: 28)
+                        .frame(width: 16, height: 24)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -259,7 +270,7 @@ struct TimelinePanel: View {
                     .offset(x: layout.centeredX(forFrame: marker.frame, frameRate: frameRate, itemWidth: 16))
                 }
             }
-            .frame(width: layout.laneWidth, height: 35, alignment: .topLeading)
+            .frame(width: layout.laneWidth, height: 24, alignment: .topLeading)
             .clipped()
             .contentShape(Rectangle())
             .simultaneousGesture(
@@ -276,11 +287,11 @@ struct TimelinePanel: View {
                         onSeek(currentTime)
                     }
             )
-            .frame(width: layout.laneWidth, height: 35)
+            .frame(width: layout.laneWidth, height: 24)
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
-            Color.clear.frame(width: reorderControlWidth, height: 35)
+            Color.clear.frame(width: reorderControlWidth, height: 24)
         }
-        .frame(height: 35)
+        .frame(height: 24)
         .background(AetherTheme.surface)
     }
 
@@ -369,37 +380,31 @@ struct TimelinePanel: View {
         layout: TimelineCoordinateSpace
     ) -> some View {
         let selected = selectedAssetIDs.contains(asset.id) || selectedAssetID == asset.id
-        let tint = color(for: asset.labelColor)
+        let tint = trackTint(for: asset)
         let rowKeyframes = layerKeyframes[asset.id] ?? []
         let fps = TimelineTimebase.normalizedFrameRate(frameRate)
 
+        let isVisible = visibilityByAssetID[asset.id] ?? true
         return HStack(spacing: 0) {
             Button {
-                selectLayer(asset.id)
+                onToggleVisibility(asset.id)
             } label: {
-                HStack(spacing: 4) {
-                    Text(String(format: "%02d", index + 1))
-                        .font(.system(size: 6, weight: .bold, design: .monospaced))
-                        .foregroundStyle(selected ? AetherTheme.background : AetherTheme.secondaryText)
-                        .frame(width: 12, height: 12)
-                        .background(selected ? tint : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 3))
-                    Image(systemName: icon(for: asset.kind))
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(selected ? tint : AetherTheme.secondaryText)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 4)
-                .frame(width: labelWidth, height: rowHeight)
-                .background(isPrimary ? AetherTheme.elevated.opacity(0.95) : (selected ? AetherTheme.elevated : AetherTheme.surface))
-                .overlay(alignment: .leading) {
-                    if isPrimary {
-                        Rectangle().fill(AetherTheme.accent).frame(width: 2)
+                Image(systemName: isVisible ? "eye.fill" : "eye.slash.fill")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isVisible ? AetherTheme.secondaryText : Color(hex: "#F87171"))
+                    .frame(width: labelWidth, height: rowHeight)
+                    .background(isPrimary ? AetherTheme.elevated.opacity(0.95) : (selected ? AetherTheme.elevated : AetherTheme.surface))
+                    .overlay(alignment: .leading) {
+                        if isPrimary {
+                            Rectangle().fill(AetherTheme.accent).frame(width: 2)
+                        }
                     }
-                }
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(isVisible ? "Hide \(asset.originalName)" : "Show \(asset.originalName)")
             .contextMenu {
-                Button { selectLayer(asset.id) } label: { Label(selected ? "Deselect Layer" : "Select Layer", systemImage: "cursorarrow") }
+                Button { selectLayer(asset.id) } label: { Label("Select Layer", systemImage: "cursorarrow") }
                 Button {
                     isSelectionMode = true
                     selectedAssetIDs.insert(asset.id)
@@ -417,7 +422,7 @@ struct TimelinePanel: View {
                         }
                         let layerRows = orderedMedia
                         guard let anchor = rangeSelectionAnchorIndex, !layerRows.isEmpty else { return }
-                        let delta = Int((value.translation.height / rowHeight).rounded())
+                        let delta = Int((value.translation.height / (rowHeight + 4)).rounded())
                         let target = min(max(anchor + delta, 0), layerRows.count - 1)
                         selectedAssetIDs = TimelineLayerSelection.rangeSelection(
                             layerIDs: layerRows.map(\.id),
@@ -432,7 +437,7 @@ struct TimelinePanel: View {
                         rangeSelectionBaseIDs.removeAll()
                     }
             )
-            .accessibilityHint("Swipe vertically in the layer column to select a range")
+            .accessibilityHint("Swipe vertically in the visibility gutter to select a range")
 
             ZStack(alignment: .topLeading) {
                 Color.clear
@@ -477,9 +482,7 @@ struct TimelinePanel: View {
                         }
                         HStack(spacing: 5) {
                             Capsule().fill(tint).frame(width: 3, height: 18)
-                            if asset.kind == .audio {
-                                Image(systemName: "waveform").font(.system(size: 9, weight: .bold))
-                            }
+                            Image(systemName: icon(for: asset.kind)).font(.system(size: 10, weight: .semibold))
                             if asset.previewProxyPath != nil {
                                 Text("P").font(.system(size: 6, weight: .heavy, design: .monospaced))
                                     .foregroundStyle(AetherTheme.accent).padding(.horizontal, 3).padding(.vertical, 2)
@@ -487,7 +490,7 @@ struct TimelinePanel: View {
                                     .accessibilityLabel("540p preview proxy available")
                             }
                             Text(asset.originalName)
-                                .font(.system(size: 8, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                                 .lineLimit(1)
                             Spacer(minLength: 4)
                         }
@@ -502,7 +505,8 @@ struct TimelinePanel: View {
                     .overlay(alignment: .trailing) {
                         trimHandle(clip: clip, edge: .trailing, layout: layout)
                     }
-                    .offset(x: max(visibleOffset, layout.x(forFrame: 0, frameRate: fps)), y: 4)
+                    .offset(x: max(visibleOffset, layout.x(forFrame: 0, frameRate: fps)), y: 3)
+                    .opacity(isVisible ? 1 : 0.38)
                     .contentShape(Rectangle())
                     .onTapGesture { selectLayer(asset.id) }
                     .gesture(
@@ -572,14 +576,14 @@ struct TimelinePanel: View {
     private func reorderTargetID(for asset: MediaAsset, translationY: CGFloat) -> UUID? {
         let group = orderedMedia.filter { ($0.kind == .audio) == (asset.kind == .audio) }
         guard let currentIndex = group.firstIndex(where: { $0.id == asset.id }), !group.isEmpty else { return nil }
-        let rowDelta = Int((translationY / rowHeight).rounded())
+        let rowDelta = Int((translationY / (rowHeight + 4)).rounded())
         let targetIndex = min(max(currentIndex + rowDelta, 0), group.count - 1)
         return group[targetIndex].id
     }
     
     private func reorderHandle(for asset: MediaAsset, selected: Bool, isPrimary: Bool) -> some View {
         Image(systemName: "line.3.horizontal")
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: 11, weight: .bold))
             .foregroundStyle(selected ? AetherTheme.accent : AetherTheme.secondaryText)
             .frame(width: reorderControlWidth, height: rowHeight)
             .background(isPrimary ? AetherTheme.elevated.opacity(0.95) : (selected ? AetherTheme.elevated : AetherTheme.surface))
@@ -742,6 +746,27 @@ struct TimelinePanel: View {
         return TimelineTimebase.seconds(for: max(frame, 0), frameRate: frameRate)
     }
 
+    private func trackTint(for asset: MediaAsset) -> Color {
+        switch asset.kind {
+        case .video, .image:
+            return Color(hex: "#194859")
+        case .audio:
+            return Color(hex: "#164C39")
+        case .text:
+            return Color(hex: "#552A52")
+        case .shape:
+            return Color(hex: "#3C306D")
+        case .group, .precomposition:
+            return Color(hex: "#553E16")
+        case .camera, .null:
+            return Color(hex: "#582630")
+        case .adjustment:
+            return Color(hex: "#1D4947")
+        case .unknown:
+            return color(for: asset.labelColor)
+        }
+    }
+
     private func color(for name: String) -> Color {
         switch name {
         case "Blue": return .blue
@@ -768,6 +793,19 @@ struct TimelinePanel: View {
         case .group: return "square.stack.3d.up"
         case .camera: return "camera"
         }
+    }
+}
+
+private struct TimelinePlayheadCap: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY * 0.62))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY * 0.62))
+        path.closeSubpath()
+        return path
     }
 }
 
