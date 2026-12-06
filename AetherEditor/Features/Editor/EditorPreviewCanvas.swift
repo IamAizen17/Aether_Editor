@@ -1,0 +1,457 @@
+import AVKit
+import CoreImage
+import CoreVideo
+import SwiftUI
+import UIKit
+
+enum EditorPreviewContentMode: Equatable {
+    case composite
+    case isolatedSource
+    case rendering
+    case empty
+
+    static func resolve(
+        hasComposite: Bool,
+        isIsolatedLayerMode: Bool,
+        hasIsolatedSource: Bool,
+        isCompositionRendering: Bool
+    ) -> EditorPreviewContentMode {
+        if hasComposite { return .composite }
+        if isIsolatedLayerMode && hasIsolatedSource { return .isolatedSource }
+        if isCompositionRendering { return .rendering }
+        return .empty
+    }
+}
+
+enum EditorMotionPathHandle: Equatable {
+    case incoming
+    case outgoing
+}
+
+struct EditorMotionPathPoint: Identifiable, Equatable {
+    let id: UUID
+    let frame: Int
+    let position: CGPoint
+    var incomingHandle: CGPoint? = nil
+    var outgoingHandle: CGPoint? = nil
+}
+
+struct EditorPreviewCanvas: View {
+    let project: EditorProject
+    let selectedAsset: MediaAsset?
+    let mediaURL: URL?
+    let player: AVPlayer?
+    var cachedFrame: CVPixelBuffer? = nil
+    var cachedImage: UIImage? = nil
+    var compositionFrame: UIImage? = nil
+    var textStyle: TimelineTextStyle? = nil
+    var isIsolatedLayerMode: Bool = false
+    var isolatedLayerName: String? = nil
+    var isCompositionRendering: Bool = false
+    var fitScale: CGFloat = 1
+    @Binding var scale: Double
+    var isScaleLocked: Bool = false
+    var showGrid: Bool = false
+    var motionPathPoints: [EditorMotionPathPoint] = []
+    var motionPathCurve: [CGPoint] = []
+    var motionPathCurrentPosition: CGPoint? = nil
+    var onMoveMotionPathPoint: ((UUID, CGPoint) -> Void)? = nil
+    var onMoveMotionPathHandle: ((UUID, EditorMotionPathHandle, CGPoint) -> Void)? = nil
+    @State private var selectedMotionPathPointID: UUID?
+    @State private var pinchStartScale: Double?
+
+    private var contentMode: EditorPreviewContentMode {
+        EditorPreviewContentMode.resolve(
+            hasComposite: compositionFrame != nil,
+            isIsolatedLayerMode: isIsolatedLayerMode,
+            hasIsolatedSource: selectedAsset != nil && (mediaURL != nil || cachedImage != nil),
+            isCompositionRendering: isCompositionRendering
+        )
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let aspect = CGFloat(project.width) / CGFloat(max(project.height, 1))
+            let baseWidth = min(proxy.size.width, proxy.size.height * aspect) * fitScale
+            let baseHeight = min(proxy.size.height, proxy.size.width / max(aspect, 0.01)) * fitScale
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(AetherTheme.surface)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color(hex: project.backgroundHex))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.13), lineWidth: 1))
+                    switch contentMode {
+                    case .composite:
+                        if let compositionFrame {
+                            Image(uiImage: compositionFrame).resizable().scaledToFit()
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    case .isolatedSource:
+                        if let asset = selectedAsset, let mediaURL {
+                            mediaContent(for: asset, at: mediaURL, cachedFrame: cachedFrame)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        } else if let cachedImage {
+                            Image(uiImage: cachedImage).resizable().scaledToFit()
+                        } else {
+                            renderingPreview
+                        }
+                    case .rendering:
+                        renderingPreview
+                    case .empty:
+                        emptyPreview
+                    }
+                    if !motionPathPoints.isEmpty {
+                        motionPathOverlay
+                    }
+                    if showGrid { CompositionGridOverlay() }
+                    if isIsolatedLayerMode {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(Color.orange.opacity(0.95), lineWidth: 1.5)
+                            .allowsHitTesting(false)
+                        VStack {
+                            HStack {
+                                Text("EDITING \(isolatedLayerName ?? "LAYER") IN ISOLATION")
+                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    .tracking(0.6)
+                                    .lineLimit(1)
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 6)
+                                    .background(Color.orange.opacity(0.9), in: Capsule())
+                                Spacer(minLength: 0)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(9)
+                        .allowsHitTesting(false)
+                    }
+                }
+                .frame(width: baseWidth * CGFloat(scale), height: baseHeight * CGFloat(scale))
+                .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .gesture(
+                    MagnificationGesture()
+                        .onChanged { amount in
+                            guard !isScaleLocked else { return }
+                            if pinchStartScale == nil { pinchStartScale = scale }
+                            scale = min(max((pinchStartScale ?? scale) * Double(amount), 0.25), 2.0)
+                        }
+                        .onEnded { _ in pinchStartScale = nil }
+                )
+                .onTapGesture(count: 2) {
+                    guard !isScaleLocked else { return }
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { scale = 1.0 }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 28)
+            .background(AetherTheme.background)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var motionPathOverlay: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Path { path in
+                    let curve = motionPathCurve.isEmpty
+                        ? motionPathPoints.map(\.position)
+                        : motionPathCurve
+                    for (index, point) in curve.enumerated() {
+                        let location = CGPoint(
+                            x: point.x * geometry.size.width,
+                            y: point.y * geometry.size.height
+                        )
+                        if index == 0 { path.move(to: location) } else { path.addLine(to: location) }
+                    }
+                }
+                .stroke(AetherTheme.accent.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 3]))
+                ForEach(motionPathPoints) { point in
+                    if selectedMotionPathPointID == point.id {
+                        if let incoming = point.incomingHandle {
+                            spatialHandleLine(from: point.position, to: incoming, in: geometry.size)
+                            spatialHandle(point: point, kind: .incoming, position: incoming, in: geometry.size)
+                        }
+                        if let outgoing = point.outgoingHandle {
+                            spatialHandleLine(from: point.position, to: outgoing, in: geometry.size)
+                            spatialHandle(point: point, kind: .outgoing, position: outgoing, in: geometry.size)
+                        }
+                    }
+                    Circle()
+                        .fill(AetherTheme.accent)
+                        .frame(width: 10, height: 10)
+                        .overlay(Circle().stroke(AetherTheme.background, lineWidth: 1.5))
+                        .position(
+                            x: point.position.x * geometry.size.width,
+                            y: point.position.y * geometry.size.height
+                        )
+                        .contentShape(Rectangle().inset(by: -12))
+                        .simultaneousGesture(TapGesture().onEnded { selectedMotionPathPointID = point.id })
+                        .gesture(
+                            DragGesture(minimumDistance: 0, coordinateSpace: .named("aetherMotionPath"))
+                                .onEnded { gesture in
+                                    let normalized = CGPoint(
+                                        x: gesture.location.x / max(geometry.size.width, 1),
+                                        y: gesture.location.y / max(geometry.size.height, 1)
+                                    )
+                                    selectedMotionPathPointID = point.id
+                                    onMoveMotionPathPoint?(point.id, normalized)
+                                }
+                        )
+                        .accessibilityLabel("Position keyframe at frame \(point.frame)")
+                }
+                if let current = motionPathCurrentPosition {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 8, height: 8)
+                        .overlay(Circle().stroke(AetherTheme.accent, lineWidth: 2))
+                        .position(
+                            x: current.x * geometry.size.width,
+                            y: current.y * geometry.size.height
+                        )
+                        .allowsHitTesting(false)
+                }
+            }
+            .coordinateSpace(name: "aetherMotionPath")
+        }
+    }
+
+    private func spatialHandleLine(from start: CGPoint, to end: CGPoint, in size: CGSize) -> some View {
+        Path { path in
+            path.move(to: CGPoint(x: start.x * size.width, y: start.y * size.height))
+            path.addLine(to: CGPoint(x: end.x * size.width, y: end.y * size.height))
+        }
+        .stroke(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        .allowsHitTesting(false)
+    }
+
+    private func spatialHandle(
+        point: EditorMotionPathPoint,
+        kind: EditorMotionPathHandle,
+        position: CGPoint,
+        in size: CGSize
+    ) -> some View {
+        Circle()
+            .fill(kind == .incoming ? Color.cyan : Color.orange)
+            .frame(width: 9, height: 9)
+            .overlay(Circle().stroke(AetherTheme.background, lineWidth: 1))
+            .position(x: position.x * size.width, y: position.y * size.height)
+            .contentShape(Rectangle().inset(by: -12))
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("aetherMotionPath"))
+                    .onEnded { gesture in
+                        let normalized = CGPoint(
+                            x: gesture.location.x / max(size.width, 1),
+                            y: gesture.location.y / max(size.height, 1)
+                        )
+                        onMoveMotionPathHandle?(point.id, kind, normalized)
+                    }
+            )
+            .accessibilityLabel(kind == .incoming ? "Incoming spatial handle" : "Outgoing spatial handle")
+    }
+
+    @ViewBuilder
+    private func mediaContent(for asset: MediaAsset, at url: URL, cachedFrame: CVPixelBuffer?) -> some View {
+        switch asset.kind {
+        case .video:
+            if let cachedFrame {
+                Image(uiImage: UIImage(ciImage: CIImage(cvPixelBuffer: cachedFrame)))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel("Cached video frame: \(asset.originalName)")
+            } else if let player {
+                PlayerSurface(player: player).accessibilityLabel("Video preview: \(asset.originalName)")
+            } else {
+                mediaUnavailable
+            }
+        case .image:
+            if let cachedImage {
+                Image(uiImage: cachedImage).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(hex: project.backgroundHex))
+                    .accessibilityLabel("Image preview: \(asset.originalName)")
+            } else {
+                renderingPreview
+            }
+        case .precomposition:
+            if let cachedImage {
+                Image(uiImage: cachedImage).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "square.stack.3d.up.fill").font(.system(size: 30, weight: .light)).foregroundStyle(AetherTheme.accent)
+                    Text("PRECOMPOSITION").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(AetherTheme.secondaryText)
+                    Text("Pre-rendering frames").font(.system(size: 10)).foregroundStyle(AetherTheme.subtleText)
+                }
+            }
+        case .shape:
+            if let shape = asset.shape { TimelineShapePreview(shape: shape) }
+            else { mediaUnavailable }
+        case .text:
+            let style = textStyle ?? TimelineTextStyle()
+            Text(asset.textContent ?? asset.originalName)
+                .font(.system(size: CGFloat(style.fontSize), weight: style.isBold ? .bold : .regular, design: .rounded))
+                .italic(style.isItalic)
+                .foregroundStyle(Color(hex: style.colorHex))
+                .multilineTextAlignment(style.alignment == .left ? .leading : style.alignment == .right ? .trailing : .center)
+                .padding(24)
+        case .audio:
+            VStack(spacing: 14) {
+                Image(systemName: "waveform").font(.system(size: 44, weight: .ultraLight)).foregroundStyle(AetherTheme.accent)
+                Text(asset.originalName).font(.system(size: 12, weight: .medium)).foregroundStyle(AetherTheme.primaryText).lineLimit(2).multilineTextAlignment(.center)
+                Text("AUDIO PREVIEW").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1.8).foregroundStyle(AetherTheme.secondaryText)
+            }
+            .padding(24)
+        case .null:
+            elementPlaceholder("NULL OBJECT", symbol: "scope")
+        case .adjustment:
+            elementPlaceholder("ADJUSTMENT LAYER", symbol: "slider.horizontal.3")
+        case .group:
+            elementPlaceholder("LAYER GROUP", symbol: "square.stack.3d.up")
+        case .camera:
+            elementPlaceholder("CAMERA", symbol: "camera")
+        case .unknown:
+            VStack(spacing: 10) {
+                Image(systemName: "doc").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(AetherTheme.secondaryText)
+                Text(asset.originalName).font(.system(size: 11)).foregroundStyle(AetherTheme.primaryText).lineLimit(2).multilineTextAlignment(.center)
+            }
+            .padding(24)
+        }
+    }
+
+
+    private func elementPlaceholder(_ title: String, symbol: String) -> some View {
+        VStack(spacing: 9) {
+            Image(systemName: symbol).font(.system(size: 30, weight: .light)).foregroundStyle(AetherTheme.accent)
+            Text(title).font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(AetherTheme.secondaryText)
+        }
+    }
+
+    private var renderingPreview: some View {
+        VStack(spacing: 9) {
+            ProgressView().tint(AetherTheme.accent)
+            Text("RENDERING…")
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .tracking(1.1)
+                .foregroundStyle(AetherTheme.secondaryText)
+            Text("Waiting for the composited frame")
+                .font(.system(size: 10))
+                .foregroundStyle(AetherTheme.subtleText)
+        }
+    }
+
+    private var emptyPreview: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "play.rectangle").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(.white.opacity(0.22))
+            Text("PREVIEW").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(2).foregroundStyle(.white.opacity(0.35))
+            Text("Import media to see it here").font(.system(size: 10)).foregroundStyle(.white.opacity(0.25))
+        }
+    }
+
+    private var mediaUnavailable: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 25)).foregroundStyle(AetherTheme.secondaryText)
+            Text("Preview unavailable").font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
+        }
+    }
+}
+
+
+struct TimelineShapePreview: View {
+    let shape: TimelineShape
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = min(geometry.size.width * 0.72, CGFloat(shape.width))
+            let height = min(geometry.size.height * 0.72, CGFloat(shape.height))
+            let rect = CGRect(x: 0, y: 0, width: width, height: height)
+            let path = shapePath(in: rect)
+            ZStack {
+                if shape.kind == .line || shape.kind == .path || shape.kind == .ring {
+                    path.stroke(
+                        Color(hex: shape.strokeHex ?? shape.fillHex),
+                        style: StrokeStyle(lineWidth: max(CGFloat(shape.strokeWidth), 3), lineCap: .round, lineJoin: .round)
+                    )
+                } else {
+                    path.fill(Color(hex: shape.fillHex))
+                    if let stroke = shape.strokeHex, shape.strokeWidth > 0 {
+                        path.stroke(Color(hex: stroke), lineWidth: CGFloat(shape.strokeWidth))
+                    }
+                }
+            }
+            .frame(width: width, height: height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func shapePath(in rect: CGRect) -> Path {
+        switch shape.kind {
+        case .rectangle:
+            return Rectangle().path(in: rect)
+        case .roundedRectangle:
+            return RoundedRectangle(cornerRadius: CGFloat(shape.cornerRadius)).path(in: rect)
+        case .ellipse, .ring:
+            return Ellipse().path(in: rect)
+        case .line:
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return path
+        default:
+            return TimelineCustomShape(kind: shape.kind, points: shape.points).path(in: rect)
+        }
+    }
+}
+
+private struct TimelineCustomShape: Shape {
+    let kind: TimelineShapeKind
+    let points: [[Double]]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let minimumPointCount = kind == .path ? 2 : 3
+        let coordinates = points.count >= minimumPointCount ? points : kind.defaultPoints
+        guard let first = coordinates.first else { return path }
+        path.move(to: CGPoint(x: rect.minX + CGFloat(first[0]) * rect.width, y: rect.minY + CGFloat(first[1]) * rect.height))
+        for point in coordinates.dropFirst() {
+            path.addLine(to: CGPoint(x: rect.minX + CGFloat(point[0]) * rect.width, y: rect.minY + CGFloat(point[1]) * rect.height))
+        }
+        if kind != .path { path.closeSubpath() }
+        return path
+    }
+}
+
+private struct PlayerSurface: UIViewControllerRepresentable {
+    let player: AVPlayer
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.showsPlaybackControls = false
+        controller.videoGravity = .resizeAspect
+        return controller
+    }
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player { controller.player = player }
+    }
+}
+
+private struct CompositionGridOverlay: View {
+    var body: some View {
+        GeometryReader { geometry in
+            Path { path in
+                for index in 1...2 {
+                    let x = geometry.size.width * CGFloat(index) / 3
+                    let y = geometry.size.height * CGFloat(index) / 3
+                    path.move(to: CGPoint(x: x, y: 0))
+                    path.addLine(to: CGPoint(x: x, y: geometry.size.height))
+                    path.move(to: CGPoint(x: 0, y: y))
+                    path.addLine(to: CGPoint(x: geometry.size.width, y: y))
+                }
+            }
+            .stroke(Color.white.opacity(0.4), style: StrokeStyle(lineWidth: 0.6, dash: [4, 4]))
+        }
+        .allowsHitTesting(false)
+    }
+}

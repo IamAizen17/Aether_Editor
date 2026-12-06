@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "shaderContractVersion": 2,
+  "id": "com.aether.builtin.brightness-contrast",
+  "name": "Brightness & Contrast",
+  "category": "Color Correction",
+  "version": "2.1.0",
+  "description": "Adjusts image brightness and contrast, with a legacy adjustment mode.",
+  "entryPoint": "aether_main",
+  "shaderFile": "shader.metal",
+  "previewFile": null,
+  "parameters": [
+    {
+      "key": "brightness",
+      "title": "Brightness",
+      "defaultValue": 0,
+      "minimum": -1,
+      "maximum": 1,
+      "step": 0.01,
+      "unit": null
+    },
+    {
+      "key": "contrast",
+      "title": "Contrast",
+      "defaultValue": 1,
+      "minimum": 0,
+      "maximum": 3,
+      "step": 0.01,
+      "unit": null
+    }
+  ],
+  "typedParameters": [
+    {
+      "key": "brightness",
+      "title": "Brightness",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -1,
+      "maximum": 1,
+      "step": 0.01,
+      "unit": null,
+      "animatable": true,
+      "group": "Basic"
+    },
+    {
+      "key": "contrast",
+      "title": "Contrast",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          1
+        ]
+      },
+      "minimum": 0,
+      "maximum": 3,
+      "step": 0.01,
+      "unit": null,
+      "animatable": true,
+      "group": "Basic"
+    },
+    {
+      "key": "useLegacy",
+      "title": "Use Legacy",
+      "type": "boolean",
+      "defaultValue": {
+        "type": "boolean",
+        "boolean": false
+      },
+      "animatable": false,
+      "interpolation": "hold",
+      "group": "Brightness & Contrast"
+    }
+  ],
+  "rendering": {
+    "inputPadding": 0,
+    "outputExpansion": 0,
+    "temporalFrameOffsets": [],
+    "layerInputs": []
+  },
+  "compatibleVersions": [
+    "2.0.0",
+    "1.0.0"
+  ]
+}

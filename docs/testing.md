@@ -1,69 +1,41 @@
-# Testing and Verification Strategy
+# Testing
 
-## Current state
+## Automated validation
 
-The application's test framework and executable commands have not yet been identified. Discover them from the repository before adding framework-specific commands to this document.
+The GitHub Actions Test Run workflow:
+- Validates required repository files and the XcodeGen specification.
+- Validates workflow YAML.
+- Generates the Xcode project on a macOS runner.
+- Builds and tests the iOS app on an available iPhone Simulator with code signing disabled.
 
-## Test layers
+## Current test coverage
 
-### Unit tests
-- Binary readers, container bounds, byte order, and record parsing.
-- Property decoding and normalization.
-- Timeline timebase and frame conversion.
-- Transform coordinate mapping and scale/rotation math.
-- Keyframe evaluation and interpolation.
-- Effect parameter validation.
-- Project serialization and migration.
+- Project model defaults and blank-name fallback.
+- Versioned project manifest writes.
+- Migration from the legacy unwrapped project manifest format.
+- Quarantine of unreadable manifests without blocking valid projects.
+- Rejection of media paths that escape the project directory.
+- Media import validation, supported-file copying, duplicate fingerprints and project-relative asset paths.
+- Asynchronous media/precomposition cache reads and writes, output-variant isolation, nearest-frame lookup, transient memory-only source and composition frames, memory-only cache coverage, and preview/final Metal texture-format selection.
+- Composition playback-clock operation without a selected source player.
+- Timeline duration derived from composition/layer/clip ends, deterministic layer reordering with synchronized clip track indices, and frame-zero move clamping.
+- Composition timeline scheduling, nested precomposition, matte and package-effect runtime behavior.
 
-### Parser and interchange tests
-- Golden fixtures for each confirmed FFX variant.
-- AEP fixtures only when sample provenance and handling permit.
-- Truncated, malformed, oversized, and unknown records.
-- Unknown metadata preservation.
-- Deterministic parsing and bounded resource use.
-- Conversion diagnostics and unsupported-feature reporting.
-- Round-trip tests for Aether's own project format.
+The latest successful full Simulator run executed 122 tests with zero failures on commit 22a4d76. It verified both external track-matte precomposition modes, nested audio scheduling, audio solo/hidden filtering, compositor rendering, Metal texture execution, cache variants, timeline cache-strip rendering and composition export. The current combined audit changes still require a fresh run. The eight earlier nested-audio failures were caused by a test fixture using a different UUID from its MediaAsset; that fixture was corrected. The current suite also covers preview content-mode selection and the shared center-locked timeline coordinate transform.
 
-### UI tests
-- Layer tap and contextual bottom-sheet appearance.
-- Sheet compact/expanded/dedicated transitions.
-- Dock selection and contextual panel changes.
-- Transform trackpad drag and numeric entry.
-- Ruler slider drag, sensitivity, snapping, and direct entry.
-- Keyframe add/select/move/delete.
-- Timeline resize, scroll, pinch zoom, and full-screen transition.
-- Accessibility and safe-area behavior.
+The compositor/cache signposts use the `PreviewPerformance` category and can be inspected in Instruments. Automated Simulator tests do not substitute for an Instruments trace on an iPhone X/A11 device.
 
-### Integration tests
-- Project create/open/save/recovery.
-- Media import and lifecycle.
-- Preview updates after property/keyframe changes.
-- Effect stack ordering and parameter persistence.
-- Export queue, progress, cancellation, and recovery.
+## Manual validation still required
 
-### Device/runtime tests
-- Supported device sizes and orientations.
-- Low-memory behavior and large timelines.
-- Long compositions and many layers.
-- GPU capability differences.
-- Background/foreground transitions.
-- Interrupted exports and app termination.
+- iPhone X / iOS 16 layout and interaction review.
+- Current iPhone hardware and iOS version playback review.
+- iPad portrait and landscape layout review.
+- Large media import and memory-pressure testing.
 
-## Test quality requirements
 
-- Tests must assert behavior, not implementation details unnecessarily.
-- Use deterministic fixtures and fixed timebases.
-- Avoid brittle visual snapshots as the only validation.
-- Keep test assets small and legally usable.
-- Add a regression test for every fixed defect where feasible.
-- Record skipped tests and their reason.
-- Never report an unexecuted test as passing.
+## Audio effects and automation regression coverage
 
-## Verification record template
-
-- **Commit/branch:**
-- **Environment:**
-- **Command:**
-- **Result:** Pass / Fail / Skipped
-- **Output/evidence:**
-- **Known limitation:**
+- `TimelineAudioEffectRendererTests` exercises the shared offline AVAudioEngine effect graph and verifies that a Parametric EQ changes the rendered PCM signal, not merely that a non-empty file is produced.
+- `TimelineAudioAutomationTests` checks fractional-frame Bezier evaluation and adaptive AVAudioMix ramp sampling, including non-finite curve probes and maximum ramp intervals.
+- `TimelineTimeRemapRegressionTests` checks lower/upper source bounds, frame-blend behavior at the final source frame, clip visibility bounds, split keyframe rebasing and precomposition source-frame equivalence.
+- Preview and export both use `TimelineAudioMixer`; preview assigns its AVMutableComposition and AVAudioMix to the synchronized audio player item, while export uses the same mixer before M4A mixdown and MP4 muxing.

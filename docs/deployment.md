@@ -1,86 +1,60 @@
 # Deployment and Release Guide
 
-## Status
+## Current delivery state
 
-No deployment target, signing configuration, or release pipeline has been confirmed. This guide defines the information that must be established before a release procedure can be considered executable.
+Aether Editor is a native SwiftUI iOS/iPadOS application with a minimum deployment target of iOS 16.0. XcodeGen uses `project.yml` as the project specification. Generated Xcode project/workspace files are not committed.
 
-## 1. Identify the delivery model
+GitHub Actions currently provides:
+- **Test Run**: validates the repository and XcodeGen specification, generates the Xcode project, then builds and tests on an iOS Simulator with code signing disabled.
+- **Build iOS IPA**: archives the iOS app and packages an unsigned IPA. The artifact is not installable until signed with an appropriate distribution certificate and provisioning profile.
 
-Confirm:
-- Target platforms and minimum OS versions.
-- Whether Aether is distributed through an app store, direct installation, enterprise distribution, or another channel.
-- Required developer accounts and signing identities.
-- Backend services, if any.
-- Media storage and project synchronization requirements.
-- Privacy, analytics, crash reporting, and retention requirements.
+No signed TestFlight upload has been completed. Apple signing credentials and provisioning configuration are not present in the repository workflow.
 
-Do not assume a web-hosting platform is suitable for a native mobile editor or its rendering workload.
+## Local build preparation
 
-## 2. Environment configuration
+On macOS with a compatible Xcode installation:
 
-- Keep secrets out of source control.
-- Document every required environment variable and its purpose.
-- Provide safe example configuration with placeholder values in a dedicated example file only when the application needs it.
-- Separate development, staging, and production configuration.
-- Never use production credentials in local tests.
-- Record required SDKs, toolchains, and versions after inspecting the actual project.
-
-## 3. Build preparation
+```bash
+brew install xcodegen
+xcodegen generate --spec project.yml
+open AetherEditor.xcodeproj
+```
 
 Before a release build:
-1. Start from the authorized release branch and a clean working tree.
-2. Install dependencies using the committed lockfile and documented package manager.
-3. Run formatting, lint, static analysis, and tests.
-4. Build for every supported target.
-5. Verify app version/build number and signing configuration.
-6. Inspect packaged resources and permissions.
-7. Verify no secrets, debug endpoints, test fixtures, or local data are bundled.
-8. Test installation, launch, project creation, editing, saving, and export on supported devices.
+1. Use the authorized release branch and inspect the complete diff.
+2. Generate the project from `project.yml`.
+3. Run the Test Run workflow and wait for the Simulator tests to pass.
+4. Run the Build iOS IPA workflow and verify the uploaded artifact.
+5. Configure signing and provisioning before attempting TestFlight distribution.
+6. Verify app version/build number, permissions, packaged resources and absence of secrets.
+7. Test project creation, media import, editing, background save/recovery, playback and export on supported physical devices.
 
-## 4. Release validation
+## Release validation
 
-- Confirm project save/reopen and recovery.
-- Confirm media import and playback.
-- Confirm timeline and keyframe interactions.
-- Confirm effect behavior and unsupported-feature messaging.
-- Confirm export output, audio/video synchronization, cancellation, and failure handling.
-- Check memory use and thermal behavior on representative devices.
-- Verify migration from the previous supported project format.
-- Prepare release notes and known limitations.
+- Verify project save/reopen, backup recovery and legacy manifest migration.
+- Test large media imports, iCloud downloads, low-storage errors, duplicate decisions and per-file retries.
+- Verify timeline editing, keyframe behavior, nested compositions and track mattes.
+- Verify audio synchronization, export cancellation, partial-file cleanup and Photos save/share.
+- Profile memory, thermal behavior, frame pacing and full-resolution export on supported devices.
+- Test iPhone X-class hardware, current iPhones and iPad portrait/landscape layouts.
 
-## 5. Artifacts and rollback
+## Artifacts and rollback
 
 - Preserve versioned release artifacts and checksums.
 - Keep signing material in an approved secure store.
-- Tag releases consistently.
 - Retain the previous known-good release.
-- Document rollback and project migration compatibility.
-- Never roll back by overwriting newer user project data with an older database or project snapshot.
+- Document project-format migration and rollback behavior.
+- Never roll back by overwriting newer user project data with an older snapshot.
 
-## 6. CI/CD
-
-Once the framework and target platform are verified, document:
-- Workflow triggers and branch protections.
-- Toolchain versions.
-- Dependency caching.
-- Secret requirements.
-- Build matrix.
-- Test and artifact retention.
-- Signing and distribution steps.
-- Release approval and rollback.
-
-Do not add a speculative workflow that cannot build the actual project.
-
-## 7. Deployment runbook template
+## Release runbook
 
 - **Release version:**
 - **Commit/tag:**
-- **Target platform:**
-- **Toolchain:**
-- **Build command:**
-- **Test commands/results:**
-- **Artifact location/checksum:**
+- **Target platform:** iOS/iPadOS 16.0+
+- **Toolchain:** Xcode version used by the workflow
+- **Validation workflow/run:**
+- **IPA artifact/checksum:**
 - **Signing/distribution:**
-- **Installation verification:**
+- **Physical-device verification:**
 - **Rollback procedure:**
 - **Known limitations:**
