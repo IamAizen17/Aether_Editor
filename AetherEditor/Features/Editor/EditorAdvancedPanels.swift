@@ -226,7 +226,7 @@ struct AudioLayerSettingsPanel: View {
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingGainGraph) {
-            TimelineGraphEditorPanel(keyframes: volumeKeyframes) { updated in
+            TimelineGraphEditorPanel(keyframes: volumeKeyframes, currentFrame: currentFrame) { updated in
                 volumeKeyframes = updated
                 commit()
             }
