@@ -257,7 +257,21 @@ struct EditorWorkspaceView: View {
                 position: CGPoint(
                     x: 0.5 + keyframe.values[0] / Double(max(composition.width, 1)),
                     y: 0.5 + keyframe.values[1] / Double(max(composition.height, 1))
-                )
+                ),
+                incomingHandle: keyframe.spatialInTangent.flatMap { tangent in
+                    guard tangent.count >= 2 else { return nil }
+                    return CGPoint(
+                        x: 0.5 + (keyframe.values[0] + tangent[0]) / Double(max(composition.width, 1)),
+                        y: 0.5 + (keyframe.values[1] + tangent[1]) / Double(max(composition.height, 1))
+                    )
+                },
+                outgoingHandle: keyframe.spatialOutTangent.flatMap { tangent in
+                    guard tangent.count >= 2 else { return nil }
+                    return CGPoint(
+                        x: 0.5 + (keyframe.values[0] + tangent[0]) / Double(max(composition.width, 1)),
+                        y: 0.5 + (keyframe.values[1] + tangent[1]) / Double(max(composition.height, 1))
+                    )
+                }
             )
         }
     }
@@ -306,6 +320,39 @@ struct EditorWorkspaceView: View {
             x: 0.5 + position[0] / Double(max(composition.width, 1)),
             y: 0.5 + position[1] / Double(max(composition.height, 1))
         )
+    }
+
+    private func updateSelectedMotionPathHandle(
+        _ id: UUID,
+        kind: EditorMotionPathHandle,
+        position: CGPoint
+    ) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerID = selectedAssetID,
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }),
+              let keyframeIndex = project.compositions[compositionIndex].layers[layerIndex].keyframes.firstIndex(where: {
+                  $0.id == id && $0.property == "position"
+              }) else { return }
+        let composition = project.compositions[compositionIndex]
+        var layer = composition.layers[layerIndex]
+        var keyframe = layer.keyframes[keyframeIndex]
+        guard keyframe.values.count >= 2 else { return }
+        let tangent = [
+            (position.x - (0.5 + keyframe.values[0] / Double(max(composition.width, 1)))) * Double(composition.width),
+            (position.y - (0.5 + keyframe.values[1] / Double(max(composition.height, 1)))) * Double(composition.height)
+        ]
+        if kind == .incoming {
+            keyframe.spatialInTangent = tangent
+        } else {
+            keyframe.spatialOutTangent = tangent
+        }
+        keyframe.spatialBezierMode = .independent
+        layer.keyframes[keyframeIndex] = keyframe
+        project.compositions[compositionIndex].layers[layerIndex] = layer
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
     }
 
     private func updateSelectedMotionPathPoint(_ id: UUID, position: CGPoint) {
@@ -1129,7 +1176,8 @@ struct EditorWorkspaceView: View {
                     motionPathPoints: selectedMotionPathPoints,
                     motionPathCurve: selectedMotionPathCurve,
                     motionPathCurrentPosition: selectedMotionPathCurrentPosition,
-                    onMoveMotionPathPoint: updateSelectedMotionPathPoint
+                    onMoveMotionPathPoint: updateSelectedMotionPathPoint,
+                    onMoveMotionPathHandle: updateSelectedMotionPathHandle
                 )
                 .padding(.horizontal, 18)
                 .frame(maxHeight: .infinity)
