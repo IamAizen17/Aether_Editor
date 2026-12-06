@@ -146,7 +146,8 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var graphActions: some View {
-        HStack(spacing: 8) {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
             Button { selectNeighbor(-1) } label: {
                 Image(systemName: "chevron.left")
             }
@@ -213,11 +214,11 @@ struct TimelineGraphEditorPanel: View {
                 Image(systemName: "trash")
             }
             .disabled(selectedKeyframeID == nil)
-            Spacer(minLength: 0)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(AetherTheme.primaryText)
+            .padding(.horizontal, 16)
         }
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(AetherTheme.primaryText)
-        .padding(.horizontal, 16)
     }
 
     private var selectedKeyframe: TimelineKeyframe? {
@@ -350,19 +351,21 @@ struct TimelineGraphEditorPanel: View {
                         }
                         .stroke(AetherTheme.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
     
-                        Path { path in
-                            path.move(to: p0)
-                            path.addLine(to: p1)
-                            path.move(to: p3)
-                            path.addLine(to: p2)
-                        }
-                        .stroke(AetherTheme.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-    
-                        handle(at: p1, color: .orange) { location in
-                            updateHandle(segmentIndex: index, kind: .outgoing, location: location, rect: rect, frames: frames, values: range)
-                        }
-                        handle(at: p2, color: .cyan) { location in
-                            updateHandle(segmentIndex: index, kind: .incoming, location: location, rect: rect, frames: frames, values: range)
+                        if start.easingPreset == nil || start.easingPreset == .custom {
+                            Path { path in
+                                path.move(to: p0)
+                                path.addLine(to: p1)
+                                path.move(to: p3)
+                                path.addLine(to: p2)
+                            }
+                            .stroke(AetherTheme.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+
+                            handle(at: p1, color: .orange) { location in
+                                updateHandle(segmentIndex: index, kind: .outgoing, location: location, rect: rect, frames: frames, values: range)
+                            }
+                            handle(at: p2, color: .cyan) { location in
+                                updateHandle(segmentIndex: index, kind: .incoming, location: location, rect: rect, frames: frames, values: range)
+                            }
                         }
                     }
     
@@ -460,10 +463,12 @@ struct TimelineGraphEditorPanel: View {
         let mapped = coordinates(for: location, in: rect, frames: frames, values: values)
         var keyframe = keyframes[index]
         keyframe.frame = max(Int(mapped.time.rounded()), 0)
-        if keyframe.values.count <= selectedDimension {
-            keyframe.values.append(contentsOf: repeatElement(0, count: selectedDimension + 1 - keyframe.values.count))
+        if graphMode == .value {
+            if keyframe.values.count <= selectedDimension {
+                keyframe.values.append(contentsOf: repeatElement(0, count: selectedDimension + 1 - keyframe.values.count))
+            }
+            keyframe.values[selectedDimension] = mapped.value
         }
-        keyframe.values[selectedDimension] = mapped.value
         keyframes[index] = keyframe
         keyframes.sort { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
     }
