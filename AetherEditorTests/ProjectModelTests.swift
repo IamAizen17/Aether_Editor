@@ -638,6 +638,106 @@ final class TimelineEngineTests: XCTestCase {
         XCTAssertEqual(value.first ?? -1, 25, accuracy: 0.0001)
     }
 
+    func testKeyframeBezierEaseUsesIndependentPerDimensionHandles() {
+        let keys = [
+            TimelineKeyframe(
+                frame: 0,
+                property: "position",
+                values: [0, 0],
+                easeOutSpeed: [0, 20],
+                easeOutInfluence: [0.33, 0.33]
+            ),
+            TimelineKeyframe(
+                frame: 10,
+                property: "position",
+                values: [100, 100],
+                easeInSpeed: [20, 0],
+                easeInInfluence: [0.33, 0.33]
+            )
+        ]
+
+        let midpoint = TimelineGraphEngine.evaluate(
+            keyframes: keys,
+            property: "position",
+            at: 5,
+            fallback: [0, 0]
+        )
+        XCTAssertEqual(midpoint.count, 2)
+        XCTAssertEqual(midpoint[0], 50, accuracy: 0.5)
+        XCTAssertEqual(midpoint[1], 50, accuracy: 0.5)
+        XCTAssertNotEqual(
+            TimelineGraphEngine.evaluate(keyframes: keys, property: "position", at: 2, fallback: [0, 0])[0],
+            TimelineGraphEngine.evaluate(keyframes: keys, property: "position", at: 2, fallback: [0, 0])[1]
+        )
+    }
+
+    func testKeyframeBezierHandlesRoundTripAndLegacyEaseDecode() throws {
+        let keyframe = TimelineKeyframe(
+            frame: 12,
+            property: "scale",
+            values: [100, 80],
+            easeInSpeed: [0.5, 0.25],
+            easeInInfluence: [0.2, 0.4],
+            easeOutSpeed: [1.5, 2.5],
+            easeOutInfluence: [0.3, 0.35]
+        )
+        let encoded = try JSONEncoder().encode(keyframe)
+        let decoded = try JSONDecoder().decode(TimelineKeyframe.self, from: encoded)
+        XCTAssertEqual(decoded.easeInSpeed, keyframe.easeInSpeed)
+        XCTAssertEqual(decoded.easeInInfluence, keyframe.easeInInfluence)
+        XCTAssertEqual(decoded.easeOutSpeed, keyframe.easeOutSpeed)
+        XCTAssertEqual(decoded.easeOutInfluence, keyframe.easeOutInfluence)
+
+        let legacyJSON = """
+        {"id":"00000000-0000-0000-0000-000000000001","frame":0,"property":"opacity","values":[0],"interpolation":"easeIn"}
+        """
+        let legacy = try JSONDecoder().decode(TimelineKeyframe.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(legacy.interpolation, .easeIn)
+        XCTAssertEqual(
+            TimelineGraphEngine.evaluate(
+                keyframes: [legacy, TimelineKeyframe(frame: 10, property: "opacity", values: [100])],
+                property: "opacity",
+                at: 5,
+                fallback: [100]
+            ).first ?? -1,
+            25,
+            accuracy: 0.0001
+        )
+    }
+
+    func testLayerTimeRemapSupportsNearestAndFrameBlendSamples() {
+        let mediaID = UUID()
+        let remap = [
+            TimelineKeyframe(frame: 0, property: "timeRemap", values: [10.25]),
+            TimelineKeyframe(frame: 10, property: "timeRemap", values: [20.75])
+        ]
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 0,
+            durationFrames: 30,
+            sourceDurationFrames: 100
+        )
+        let blended = TimelineLayer(
+            name: "Remapped",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: mediaID,
+            clips: [clip],
+            timeRemapKeyframes: remap,
+            timeRemapInterpolation: .frameBlend,
+            durationFrames: 30
+        )
+        let sample = TimelineFrameScheduler.sourceFrameSample(for: blended, at: 5)
+        XCTAssertEqual(sample?.lowerFrame, 15)
+        XCTAssertEqual(sample?.upperFrame, 16)
+        XCTAssertEqual(sample?.blendFraction ?? -1, 0.5, accuracy: 0.0001)
+
+        var nearest = blended
+        nearest.timeRemapInterpolation = .nearest
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: nearest, at: 5), 16)
+    }
+
     func testPrecomposeWithMatteCreatesNestedCompositionAndRebasesFrames() throws {
         var project = EditorProject.make(name: "Precompose Test")
         let matte = MediaAsset(originalName: "matte.png", relativePath: "Media/matte.png", kind: .image)
