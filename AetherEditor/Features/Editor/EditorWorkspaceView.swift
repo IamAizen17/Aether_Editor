@@ -725,7 +725,6 @@ struct EditorWorkspaceView: View {
                     compactWorkspace(geometry: geometry)
                 }
             }
-            .padding(.bottom, 8)
 
             bottomDock
                 .padding(.bottom, 16)
@@ -826,7 +825,7 @@ struct EditorWorkspaceView: View {
         let timelineHeight = timelineExpanded
             ? min(max(geometry.size.height * 0.44, 260), 360)
             : min(max(geometry.size.height * 0.25, 150), 220)
-        let previewHeight = max(160, geometry.size.height - 44 - 44 - 24 - timelineHeight - 8)
+        let previewHeight = max(160, geometry.size.height - 44 - 44 - 24 - timelineHeight)
 
         return VStack(spacing: 0) {
             preview
