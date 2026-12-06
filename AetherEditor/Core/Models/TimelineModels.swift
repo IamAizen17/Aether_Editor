@@ -396,6 +396,42 @@ enum TimelineShapeKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum TimelineShapeOperatorKind: String, Codable, CaseIterable {
+    case trimPaths
+}
+
+struct TimelineShapeOperator: Codable, Identifiable, Equatable {
+    var id: UUID
+    var kind: TimelineShapeOperatorKind
+    var isEnabled: Bool
+    var startPercent: Double
+    var endPercent: Double
+    var offsetPercent: Double
+    var keyframes: [TimelineKeyframe]?
+
+    init(
+        id: UUID = UUID(),
+        kind: TimelineShapeOperatorKind = .trimPaths,
+        isEnabled: Bool = true,
+        startPercent: Double = 0,
+        endPercent: Double = 100,
+        offsetPercent: Double = 0,
+        keyframes: [TimelineKeyframe] = []
+    ) {
+        self.id = id
+        self.kind = kind
+        self.isEnabled = isEnabled
+        self.startPercent = Self.percent(startPercent)
+        self.endPercent = Self.percent(endPercent)
+        self.offsetPercent = offsetPercent.isFinite ? offsetPercent.truncatingRemainder(dividingBy: 100) : 0
+        self.keyframes = keyframes.isEmpty ? nil : keyframes.sorted { $0.frame < $1.frame }
+    }
+
+    private static func percent(_ value: Double) -> Double {
+        min(max(value.isFinite ? value : 0, 0), 100)
+    }
+}
+
 struct TimelineShape: Codable, Equatable {
     var kind: TimelineShapeKind
     var width: Double
@@ -405,6 +441,7 @@ struct TimelineShape: Codable, Equatable {
     var strokeWidth: Double
     var cornerRadius: Double
     var points: [[Double]]
+    var operators: [TimelineShapeOperator]?
 
     init(
         kind: TimelineShapeKind,
@@ -414,7 +451,8 @@ struct TimelineShape: Codable, Equatable {
         strokeHex: String? = nil,
         strokeWidth: Double = 0,
         cornerRadius: Double = 24,
-        points: [[Double]] = []
+        points: [[Double]] = [],
+        operators: [TimelineShapeOperator] = []
     ) {
         self.kind = kind
         self.width = max(width, 1)
@@ -424,6 +462,7 @@ struct TimelineShape: Codable, Equatable {
         self.strokeWidth = max(strokeWidth, 0)
         self.cornerRadius = max(cornerRadius, 0)
         self.points = points.filter { $0.count >= 2 && $0.allSatisfy(\.isFinite) }
+        self.operators = operators.isEmpty ? nil : operators
     }
 }
 
