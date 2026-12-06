@@ -135,7 +135,7 @@ struct LayerTransformPanel: View {
             Text(axis)
                 .foregroundStyle(AetherTheme.secondaryText)
             Text(value.formatted(.number.precision(.fractionLength(0))))
-                .foregroundStyle(AetherTheme.text)
+                .foregroundStyle(AetherTheme.primaryText)
                 .monospacedDigit()
         }
         .font(.system(size: 10, weight: .semibold, design: .rounded))
