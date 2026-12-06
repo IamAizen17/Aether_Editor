@@ -1936,7 +1936,7 @@ enum TimelineGraphEngine {
         let target = min(max(time, segment.start.time), segment.end.time)
         var lower = 0.0
         var upper = 1.0
-        for _ in 0..<24 {
+        for _ in 0..<32 {
             let middle = (lower + upper) * 0.5
             let candidate = cubic(
                 segment.start.time,
