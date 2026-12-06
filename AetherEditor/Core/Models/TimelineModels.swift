@@ -1156,7 +1156,7 @@ enum TimelineEngine {
 }
 
 enum TimelineGraphEngine {
-    struct BezierSegment: Equatable {
+    struct BezierSegment {
         let start: (time: Double, value: Double)
         let control1: (time: Double, value: Double)
         let control2: (time: Double, value: Double)
