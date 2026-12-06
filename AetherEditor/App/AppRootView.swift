@@ -18,7 +18,7 @@ private enum AppSection: String, CaseIterable {
     var symbol: String {
         switch self {
         case .home: return "house.fill"
-        case .packs: return "sparkles.rectangle.stack"
+        case .packs: return "sparkles"
         case .projects: return "folder.fill"
         case .settings: return "gearshape.fill"
         }
