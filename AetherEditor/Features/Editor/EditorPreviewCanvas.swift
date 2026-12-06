@@ -23,10 +23,17 @@ enum EditorPreviewContentMode: Equatable {
     }
 }
 
+enum EditorMotionPathHandle {
+    case incoming
+    case outgoing
+}
+
 struct EditorMotionPathPoint: Identifiable, Equatable {
     let id: UUID
     let frame: Int
     let position: CGPoint
+    var incomingHandle: CGPoint? = nil
+    var outgoingHandle: CGPoint? = nil
 }
 
 struct EditorPreviewCanvas: View {
@@ -49,6 +56,8 @@ struct EditorPreviewCanvas: View {
     var motionPathCurve: [CGPoint] = []
     var motionPathCurrentPosition: CGPoint? = nil
     var onMoveMotionPathPoint: ((UUID, CGPoint) -> Void)? = nil
+    var onMoveMotionPathHandle: ((UUID, EditorMotionPathHandle, CGPoint) -> Void)? = nil
+    @State private var selectedMotionPathPointID: UUID?
     @State private var pinchStartScale: Double?
 
     private var contentMode: EditorPreviewContentMode {
@@ -159,6 +168,16 @@ struct EditorPreviewCanvas: View {
                 }
                 .stroke(AetherTheme.accent.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 3]))
                 ForEach(motionPathPoints) { point in
+                    if selectedMotionPathPointID == point.id {
+                        if let incoming = point.incomingHandle {
+                            spatialHandleLine(from: point.position, to: incoming, in: geometry.size)
+                            spatialHandle(point: point, kind: .incoming, position: incoming, in: geometry.size)
+                        }
+                        if let outgoing = point.outgoingHandle {
+                            spatialHandleLine(from: point.position, to: outgoing, in: geometry.size)
+                            spatialHandle(point: point, kind: .outgoing, position: outgoing, in: geometry.size)
+                        }
+                    }
                     Circle()
                         .fill(AetherTheme.accent)
                         .frame(width: 10, height: 10)
@@ -168,13 +187,15 @@ struct EditorPreviewCanvas: View {
                             y: point.position.y * geometry.size.height
                         )
                         .contentShape(Rectangle().inset(by: -12))
+                        .simultaneousGesture(TapGesture().onEnded { selectedMotionPathPointID = point.id })
                         .gesture(
                             DragGesture(minimumDistance: 0, coordinateSpace: .named("aetherMotionPath"))
-                                .onChanged { gesture in
+                                .onEnded { gesture in
                                     let normalized = CGPoint(
                                         x: gesture.location.x / max(geometry.size.width, 1),
                                         y: gesture.location.y / max(geometry.size.height, 1)
                                     )
+                                    selectedMotionPathPointID = point.id
                                     onMoveMotionPathPoint?(point.id, normalized)
                                 }
                         )
@@ -194,6 +215,40 @@ struct EditorPreviewCanvas: View {
             }
             .coordinateSpace(name: "aetherMotionPath")
         }
+    }
+
+    private func spatialHandleLine(from start: CGPoint, to end: CGPoint, in size: CGSize) -> some View {
+        Path { path in
+            path.move(to: CGPoint(x: start.x * size.width, y: start.y * size.height))
+            path.addLine(to: CGPoint(x: end.x * size.width, y: end.y * size.height))
+        }
+        .stroke(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        .allowsHitTesting(false)
+    }
+
+    private func spatialHandle(
+        point: EditorMotionPathPoint,
+        kind: EditorMotionPathHandle,
+        position: CGPoint,
+        in size: CGSize
+    ) -> some View {
+        Circle()
+            .fill(kind == .incoming ? Color.cyan : Color.orange)
+            .frame(width: 9, height: 9)
+            .overlay(Circle().stroke(AetherTheme.background, lineWidth: 1))
+            .position(x: position.x * size.width, y: position.y * size.height)
+            .contentShape(Rectangle().inset(by: -12))
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("aetherMotionPath"))
+                    .onEnded { gesture in
+                        let normalized = CGPoint(
+                            x: gesture.location.x / max(size.width, 1),
+                            y: gesture.location.y / max(size.height, 1)
+                        )
+                        onMoveMotionPathHandle?(point.id, kind, normalized)
+                    }
+            )
+            .accessibilityLabel(kind == .incoming ? "Incoming spatial handle" : "Outgoing spatial handle")
     }
 
     @ViewBuilder
