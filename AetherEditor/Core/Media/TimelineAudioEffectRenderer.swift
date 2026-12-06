@@ -40,8 +40,16 @@ enum TimelineAudioEffectRenderer {
         let sourceIdentity = "\(sourceURL.path)|\(sourceSize)|\(modifiedAt)"
         let sourceHash = hash(sourceIdentity)
         let extractedURL = directory.appendingPathComponent("source-\(sourceHash).m4a")
-        if !fileManager.fileExists(atPath: extractedURL.path) {
-            try await AudioExtractionService().extractAudio(from: sourceURL, to: extractedURL)
+        let extractedIsValid = fileManager.fileExists(atPath: extractedURL.path)
+            && ((try? fileManager.attributesOfItem(atPath: extractedURL.path)[.size] as? NSNumber)?.intValue ?? 0) > 0
+        if !extractedIsValid {
+            try? fileManager.removeItem(at: extractedURL)
+            do {
+                try await AudioExtractionService().extractAudio(from: sourceURL, to: extractedURL)
+            } catch {
+                try? fileManager.removeItem(at: extractedURL)
+                throw error
+            }
         }
 
         let encoder = JSONEncoder()
