@@ -262,6 +262,33 @@ struct EditorWorkspaceView: View {
         }
     }
 
+    private var selectedMotionPathCurve: [CGPoint] {
+        guard let composition = activeComposition,
+              let layerID = selectedAssetID,
+              let layer = composition.layers.first(where: { $0.id == layerID }) else { return [] }
+        let points = layer.keyframes.filter { $0.property == "position" }.sorted { $0.frame < $1.frame }
+        guard points.count > 1 else { return [] }
+        var curve: [CGPoint] = []
+        for pair in zip(points, points.dropFirst()) {
+            let span = max(pair.1.frame - pair.0.frame, 1)
+            for sample in 0...32 {
+                let frame = pair.0.frame + Int((Double(span) * Double(sample) / 32).rounded())
+                let position = TimelineGraphEngine.evaluate(
+                    keyframes: layer.keyframes,
+                    property: "position",
+                    at: frame,
+                    fallback: pair.0.values
+                )
+                guard position.count >= 2 else { continue }
+                curve.append(CGPoint(
+                    x: 0.5 + position[0] / Double(max(composition.width, 1)),
+                    y: 0.5 + position[1] / Double(max(composition.height, 1))
+                ))
+            }
+        }
+        return curve
+    }
+
     private var selectedMotionPathCurrentPosition: CGPoint? {
         guard let composition = activeComposition,
               let layerID = selectedAssetID,
@@ -1100,6 +1127,7 @@ struct EditorWorkspaceView: View {
                     isScaleLocked: project.previewSettings.lockCompositionScale,
                     showGrid: showGrid,
                     motionPathPoints: selectedMotionPathPoints,
+                    motionPathCurve: selectedMotionPathCurve,
                     motionPathCurrentPosition: selectedMotionPathCurrentPosition,
                     onMoveMotionPathPoint: updateSelectedMotionPathPoint
                 )
