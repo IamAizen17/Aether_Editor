@@ -10,6 +10,7 @@ struct AudioLayerSettingsPanel: View {
     @Environment(\.dismiss) private var dismiss
     @State private var volume: Double
     @State private var volumeKeyframes: [TimelineKeyframe]
+    @State private var effects: [AudioEffectPackage]
     @State private var showingGainGraph = false
     @State private var isMuted: Bool
     @State private var fadeInFrames: Double
@@ -22,6 +23,7 @@ struct AudioLayerSettingsPanel: View {
         self.onChange = onChange
         _volume = State(initialValue: settings.volume)
         _volumeKeyframes = State(initialValue: settings.volumeKeyframes ?? [])
+        _effects = State(initialValue: settings.effects ?? [])
         _isMuted = State(initialValue: settings.isMuted)
         _fadeInFrames = State(initialValue: Double(settings.fadeInFrames))
         _fadeOutFrames = State(initialValue: Double(settings.fadeOutFrames))
@@ -88,6 +90,99 @@ struct AudioLayerSettingsPanel: View {
                             .foregroundStyle(AetherTheme.secondaryText)
                     }
 
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("AUDIO EFFECT CHAIN")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .tracking(1)
+                                .foregroundStyle(AetherTheme.secondaryText)
+                            Spacer()
+                            Menu {
+                                ForEach(AudioEffectPackageKind.allCases) { kind in
+                                    Button(kind.title, systemImage: "waveform") {
+                                        effects.append(AudioEffectPackage(kind: kind))
+                                        commit()
+                                    }
+                                }
+                            } label: {
+                                Label("Add Effect", systemImage: "plus")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
+                        }
+                        if effects.isEmpty {
+                            Text("Add a parametric EQ, reverb or delay. Effects are ordered and processed per audio layer.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(AetherTheme.secondaryText)
+                        }
+                        ForEach(effects) { effect in
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Text(effect.kind.title)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(AetherTheme.primaryText)
+                                    Spacer()
+                                    Toggle("Enabled", isOn: effectEnabledBinding(effect.id))
+                                        .labelsHidden()
+                                        .tint(AetherTheme.accent)
+                                    Button(role: .destructive) {
+                                        effects.removeAll { $0.id == effect.id }
+                                        commit()
+                                    } label: {
+                                        Image(systemName: "trash")
+                                    }
+                                }
+                                if effect.isEnabled {
+                                    switch effect.kind {
+                                    case .parametricEQ:
+                                        ForEach(1...3, id: \.self) { band in
+                                            VStack(alignment: .leading, spacing: 7) {
+                                                Toggle("Band \(band)", isOn: parameterBoolBinding(effect.id, key: "band\(band)Enabled"))
+                                                    .font(.system(size: 10, weight: .semibold))
+                                                    .tint(AetherTheme.accent)
+                                                if effect.parameters["band\(band)Enabled", default: 1] >= 0.5 {
+                                                    AetherRulerSlider(title: "Frequency", value: parameterBinding(effect.id, key: "band\(band)Frequency", fallback: [120, 1_000, 8_000][band - 1]), range: 20...24_000, step: 1, suffix: " Hz")
+                                                    AetherRulerSlider(title: "Bandwidth", value: parameterBinding(effect.id, key: "band\(band)Bandwidth", fallback: 1), range: 0.05...5, step: 0.05, suffix: " oct")
+                                                    AetherRulerSlider(title: "Boost / Cut", value: parameterBinding(effect.id, key: "band\(band)BoostCut", fallback: 0), range: -96...24, step: 0.5, suffix: " dB")
+                                                }
+                                            }
+                                        }
+                                    case .reverb:
+                                        Picker("Room", selection: presetBinding(effect.id)) {
+                                            Text("Small Room").tag(0.0)
+                                            Text("Medium Room").tag(1.0)
+                                            Text("Large Room").tag(2.0)
+                                            Text("Medium Hall").tag(3.0)
+                                            Text("Large Hall").tag(4.0)
+                                            Text("Plate").tag(5.0)
+                                            Text("Cathedral").tag(6.0)
+                                        }
+                                        .pickerStyle(.menu)
+                                        AetherRulerSlider(title: "Wet / Dry", value: parameterBinding(effect.id, key: "wetDryMix", fallback: 25), range: 0...100, step: 1, suffix: "%")
+                                    case .delay:
+                                        AetherRulerSlider(title: "Delay Time", value: parameterBinding(effect.id, key: "delayTime", fallback: 0.35), range: 0...2, step: 0.01, suffix: " s")
+                                        HStack {
+                                            Text("Feedback")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .foregroundStyle(AetherTheme.secondaryText)
+                                            Spacer()
+                                            TextField("Feedback", value: parameterBinding(effect.id, key: "feedback", fallback: 20), format: .number)
+                                                .keyboardType(.decimalPad)
+                                                .multilineTextAlignment(.trailing)
+                                                .textFieldStyle(.roundedBorder)
+                                                .frame(width: 96)
+                                        }
+                                        AetherRulerSlider(title: "Low-pass Cutoff", value: parameterBinding(effect.id, key: "lowPassCutoff", fallback: 15_000), range: 10...24_000, step: 10, suffix: " Hz")
+                                        AetherRulerSlider(title: "Wet / Dry", value: parameterBinding(effect.id, key: "wetDryMix", fallback: 25), range: 0...100, step: 1, suffix: "%")
+                                    }
+                                }
+                            }
+                            .padding(12)
+                            .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 11))
+                        }
+                    }
+                    .padding(14)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+
                     Toggle(isOn: $isMuted) {
                         Label("Mute Layer", systemImage: "speaker.slash")
                             .font(.system(size: 12, weight: .semibold))
@@ -138,13 +233,49 @@ struct AudioLayerSettingsPanel: View {
         }
     }
 
+    private func effectEnabledBinding(_ id: UUID) -> Binding<Bool> {
+        Binding(
+            get: { effects.first(where: { $0.id == id })?.isEnabled ?? false },
+            set: { value in
+                guard let index = effects.firstIndex(where: { $0.id == id }) else { return }
+                effects[index].isEnabled = value
+                commit()
+            }
+        )
+    }
+
+    private func parameterBoolBinding(_ id: UUID, key: String) -> Binding<Bool> {
+        Binding(
+            get: { (effects.first(where: { $0.id == id })?.parameters[key] ?? 0) >= 0.5 },
+            set: { value in setParameter(id, key: key, value: value ? 1 : 0) }
+        )
+    }
+
+    private func parameterBinding(_ id: UUID, key: String, fallback: Double) -> Binding<Double> {
+        Binding(
+            get: { effects.first(where: { $0.id == id })?.parameters[key] ?? fallback },
+            set: { value in setParameter(id, key: key, value: value) }
+        )
+    }
+
+    private func presetBinding(_ id: UUID) -> Binding<Double> {
+        parameterBinding(id, key: "preset", fallback: 1)
+    }
+
+    private func setParameter(_ id: UUID, key: String, value: Double) {
+        guard let index = effects.firstIndex(where: { $0.id == id }), value.isFinite else { return }
+        effects[index].parameters[key] = value
+        commit()
+    }
+
     private func commit() {
         onChange(TimelineAudioSettings(
             volume: volume,
             isMuted: isMuted,
             fadeInFrames: Int(fadeInFrames.rounded()),
             fadeOutFrames: Int(fadeOutFrames.rounded()),
-            volumeKeyframes: volumeKeyframes
+            volumeKeyframes: volumeKeyframes,
+            effects: effects
         ))
     }
 }
