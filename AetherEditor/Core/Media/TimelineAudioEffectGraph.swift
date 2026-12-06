@@ -58,7 +58,9 @@ enum TimelineAudioEffectGraph {
 
         case .reverb:
             let reverb = AVAudioUnitReverb()
-            switch Int(package.parameters["preset"] ?? 1).clamped(to: 0...6) {
+            let rawPreset = package.parameters["preset"] ?? 1
+            let presetIndex = (rawPreset.isFinite ? Int(rawPreset.rounded()) : 1).clamped(to: 0...6)
+            switch presetIndex {
             case 0: reverb.loadFactoryPreset(.smallRoom)
             case 1: reverb.loadFactoryPreset(.mediumRoom)
             case 2: reverb.loadFactoryPreset(.largeRoom)
@@ -83,9 +85,15 @@ enum TimelineAudioEffectGraph {
                 let parameter = delay.auAudioUnit.parameterTree?.allParameters.first {
                     $0.identifier.localizedCaseInsensitiveContains("feedback")
                 }
-                let lower = parameter.map { Double($0.minValue) } ?? -100
-                let upper = parameter.map { Double($0.maxValue) } ?? 100
-                delay.feedback = clampedFloat(feedback, lower: Float(lower), upper: Float(upper))
+                if let parameter {
+                    delay.feedback = clampedFloat(
+                        feedback,
+                        lower: parameter.minValue,
+                        upper: parameter.maxValue
+                    )
+                } else {
+                    delay.feedback = Float(feedback.isFinite ? feedback : 0)
+                }
             }
             return delay
         }
