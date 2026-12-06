@@ -56,3 +56,9 @@ The preview accepts a completed frame only while it remains within the composito
 ## 2026-12-05 timeline issue pass
 
 The ruler, marker and keyframe artwork must use center-anchored positions derived from the same frame-to-x mapping. Horizontal clip-body dragging moves a segment in time; edge handles trim the source/destination range; the independent right-side handle reorders the layer. Layer-info-column range selection must remain distinct from vertical scrolling and the reorder handle. A split at the playhead creates a right-side layer above the source while preserving the original segment and undo snapshot.
+
+## Graph Editor and layer time remapping
+
+The Graph Editor is available from selected-layer actions. It plots the selected property and dimension in frame/value coordinates. Keyframe diamonds move in both time and value; separate incoming and outgoing control handles edit per-dimension temporal speed and influence. Handle influence is stored as a normalized fraction of the interval (0...1), while speed is value units per frame.
+
+Time Remapping is a layer-level property, not an effect. The panel enables/disables a source-frame curve, adds a keyframe at the playhead, and opens the same Graph Editor. Supported source interpolation modes are Nearest Frame and Frame Blend. Optical flow is explicitly out of scope for this phase.
