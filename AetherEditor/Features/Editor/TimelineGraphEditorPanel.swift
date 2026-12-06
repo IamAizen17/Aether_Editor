@@ -278,7 +278,7 @@ struct TimelineGraphEditorPanel: View {
                     ForEach(0..<max(propertyKeyframes.count - 1, 0), id: \.self) { index in
                         let start = propertyKeyframes[index]
                         let end = propertyKeyframes[index + 1]
-                        let segment = TimelineGraphEngine.bezierSegment(from: start, to: end, dimension: selectedDimension)
+                        let segment = TimelineGraphEngine.bezierSegment(from: start, to: end, dimension: selectedDimension, includeSpatialTangents: false)
                         let p0 = point(time: segment.start.time, value: segment.start.value, in: rect, frames: frames, values: range)
                         let p1 = point(time: segment.control1.time, value: segment.control1.value, in: rect, frames: frames, values: range)
                         let p2 = point(time: segment.control2.time, value: segment.control2.value, in: rect, frames: frames, values: range)
