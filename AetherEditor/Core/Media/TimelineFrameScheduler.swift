@@ -90,7 +90,7 @@ enum TimelineFrameScheduler {
                 blendFraction: upper == lower ? 0 : boundedSourceFrame - Double(lower)
             )
         }
-        let nearest = min(max(Int(boundedSourceFrame.rounded()), 0), maximumSourceFrame)
+        let nearest = min(max(Int((boundedSourceFrame + 1e-8).rounded()), 0), maximumSourceFrame)
         return TimelineSourceFrameSample(lowerFrame: nearest, upperFrame: nearest, blendFraction: 0)
     }
 }
