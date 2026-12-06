@@ -175,7 +175,7 @@ final class TimelineAudioEffectRendererTests: XCTestCase {
             frameRate: 30
         )
         let rendered = try AVAudioFile(forReading: firstURL)
-        XCTAssertGreaterThan(rendered.length, 0)
+        XCTAssertEqual(rendered.length, 48_000, "One second of rendered audio must retain its full 48 kHz frame count.")
 
         let cachedURL = try await TimelineAudioEffectRenderer.renderSegment(
             sourceURL: sourceURL,

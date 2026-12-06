@@ -2481,14 +2481,19 @@ final class TimelineAudioMixerIntegrationTests: XCTestCase {
         let audioInputCount = playerItem.audioMix?.inputParameters.count
         let playerDuration = try await playerItem.asset.load(.duration)
         let audioTracks = try await playerItem.asset.loadTracks(withMediaType: .audio)
-        let effectedTrack = try XCTUnwrap(audioTracks.first)
-        let rawTrack = try XCTUnwrap(audioTracks.last)
-        let effectedRange = try await effectedTrack.load(.timeRange)
-        let rawRange = try await rawTrack.load(.timeRange)
+        let compositionSegments = audioTracks
+            .compactMap { $0 as? AVCompositionTrack }
+            .flatMap(\.segments)
+        let effectedSegment = try XCTUnwrap(compositionSegments.first {
+            $0.sourceURL?.lastPathComponent.hasPrefix("audio-effect-") == true
+        })
+        let rawSegment = try XCTUnwrap(compositionSegments.first {
+            $0.sourceURL?.standardizedFileURL == audioURL.standardizedFileURL
+        })
         XCTAssertEqual(audioInputCount, 2)
         XCTAssertEqual(audioTracks.count, 2)
-        XCTAssertEqual(effectedRange.duration.seconds, 1, accuracy: 0.05)
-        XCTAssertEqual(rawRange.duration.seconds, 1, accuracy: 0.05)
+        XCTAssertEqual(effectedSegment.timeMapping.target.duration.seconds, 1, accuracy: 0.05)
+        XCTAssertEqual(rawSegment.timeMapping.target.duration.seconds, 1, accuracy: 0.05)
         XCTAssertGreaterThan(playerDuration.seconds, 1.4)
     }
 }

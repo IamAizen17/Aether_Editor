@@ -1523,7 +1523,7 @@ enum TimelineGraphEngine {
             }
             return (0..<count).map { component in
                 let segment = TimelineGraphEngine.bezierSegment(from: start, to: end, dimension: component)
-                let parameter = TimelineGraphEngine.solveBezierTime(localTime, segment: segment)
+                let parameter = TimelineGraphEngine.solveBezierTime(frame, segment: segment)
                 return TimelineGraphEngine.cubic(segment.start.value, segment.control1.value, segment.control2.value, segment.end.value, parameter)
             }
         }
