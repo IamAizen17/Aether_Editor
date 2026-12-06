@@ -128,6 +128,7 @@ struct EditorWorkspaceView: View {
     @State private var showingElementsPanel = false
     @State private var showingVectorDrawing = false
     @State private var showingEffectsPanel = false
+    @State private var showingGraphEditor = false
     @State private var showingAudioSettings = false
     @State private var showingSpeedSettings = false
     @State private var showingTextSettings = false
@@ -302,6 +303,13 @@ struct EditorWorkspaceView: View {
         }
         .sheet(isPresented: $showingEffectsPanel) {
             effectsSheet
+        }
+        .sheet(isPresented: $showingGraphEditor) {
+            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                TimelineGraphEditorPanel(keyframes: layer.keyframes, onApply: updateSelectedKeyframes)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
         }
     }
 
@@ -1284,6 +1292,8 @@ struct EditorWorkspaceView: View {
                 Toggle("Hide Layer", isOn: $layerHidden)
                 Toggle("Solo", isOn: $layerSolo)
                 Toggle("Show Keyframe Tracks", isOn: $showKeyframeTracks)
+                Button { showingGraphEditor = true } label: { Label("Graph Editor", systemImage: "point.topleft.down.curvedto.point.bottomright.up") }
+                    .disabled(activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.keyframes.isEmpty != false)
                 Divider()
                 Button { duplicateSelectedLayer() } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
                 Button { copySelectedLayer() } label: { Label("Copy Layer", systemImage: "doc.on.doc") }
@@ -3422,6 +3432,18 @@ struct EditorWorkspaceView: View {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].shape = shape
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
+    }
+
+    private func updateSelectedKeyframes(_ keyframes: [TimelineKeyframe]) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes.sorted {
+            $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame
+        }
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
