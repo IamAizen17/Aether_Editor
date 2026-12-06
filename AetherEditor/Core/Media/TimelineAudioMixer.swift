@@ -141,7 +141,7 @@ final class TimelineAudioMixer {
                     if segment.fadeOutFrames > 0 {
                         automationFrames.insert(max(endFrame - segment.fadeOutFrames, startFrame))
                     }
-                    let orderedFrames = automationFrames.sorted()
+                    let baseFrames = automationFrames.sorted()
                     func gain(at frame: Int) -> Float {
                         let animated = TimelineGraphEngine.evaluate(
                             keyframes: segment.volumeKeyframes,
@@ -157,6 +157,34 @@ final class TimelineAudioMixer {
                             : 1
                         return Float(min(max(animated * fadeIn * fadeOut, 0), 4))
                     }
+                    func refine(_ lower: Int, _ upper: Int, depth: Int, into samples: inout Set<Int>) {
+                        let span = upper - lower
+                        guard span > 1, depth < 12 else { return }
+                        let midpoint = lower + span / 2
+                        let quarter = lower + span / 4
+                        let threeQuarter = lower + (span * 3) / 4
+                        let startGain = Double(gain(at: lower))
+                        let endGain = Double(gain(at: upper))
+                        func linear(_ frame: Int) -> Double {
+                            let progress = Double(frame - lower) / Double(span)
+                            return startGain + (endGain - startGain) * progress
+                        }
+                        let deviation = max(
+                            abs(Double(gain(at: quarter)) - linear(quarter)),
+                            abs(Double(gain(at: midpoint)) - linear(midpoint)),
+                            abs(Double(gain(at: threeQuarter)) - linear(threeQuarter))
+                        )
+                        guard span > 6 || deviation > 0.001 else { return }
+                        samples.insert(midpoint)
+                        refine(lower, midpoint, depth: depth + 1, into: &samples)
+                        refine(midpoint, upper, depth: depth + 1, into: &samples)
+                    }
+
+                    var sampledFrames = Set(baseFrames)
+                    for pair in zip(baseFrames, baseFrames.dropFirst()) {
+                        refine(pair.0, pair.1, depth: 0, into: &sampledFrames)
+                    }
+                    let orderedFrames = sampledFrames.sorted()
                     if let firstFrame = orderedFrames.first {
                         parameters.setVolume(gain(at: firstFrame), at: CMTime(value: Int64(firstFrame), timescale: frameRate))
                     }
