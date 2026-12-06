@@ -335,6 +335,7 @@ struct EditorWorkspaceView: View {
             AudioLayerSettingsPanel(
             settings: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.audioSettings ?? TimelineAudioSettings(),
             frameRate: activeComposition?.frameRate ?? project.frameRate,
+            currentFrame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0),
             onChange: updateSelectedLayerAudioSettings
             )
             .presentationDetents([.medium, .large])
