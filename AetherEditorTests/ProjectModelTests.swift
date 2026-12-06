@@ -861,13 +861,13 @@ final class TimelineEngineTests: XCTestCase {
             durationFrames: 90
         )
         layer = TimelineEngine.addTransformKeyframes(to: layer, at: 24)
-        XCTAssertEqual(Set(layer.keyframes.map { $0.property }), Set(["position", "scale", "rotation", "opacity"]))
-        XCTAssertEqual(layer.keyframes.count, 4)
+        XCTAssertEqual(Set(layer.keyframes.map { $0.property }), Set(["anchor", "position", "scale", "rotation", "opacity"]))
+        XCTAssertEqual(layer.keyframes.count, 5)
         XCTAssertEqual(layer.keyframes.first(where: { $0.property == "position" })?.values ?? [], [12, -5])
 
         layer.transform.positionX = 30
         layer = TimelineEngine.addTransformKeyframes(to: layer, at: 24)
-        XCTAssertEqual(layer.keyframes.count, 4)
+        XCTAssertEqual(layer.keyframes.count, 5)
         XCTAssertEqual(layer.keyframes.first(where: { $0.property == "position" })?.values ?? [], [30, -5])
     }
 }
