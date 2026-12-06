@@ -70,7 +70,7 @@ enum TimelineAudioEffectRenderer {
         }
 
         try await Task.detached(priority: .userInitiated) {
-            try render(
+            try Self.render(
                 extractedURL: extractedURL,
                 outputURL: outputURL,
                 segment: segment,
@@ -101,7 +101,7 @@ enum TimelineAudioEffectRenderer {
         }
         let requestedCount = max(Int64((durationSeconds * sampleRate).rounded(.up)), 1)
         let availableCount = sourceFile.length - startFrame
-        let sourceCount = AVAudioFrameCount(min(requestedCount, availableCount, Int64(UInt32.max)))
+        let sourceCount = AVAudioFrameCount(min(min(requestedCount, availableCount), Int64(UInt32.max)))
         guard sourceCount > 0 else { throw TimelineAudioEffectRenderError.sourceRangeUnavailable }
 
         let playbackRate = min(max(segment.playbackRate.isFinite ? segment.playbackRate : 1, 0.05), 16)
@@ -168,7 +168,7 @@ enum TimelineAudioEffectRenderer {
             switch status {
             case .success:
                 let count = Int(buffer.frameLength)
-                guard count > 0 else { break }
+                guard count > 0 else { renderedFrames = outputFrameCount; continue }
                 applyAutomation(
                     to: buffer,
                     firstOutputSample: renderedFrames,
@@ -181,7 +181,7 @@ enum TimelineAudioEffectRenderer {
                 contextRetries = 0
             case .cannotDoInCurrentContext:
                 contextRetries += 1
-                if contextRetries > 100 { break }
+                if contextRetries > 100 { renderedFrames = outputFrameCount; continue }
                 Thread.sleep(forTimeInterval: 0.001)
             case .insufficientDataFromInputNode:
                 renderedFrames = outputFrameCount
