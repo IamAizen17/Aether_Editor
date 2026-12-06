@@ -1970,8 +1970,27 @@ final class TimelineFrameCompositor {
                 var scaleY = 1.0
                 var trackingOffset = 0.0
                 for animator in animators {
+                    var selector = animator.rangeSelector
+                    selector.start = TimelineGraphEngine.evaluate(
+                        keyframes: animator.keyframes ?? [],
+                        property: "rangeStart",
+                        at: frame,
+                        fallback: [selector.start]
+                    ).first ?? selector.start
+                    selector.end = TimelineGraphEngine.evaluate(
+                        keyframes: animator.keyframes ?? [],
+                        property: "rangeEnd",
+                        at: frame,
+                        fallback: [selector.end]
+                    ).first ?? selector.end
+                    selector.offset = TimelineGraphEngine.evaluate(
+                        keyframes: animator.keyframes ?? [],
+                        property: "rangeOffset",
+                        at: frame,
+                        fallback: [selector.offset]
+                    ).first ?? selector.offset
                     let amount = textRangeAmount(
-                        animator.rangeSelector,
+                        selector,
                         characterIndex: glyph.characterIndex,
                         characterCount: layout.characterCount
                     )
