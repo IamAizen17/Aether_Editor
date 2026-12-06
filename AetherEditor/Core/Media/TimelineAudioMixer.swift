@@ -126,7 +126,7 @@ final class TimelineAudioMixer {
                     parameters.setVolume(0, at: destinationStart)
                 } else {
                     let actualDurationFrames = max(
-                        Int(CMTimeConvertScale(destinationDuration, timescale: frameRate, method: .round).value),
+                        Int((CMTimeGetSeconds(destinationDuration) * Double(frameRate)).rounded()),
                         1
                     )
                     let startFrame = segment.destinationStartFrame
