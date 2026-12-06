@@ -3,31 +3,49 @@ import SwiftUI
 struct LayerTransformPanel: View {
     let initialTransform: TimelineTransform
     let compositionSize: CGSize
-    let onApply: (TimelineTransform) -> Void
+    let currentFrame: Int
+    let onApply: (TimelineTransform, [TimelineKeyframe]) -> Void
+    @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
+    @State private var keyframes: [TimelineKeyframe]
     @Environment(\.dismiss) private var dismiss
     @State private var transform: TimelineTransform
 
-    init(transform: TimelineTransform, compositionSize: CGSize, onApply: @escaping (TimelineTransform) -> Void) {
+    init(
+        transform: TimelineTransform,
+        keyframes: [TimelineKeyframe],
+        currentFrame: Int,
+        compositionSize: CGSize,
+        onApply: @escaping (TimelineTransform, [TimelineKeyframe]) -> Void
+    ) {
         self.initialTransform = transform
         self.compositionSize = compositionSize
+        self.currentFrame = max(currentFrame, 0)
         self.onApply = onApply
         _transform = State(initialValue: transform)
+        _keyframes = State(initialValue: keyframes)
     }
 
     var body: some View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 17) {
+                    Toggle("Auto Keyframe", isOn: $autoKeyframeEnabled)
+                        .tint(AetherTheme.accent)
+                        .font(.system(size: 12, weight: .semibold))
                     group("POSITION") {
+                        keyframeTrackButton("Position", property: "position", values: [transform.positionX, transform.positionY])
                         AetherRulerSlider(title: "X Position", value: $transform.positionX, range: -Double(compositionSize.width)...Double(compositionSize.width), step: 1, suffix: " px")
                         AetherRulerSlider(title: "Y Position", value: $transform.positionY, range: -Double(compositionSize.height)...Double(compositionSize.height), step: 1, suffix: " px")
                     }
                     group("SCALE") {
+                        keyframeTrackButton("Scale", property: "scale", values: [transform.scaleX, transform.scaleY])
                         AetherRulerSlider(title: "Horizontal Scale", value: $transform.scaleX, range: 0...400, step: 1, suffix: "%")
                         AetherRulerSlider(title: "Vertical Scale", value: $transform.scaleY, range: 0...400, step: 1, suffix: "%")
                     }
                     group("ROTATION AND OPACITY") {
+                        keyframeTrackButton("Rotation", property: "rotation", values: [transform.rotation])
                         AetherRulerSlider(title: "Rotation", value: $transform.rotation, range: -360...360, step: 1, suffix: "°")
+                        keyframeTrackButton("Opacity", property: "opacity", values: [transform.opacity])
                         AetherRulerSlider(title: "Opacity", value: $transform.opacity, range: 0...100, step: 1, suffix: "%")
                     }
                     group("ANCHOR POINT") {
@@ -57,13 +75,38 @@ struct LayerTransformPanel: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") {
-                        onApply(transform)
+                        onApply(transform, keyframes)
                         dismiss()
                     }
                 }
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private func keyframeTrackButton(_ title: String, property: String, values: [Double]) -> some View {
+        let isAnimated = keyframes.contains { $0.property == property }
+        return Button {
+            if isAnimated {
+                keyframes.removeAll { $0.property == property }
+            } else {
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: property,
+                    frame: currentFrame,
+                    values: values,
+                    interpolation: .easeInOut
+                )
+            }
+        } label: {
+            Label(
+                isAnimated ? "Disable \(title) Animation" : "Animate \(title)",
+                systemImage: isAnimated ? "keyframe" : "plus.circle"
+            )
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(isAnimated ? AetherTheme.accent : AetherTheme.secondaryText)
+        }
+        .buttonStyle(.plain)
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
