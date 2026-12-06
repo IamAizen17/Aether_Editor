@@ -99,9 +99,11 @@ struct AudioLayerSettingsPanel: View {
                             Spacer()
                             Menu {
                                 ForEach(AudioEffectPackageKind.allCases) { kind in
-                                    Button(kind.title, systemImage: "waveform") {
+                                    Button {
                                         effects.append(AudioEffectPackage(kind: kind))
                                         commit()
+                                    } label: {
+                                        Label(kind.title, systemImage: "waveform")
                                     }
                                 }
                             } label: {
