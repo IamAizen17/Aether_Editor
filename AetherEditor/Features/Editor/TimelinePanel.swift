@@ -23,9 +23,10 @@ struct TimelineCoordinateSpace: Equatable {
     let laneWidth: CGFloat
     let pointsPerSecond: CGFloat
     let playheadTime: Double
+    var playheadOffset: CGFloat = 0
 
     var contentOffset: CGFloat {
-        laneWidth / 2 - CGFloat(max(playheadTime, 0)) * pointsPerSecond
+        laneWidth / 2 + playheadOffset - CGFloat(max(playheadTime, 0)) * pointsPerSecond
     }
 
     func x(forSeconds seconds: Double) -> CGFloat {
@@ -121,7 +122,8 @@ struct TimelinePanel: View {
             let layout = TimelineCoordinateSpace(
                 laneWidth: laneWidth,
                 pointsPerSecond: pointsPerSecond,
-                playheadTime: currentTime
+                playheadTime: currentTime,
+                playheadOffset: -6
             )
             let safeDuration = max(duration.isFinite ? duration : 60, 1)
             let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
@@ -189,7 +191,7 @@ struct TimelinePanel: View {
                         .shadow(color: Color.white.opacity(0.25), radius: 2)
                 }
                 .frame(width: 10, height: geometry.size.height)
-                .offset(x: labelWidth + layout.laneWidth / 2 - 5)
+                .offset(x: labelWidth + layout.laneWidth / 2 + layout.playheadOffset - 5)
                 .allowsHitTesting(false)
             }
         }
