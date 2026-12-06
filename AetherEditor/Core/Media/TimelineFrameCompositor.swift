@@ -1140,45 +1140,41 @@ final class TimelineFrameCompositor {
                 rasterLayerCache.setObject(decoded, forKey: key as NSString, cost: Self.imageCost(decoded))
                 return decoded
             case .video:
-                guard let sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: localFrame + layer.startFrame) else { return nil }
-                let cachedSourceFrame: UIImage?
-                if isRealTimePlayback {
-                    cachedSourceFrame = await cache.cachedMediaFrame(
-                        projectID: project.id,
-                        mediaID: mediaID,
-                        sourceFrame: sourceFrame,
-                        renderSize: renderSize
-                    )
-                } else {
-                    cachedSourceFrame = await cache.image(
-                        projectID: project.id,
-                        mediaID: mediaID,
-                        sourceFrame: sourceFrame,
-                        renderSize: renderSize
-                    )
-                }
-                if let cachedSourceFrame {
-                    return requestCoordinator.isCurrent(requestID) ? cachedSourceFrame : nil
-                }
-                let maximumSize = CGSize(width: max(CGFloat(composition.width) * renderScale, 1), height: max(CGFloat(composition.height) * renderScale, 1))
+                guard let sample = TimelineFrameScheduler.sourceFrameSample(for: layer, at: localFrame + layer.startFrame) else { return nil }
+                let maximumSize = CGSize(
+                    width: max(CGFloat(composition.width) * renderScale, 1),
+                    height: max(CGFloat(composition.height) * renderScale, 1)
+                )
                 let sourceFrameRate = TimelineTimebase.normalizedFrameRate(composition.frameRate)
-                if let decoded = await videoFrameDecoder.image(at: url, frame: sourceFrame, frameRate: sourceFrameRate, maximumSize: maximumSize),
-                   requestCoordinator.isCurrent(requestID), !Task.isCancelled {
-                    await cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame, renderSize: maximumSize, persistToDisk: !isRealTimePlayback)
-                    return decoded
+                guard let first = await loadVideoFrame(
+                    sample.lowerFrame,
+                    url: url,
+                    mediaID: mediaID,
+                    projectID: project.id,
+                    renderSize: maximumSize,
+                    frameRate: sourceFrameRate,
+                    requestID: requestID,
+                    cache: cache,
+                    isRealTimePlayback: isRealTimePlayback
+                ) else { return nil }
+                guard sample.upperFrame != sample.lowerFrame, sample.blendFraction > 0 else { return first }
+                guard let second = await loadVideoFrame(
+                    sample.upperFrame,
+                    url: url,
+                    mediaID: mediaID,
+                    projectID: project.id,
+                    renderSize: maximumSize,
+                    frameRate: sourceFrameRate,
+                    requestID: requestID,
+                    cache: cache,
+                    isRealTimePlayback: isRealTimePlayback
+                ) else { return first }
+                let renderer = UIGraphicsImageRenderer(size: first.size)
+                return renderer.image { _ in
+                    let bounds = CGRect(origin: .zero, size: first.size)
+                    first.draw(in: bounds)
+                    second.draw(in: bounds, blendMode: .normal, alpha: CGFloat(min(max(sample.blendFraction, 0), 1)))
                 }
-                guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
-                let tolerance = isRealTimePlayback ? CMTime(value: 1, timescale: Int32(sourceFrameRate)) : .zero
-                let key = url.path + "#\(Int(maximumSize.width))x\(Int(maximumSize.height))#fps-\(sourceFrameRate)#\(isRealTimePlayback ? "realtime" : "exact")"
-                let generator = imageGenerator(for: key, assetURL: url, maximumSize: maximumSize, tolerance: tolerance)
-                do {
-                    let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(sourceFrameRate))
-                    let result = try await generator.image(at: time)
-                    guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
-                    let decoded = UIImage(cgImage: result.image)
-                    await cache.cacheMediaFrame(decoded, projectID: project.id, mediaID: mediaID, frame: sourceFrame, renderSize: maximumSize, persistToDisk: !isRealTimePlayback)
-                    return decoded
-                } catch { return nil }
             case .audio, .unknown, .precomposition, .shape, .text, .null, .adjustment, .group, .camera:
                 return nil
             }
@@ -1263,6 +1259,76 @@ final class TimelineFrameCompositor {
         }
     }
 
+
+    private func loadVideoFrame(
+        _ sourceFrame: Int,
+        url: URL,
+        mediaID: UUID,
+        projectID: UUID,
+        renderSize: CGSize,
+        frameRate: Int,
+        requestID: UUID,
+        cache: PreviewFrameCache,
+        isRealTimePlayback: Bool
+    ) async -> UIImage? {
+        let cached: UIImage?
+        if isRealTimePlayback {
+            cached = await cache.cachedMediaFrame(
+                projectID: projectID,
+                mediaID: mediaID,
+                sourceFrame: sourceFrame,
+                renderSize: renderSize
+            )
+        } else {
+            cached = await cache.image(
+                projectID: projectID,
+                mediaID: mediaID,
+                sourceFrame: sourceFrame,
+                renderSize: renderSize
+            )
+        }
+        if let cached {
+            return requestCoordinator.isCurrent(requestID) ? cached : nil
+        }
+        guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
+        if let decoded = await videoFrameDecoder.image(
+            at: url,
+            frame: sourceFrame,
+            frameRate: frameRate,
+            maximumSize: renderSize
+        ), requestCoordinator.isCurrent(requestID), !Task.isCancelled {
+            await cache.cacheMediaFrame(
+                decoded,
+                projectID: projectID,
+                mediaID: mediaID,
+                frame: sourceFrame,
+                renderSize: renderSize,
+                persistToDisk: !isRealTimePlayback
+            )
+            return decoded
+        }
+        guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
+        let tolerance = isRealTimePlayback ? CMTime(value: 1, timescale: Int32(frameRate)) : .zero
+        let key = url.path + "#\(Int(renderSize.width))x\(Int(renderSize.height))#fps-\(frameRate)#\(isRealTimePlayback ? "realtime" : "exact")"
+        let generator = imageGenerator(for: key, assetURL: url, maximumSize: renderSize, tolerance: tolerance)
+        do {
+            let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(frameRate))
+            let result = try await generator.image(at: time)
+            guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
+            let decoded = UIImage(cgImage: result.image)
+            await cache.cacheMediaFrame(
+                decoded,
+                projectID: projectID,
+                mediaID: mediaID,
+                frame: sourceFrame,
+                renderSize: renderSize,
+                persistToDisk: !isRealTimePlayback
+            )
+            return decoded
+        } catch {
+            return nil
+        }
+    }
 
     func makeCompositionLayerImage(
         _ source: CIImage,
