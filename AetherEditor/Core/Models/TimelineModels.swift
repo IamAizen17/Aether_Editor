@@ -1027,6 +1027,8 @@ enum TimelineEngine {
             clips: [right],
             transform: sourceLayer.transform,
             keyframes: sourceLayer.keyframes,
+            timeRemapKeyframes: sourceLayer.timeRemapKeyframes,
+            timeRemapInterpolation: sourceLayer.timeRemapInterpolation,
             startFrame: right.startFrame,
             durationFrames: right.durationFrames,
             isVisible: sourceLayer.isVisible,
@@ -1254,17 +1256,18 @@ enum TimelineGraphEngine {
 
     private static func legacyOutgoingSpeed(_ mode: TimelineInterpolation?, slope: Double) -> Double {
         switch mode {
-        case .easeIn, .hold: return 0
-        case .easeOut, .easeInOut: return mode == .easeOut ? 2 * slope : 0
-        case .linear, .none: return slope
+        case .some(.easeIn), .some(.hold): return 0
+        case .some(.easeOut): return 2 * slope
+        case .some(.easeInOut): return 0
+        case .some(.linear), .none: return slope
         }
     }
 
     private static func legacyIncomingSpeed(_ mode: TimelineInterpolation?, slope: Double) -> Double {
         switch mode {
-        case .easeIn: return 2 * slope
-        case .easeOut, .easeInOut, .hold: return 0
-        case .linear, .none: return slope
+        case .some(.easeIn): return 2 * slope
+        case .some(.easeOut), .some(.easeInOut), .some(.hold): return 0
+        case .some(.linear), .none: return slope
         }
     }
 
@@ -1345,6 +1348,11 @@ enum TimelineGraphEngine {
             var layer = source
             layer.startFrame = max(layer.startFrame - start, 0)
             layer.keyframes = layer.keyframes.map { keyframe in
+                var adjusted = keyframe
+                adjusted.frame = max(keyframe.frame - start, 0)
+                return adjusted
+            }
+            layer.timeRemapKeyframes = layer.timeRemapKeyframes?.map { keyframe in
                 var adjusted = keyframe
                 adjusted.frame = max(keyframe.frame - start, 0)
                 return adjusted
