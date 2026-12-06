@@ -560,6 +560,34 @@ struct TimelineTextRangeSelector: Codable, Equatable {
         self.offset = offset.isFinite ? offset : 0
         self.units = units
     }
+
+    func amount(atCharacterIndex characterIndex: Int, characterCount: Int) -> Double {
+        guard characterCount > 0, characterIndex >= 0, characterIndex < characterCount else { return 0 }
+        switch units {
+        case .percentage:
+            let span = end - start
+            if span >= 100 { return 1 }
+            if span <= -100 || span == 0 { return 0 }
+            func wrap(_ value: Double) -> Double {
+                let remainder = value.truncatingRemainder(dividingBy: 100)
+                return remainder < 0 ? remainder + 100 : remainder
+            }
+            let position = (Double(characterIndex) + 0.5) / Double(characterCount) * 100
+            let wrappedStart = wrap(start + offset)
+            let wrappedEnd = wrap(end + offset)
+            if wrappedStart <= wrappedEnd {
+                return position >= wrappedStart && position < wrappedEnd ? 1 : 0
+            }
+            return position >= wrappedStart || position < wrappedEnd ? 1 : 0
+        case .characters:
+            let count = Double(characterCount)
+            let lower = min(max(start + offset, 0), count)
+            let upper = min(max(end + offset, 0), count)
+            guard upper > lower else { return 0 }
+            let position = Double(characterIndex)
+            return position >= lower && position < upper ? 1 : 0
+        }
+    }
 }
 
 struct TimelineTextAnimator: Codable, Identifiable, Equatable {
