@@ -5,15 +5,15 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
     func testFrameBlendNeverRequestsPastLastSourceFrame() throws {
         let mediaID = UUID()
         let clip = TimelineClip(
-            mediaID: mediaID, trackIndex: 0, startFrame: 5, sourceStartFrame: 4,
-            durationFrames: 20, sourceDurationFrames: 10
+            mediaID: mediaID, trackIndex: 0, startFrame: 5, sourceStartFrame: 0,
+            durationFrames: 20, sourceDurationFrames: 30
         )
         let layer = TimelineLayer(
             name: "Boundary Remap", trackIndex: 0, source: .media, sourceMediaID: mediaID,
             clips: [clip],
             timeRemapKeyframes: [
                 TimelineKeyframe(frame: 0, property: "timeRemap", values: [-2]),
-                TimelineKeyframe(frame: 19, property: "timeRemap", values: [9.5])
+                TimelineKeyframe(frame: 19, property: "timeRemap", values: [29.5])
             ],
             timeRemapInterpolation: .frameBlend, startFrame: 5, durationFrames: 20
         )
@@ -25,8 +25,8 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(belowZero.blendFraction, 0, accuracy: 0.000001)
 
         let fractionalLast = try XCTUnwrap(TimelineFrameScheduler.sourceFrameSample(for: layer, at: 24))
-        XCTAssertEqual(fractionalLast.lowerFrame, 9)
-        XCTAssertEqual(fractionalLast.upperFrame, 9)
+        XCTAssertEqual(fractionalLast.lowerFrame, 29)
+        XCTAssertEqual(fractionalLast.upperFrame, 29)
         XCTAssertEqual(fractionalLast.blendFraction, 0, accuracy: 0.000001)
         XCTAssertNil(TimelineFrameScheduler.sourceFrameSample(for: layer, at: 25))
     }
