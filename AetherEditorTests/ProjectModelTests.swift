@@ -3310,5 +3310,42 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(decoded.spatialOutTangent, middle.spatialOutTangent)
     }
 
+
+    func testMidSegmentSplitPreservesBezierValuesAfterTimeRebase() {
+        let original = [
+            TimelineKeyframe(
+                frame: 0,
+                property: "opacity",
+                values: [0],
+                easeOutSpeed: [2.4],
+                easeOutInfluence: [0.42]
+            ),
+            TimelineKeyframe(
+                frame: 30,
+                property: "opacity",
+                values: [100],
+                easeInSpeed: [-0.8],
+                easeInInfluence: [0.28]
+            )
+        ]
+        let rebased = TimelineGraphEngine.rebasedKeyframes(original, after: 11)
+
+        for frame in 0...19 {
+            let originalValue = TimelineGraphEngine.evaluate(
+                keyframes: original,
+                property: "opacity",
+                at: frame + 11,
+                fallback: [0]
+            ).first ?? 0
+            let rebasedValue = TimelineGraphEngine.evaluate(
+                keyframes: rebased,
+                property: "opacity",
+                at: frame,
+                fallback: [0]
+            ).first ?? 0
+            XCTAssertEqual(rebasedValue, originalValue, accuracy: 0.0001)
+        }
+    }
+
 }
 
