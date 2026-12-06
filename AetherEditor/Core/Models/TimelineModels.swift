@@ -1469,18 +1469,6 @@ enum TimelineGraphEngine {
             + t * t * t * p3
     }
 
-    static func addKeyframe(
-        _ keyframes: [TimelineKeyframe],
-        property: String,
-        frame: Int,
-        values: [Double],
-        interpolation: TimelineInterpolation = .linear
-    ) -> [TimelineKeyframe] {
-        var result = keyframes.filter { !($0.property == property && $0.frame == frame) }
-        result.append(TimelineKeyframe(frame: frame, property: property, values: values, interpolation: interpolation))
-        return result.sorted { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
-    }
-
     static func makeShapeLayer(
         name: String,
         kind: TimelineShapeKind,
