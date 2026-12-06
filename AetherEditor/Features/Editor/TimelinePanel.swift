@@ -574,7 +574,7 @@ struct TimelinePanel: View {
     private func reorderTargetID(for asset: MediaAsset, translationY: CGFloat) -> UUID? {
         let group = orderedMedia.filter { ($0.kind == .audio) == (asset.kind == .audio) }
         guard let currentIndex = group.firstIndex(where: { $0.id == asset.id }), !group.isEmpty else { return nil }
-        let rowDelta = Int((translationY / rowHeight).rounded())
+        let rowDelta = Int((translationY / (rowHeight + 4)).rounded())
         let targetIndex = min(max(currentIndex + rowDelta, 0), group.count - 1)
         return group[targetIndex].id
     }
