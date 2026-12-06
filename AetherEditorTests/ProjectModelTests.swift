@@ -3295,10 +3295,11 @@ final class RenderQueuePersistenceTests: XCTestCase {
         let midpoint = TimelineGraphEngine.evaluate(
             keyframes: curved,
             property: "position",
-            at: 15,
+            at: 60,
             fallback: [0, 0]
         )
         XCTAssertEqual(midpoint.count, 2)
+        XCTAssertGreaterThan(midpoint[0], 100)
         XCTAssertGreaterThan(midpoint[1], 0)
 
         let decoded = try JSONDecoder().decode(
