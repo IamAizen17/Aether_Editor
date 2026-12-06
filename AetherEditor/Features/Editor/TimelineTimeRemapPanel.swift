@@ -6,7 +6,6 @@ struct TimelineTimeRemapPanel: View {
     private let currentOutputFrame: Int
     private let currentSourceFrame: Int
     private let sourceDurationFrames: Int
-    private let initialKeyframes: [TimelineKeyframe]?
     private let onApply: ([TimelineKeyframe]?, TimelineTimeRemapInterpolation) -> Void
 
     @State private var isEnabled: Bool
@@ -27,7 +26,6 @@ struct TimelineTimeRemapPanel: View {
         self.currentOutputFrame = max(currentOutputFrame, 0)
         self.currentSourceFrame = max(currentSourceFrame, 0)
         self.sourceDurationFrames = max(sourceDurationFrames, 1)
-        self.initialKeyframes = keyframes
         self.onApply = onApply
         _isEnabled = State(initialValue: keyframes?.isEmpty == false)
         _keyframes = State(initialValue: keyframes ?? [])
