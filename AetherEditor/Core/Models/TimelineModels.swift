@@ -1365,7 +1365,6 @@ enum TimelineGraphEngine {
             let end = points[index + 1]
             guard frame >= start.frame, frame <= end.frame else { continue }
             if start.isHold || start.interpolation == .hold { return start.values }
-            let span = Double(max(end.frame - start.frame, 1))
             let localTime = Double(frame - start.frame)
             let count = min(start.values.count, end.values.count)
             guard count > 0 else { return fallback }
