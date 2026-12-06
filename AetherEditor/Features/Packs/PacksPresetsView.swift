@@ -142,7 +142,7 @@ struct PacksPresetsView: View {
     private var effectLibrary: some View {
         if packages.isEmpty {
             emptyState(
-                symbol: "sparkles.rectangle.stack",
+                symbol: "sparkles",
                 title: "No effect packs installed",
                 detail: "Bundled and imported .aethereffect packages will appear here."
             )
