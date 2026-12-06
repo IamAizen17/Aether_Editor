@@ -64,6 +64,7 @@ final class RenderQueueService: ObservableObject {
     private var activeJobID: UUID?
     private var foregroundObserver: NSObjectProtocol?
     private var shouldResumeAfterBackgroundExpiration = false
+    private var waitingForForeground = false
 
     init(
         repository: ProjectRepository = ProjectRepository(),
@@ -151,6 +152,8 @@ final class RenderQueueService: ObservableObject {
     }
 
     func resume() {
+        waitingForForeground = false
+        shouldResumeAfterBackgroundExpiration = false
         isPaused = false
         persist()
         startWorkerIfNeeded()
@@ -204,7 +207,7 @@ final class RenderQueueService: ObservableObject {
     }
 
     private func startWorkerIfNeeded() {
-        guard automaticallyStarts, !isPaused, workerTask == nil,
+        guard automaticallyStarts, !isPaused, !waitingForForeground, workerTask == nil,
               jobs.contains(where: { $0.state == .queued }) else { return }
         workerTask = Task { [weak self] in
             guard let self else { return }
@@ -271,8 +274,8 @@ final class RenderQueueService: ObservableObject {
                         jobs[currentIndex].elapsedSeconds = 0
                         jobs[currentIndex].remainingSeconds = nil
                         jobs[currentIndex].errorMessage = "iOS background time expired. This render will resume when Aether becomes active."
-                        isPaused = true
-                        shouldResumeAfterBackgroundExpiration = true
+                        waitingForForeground = true
+                        shouldResumeAfterBackgroundExpiration = !isPaused
                     } else {
                         if let exportError = error as? CompositionExportError,
                            case .exportCancelled = exportError {
@@ -294,6 +297,7 @@ final class RenderQueueService: ObservableObject {
 
     private func resumeAfterBackgroundExpiration() {
         guard shouldResumeAfterBackgroundExpiration else { return }
+        waitingForForeground = false
         shouldResumeAfterBackgroundExpiration = false
         resume()
     }
