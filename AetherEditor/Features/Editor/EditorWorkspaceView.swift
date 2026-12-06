@@ -401,6 +401,8 @@ struct EditorWorkspaceView: View {
                 TextLayerSettingsPanel(
                 text: layer.text ?? layer.name,
                 style: layer.textStyle ?? TimelineTextStyle(),
+                animators: layer.textAnimators ?? [],
+                currentFrame: max(currentFrame - layer.startFrame, 0),
                 onApply: updateSelectedTextSettings
                 )
                 .presentationDetents([.medium, .large])
@@ -3502,7 +3504,7 @@ struct EditorWorkspaceView: View {
         refreshCompositionPreview(idle: false)
     }
 
-    private func updateSelectedTextSettings(_ text: String, _ style: TimelineTextStyle) {
+    private func updateSelectedTextSettings(_ text: String, _ style: TimelineTextStyle, _ animators: [TimelineTextAnimator]) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
@@ -3510,6 +3512,7 @@ struct EditorWorkspaceView: View {
         project.compositions[compositionIndex].layers[layerIndex].text = value
         project.compositions[compositionIndex].layers[layerIndex].name = value.isEmpty ? "Text" : String(value.prefix(32))
         project.compositions[compositionIndex].layers[layerIndex].textStyle = style
+        project.compositions[compositionIndex].layers[layerIndex].textAnimators = animators.isEmpty ? nil : animators
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
