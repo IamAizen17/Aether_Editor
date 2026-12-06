@@ -1,5 +1,11 @@
 import Foundation
 
+struct TimelineSourceFrameSample: Equatable {
+    let lowerFrame: Int
+    let upperFrame: Int
+    let blendFraction: Double
+}
+
 enum TimelineFrameScheduler {
     static func nestedCompositionFrame(parentLocalFrame: Int, parentFrameRate: Int, nestedFrameRate: Int, nestedDurationFrames: Int) -> Int {
         let parentTime = TimelineTimebase.seconds(for: max(parentLocalFrame, 0), frameRate: parentFrameRate)
@@ -35,13 +41,51 @@ enum TimelineFrameScheduler {
     }
 
     static func sourceFrame(for layer: TimelineLayer, at compositionFrame: Int) -> Int? {
+        sourceFrameSample(for: layer, at: compositionFrame)?.lowerFrame
+    }
+
+    static func sourceFrameSample(for layer: TimelineLayer, at compositionFrame: Int) -> TimelineSourceFrameSample? {
         let localFrame = compositionFrame - layer.startFrame
         guard localFrame >= 0 else { return nil }
-        guard !layer.clips.isEmpty else { return localFrame }
-        guard let clip = layer.clips.first(where: {
-            compositionFrame >= $0.startFrame && compositionFrame < $0.endFrame
-        }) else { return nil }
 
-        return clip.sourceFrame(atDestinationOffset: compositionFrame - clip.startFrame)
+        let clip = layer.clips.first(where: {
+            compositionFrame >= $0.startFrame && compositionFrame < $0.endFrame
+        })
+        if !layer.clips.isEmpty && clip == nil { return nil }
+
+        let baseFrame: Int?
+        if let clip {
+            baseFrame = clip.sourceFrame(atDestinationOffset: compositionFrame - clip.startFrame)
+        } else {
+            baseFrame = localFrame
+        }
+        guard let baseFrame else { return nil }
+
+        guard let remap = layer.timeRemapKeyframes, !remap.isEmpty else {
+            return TimelineSourceFrameSample(lowerFrame: baseFrame, upperFrame: baseFrame, blendFraction: 0)
+        }
+
+        let evaluated = TimelineGraphEngine.evaluate(
+            keyframes: remap,
+            property: "timeRemap",
+            at: localFrame,
+            fallback: [Double(baseFrame)]
+        )
+        guard let sourceValue = evaluated.first, sourceValue.isFinite, sourceValue >= 0, sourceValue < Double(Int.max - 1) else {
+            return nil
+        }
+        let maximumSourceFrame = clip?.sourceDurationFrames.map { max($0 - 1, 0) } ?? Int.max - 1
+        let boundedSourceFrame = min(sourceValue, Double(maximumSourceFrame))
+        if layer.timeRemapInterpolation == .frameBlend {
+            let lower = min(max(Int(floor(boundedSourceFrame)), 0), maximumSourceFrame)
+            let upper = min(lower + 1, maximumSourceFrame)
+            return TimelineSourceFrameSample(
+                lowerFrame: lower,
+                upperFrame: upper,
+                blendFraction: upper == lower ? 0 : boundedSourceFrame - Double(lower)
+            )
+        }
+        let nearest = min(max(Int(boundedSourceFrame.rounded()), 0), maximumSourceFrame)
+        return TimelineSourceFrameSample(lowerFrame: nearest, upperFrame: nearest, blendFraction: 0)
     }
 }
