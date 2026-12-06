@@ -1959,6 +1959,62 @@ final class TimelineFrameCompositor {
         scale: CGFloat,
         size: CGSize
     ) -> UIImage {
+        let evaluatedAnimators = animators.map { animator in
+            var selector = animator.rangeSelector
+            selector.start = TimelineGraphEngine.evaluate(
+                keyframes: animator.keyframes ?? [],
+                property: "rangeStart",
+                at: frame,
+                fallback: [selector.start]
+            ).first ?? selector.start
+            selector.end = TimelineGraphEngine.evaluate(
+                keyframes: animator.keyframes ?? [],
+                property: "rangeEnd",
+                at: frame,
+                fallback: [selector.end]
+            ).first ?? selector.end
+            selector.offset = TimelineGraphEngine.evaluate(
+                keyframes: animator.keyframes ?? [],
+                property: "rangeOffset",
+                at: frame,
+                fallback: [selector.offset]
+            ).first ?? selector.offset
+            let opacity = TimelineGraphEngine.evaluate(
+                keyframes: animator.keyframes ?? [],
+                property: "opacity",
+                at: frame,
+                fallback: [animator.opacity]
+            ).first ?? animator.opacity
+            let position = TimelineGraphEngine.evaluate(
+                keyframes: animator.keyframes ?? [],
+                property: "position",
+                at: frame,
+                fallback: [animator.positionX, animator.positionY]
+            )
+            let scaleValues = TimelineGraphEngine.evaluate(
+                keyframes: animator.keyframes ?? [],
+                property: "scale",
+                at: frame,
+                fallback: [animator.scaleX, animator.scaleY]
+            )
+            let tracking = TimelineGraphEngine.evaluate(
+                keyframes: animator.keyframes ?? [],
+                property: "tracking",
+                at: frame,
+                fallback: [animator.tracking]
+            ).first ?? animator.tracking
+            return EvaluatedTextAnimator(
+                id: animator.id,
+                selector: selector,
+                opacity: opacity,
+                positionX: position.first ?? animator.positionX,
+                positionY: position.count > 1 ? position[1] : animator.positionY,
+                scaleX: scaleValues.first ?? animator.scaleX,
+                scaleY: scaleValues.count > 1 ? scaleValues[1] : animator.scaleY,
+                tracking: tracking
+            )
+        }
+
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { output in
             var accumulatedTracking: [UUID: Double] = [:]
@@ -1969,63 +2025,20 @@ final class TimelineFrameCompositor {
                 var scaleX = 1.0
                 var scaleY = 1.0
                 var trackingOffset = 0.0
-                for animator in animators {
-                    var selector = animator.rangeSelector
-                    selector.start = TimelineGraphEngine.evaluate(
-                        keyframes: animator.keyframes ?? [],
-                        property: "rangeStart",
-                        at: frame,
-                        fallback: [selector.start]
-                    ).first ?? selector.start
-                    selector.end = TimelineGraphEngine.evaluate(
-                        keyframes: animator.keyframes ?? [],
-                        property: "rangeEnd",
-                        at: frame,
-                        fallback: [selector.end]
-                    ).first ?? selector.end
-                    selector.offset = TimelineGraphEngine.evaluate(
-                        keyframes: animator.keyframes ?? [],
-                        property: "rangeOffset",
-                        at: frame,
-                        fallback: [selector.offset]
-                    ).first ?? selector.offset
+                for animator in evaluatedAnimators {
                     let amount = textRangeAmount(
-                        selector,
+                        animator.selector,
                         characterIndex: glyph.characterIndex,
                         characterCount: layout.characterCount
                     )
                     trackingOffset += accumulatedTracking[animator.id] ?? 0
                     guard amount > 0 else { continue }
-                    let opacityValue = TimelineGraphEngine.evaluate(
-                        keyframes: animator.keyframes ?? [],
-                        property: "opacity",
-                        at: frame,
-                        fallback: [animator.opacity]
-                    ).first ?? animator.opacity
-                    let position = TimelineGraphEngine.evaluate(
-                        keyframes: animator.keyframes ?? [],
-                        property: "position",
-                        at: frame,
-                        fallback: [animator.positionX, animator.positionY]
-                    )
-                    let scale = TimelineGraphEngine.evaluate(
-                        keyframes: animator.keyframes ?? [],
-                        property: "scale",
-                        at: frame,
-                        fallback: [animator.scaleX, animator.scaleY]
-                    )
-                    let trackingValue = TimelineGraphEngine.evaluate(
-                        keyframes: animator.keyframes ?? [],
-                        property: "tracking",
-                        at: frame,
-                        fallback: [animator.tracking]
-                    ).first ?? animator.tracking
-                    opacity *= 1 + (min(max(opacityValue, 0), 100) / 100 - 1) * amount
-                    offsetX += (position.first ?? animator.positionX) * amount
-                    offsetY += (position.count > 1 ? position[1] : animator.positionY) * amount
-                    scaleX *= max(0, 1 + ((scale.first ?? animator.scaleX) / 100 - 1) * amount)
-                    scaleY *= max(0, 1 + ((scale.count > 1 ? scale[1] : animator.scaleY) / 100 - 1) * amount)
-                    accumulatedTracking[animator.id] = (accumulatedTracking[animator.id] ?? 0) + trackingValue * amount
+                    opacity *= 1 + (min(max(animator.opacity, 0), 100) / 100 - 1) * amount
+                    offsetX += animator.positionX * amount
+                    offsetY += animator.positionY * amount
+                    scaleX *= max(0, 1 + (animator.scaleX / 100 - 1) * amount)
+                    scaleY *= max(0, 1 + (animator.scaleY / 100 - 1) * amount)
+                    accumulatedTracking[animator.id] = (accumulatedTracking[animator.id] ?? 0) + animator.tracking * amount
                 }
 
                 let glyphRect = glyph.rect.offsetBy(
@@ -2050,6 +2063,17 @@ final class TimelineFrameCompositor {
         characterCount: Int
     ) -> Double {
         selector.amount(atCharacterIndex: characterIndex, characterCount: characterCount)
+    }
+
+    private struct EvaluatedTextAnimator {
+        let id: UUID
+        let selector: TimelineTextRangeSelector
+        let opacity: Double
+        let positionX: Double
+        let positionY: Double
+        let scaleX: Double
+        let scaleY: Double
+        let tracking: Double
     }
 
     private struct TextRasterDescriptor: Codable {
