@@ -1579,8 +1579,16 @@ enum TimelineGraphEngine {
                 let delta = nextValues[dimension] - current[dimension]
                 return total + delta * delta
             })
-            let incoming = direction.map { directionLength > 0 ? -$0 / directionLength * previousDistance / 3 : 0 }
-            let outgoing = direction.map { directionLength > 0 ? $0 / directionLength * nextDistance / 3 : 0 }
+            let existingIncomingLength = sqrt((result[index].spatialInTangent ?? []).reduce(0) { $0 + $1 * $1 })
+            let existingOutgoingLength = sqrt((result[index].spatialOutTangent ?? []).reduce(0) { $0 + $1 * $1 })
+            let incomingLength = mode == .continuous && existingIncomingLength > 0
+                ? existingIncomingLength
+                : previousDistance / 3
+            let outgoingLength = mode == .continuous && existingOutgoingLength > 0
+                ? existingOutgoingLength
+                : nextDistance / 3
+            let incoming = direction.map { directionLength > 0 ? -$0 / directionLength * incomingLength : 0 }
+            let outgoing = direction.map { directionLength > 0 ? $0 / directionLength * outgoingLength : 0 }
             result[index].spatialInTangent = previous == nil ? nil : incoming
             result[index].spatialOutTangent = next == nil ? nil : outgoing
         }
