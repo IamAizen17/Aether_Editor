@@ -252,6 +252,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         assign(&easeInInfluence, incomingInfluence.map { min(max($0, 0), 1) })
         assign(&easeOutSpeed, outgoingSpeed)
         assign(&easeOutInfluence, outgoingInfluence.map { min(max($0, 0), 1) })
+        isHold = false
         legacyInterpolation = nil
     }
 
@@ -1197,10 +1198,21 @@ enum TimelineEngine {
             text: sourceLayer.text,
             clips: [right],
             transform: sourceLayer.transform,
-            keyframes: sourceLayer.keyframes,
-            timeRemapKeyframes: sourceLayer.timeRemapKeyframes,
+            keyframes: TimelineGraphEngine.rebasedKeyframes(
+                sourceLayer.keyframes,
+                after: max(frame - sourceLayer.startFrame, 0)
+            ),
+            timeRemapKeyframes: sourceLayer.timeRemapKeyframes.map {
+                TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+            },
             timeRemapInterpolation: sourceLayer.timeRemapInterpolation,
-            textAnimators: sourceLayer.textAnimators,
+            textAnimators: sourceLayer.textAnimators?.map { animator in
+                var updated = animator
+                updated.keyframes = animator.keyframes.map {
+                    TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                }
+                return updated
+            },
             startFrame: right.startFrame,
             durationFrames: right.durationFrames,
             isVisible: sourceLayer.isVisible,
@@ -1409,6 +1421,66 @@ enum TimelineGraphEngine {
         )
     }
 
+    /// Moves a property track's local time origin forward while preserving the value at the new origin.
+    static func rebasedKeyframes(_ keyframes: [TimelineKeyframe], after frame: Int) -> [TimelineKeyframe] {
+        let offset = max(frame, 0)
+        guard offset > 0, !keyframes.isEmpty else { return keyframes }
+        var result: [TimelineKeyframe] = []
+
+        for (property, points) in Dictionary(grouping: keyframes, by: \.property) {
+            let ordered = points.sorted { $0.frame < $1.frame }
+            let future = ordered.filter { $0.frame > offset }.map { point -> TimelineKeyframe in
+                var shifted = point
+                shifted.frame -= offset
+                return shifted
+            }
+            if let exact = ordered.first(where: { $0.frame == offset }) {
+                var boundary = exact
+                boundary.frame = 0
+                result.append(boundary)
+            } else {
+                let previous = ordered.last(where: { $0.frame < offset })
+                let fallback = previous?.values ?? ordered.first?.values ?? []
+                let valueAtOrigin = evaluate(
+                    keyframes: ordered,
+                    property: property,
+                    at: offset,
+                    fallback: fallback
+                )
+                var boundary = TimelineKeyframe(
+                    frame: 0,
+                    property: property,
+                    values: valueAtOrigin,
+                    isHold: previous?.isHold == true || previous?.interpolation == .hold
+                )
+                if !boundary.isHold {
+                    let valueAfterOrigin = evaluate(
+                        keyframes: ordered,
+                        property: property,
+                        at: offset + 1,
+                        fallback: valueAtOrigin
+                    )
+                    for dimension in valueAtOrigin.indices {
+                        let nextValue = valueAfterOrigin.indices.contains(dimension)
+                            ? valueAfterOrigin[dimension]
+                            : valueAtOrigin[dimension]
+                        boundary.setEase(
+                            dimension: dimension,
+                            outgoingSpeed: nextValue - valueAtOrigin[dimension],
+                            outgoingInfluence: 1.0 / 3.0
+                        )
+                    }
+                }
+                result.append(boundary)
+            }
+            result.append(contentsOf: future)
+        }
+
+        return result.sorted {
+            $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame
+        }
+    }
+
     static func addKeyframe(
         _ keyframes: [TimelineKeyframe],
         property: String,
@@ -1506,16 +1578,8 @@ enum TimelineGraphEngine {
         let rebasedLayers = nestedLayers.map { source -> TimelineLayer in
             var layer = source
             layer.startFrame = max(layer.startFrame - start, 0)
-            layer.keyframes = layer.keyframes.map { keyframe in
-                var adjusted = keyframe
-                adjusted.frame = max(keyframe.frame - start, 0)
-                return adjusted
-            }
-            layer.timeRemapKeyframes = layer.timeRemapKeyframes?.map { keyframe in
-                var adjusted = keyframe
-                adjusted.frame = max(keyframe.frame - start, 0)
-                return adjusted
-            }
+            // Property keyframes are layer-local. Only layer and clip placement are rebased
+            // into the new composition's coordinate space.
             layer.clips = layer.clips.map { clip in
                 var adjusted = clip
                 adjusted.startFrame = max(clip.startFrame - start, 0)
