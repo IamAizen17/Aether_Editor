@@ -460,3 +460,48 @@ The decoded corpus does not contain matching effect instances for Curves, Levels
 ### ABI v2 render-plan/cache evidence
 
 The ABI v2 render planner computes the input region and output bounds before GPU dispatch. Temporal frames are resolved and cached by project, composition, revision, layer, resolved frame, output dimensions and render-plan identity. The render-plan identity includes package identity/version, shader digest, source/input/output bounds, current frame, resolved temporal frames and layer references. The compositor effect-stack cache identity incorporates the installed package's render contract and shader digest. Missing temporal frames, missing layer IDs and dependency cycles are explicit render errors; no raw-source fallback is allowed.
+
+## Audio effect research: After Effects and Alight Motion (2026-12-06)
+
+### After Effects effect semantics
+
+Adobe's official After Effects audio-effects reference identifies these Parametric EQ controls:
+- Band Enabled
+- Frequency (center frequency)
+- Bandwidth
+- Boost/Cut
+
+The effect supports up to three bands. The official After Effects page describes these controls but does not publish numeric min/max ranges for them. Do not invent AE-specific numeric bounds in an interchange manifest.
+
+Adobe's Reverb control names are Reverb Time, Diffusion, Decay, Brightness, Dry Out, and Wet Out. Adobe describes the semantics but does not publish numeric ranges on the referenced page.
+
+Adobe's Delay control names are Delay Time, Delay Amount, Feedback, Dry Out, and Wet Out. The After Effects page likewise describes behavior without publishing numeric ranges.
+
+### Alight Motion evidence
+
+The official Alight Motion help center documents extracting audio from a video layer and an Audio Resampling setting. Its public Effects & Feature Guides index lists visual effects, but the retrieved official documentation does not establish an Alight Motion Parametric EQ, Reverb, or Delay effect chain. Do not claim those audio effects are Alight Motion parity.
+
+### Native implementation contract
+
+Aether will use AVAudioUnitEQ, AVAudioUnitReverb, and AVAudioUnitDelay as native DSP implementations. Their parameter limits are Apple Audio Unit implementation limits, not claimed After Effects/Alight Motion ranges:
+- AVAudioUnitEQ filter frequency: 20 Hz through Nyquist (sampleRate / 2).
+- AVAudioUnitEQ filter gain: -96 dB through +24 dB.
+- AVAudioUnitEQ filter bandwidth: 0.05 through 5 octaves.
+- AVAudioUnitDelay delayTime: 0 through 2 seconds.
+- AVAudioUnitDelay wetDryMix: 0 through 100 percent.
+
+Aether's manifest should expose the Adobe semantic names where meaningful, then clamp at the native AU boundary. Preserve source-format parameter values and distinguish native clamping from source-format compatibility. The available Adobe docs do not establish EQ/Reverb/Delay numeric ranges; a source-compatible manifest must not imply they do.
+
+Sources:
+- Adobe After Effects audio effects: https://helpx.adobe.com/after-effects/using/audio-effects.html
+- Adobe current audio effects reference: https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/audio-effects.html
+- Alight Motion official audio extraction: https://support.alightmotion.com/hc/en-us/articles/13398462602257-How-do-I-extract-audio-from-a-video-layer
+- Alight Motion effects guides: https://support.alightmotion.com/hc/en-us/categories/10536777021713-Effects-Feature-Guides
+- Apple AVAudioUnitEQ: https://developer.apple.com/documentation/avfaudio/avaudiouniteq
+- Apple EQ frequency: https://developer.apple.com/documentation/avfaudio/avaudiouniteqfilterparameters/frequency
+- Apple EQ gain: https://developer.apple.com/documentation/avfaudio/avaudiouniteqfilterparameters/gain
+- Apple EQ bandwidth: https://developer.apple.com/documentation/avfaudio/avaudiouniteqfilterparameters/bandwidth
+- Apple delay time: https://developer.apple.com/documentation/avfaudio/avaudiounitdelay/delaytime
+- Apple delay wet/dry: https://developer.apple.com/documentation/avfaudio/avaudiounitdelay/wetdrymix
+
+**Conclusion:** Use the Adobe names and control semantics as the user-facing reference, use Apple AU bounds only as runtime safety limits, and keep Alight Motion parity claims limited to documented audio extraction/resampling until further evidence exists.
