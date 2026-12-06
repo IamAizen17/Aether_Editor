@@ -1940,6 +1940,7 @@ final class TimelineFrameCompositor {
     ) -> UIImage {
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { output in
+            var accumulatedTracking: [UUID: Double] = [:]
             for glyph in layout.items {
                 var opacity = 1.0
                 var offsetX = 0.0
@@ -1953,6 +1954,7 @@ final class TimelineFrameCompositor {
                         characterIndex: glyph.characterIndex,
                         characterCount: layout.characterCount
                     )
+                    trackingOffset += accumulatedTracking[animator.id] ?? 0
                     guard amount > 0 else { continue }
                     let opacityValue = TimelineGraphEngine.evaluate(
                         keyframes: animator.keyframes ?? [],
@@ -1983,16 +1985,7 @@ final class TimelineFrameCompositor {
                     offsetY += (position.count > 1 ? position[1] : animator.positionY) * amount
                     scaleX *= max(0, 1 + ((scale.first ?? animator.scaleX) / 100 - 1) * amount)
                     scaleY *= max(0, 1 + ((scale.count > 1 ? scale[1] : animator.scaleY) / 100 - 1) * amount)
-                    if glyph.characterIndex > 0 {
-                        let precedingAmount = (0..<glyph.characterIndex).reduce(0.0) {
-                            $0 + textRangeAmount(
-                                animator.rangeSelector,
-                                characterIndex: $1,
-                                characterCount: layout.characterCount
-                            )
-                        }
-                        trackingOffset += trackingValue * precedingAmount
-                    }
+                    accumulatedTracking[animator.id] = (accumulatedTracking[animator.id] ?? 0) + trackingValue * amount
                 }
 
                 let glyphRect = glyph.rect.offsetBy(
