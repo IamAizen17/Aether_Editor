@@ -14,6 +14,24 @@ private extension CGPoint {
     }
 }
 
+private struct TextGlyphLayoutItem {
+    let text: String
+    let rect: CGRect
+    let characterIndex: Int
+}
+
+private final class TextGlyphLayoutBox {
+    let items: [TextGlyphLayoutItem]
+    let attributes: [NSAttributedString.Key: Any]
+    let characterCount: Int
+
+    init(items: [TextGlyphLayoutItem], attributes: [NSAttributedString.Key: Any], characterCount: Int) {
+        self.items = items
+        self.attributes = attributes
+        self.characterCount = characterCount
+    }
+}
+
 private final class EffectLayerRenderSession {
     var activeLayers: Set<UUID> = []
     var renderedLayers: [String: CIImage] = [:]
@@ -59,6 +77,11 @@ final class TimelineFrameCompositor {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 128
         cache.totalCostLimit = 64 * 1_024 * 1_024
+        return cache
+    }()
+    private let textGlyphLayoutCache: NSCache<NSString, TextGlyphLayoutBox> = {
+        let cache = NSCache<NSString, TextGlyphLayoutBox>()
+        cache.countLimit = 96
         return cache
     }()
 
@@ -1219,9 +1242,15 @@ final class TimelineFrameCompositor {
             let style = layer.textStyle ?? TimelineTextStyle()
             let width = max(Int((CGFloat(composition.width) * renderScale).rounded(.up)), 1)
             let height = max(Int((CGFloat(composition.height) * renderScale).rounded(.up)), 1)
+            let size = CGSize(width: width, height: height)
+            let animators = (layer.textAnimators ?? []).filter(\.isEnabled)
+            if !animators.isEmpty {
+                let layout = textGlyphLayout(text, style: style, size: size)
+                return renderAnimatedText(layout, animators: animators, frame: localFrame, scale: renderScale, size: size)
+            }
             let key = "text-\(Self.cacheFingerprint(TextRasterDescriptor(text: text, style: style, width: width, height: height)))"
             if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
-            let rendered = renderText(text, style: style, size: CGSize(width: width, height: height))
+            let rendered = renderText(text, style: style, size: size)
             rasterLayerCache.setObject(rendered, forKey: key as NSString, cost: Self.imageCost(rendered))
             return rendered
         case .precomposition:
@@ -1826,6 +1855,175 @@ final class TimelineFrameCompositor {
             let bounds = CGRect(x: 24, y: 24, width: size.width - 48, height: size.height - 48)
             (text as NSString).draw(in: bounds, withAttributes: attributes)
         }
+    }
+
+    private func textGlyphLayout(_ text: String, style: TimelineTextStyle, size: CGSize) -> TextGlyphLayoutBox {
+        let key = Self.cacheFingerprint(TextRasterDescriptor(
+            text: text,
+            style: style,
+            width: Int(size.width),
+            height: Int(size.height)
+        ))
+        if let cached = textGlyphLayoutCache.object(forKey: key as NSString) { return cached }
+
+        let attributes = textAttributes(style)
+        let storage = NSTextStorage(attributedString: NSAttributedString(string: text, attributes: attributes))
+        let layoutManager = NSLayoutManager()
+        let textContainer = NSTextContainer(size: CGSize(width: max(size.width - 48, 1), height: max(size.height - 48, 1)))
+        textContainer.lineFragmentPadding = 0
+        layoutManager.addTextContainer(textContainer)
+        storage.addLayoutManager(layoutManager)
+        layoutManager.ensureLayout(for: textContainer)
+
+        let source = text as NSString
+        var items: [TextGlyphLayoutItem] = []
+        var characterIndex = 0
+        var location = 0
+        while location < source.length {
+            let characterRange = source.rangeOfComposedCharacterSequence(at: location)
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: characterRange, actualCharacterRange: nil)
+            let glyphRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+            let character = source.substring(with: characterRange)
+            if !character.trimmingCharacters(in: .newlines).isEmpty, !glyphRect.isNull, !glyphRect.isEmpty {
+                items.append(TextGlyphLayoutItem(
+                    text: character,
+                    rect: glyphRect.offsetBy(dx: 24, dy: 24),
+                    characterIndex: characterIndex
+                ))
+            }
+            characterIndex += 1
+            location = NSMaxRange(characterRange)
+        }
+        let result = TextGlyphLayoutBox(items: items, attributes: attributes, characterCount: max(characterIndex, 1))
+        textGlyphLayoutCache.setObject(result, forKey: key as NSString)
+        return result
+    }
+
+    private func textAttributes(_ style: TimelineTextStyle) -> [NSAttributedString.Key: Any] {
+        let paragraph = NSMutableParagraphStyle()
+        switch style.alignment {
+        case .left: paragraph.alignment = .left
+        case .center: paragraph.alignment = .center
+        case .right: paragraph.alignment = .right
+        }
+        paragraph.lineSpacing = CGFloat(max(style.lineSpacing, 0))
+        let fontSize = CGFloat(min(max(style.fontSize, 8), 512))
+        let registeredFont = style.fontPostScriptName.flatMap { UIFont(name: $0, size: fontSize) }
+            ?? style.fontFamilyName.flatMap { UIFont(name: $0, size: fontSize) }
+        var font = registeredFont ?? UIFont.systemFont(ofSize: fontSize, weight: style.isBold ? .bold : .regular)
+        if style.isItalic,
+           let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)) {
+            font = UIFont(descriptor: descriptor, size: fontSize)
+        }
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: color(style.colorHex),
+            .paragraphStyle: paragraph,
+            .kern: CGFloat(style.letterSpacing)
+        ]
+        if style.shadowEnabled {
+            let shadow = NSShadow()
+            shadow.shadowColor = UIColor.black.withAlphaComponent(0.75)
+            shadow.shadowBlurRadius = 8
+            shadow.shadowOffset = CGSize(width: 2, height: 3)
+            attributes[.shadow] = shadow
+        }
+        return attributes
+    }
+
+    private func renderAnimatedText(
+        _ layout: TextGlyphLayoutBox,
+        animators: [TimelineTextAnimator],
+        frame: Int,
+        scale: CGFloat,
+        size: CGSize
+    ) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { output in
+            for glyph in layout.items {
+                var opacity = 1.0
+                var offsetX = 0.0
+                var offsetY = 0.0
+                var scaleX = 1.0
+                var scaleY = 1.0
+                var tracking = 0.0
+                for animator in animators {
+                    let amount = textRangeAmount(
+                        animator.rangeSelector,
+                        characterIndex: glyph.characterIndex,
+                        characterCount: layout.characterCount
+                    )
+                    guard amount > 0 else { continue }
+                    let opacityValue = TimelineGraphEngine.evaluate(
+                        keyframes: animator.keyframes ?? [],
+                        property: "opacity",
+                        at: frame,
+                        fallback: [animator.opacity]
+                    ).first ?? animator.opacity
+                    let position = TimelineGraphEngine.evaluate(
+                        keyframes: animator.keyframes ?? [],
+                        property: "position",
+                        at: frame,
+                        fallback: [animator.positionX, animator.positionY]
+                    )
+                    let scale = TimelineGraphEngine.evaluate(
+                        keyframes: animator.keyframes ?? [],
+                        property: "scale",
+                        at: frame,
+                        fallback: [animator.scaleX, animator.scaleY]
+                    )
+                    let trackingValue = TimelineGraphEngine.evaluate(
+                        keyframes: animator.keyframes ?? [],
+                        property: "tracking",
+                        at: frame,
+                        fallback: [animator.tracking]
+                    ).first ?? animator.tracking
+                    opacity *= 1 + (min(max(opacityValue, 0), 100) / 100 - 1) * amount
+                    offsetX += (position.first ?? animator.positionX) * amount
+                    offsetY += (position.count > 1 ? position[1] : animator.positionY) * amount
+                    scaleX *= max(0, 1 + ((scale.first ?? animator.scaleX) / 100 - 1) * amount)
+                    scaleY *= max(0, 1 + ((scale.count > 1 ? scale[1] : animator.scaleY) / 100 - 1) * amount)
+                    tracking += trackingValue * amount
+                }
+
+                let glyphRect = glyph.rect.offsetBy(
+                    dx: CGFloat(Double(glyph.characterIndex) * tracking * Double(scale)),
+                    dy: 0
+                )
+                let center = CGPoint(x: glyphRect.midX, y: glyphRect.midY)
+                output.cgContext.saveGState()
+                output.cgContext.translateBy(x: center.x + CGFloat(offsetX) * scale, y: center.y + CGFloat(offsetY) * scale)
+                output.cgContext.scaleBy(x: CGFloat(scaleX), y: CGFloat(scaleY))
+                output.cgContext.translateBy(x: -center.x, y: -center.y)
+                output.cgContext.setAlpha(CGFloat(min(max(opacity, 0), 1)))
+                (glyph.text as NSString).draw(in: glyphRect, withAttributes: layout.attributes)
+                output.cgContext.restoreGState()
+            }
+        }
+    }
+
+    private func textRangeAmount(
+        _ selector: TimelineTextRangeSelector,
+        characterIndex: Int,
+        characterCount: Int
+    ) -> Double {
+        let position: Double
+        let start: Double
+        let end: Double
+        switch selector.units {
+        case .percentage:
+            position = (Double(characterIndex) + 0.5) / Double(max(characterCount, 1)) * 100
+            start = selector.start + selector.offset
+            end = selector.end + selector.offset
+        case .characters:
+            position = Double(characterIndex)
+            start = selector.start + selector.offset
+            end = selector.end + selector.offset
+        }
+        if start <= end {
+            return position >= start && position < end ? 1 : 0
+        }
+        return position >= start || position < end ? 1 : 0
     }
 
     private struct TextRasterDescriptor: Codable {
