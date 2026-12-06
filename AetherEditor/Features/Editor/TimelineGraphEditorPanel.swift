@@ -33,11 +33,20 @@ struct TimelineGraphEditorPanel: View {
         NavigationStack {
             VStack(spacing: 12) {
                 if propertyNames.isEmpty {
-                    ContentUnavailableView(
-                        "No Animation Curves",
-                        systemImage: "point.topleft.down.curvedto.point.bottomright.up",
-                        description: Text("Add property keyframes in the timeline or transform controls to edit their curves here.")
-                    )
+                    VStack(spacing: 10) {
+                        Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
+                            .font(.system(size: 30, weight: .light))
+                            .foregroundStyle(AetherTheme.accent)
+                        Text("No Animation Curves")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                        Text("Add property keyframes in the timeline or transform controls to edit their curves here.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(AetherTheme.secondaryText)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 28)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     controls
                     graph
