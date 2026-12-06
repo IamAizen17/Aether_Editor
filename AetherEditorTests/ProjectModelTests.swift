@@ -3279,5 +3279,35 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertNil(updated.last?.isRoving)
     }
 
+
+    func testSpatialBezierModesGenerateEditableTangentsAndCurve() throws {
+        let keys = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),
+            TimelineKeyframe(frame: 30, property: "position", values: [100, 0]),
+            TimelineKeyframe(frame: 90, property: "position", values: [100, 100])
+        ]
+        let curved = TimelineGraphEngine.applySpatialBezierMode(.auto, to: keys)
+        let middle = try XCTUnwrap(curved.first(where: { $0.frame == 30 }))
+        XCTAssertEqual(middle.spatialBezierMode, .auto)
+        XCTAssertNotNil(middle.spatialInTangent)
+        XCTAssertNotNil(middle.spatialOutTangent)
+
+        let midpoint = TimelineGraphEngine.evaluate(
+            keyframes: curved,
+            property: "position",
+            at: 15,
+            fallback: [0, 0]
+        )
+        XCTAssertEqual(midpoint.count, 2)
+        XCTAssertGreaterThan(midpoint[1], 0)
+
+        let decoded = try JSONDecoder().decode(
+            TimelineKeyframe.self,
+            from: JSONEncoder().encode(middle)
+        )
+        XCTAssertEqual(decoded.spatialInTangent, middle.spatialInTangent)
+        XCTAssertEqual(decoded.spatialOutTangent, middle.spatialOutTangent)
+    }
+
 }
 
