@@ -1515,32 +1515,35 @@ enum TimelineGraphEngine {
 
         for position in indices.indices {
             let index = indices[position]
-            var incoming = Array(repeating: 0.0, count: result[index].values.count)
-            var outgoing = Array(repeating: 0.0, count: result[index].values.count)
             let previous = position > 0 ? result[indices[position - 1]] : nil
             let next = position + 1 < indices.count ? result[indices[position + 1]] : nil
-
-            for dimension in result[index].values.indices {
-                let current = result[index].values[dimension]
-                let previousValue = previous?.values.indices.contains(dimension) == true
-                    ? previous?.values[dimension] ?? current
-                    : current
-                let nextValue = next?.values.indices.contains(dimension) == true
-                    ? next?.values[dimension] ?? current
-                    : current
-                let direction = nextValue - previousValue
-                let magnitude = abs(direction)
-                let normalizedDirection = magnitude > 0 ? direction / magnitude : 0
-                let previousDistance = abs(current - previousValue)
-                let nextDistance = abs(nextValue - current)
-                incoming[dimension] = previous == nil ? 0 : -normalizedDirection * previousDistance / 3
-                outgoing[dimension] = next == nil ? 0 : normalizedDirection * nextDistance / 3
-            }
-
             result[index].spatialBezierMode = mode
-            if mode == .independent {
-                continue
+            if mode == .independent { continue }
+
+            let dimensions = result[index].values.count
+            let current = result[index].values
+            let previousValues = (0..<dimensions).map { dimension in
+                previous?.values.indices.contains(dimension) == true
+                    ? previous?.values[dimension] ?? current[dimension]
+                    : current[dimension]
             }
+            let nextValues = (0..<dimensions).map { dimension in
+                next?.values.indices.contains(dimension) == true
+                    ? next?.values[dimension] ?? current[dimension]
+                    : current[dimension]
+            }
+            let direction = (0..<dimensions).map { nextValues[$0] - previousValues[$0] }
+            let directionLength = sqrt(direction.reduce(0) { $0 + $1 * $1 })
+            let previousDistance = sqrt((0..<dimensions).reduce(0.0) { total, dimension in
+                let delta = current[dimension] - previousValues[dimension]
+                return total + delta * delta
+            })
+            let nextDistance = sqrt((0..<dimensions).reduce(0.0) { total, dimension in
+                let delta = nextValues[dimension] - current[dimension]
+                return total + delta * delta
+            })
+            let incoming = direction.map { directionLength > 0 ? -$0 / directionLength * previousDistance / 3 : 0 }
+            let outgoing = direction.map { directionLength > 0 ? $0 / directionLength * nextDistance / 3 : 0 }
             result[index].spatialInTangent = previous == nil ? nil : incoming
             result[index].spatialOutTangent = next == nil ? nil : outgoing
         }
