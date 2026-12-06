@@ -142,6 +142,8 @@ enum TimelineTimebase {
     }
 }
 
+/// Legacy easing names are retained only for decoding and source compatibility.
+/// New animation data is represented by per-dimension temporal handles.
 enum TimelineInterpolation: String, Codable, CaseIterable {
     case hold
     case linear
@@ -155,20 +157,110 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
     var frame: Int
     var property: String
     var values: [Double]
-    var interpolation: TimelineInterpolation
+    var easeInSpeed: [Double]
+    var easeInInfluence: [Double]
+    var easeOutSpeed: [Double]
+    var easeOutInfluence: [Double]
+    var isHold: Bool
+    var legacyInterpolation: TimelineInterpolation?
+
+    /// Compatibility adapter for older call sites and v1 project data.
+    /// The renderer evaluates the handle arrays, never this enum.
+    var interpolation: TimelineInterpolation {
+        get { legacyInterpolation ?? (isHold ? .hold : .linear) }
+        set {
+            legacyInterpolation = newValue
+            isHold = newValue == .hold
+        }
+    }
 
     init(
         id: UUID = UUID(),
         frame: Int,
         property: String,
         values: [Double],
-        interpolation: TimelineInterpolation = .linear
+        interpolation: TimelineInterpolation = .linear,
+        easeInSpeed: [Double] = [],
+        easeInInfluence: [Double] = [],
+        easeOutSpeed: [Double] = [],
+        easeOutInfluence: [Double] = [],
+        isHold: Bool = false
     ) {
         self.id = id
         self.frame = max(frame, 0)
         self.property = property
         self.values = values.map { $0.isFinite ? $0 : 0 }
-        self.interpolation = interpolation
+        self.easeInSpeed = Self.finiteValues(easeInSpeed)
+        self.easeInInfluence = Self.normalizedInfluences(easeInInfluence)
+        self.easeOutSpeed = Self.finiteValues(easeOutSpeed)
+        self.easeOutInfluence = Self.normalizedInfluences(easeOutInfluence)
+        self.isHold = isHold || interpolation == .hold
+        self.legacyInterpolation = interpolation
+        if !easeInSpeed.isEmpty || !easeInInfluence.isEmpty || !easeOutSpeed.isEmpty || !easeOutInfluence.isEmpty {
+            self.legacyInterpolation = nil
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, frame, property, values, interpolation
+        case easeInSpeed, easeInInfluence, easeOutSpeed, easeOutInfluence, isHold
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        frame = max(try container.decodeIfPresent(Int.self, forKey: .frame) ?? 0, 0)
+        property = try container.decodeIfPresent(String.self, forKey: .property) ?? ""
+        values = Self.finiteValues(try container.decodeIfPresent([Double].self, forKey: .values) ?? [])
+        easeInSpeed = Self.finiteValues(try container.decodeIfPresent([Double].self, forKey: .easeInSpeed) ?? [])
+        easeInInfluence = Self.normalizedInfluences(try container.decodeIfPresent([Double].self, forKey: .easeInInfluence) ?? [])
+        easeOutSpeed = Self.finiteValues(try container.decodeIfPresent([Double].self, forKey: .easeOutSpeed) ?? [])
+        easeOutInfluence = Self.normalizedInfluences(try container.decodeIfPresent([Double].self, forKey: .easeOutInfluence) ?? [])
+        isHold = try container.decodeIfPresent(Bool.self, forKey: .isHold) ?? false
+        legacyInterpolation = try container.decodeIfPresent(TimelineInterpolation.self, forKey: .interpolation)
+        if legacyInterpolation == .hold { isHold = true }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(frame, forKey: .frame)
+        try container.encode(property, forKey: .property)
+        try container.encode(values, forKey: .values)
+        try container.encodeIfPresent(legacyInterpolation ?? (isHold ? .hold : nil), forKey: .interpolation)
+        try container.encodeIfPresent(easeInSpeed.isEmpty ? nil : easeInSpeed, forKey: .easeInSpeed)
+        try container.encodeIfPresent(easeInInfluence.isEmpty ? nil : easeInInfluence, forKey: .easeInInfluence)
+        try container.encodeIfPresent(easeOutSpeed.isEmpty ? nil : easeOutSpeed, forKey: .easeOutSpeed)
+        try container.encodeIfPresent(easeOutInfluence.isEmpty ? nil : easeOutInfluence, forKey: .easeOutInfluence)
+        try container.encodeIfPresent(isHold ? true : nil, forKey: .isHold)
+    }
+
+    mutating func setEase(
+        dimension: Int,
+        incomingSpeed: Double? = nil,
+        incomingInfluence: Double? = nil,
+        outgoingSpeed: Double? = nil,
+        outgoingInfluence: Double? = nil
+    ) {
+        guard dimension >= 0 else { return }
+        func assign(_ array: inout [Double], _ value: Double?) {
+            guard let value, value.isFinite else { return }
+            if array.count <= dimension { array.append(contentsOf: repeatElement(0, count: dimension + 1 - array.count)) }
+            array[dimension] = value
+        }
+        assign(&easeInSpeed, incomingSpeed)
+        assign(&easeInInfluence, incomingInfluence.map { min(max($0, 0), 1) })
+        assign(&easeOutSpeed, outgoingSpeed)
+        assign(&easeOutInfluence, outgoingInfluence.map { min(max($0, 0), 1) })
+        legacyInterpolation = nil
+    }
+
+    private static func finiteValues(_ values: [Double]) -> [Double] {
+        values.map { $0.isFinite ? $0 : 0 }
+    }
+
+    private static func normalizedInfluences(_ values: [Double]) -> [Double] {
+        values.map { $0.isFinite ? min(max($0, 0), 1) : 1.0 / 3.0 }
     }
 }
 
@@ -1064,6 +1156,13 @@ enum TimelineEngine {
 }
 
 enum TimelineGraphEngine {
+    struct BezierSegment: Equatable {
+        let start: (time: Double, value: Double)
+        let control1: (time: Double, value: Double)
+        let control2: (time: Double, value: Double)
+        let end: (time: Double, value: Double)
+    }
+
     static func evaluate(
         keyframes: [TimelineKeyframe],
         property: String,
@@ -1080,27 +1179,108 @@ enum TimelineGraphEngine {
             let start = points[index]
             let end = points[index + 1]
             guard frame >= start.frame, frame <= end.frame else { continue }
-            guard start.interpolation != .hold else { return start.values }
-            let span = max(end.frame - start.frame, 1)
-            var progress = Double(frame - start.frame) / Double(span)
-            switch start.interpolation {
-            case .hold: progress = 0
-            case .linear: break
-            case .easeIn: progress *= progress
-            case .easeOut: progress = 1 - pow(1 - progress, 2)
-            case .easeInOut:
-                progress = progress < 0.5 ? 2 * progress * progress : 1 - pow(-2 * progress + 2, 2) / 2
-            }
+            if start.isHold || start.interpolation == .hold { return start.values }
+            let span = Double(max(end.frame - start.frame, 1))
+            let localTime = Double(frame - start.frame)
             let count = min(start.values.count, end.values.count)
-            var values: [Double] = []
-            for component in 0..<count {
-                let from = start.values[component]
-                let to = end.values[component]
-                values.append(from + (to - from) * progress)
+            guard count > 0 else { return fallback }
+            return (0..<count).map { component in
+                let segment = bezierSegment(from: start, to: end, dimension: component)
+                let parameter = solveBezierTime(localTime, segment: segment)
+                return cubic(
+                    segment.start.value,
+                    segment.control1.value,
+                    segment.control2.value,
+                    segment.end.value,
+                    parameter
+                )
             }
-            return values.isEmpty ? fallback : values
         }
         return fallback
+    }
+
+    static func bezierSegment(
+        from start: TimelineKeyframe,
+        to end: TimelineKeyframe,
+        dimension: Int
+    ) -> BezierSegment {
+        let span = Double(max(end.frame - start.frame, 1))
+        let from = start.values.indices.contains(dimension) ? start.values[dimension] : 0
+        let to = end.values.indices.contains(dimension) ? end.values[dimension] : from
+        let slope = (to - from) / span
+        let legacy = start.legacyInterpolation
+        let outgoingSpeed = value(start.easeOutSpeed, dimension) ?? legacyOutgoingSpeed(legacy, slope: slope)
+        let incomingSpeed = value(end.easeInSpeed, dimension) ?? legacyIncomingSpeed(legacy, slope: slope)
+        let outgoingInfluence = min(max(value(start.easeOutInfluence, dimension) ?? (1.0 / 3.0), 0), 1)
+        let incomingInfluence = min(max(value(end.easeInInfluence, dimension) ?? (1.0 / 3.0), 0), 1)
+        let totalInfluence = outgoingInfluence + incomingInfluence
+        let scale = totalInfluence > 1 ? 1 / totalInfluence : 1
+        let outDT = span * outgoingInfluence * scale
+        let inDT = span * incomingInfluence * scale
+        return BezierSegment(
+            start: (Double(start.frame), from),
+            control1: (Double(start.frame) + outDT, from + outgoingSpeed * outDT),
+            control2: (Double(end.frame) - inDT, to - incomingSpeed * inDT),
+            end: (Double(end.frame), to)
+        )
+    }
+
+    static func addKeyframe(
+        _ keyframes: [TimelineKeyframe],
+        property: String,
+        frame: Int,
+        values: [Double],
+        interpolation: TimelineInterpolation = .linear
+    ) -> [TimelineKeyframe] {
+        var result = keyframes.filter { !($0.property == property && $0.frame == frame) }
+        result.append(TimelineKeyframe(frame: frame, property: property, values: values, interpolation: interpolation))
+        return result.sorted { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
+    }
+
+    private static func value(_ values: [Double], _ dimension: Int) -> Double? {
+        values.indices.contains(dimension) ? values[dimension] : nil
+    }
+
+    private static func legacyOutgoingSpeed(_ mode: TimelineInterpolation?, slope: Double) -> Double {
+        switch mode {
+        case .easeIn, .hold: return 0
+        case .easeOut, .easeInOut: return mode == .easeOut ? 2 * slope : 0
+        case .linear, .none: return slope
+        }
+    }
+
+    private static func legacyIncomingSpeed(_ mode: TimelineInterpolation?, slope: Double) -> Double {
+        switch mode {
+        case .easeIn: return 2 * slope
+        case .easeOut, .easeInOut, .hold: return 0
+        case .linear, .none: return slope
+        }
+    }
+
+    private static func solveBezierTime(_ time: Double, segment: BezierSegment) -> Double {
+        let target = min(max(time, segment.start.time), segment.end.time)
+        var lower = 0.0
+        var upper = 1.0
+        for _ in 0..<24 {
+            let middle = (lower + upper) * 0.5
+            let candidate = cubic(
+                segment.start.time,
+                segment.control1.time,
+                segment.control2.time,
+                segment.end.time,
+                middle
+            )
+            if candidate < target { lower = middle } else { upper = middle }
+        }
+        return (lower + upper) * 0.5
+    }
+
+    private static func cubic(_ p0: Double, _ p1: Double, _ p2: Double, _ p3: Double, _ t: Double) -> Double {
+        let inverse = 1 - t
+        return inverse * inverse * inverse * p0
+            + 3 * inverse * inverse * t * p1
+            + 3 * inverse * t * t * p2
+            + t * t * t * p3
     }
 
     static func addKeyframe(
