@@ -12,6 +12,31 @@ private extension CGPoint {
             y: start.y + (end.y - start.y) * fraction
         )
     }
+
+    static func quadratic(from start: CGPoint, control: CGPoint, to end: CGPoint, t: CGFloat) -> CGPoint {
+        let inverse = 1 - t
+        let inverseSquared = inverse * inverse
+        let tSquared = t * t
+        let controlWeight = 2 * inverse * t
+        return CGPoint(
+            x: inverseSquared * start.x + controlWeight * control.x + tSquared * end.x,
+            y: inverseSquared * start.y + controlWeight * control.y + tSquared * end.y
+        )
+    }
+
+    static func cubic(from start: CGPoint, control1: CGPoint, control2: CGPoint, to end: CGPoint, t: CGFloat) -> CGPoint {
+        let inverse = 1 - t
+        let inverseSquared = inverse * inverse
+        let tSquared = t * t
+        let startWeight = inverseSquared * inverse
+        let firstControlWeight = 3 * inverseSquared * t
+        let secondControlWeight = 3 * inverse * tSquared
+        let endWeight = tSquared * t
+        return CGPoint(
+            x: startWeight * start.x + firstControlWeight * control1.x + secondControlWeight * control2.x + endWeight * end.x,
+            y: startWeight * start.y + firstControlWeight * control1.y + secondControlWeight * control2.y + endWeight * end.y
+        )
+    }
 }
 
 private struct TextGlyphLayoutItem {
@@ -1789,10 +1814,7 @@ final class TimelineFrameCompositor {
                 for step in 1...16 {
                     let t = CGFloat(step) / 16
                     let inverse = 1 - t
-                    append(CGPoint(
-                        x: inverse * inverse * origin.x + 2 * inverse * t * control.x + t * t * end.x,
-                        y: inverse * inverse * origin.y + 2 * inverse * t * control.y + t * t * end.y
-                    ))
+                    append(CGPoint.quadratic(from: origin, control: control, to: end, t: t))
                 }
                 current = end
             case .addCurveToPoint:
@@ -1803,10 +1825,7 @@ final class TimelineFrameCompositor {
                 for step in 1...24 {
                     let t = CGFloat(step) / 24
                     let inverse = 1 - t
-                    append(CGPoint(
-                        x: inverse * inverse * inverse * origin.x + 3 * inverse * inverse * t * control1.x + 3 * inverse * t * t * control2.x + t * t * t * end.x,
-                        y: inverse * inverse * inverse * origin.y + 3 * inverse * inverse * t * control1.y + 3 * inverse * t * t * control2.y + t * t * t * end.y
-                    ))
+                    append(CGPoint.cubic(from: origin, control1: control1, control2: control2, to: end, t: t))
                 }
                 current = end
             case .closeSubpath:
