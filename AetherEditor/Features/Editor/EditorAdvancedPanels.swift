@@ -5,18 +5,23 @@ import UniformTypeIdentifiers
 struct AudioLayerSettingsPanel: View {
     let settings: TimelineAudioSettings
     let frameRate: Int
+    let currentFrame: Int
     let onChange: (TimelineAudioSettings) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var volume: Double
+    @State private var volumeKeyframes: [TimelineKeyframe]
+    @State private var showingGainGraph = false
     @State private var isMuted: Bool
     @State private var fadeInFrames: Double
     @State private var fadeOutFrames: Double
 
-    init(settings: TimelineAudioSettings, frameRate: Int, onChange: @escaping (TimelineAudioSettings) -> Void) {
+    init(settings: TimelineAudioSettings, frameRate: Int, currentFrame: Int = 0, onChange: @escaping (TimelineAudioSettings) -> Void) {
         self.settings = settings
         self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
+        self.currentFrame = max(currentFrame, 0)
         self.onChange = onChange
         _volume = State(initialValue: settings.volume)
+        _volumeKeyframes = State(initialValue: settings.volumeKeyframes ?? [])
         _isMuted = State(initialValue: settings.isMuted)
         _fadeInFrames = State(initialValue: Double(settings.fadeInFrames))
         _fadeOutFrames = State(initialValue: Double(settings.fadeOutFrames))
@@ -47,6 +52,40 @@ struct AudioLayerSettingsPanel: View {
                     ) { value in
                         volume = value
                         commit()
+                    }
+
+                    HStack(spacing: 10) {
+                        Button {
+                            if volumeKeyframes.isEmpty, currentFrame > 0 {
+                                volumeKeyframes = TimelineGraphEngine.addKeyframe(
+                                    volumeKeyframes,
+                                    property: "audioVolume",
+                                    frame: 0,
+                                    values: [volume]
+                                )
+                            }
+                            volumeKeyframes = TimelineGraphEngine.addKeyframe(
+                                volumeKeyframes,
+                                property: "audioVolume",
+                                frame: currentFrame,
+                                values: [volume]
+                            )
+                            commit()
+                            showingGainGraph = true
+                        } label: {
+                            Label("Add Gain Keyframe", systemImage: "plus.diamond")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(AetherTheme.accent)
+
+                        if !volumeKeyframes.isEmpty {
+                            Button("Graph Editor") { showingGainGraph = true }
+                                .buttonStyle(.bordered)
+                        }
+                        Spacer(minLength: 0)
+                        Text("\(volumeKeyframes.count) keys")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(AetherTheme.secondaryText)
                     }
 
                     Toggle(isOn: $isMuted) {
@@ -89,6 +128,14 @@ struct AudioLayerSettingsPanel: View {
             }
         }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showingGainGraph) {
+            TimelineGraphEditorPanel(keyframes: volumeKeyframes) { updated in
+                volumeKeyframes = updated
+                commit()
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
     }
 
     private func commit() {
@@ -96,7 +143,8 @@ struct AudioLayerSettingsPanel: View {
             volume: volume,
             isMuted: isMuted,
             fadeInFrames: Int(fadeInFrames.rounded()),
-            fadeOutFrames: Int(fadeOutFrames.rounded())
+            fadeOutFrames: Int(fadeOutFrames.rounded()),
+            volumeKeyframes: volumeKeyframes
         ))
     }
 }
