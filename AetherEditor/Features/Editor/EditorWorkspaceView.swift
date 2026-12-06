@@ -452,7 +452,7 @@ struct EditorWorkspaceView: View {
                     currentFrame: max(currentFrame - layer.startFrame, 0),
                     onSeekFrame: { frame in
                         let frameRate = activeComposition?.frameRate ?? project.frameRate
-                        seekTimeline(to: TimelineTimebase.seconds(for: frame, frameRate: frameRate))
+                        seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + frame, frameRate: frameRate))
                     },
                     onApply: updateSelectedKeyframes
                 )
