@@ -71,11 +71,16 @@ final class TimelineAudioMixer {
             let sourceURL = try repository.mediaURL(for: media, projectID: project.id)
             let activeEffects = segment.effects.filter(\.isEnabled)
             if !activeEffects.isEmpty {
-                let processedURL = try await TimelineAudioEffectRenderer.renderSegment(
-                    sourceURL: sourceURL,
-                    segment: segment,
-                    frameRate: composition.frameRate
-                )
+                let processedURL: URL
+                do {
+                    processedURL = try await TimelineAudioEffectRenderer.renderSegment(
+                        sourceURL: sourceURL,
+                        segment: segment,
+                        frameRate: composition.frameRate
+                    )
+                } catch AudioExtractionError.sourceHasNoAudio {
+                    continue
+                }
                 let processedAsset = AVURLAsset(url: processedURL)
                 let processedTracks = try await processedAsset.loadTracks(withMediaType: .audio)
                 for processedTrack in processedTracks {
