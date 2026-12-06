@@ -6,6 +6,8 @@ struct TimelineTimeRemapPanel: View {
     private let currentOutputFrame: Int
     private let currentSourceFrame: Int
     private let sourceDurationFrames: Int
+    private let defaultStartSourceFrame: Int
+    private let defaultEndSourceFrame: Int
     private let onApply: ([TimelineKeyframe]?, TimelineTimeRemapInterpolation) -> Void
 
     @State private var isEnabled: Bool
@@ -18,6 +20,8 @@ struct TimelineTimeRemapPanel: View {
         currentOutputFrame: Int,
         currentSourceFrame: Int,
         sourceDurationFrames: Int,
+        defaultStartSourceFrame: Int? = nil,
+        defaultEndSourceFrame: Int? = nil,
         keyframes: [TimelineKeyframe]?,
         interpolation: TimelineTimeRemapInterpolation?,
         onApply: @escaping ([TimelineKeyframe]?, TimelineTimeRemapInterpolation) -> Void
@@ -26,6 +30,8 @@ struct TimelineTimeRemapPanel: View {
         self.currentOutputFrame = max(currentOutputFrame, 0)
         self.currentSourceFrame = max(currentSourceFrame, 0)
         self.sourceDurationFrames = max(sourceDurationFrames, 1)
+        self.defaultStartSourceFrame = min(max(defaultStartSourceFrame ?? currentSourceFrame, 0), max(sourceDurationFrames - 1, 0))
+        self.defaultEndSourceFrame = min(max(defaultEndSourceFrame ?? (sourceDurationFrames - 1), self.defaultStartSourceFrame), max(sourceDurationFrames - 1, 0))
         self.onApply = onApply
         _isEnabled = State(initialValue: keyframes?.isEmpty == false)
         _keyframes = State(initialValue: keyframes ?? [])
@@ -100,10 +106,9 @@ struct TimelineTimeRemapPanel: View {
         .onChange(of: isEnabled) { enabled in
             guard enabled, keyframes.isEmpty else { return }
             let lastOutput = max(durationFrames - 1, 1)
-            let lastSource = max(sourceDurationFrames - 1, currentSourceFrame)
             keyframes = [
-                TimelineKeyframe(frame: 0, property: "timeRemap", values: [Double(min(currentSourceFrame, lastSource))]),
-                TimelineKeyframe(frame: lastOutput, property: "timeRemap", values: [Double(lastSource)])
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [Double(defaultStartSourceFrame)]),
+                TimelineKeyframe(frame: lastOutput, property: "timeRemap", values: [Double(defaultEndSourceFrame)])
             ]
         }
     }
