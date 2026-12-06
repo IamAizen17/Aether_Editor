@@ -758,7 +758,7 @@ final class TimelineEngineTests: XCTestCase {
         let sample = TimelineFrameScheduler.sourceFrameSample(for: blended, at: 5)
         XCTAssertEqual(sample?.lowerFrame, 15)
         XCTAssertEqual(sample?.upperFrame, 16)
-        XCTAssertEqual(sample?.blendFraction ?? -1, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(sample?.blendFraction ?? -1, 0.5, accuracy: 0.000001)
 
         var nearest = blended
         nearest.timeRemapInterpolation = .nearest
