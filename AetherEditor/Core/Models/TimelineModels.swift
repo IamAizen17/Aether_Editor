@@ -218,6 +218,11 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         set {
             legacyInterpolation = newValue
             isHold = newValue == .hold
+            easingPreset = nil
+            easeInSpeed = []
+            easeInInfluence = []
+            easeOutSpeed = []
+            easeOutInfluence = []
         }
     }
 
