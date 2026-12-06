@@ -1419,6 +1419,13 @@ enum TimelineEngine {
         let transform = layer.transform
         updated.keyframes = TimelineGraphEngine.addKeyframe(
             updated.keyframes,
+            property: "anchor",
+            frame: frame,
+            values: [transform.anchorX, transform.anchorY],
+            interpolation: interpolation
+        )
+        updated.keyframes = TimelineGraphEngine.addKeyframe(
+            updated.keyframes,
             property: "position",
             frame: frame,
             values: [transform.positionX, transform.positionY],
