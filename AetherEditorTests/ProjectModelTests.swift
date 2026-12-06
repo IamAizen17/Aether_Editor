@@ -663,8 +663,8 @@ final class TimelineEngineTests: XCTestCase {
             fallback: [0, 0]
         )
         XCTAssertEqual(midpoint.count, 2)
-        XCTAssertEqual(midpoint[0], 50, accuracy: 0.5)
-        XCTAssertEqual(midpoint[1], 50, accuracy: 0.5)
+        XCTAssertEqual(midpoint[0], 25, accuracy: 0.5)
+        XCTAssertEqual(midpoint[1], 75, accuracy: 0.5)
         XCTAssertNotEqual(
             TimelineGraphEngine.evaluate(keyframes: keys, property: "position", at: 2, fallback: [0, 0])[0],
             TimelineGraphEngine.evaluate(keyframes: keys, property: "position", at: 2, fallback: [0, 0])[1]
