@@ -146,7 +146,7 @@ struct TimelineGraphEditorPanel: View {
                         .position(position)
                         .contentShape(Rectangle().inset(by: -14))
                         .gesture(
-                            DragGesture(minimumDistance: 0)
+                            DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineGraph"))
                                 .onChanged { gesture in
                                     updateKeyframe(id: keyframe.id, location: gesture.location, rect: rect, frames: frames, values: range)
                                 }
@@ -164,6 +164,7 @@ struct TimelineGraphEditorPanel: View {
                     .foregroundStyle(AetherTheme.secondaryText)
                     .position(x: rect.midX, y: geometry.size.height - 7)
             }
+            .coordinateSpace(name: "timelineGraph")
         }
         .frame(height: 300)
         .padding(.horizontal, 10)
@@ -203,7 +204,7 @@ struct TimelineGraphEditorPanel: View {
             .position(point)
             .contentShape(Rectangle().inset(by: -12))
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineGraph"))
                     .onChanged { onDrag($0.location) }
             )
     }
