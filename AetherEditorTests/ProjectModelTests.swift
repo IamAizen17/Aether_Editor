@@ -3242,5 +3242,42 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertLessThanOrEqual(zip(frames, frames.dropFirst()).map { $1 - $0 }.max() ?? 0, 6)
     }
 
+
+    func testAdvancedEasingPresetsEvaluateAndPersist() throws {
+        let start = TimelineKeyframe(
+            frame: 0,
+            property: "opacity",
+            values: [0],
+            easingPreset: .elastic
+        )
+        let end = TimelineKeyframe(frame: 20, property: "opacity", values: [100])
+        let value = TimelineGraphEngine.evaluate(
+            keyframes: [start, end],
+            property: "opacity",
+            at: 10,
+            fallback: [0]
+        ).first
+        XCTAssertNotNil(value)
+        XCTAssertGreaterThan(value ?? 0, 0)
+
+        let decoded = try JSONDecoder().decode(
+            TimelineKeyframe.self,
+            from: JSONEncoder().encode(start)
+        )
+        XCTAssertEqual(decoded.easingPreset, .elastic)
+    }
+
+    func testRovingPositionKeyframesRedistributeBySpatialDistance() {
+        let keys = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),
+            TimelineKeyframe(frame: 40, property: "position", values: [10, 0], isRoving: true),
+            TimelineKeyframe(frame: 100, property: "position", values: [10, 40])
+        ]
+        let updated = TimelineGraphEngine.reflowRovingKeyframes(keys, property: "position")
+        XCTAssertEqual(updated.map(\.frame), [0, 20, 100])
+        XCTAssertNil(updated.first?.isRoving)
+        XCTAssertNil(updated.last?.isRoving)
+    }
+
 }
 
