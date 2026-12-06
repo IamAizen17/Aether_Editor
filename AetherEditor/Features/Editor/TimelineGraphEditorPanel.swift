@@ -15,20 +15,24 @@ struct TimelineGraphEditorPanel: View {
 
     private let onApply: ([TimelineKeyframe]) -> Void
     private let onSeekFrame: ((Int) -> Void)?
+    private let currentFrame: Int
     @State private var keyframes: [TimelineKeyframe]
     @State private var selectedProperty: String
     @State private var selectedDimension = 0
     @State private var graphMode: TimelineGraphMode = .value
     @State private var selectedKeyframeID: UUID?
     @State private var copiedCurve: TimelineKeyframe?
+    @State private var copiedKeyframe: TimelineKeyframe?
 
     init(
         keyframes: [TimelineKeyframe],
+        currentFrame: Int = 0,
         onSeekFrame: ((Int) -> Void)? = nil,
         onApply: @escaping ([TimelineKeyframe]) -> Void
     ) {
         self.onApply = onApply
         self.onSeekFrame = onSeekFrame
+        self.currentFrame = max(currentFrame, 0)
         _keyframes = State(initialValue: keyframes.sorted { $0.frame < $1.frame })
         _selectedProperty = State(initialValue: keyframes.first?.property ?? "")
         _selectedKeyframeID = State(initialValue: keyframes.first?.id)
@@ -151,6 +155,17 @@ struct TimelineGraphEditorPanel: View {
                 Image(systemName: "chevron.right")
             }
             .disabled(propertyKeyframes.isEmpty)
+            Button { addKeyframeAtPlayhead() } label: {
+                Image(systemName: "plus")
+            }
+            Button { copiedKeyframe = selectedKeyframe } label: {
+                Image(systemName: "doc.on.clipboard")
+            }
+            .disabled(selectedKeyframe == nil)
+            Button { pasteKeyframeAtPlayhead() } label: {
+                Image(systemName: "clipboard.badge.plus")
+            }
+            .disabled(copiedKeyframe == nil)
             Menu {
                 ForEach(TimelineEasingPreset.allCases) { preset in
                     Button(preset.title) { applyPreset(preset) }
@@ -217,6 +232,48 @@ struct TimelineGraphEditorPanel: View {
         let next = points[nextIndex]
         selectedKeyframeID = next.id
         onSeekFrame?(next.frame)
+    }
+
+    private func addKeyframeAtPlayhead() {
+        let fallback = propertyKeyframes.first?.values ?? [0]
+        let values = TimelineGraphEngine.evaluate(
+            keyframes: keyframes,
+            property: selectedProperty,
+            at: currentFrame,
+            fallback: fallback
+        )
+        keyframes = TimelineGraphEngine.addKeyframe(
+            keyframes,
+            property: selectedProperty,
+            frame: currentFrame,
+            values: values,
+            interpolation: .easeInOut
+        )
+        selectedKeyframeID = propertyKeyframes.first(where: { $0.frame == currentFrame })?.id
+    }
+
+    private func pasteKeyframeAtPlayhead() {
+        guard let copiedKeyframe else { return }
+        let pasted = TimelineKeyframe(
+            frame: currentFrame,
+            property: selectedProperty,
+            values: copiedKeyframe.values,
+            interpolation: copiedKeyframe.interpolation,
+            easeInSpeed: copiedKeyframe.easeInSpeed,
+            easeInInfluence: copiedKeyframe.easeInInfluence,
+            easeOutSpeed: copiedKeyframe.easeOutSpeed,
+            easeOutInfluence: copiedKeyframe.easeOutInfluence,
+            isHold: copiedKeyframe.isHold,
+            easingPreset: copiedKeyframe.easingPreset,
+            isRoving: copiedKeyframe.isRoving == true,
+            spatialInTangent: copiedKeyframe.spatialInTangent,
+            spatialOutTangent: copiedKeyframe.spatialOutTangent,
+            spatialBezierMode: copiedKeyframe.spatialBezierMode
+        )
+        keyframes.removeAll { $0.property == selectedProperty && $0.frame == currentFrame }
+        keyframes.append(pasted)
+        keyframes.sort { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
+        selectedKeyframeID = pasted.id
     }
 
     private func applyPreset(_ preset: TimelineEasingPreset) {
