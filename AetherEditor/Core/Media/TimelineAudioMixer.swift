@@ -122,36 +122,54 @@ final class TimelineAudioMixer {
                 )
 
                 let parameters = AVMutableAudioMixInputParameters(track: destinationTrack)
-                let gain: Float = segment.isMuted ? 0 : Float(segment.volume)
                 if segment.isMuted {
                     parameters.setVolume(0, at: destinationStart)
                 } else {
-                    let fadeIn = CMTimeMinimum(
-                        CMTime(value: Int64(segment.fadeInFrames), timescale: frameRate),
-                        destinationDuration
+                    let actualDurationFrames = max(
+                        Int(CMTimeConvertScale(destinationDuration, timescale: frameRate, method: .round).value),
+                        1
                     )
-                    let remaining = CMTimeSubtract(destinationDuration, fadeIn)
-                    let fadeOut = CMTimeMinimum(
-                        CMTime(value: Int64(segment.fadeOutFrames), timescale: frameRate),
-                        remaining
-                    )
-                    if CMTimeCompare(fadeIn, .zero) > 0 {
-                        parameters.setVolume(0, at: destinationStart)
-                        parameters.setVolumeRamp(
-                            fromStartVolume: 0,
-                            toEndVolume: gain,
-                            timeRange: CMTimeRange(start: destinationStart, duration: fadeIn)
-                        )
-                    } else {
-                        parameters.setVolume(gain, at: destinationStart)
+                    let startFrame = segment.destinationStartFrame
+                    let endFrame = startFrame + actualDurationFrames
+                    var automationFrames = Set([startFrame, endFrame])
+                    for keyframe in segment.volumeKeyframes where keyframe.frame > startFrame && keyframe.frame < endFrame {
+                        automationFrames.insert(keyframe.frame)
                     }
-                    if CMTimeCompare(fadeOut, .zero) > 0 {
-                        let destinationEnd = CMTimeAdd(destinationStart, destinationDuration)
-                        let fadeOutStart = CMTimeSubtract(destinationEnd, fadeOut)
+                    if segment.fadeInFrames > 0 {
+                        automationFrames.insert(min(startFrame + segment.fadeInFrames, endFrame))
+                    }
+                    if segment.fadeOutFrames > 0 {
+                        automationFrames.insert(max(endFrame - segment.fadeOutFrames, startFrame))
+                    }
+                    let orderedFrames = automationFrames.sorted()
+                    func gain(at frame: Int) -> Float {
+                        let animated = TimelineGraphEngine.evaluate(
+                            keyframes: segment.volumeKeyframes,
+                            property: "audioVolume",
+                            at: frame,
+                            fallback: [segment.volume]
+                        ).first ?? segment.volume
+                        let fadeIn = segment.fadeInFrames > 0
+                            ? min(max(Double(frame - startFrame) / Double(segment.fadeInFrames), 0), 1)
+                            : 1
+                        let fadeOut = segment.fadeOutFrames > 0
+                            ? min(max(Double(endFrame - frame) / Double(segment.fadeOutFrames), 0), 1)
+                            : 1
+                        return Float(min(max(animated * fadeIn * fadeOut, 0), 4))
+                    }
+                    if let firstFrame = orderedFrames.first {
+                        parameters.setVolume(gain(at: firstFrame), at: CMTime(value: Int64(firstFrame), timescale: frameRate))
+                    }
+                    for pair in zip(orderedFrames, orderedFrames.dropFirst()) {
+                        let (fromFrame, toFrame) = pair
+                        guard toFrame > fromFrame else { continue }
                         parameters.setVolumeRamp(
-                            fromStartVolume: gain,
-                            toEndVolume: 0,
-                            timeRange: CMTimeRange(start: fadeOutStart, duration: fadeOut)
+                            fromStartVolume: gain(at: fromFrame),
+                            toEndVolume: gain(at: toFrame),
+                            timeRange: CMTimeRange(
+                                start: CMTime(value: Int64(fromFrame), timescale: frameRate),
+                                duration: CMTime(value: Int64(toFrame - fromFrame), timescale: frameRate)
+                            )
                         )
                     }
                 }
