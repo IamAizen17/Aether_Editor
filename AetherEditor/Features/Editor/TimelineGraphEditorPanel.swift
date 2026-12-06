@@ -1,5 +1,12 @@
 import SwiftUI
 
+private enum TimelineGraphMode: String, CaseIterable, Identifiable {
+    case value
+    case speed
+    var id: String { rawValue }
+    var title: String { self == .value ? "Value" : "Speed" }
+}
+
 struct TimelineGraphEditorPanel: View {
     private enum HandleKind {
         case incoming
@@ -7,14 +14,24 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private let onApply: ([TimelineKeyframe]) -> Void
+    private let onSeekFrame: ((Int) -> Void)?
     @State private var keyframes: [TimelineKeyframe]
     @State private var selectedProperty: String
     @State private var selectedDimension = 0
+    @State private var graphMode: TimelineGraphMode = .value
+    @State private var selectedKeyframeID: UUID?
+    @State private var copiedCurve: TimelineKeyframe?
 
-    init(keyframes: [TimelineKeyframe], onApply: @escaping ([TimelineKeyframe]) -> Void) {
+    init(
+        keyframes: [TimelineKeyframe],
+        onSeekFrame: ((Int) -> Void)? = nil,
+        onApply: @escaping ([TimelineKeyframe]) -> Void
+    ) {
         self.onApply = onApply
+        self.onSeekFrame = onSeekFrame
         _keyframes = State(initialValue: keyframes.sorted { $0.frame < $1.frame })
         _selectedProperty = State(initialValue: keyframes.first?.property ?? "")
+        _selectedKeyframeID = State(initialValue: keyframes.first?.id)
     }
 
     private var propertyNames: [String] {
@@ -49,15 +66,22 @@ struct TimelineGraphEditorPanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     controls
+                    graphActions
                     graph
-                    HStack(spacing: 14) {
-                        legend(color: AetherTheme.accent, title: "Value")
-                        legend(color: .orange, title: "Outgoing ease")
-                        legend(color: .cyan, title: "Incoming ease")
-                        Spacer(minLength: 0)
+                    if graphMode == .value {
+                        HStack(spacing: 14) {
+                            legend(color: AetherTheme.accent, title: "Value")
+                            legend(color: .orange, title: "Outgoing ease")
+                            legend(color: .cyan, title: "Incoming ease")
+                            Spacer(minLength: 0)
+                        }
+                        .font(.system(size: 10, weight: .medium))
+                        .padding(.horizontal, 16)
+                    } else {
+                        Text("Speed is measured in property units per frame.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(AetherTheme.secondaryText)
                     }
-                    .font(.system(size: 10, weight: .medium))
-                    .padding(.horizontal, 16)
                     Text("Drag diamonds to change keyframe time and value. Drag the coloured handles to change temporal speed and influence.")
                         .font(.system(size: 11))
                         .foregroundStyle(AetherTheme.secondaryText)
@@ -80,7 +104,10 @@ struct TimelineGraphEditorPanel: View {
             }
         }
         .preferredColorScheme(.dark)
-        .onChange(of: selectedProperty) { _ in selectedDimension = 0 }
+        .onChange(of: selectedProperty) { _ in
+            selectedDimension = 0
+            selectedKeyframeID = propertyKeyframes.first?.id
+        }
     }
 
     private var controls: some View {
@@ -101,52 +128,187 @@ struct TimelineGraphEditorPanel: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 170)
+                .frame(maxWidth: 140)
             }
+            Picker("Graph", selection: $graphMode) {
+                ForEach(TimelineGraphMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 150)
         }
         .padding(.horizontal, 16)
+    }
+
+    private var graphActions: some View {
+        HStack(spacing: 8) {
+            Button { selectNeighbor(-1) } label: {
+                Image(systemName: "chevron.left")
+            }
+            .disabled(propertyKeyframes.isEmpty)
+            Button { selectNeighbor(1) } label: {
+                Image(systemName: "chevron.right")
+            }
+            .disabled(propertyKeyframes.isEmpty)
+            Menu {
+                ForEach(TimelineEasingPreset.allCases) { preset in
+                    Button(preset.title) { applyPreset(preset) }
+                }
+            } label: {
+                Label("Ease", systemImage: "waveform.path")
+            }
+            .disabled(selectedKeyframeID == nil)
+            Button {
+                copiedCurve = selectedKeyframe
+            } label: {
+                Image(systemName: "doc.on.doc")
+            }
+            .disabled(selectedKeyframe == nil)
+            Button {
+                pasteCurve(toAll: false)
+            } label: {
+                Image(systemName: "clipboard")
+            }
+            .disabled(copiedCurve == nil || selectedKeyframeID == nil)
+            Button {
+                pasteCurve(toAll: true)
+            } label: {
+                Image(systemName: "square.on.square")
+            }
+            .disabled(copiedCurve == nil || propertyKeyframes.isEmpty)
+            if selectedProperty == "position" {
+                Button { toggleRoving() } label: {
+                    Image(systemName: selectedKeyframe?.isRoving == true ? "point.3.connected.trianglepath.dotted" : "point.3.filled.connected.trianglepath.dotted")
+                }
+                .disabled(selectedKeyframeID == nil)
+            }
+            Button(role: .destructive) {
+                deleteSelectedKeyframe()
+            } label: {
+                Image(systemName: "trash")
+            }
+            .disabled(selectedKeyframeID == nil)
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(AetherTheme.primaryText)
+        .padding(.horizontal, 16)
+    }
+
+    private var selectedKeyframe: TimelineKeyframe? {
+        keyframes.first(where: { $0.id == selectedKeyframeID })
+    }
+
+    private func selectNeighbor(_ direction: Int) {
+        let points = propertyKeyframes
+        guard !points.isEmpty else { return }
+        let currentIndex = points.firstIndex(where: { $0.id == selectedKeyframeID }) ?? 0
+        let nextIndex = min(max(currentIndex + direction, 0), points.count - 1)
+        let next = points[nextIndex]
+        selectedKeyframeID = next.id
+        onSeekFrame?(next.frame)
+    }
+
+    private func applyPreset(_ preset: TimelineEasingPreset) {
+        guard let id = selectedKeyframeID,
+              let index = keyframes.firstIndex(where: { $0.id == id }) else { return }
+        var updated = keyframes[index]
+        updated.easingPreset = preset == .custom ? nil : preset
+        updated.easeInSpeed = []
+        updated.easeInInfluence = []
+        updated.easeOutSpeed = []
+        updated.easeOutInfluence = []
+        updated.isHold = false
+        updated.legacyInterpolation = nil
+        keyframes[index] = updated
+    }
+
+    private func pasteCurve(toAll: Bool) {
+        guard let copiedCurve else { return }
+        let targets = toAll
+            ? propertyKeyframes.map(\.id)
+            : selectedKeyframeID.map { [$0] } ?? []
+        for id in targets {
+            guard let index = keyframes.firstIndex(where: { $0.id == id }) else { continue }
+            keyframes[index].easingPreset = copiedCurve.easingPreset
+            keyframes[index].easeInSpeed = copiedCurve.easeInSpeed
+            keyframes[index].easeInInfluence = copiedCurve.easeInInfluence
+            keyframes[index].easeOutSpeed = copiedCurve.easeOutSpeed
+            keyframes[index].easeOutInfluence = copiedCurve.easeOutInfluence
+            keyframes[index].isHold = copiedCurve.isHold
+            keyframes[index].legacyInterpolation = copiedCurve.legacyInterpolation
+        }
+    }
+
+    private func toggleRoving() {
+        guard let id = selectedKeyframeID,
+              let index = keyframes.firstIndex(where: { $0.id == id }) else { return }
+        keyframes[index].isRoving = keyframes[index].isRoving == true ? nil : true
+        keyframes = TimelineGraphEngine.reflowRovingKeyframes(keyframes, property: selectedProperty)
+    }
+
+    private func deleteSelectedKeyframe() {
+        guard let id = selectedKeyframeID else { return }
+        keyframes.removeAll { $0.id == id }
+        selectedKeyframeID = propertyKeyframes.first?.id
     }
 
     private var graph: some View {
         GeometryReader { geometry in
             let rect = CGRect(x: 38, y: 12, width: max(geometry.size.width - 52, 1), height: max(geometry.size.height - 38, 1))
-            let range = valueRange
+            let range = graphValueRange
             let frames = frameRange
             ZStack(alignment: .topLeading) {
                 graphGrid(in: rect)
-                ForEach(0..<max(propertyKeyframes.count - 1, 0), id: \.self) { index in
-                    let start = propertyKeyframes[index]
-                    let end = propertyKeyframes[index + 1]
-                    let segment = TimelineGraphEngine.bezierSegment(from: start, to: end, dimension: selectedDimension)
-                    let p0 = point(time: segment.start.time, value: segment.start.value, in: rect, frames: frames, values: range)
-                    let p1 = point(time: segment.control1.time, value: segment.control1.value, in: rect, frames: frames, values: range)
-                    let p2 = point(time: segment.control2.time, value: segment.control2.value, in: rect, frames: frames, values: range)
-                    let p3 = point(time: segment.end.time, value: segment.end.value, in: rect, frames: frames, values: range)
-
+                if graphMode == .value {
+                    ForEach(0..<max(propertyKeyframes.count - 1, 0), id: \.self) { index in
+                        let start = propertyKeyframes[index]
+                        let end = propertyKeyframes[index + 1]
+                        let segment = TimelineGraphEngine.bezierSegment(from: start, to: end, dimension: selectedDimension)
+                        let p0 = point(time: segment.start.time, value: segment.start.value, in: rect, frames: frames, values: range)
+                        let p1 = point(time: segment.control1.time, value: segment.control1.value, in: rect, frames: frames, values: range)
+                        let p2 = point(time: segment.control2.time, value: segment.control2.value, in: rect, frames: frames, values: range)
+                        let p3 = point(time: segment.end.time, value: segment.end.value, in: rect, frames: frames, values: range)
+    
+                        Path { path in
+                            path.move(to: p0)
+                            path.addCurve(to: p3, control1: p1, control2: p2)
+                        }
+                        .stroke(AetherTheme.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+    
+                        Path { path in
+                            path.move(to: p0)
+                            path.addLine(to: p1)
+                            path.move(to: p3)
+                            path.addLine(to: p2)
+                        }
+                        .stroke(AetherTheme.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+    
+                        handle(at: p1, color: .orange) { location in
+                            updateHandle(segmentIndex: index, kind: .outgoing, location: location, rect: rect, frames: frames, values: range)
+                        }
+                        handle(at: p2, color: .cyan) { location in
+                            updateHandle(segmentIndex: index, kind: .incoming, location: location, rect: rect, frames: frames, values: range)
+                        }
+                    }
+    
+    
+                } else {
+                    let samples = speedSamples
                     Path { path in
-                        path.move(to: p0)
-                        path.addCurve(to: p3, control1: p1, control2: p2)
+                        for (index, sample) in samples.enumerated() {
+                            let location = point(time: sample.frame, value: sample.speed, in: rect, frames: frames, values: range)
+                            if index == 0 { path.move(to: location) } else { path.addLine(to: location) }
+                        }
                     }
-                    .stroke(AetherTheme.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-
-                    Path { path in
-                        path.move(to: p0)
-                        path.addLine(to: p1)
-                        path.move(to: p3)
-                        path.addLine(to: p2)
-                    }
-                    .stroke(AetherTheme.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-
-                    handle(at: p1, color: .orange) { location in
-                        updateHandle(segmentIndex: index, kind: .outgoing, location: location, rect: rect, frames: frames, values: range)
-                    }
-                    handle(at: p2, color: .cyan) { location in
-                        updateHandle(segmentIndex: index, kind: .incoming, location: location, rect: rect, frames: frames, values: range)
-                    }
+                    .stroke(.cyan, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                 }
 
                 ForEach(propertyKeyframes) { keyframe in
-                    let value = keyframe.values.indices.contains(selectedDimension) ? keyframe.values[selectedDimension] : 0
+                    let value = graphMode == .value
+                        ? (keyframe.values.indices.contains(selectedDimension) ? keyframe.values[selectedDimension] : 0)
+                        : speedAtFrame(keyframe.frame)
                     let position = point(time: Double(keyframe.frame), value: value, in: rect, frames: frames, values: range)
                     Circle()
                         .fill(AetherTheme.accent)
@@ -161,9 +323,11 @@ struct TimelineGraphEditorPanel: View {
                                 }
                         )
                         .accessibilityLabel("Keyframe at frame \(keyframe.frame)")
+                        .overlay(Circle().stroke(selectedKeyframeID == keyframe.id ? Color.white : Color.clear, lineWidth: 2))
+                        .simultaneousGesture(TapGesture().onEnded { selectedKeyframeID = keyframe.id })
                 }
 
-                Text("VALUE")
+                Text(graphMode == .value ? "VALUE" : "SPEED")
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundStyle(AetherTheme.secondaryText)
                     .rotationEffect(.degrees(-90))
@@ -189,7 +353,7 @@ struct TimelineGraphEditorPanel: View {
                 line.move(to: CGPoint(x: rect.minX, y: y))
                 line.addLine(to: CGPoint(x: rect.maxX, y: y))
                 context.stroke(line, with: .color(AetherTheme.separator.opacity(0.7)), lineWidth: 0.7)
-                let value = valueRange.upperBound - (valueRange.upperBound - valueRange.lowerBound) * Double(step) / 4
+                let value = graphValueRange.upperBound - (graphValueRange.upperBound - graphValueRange.lowerBound) * Double(step) / 4
                 context.draw(
                     Text(String(format: "%.2f", value)).font(.system(size: 8, design: .monospaced)).foregroundColor(AetherTheme.secondaryText),
                     at: CGPoint(x: 18, y: y)
@@ -279,6 +443,49 @@ struct TimelineGraphEditorPanel: View {
         let lower = max((frames.min() ?? 0) - 1, 0)
         let upper = max((frames.max() ?? 1) + 1, lower + 1)
         return lower...upper
+    }
+
+    private var speedSamples: [(frame: Double, speed: Double)] {
+        guard let first = propertyKeyframes.first, let last = propertyKeyframes.last,
+              last.frame > first.frame else { return [] }
+        let step = max((last.frame - first.frame) / 120, 1)
+        var result: [(frame: Double, speed: Double)] = []
+        var frame = first.frame
+        while frame <= last.frame {
+            result.append((Double(frame), speedAtFrame(frame)))
+            frame += step
+        }
+        if result.last?.frame != Double(last.frame) {
+            result.append((Double(last.frame), speedAtFrame(last.frame)))
+        }
+        return result
+    }
+
+    private func speedAtFrame(_ frame: Int) -> Double {
+        guard let first = propertyKeyframes.first, let last = propertyKeyframes.last else { return 0 }
+        let lower = max(frame - 1, first.frame)
+        let upper = min(frame + 1, last.frame)
+        guard upper > lower else { return 0 }
+        let before = TimelineGraphEngine.evaluate(
+            keyframes: keyframes, property: selectedProperty, at: lower, fallback: []
+        )
+        let after = TimelineGraphEngine.evaluate(
+            keyframes: keyframes, property: selectedProperty, at: upper, fallback: []
+        )
+        guard before.indices.contains(selectedDimension), after.indices.contains(selectedDimension) else { return 0 }
+        return (after[selectedDimension] - before[selectedDimension]) / Double(upper - lower)
+    }
+
+    private var speedRange: ClosedRange<Double> {
+        let values = speedSamples.map(\.speed)
+        let minimum = values.min() ?? -1
+        let maximum = values.max() ?? 1
+        let padding = max((maximum - minimum) * 0.15, 0.1)
+        return (minimum - padding)...(maximum + padding)
+    }
+
+    private var graphValueRange: ClosedRange<Double> {
+        graphMode == .value ? valueRange : speedRange
     }
 
     private var valueRange: ClosedRange<Double> {
