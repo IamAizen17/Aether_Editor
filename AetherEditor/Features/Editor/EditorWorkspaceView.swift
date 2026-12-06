@@ -3669,6 +3669,12 @@ struct EditorWorkspaceView: View {
         func shouldKeyframe(_ property: String, changed: Bool) -> Bool {
             changed && (autoKeyframeEnabled || keyframes.contains(where: { $0.property == property }))
         }
+        if shouldKeyframe("anchor", changed: previous.anchorX != transform.anchorX || previous.anchorY != transform.anchorY) {
+            keyframes = TimelineGraphEngine.addKeyframe(
+                keyframes, property: "anchor", frame: localFrame,
+                values: [transform.anchorX, transform.anchorY], interpolation: .easeInOut
+            )
+        }
         if shouldKeyframe("position", changed: previous.positionX != transform.positionX || previous.positionY != transform.positionY) {
             keyframes = TimelineGraphEngine.addKeyframe(
                 keyframes, property: "position", frame: localFrame,
