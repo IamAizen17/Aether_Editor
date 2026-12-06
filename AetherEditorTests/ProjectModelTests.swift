@@ -191,11 +191,10 @@ final class ProjectModelTests: XCTestCase {
         let decoded = try JSONDecoder().decode(TimelineShape.self, from: JSONEncoder().encode(shape))
         XCTAssertEqual(decoded, shape)
         let trim = try XCTUnwrap(decoded.operators?.first)
-        XCTAssertEqual(
-            TimelineGraphEngine.evaluate(keyframes: trim.keyframes ?? [], property: "trimStart", at: 10, fallback: [trim.startPercent]).first,
-            25,
-            accuracy: 0.0001
+        let animatedStart = try XCTUnwrap(
+            TimelineGraphEngine.evaluate(keyframes: trim.keyframes ?? [], property: "trimStart", at: 10, fallback: [trim.startPercent]).first
         )
+        XCTAssertEqual(animatedStart, 25, accuracy: 0.0001)
     }
 
     func testShapeLibraryDefinesTwentyThreePrimitives() {
