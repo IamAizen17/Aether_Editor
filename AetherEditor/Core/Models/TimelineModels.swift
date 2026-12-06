@@ -1138,6 +1138,7 @@ enum TimelineEngine {
             keyframes: sourceLayer.keyframes,
             timeRemapKeyframes: sourceLayer.timeRemapKeyframes,
             timeRemapInterpolation: sourceLayer.timeRemapInterpolation,
+            textAnimators: sourceLayer.textAnimators,
             startFrame: right.startFrame,
             durationFrames: right.durationFrames,
             isVisible: sourceLayer.isVisible,
