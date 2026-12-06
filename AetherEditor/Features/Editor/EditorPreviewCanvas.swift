@@ -23,6 +23,12 @@ enum EditorPreviewContentMode: Equatable {
     }
 }
 
+struct EditorMotionPathPoint: Identifiable, Equatable {
+    let id: UUID
+    let frame: Int
+    let position: CGPoint
+}
+
 struct EditorPreviewCanvas: View {
     let project: EditorProject
     let selectedAsset: MediaAsset?
@@ -39,6 +45,9 @@ struct EditorPreviewCanvas: View {
     @Binding var scale: Double
     var isScaleLocked: Bool = false
     var showGrid: Bool = false
+    var motionPathPoints: [EditorMotionPathPoint] = []
+    var motionPathCurrentPosition: CGPoint? = nil
+    var onMoveMotionPathPoint: ((UUID, CGPoint) -> Void)? = nil
     @State private var pinchStartScale: Double?
 
     private var contentMode: EditorPreviewContentMode {
@@ -81,6 +90,9 @@ struct EditorPreviewCanvas: View {
                         renderingPreview
                     case .empty:
                         emptyPreview
+                    }
+                    if !motionPathPoints.isEmpty {
+                        motionPathOverlay
                     }
                     if showGrid { CompositionGridOverlay() }
                     if isIsolatedLayerMode {
@@ -127,6 +139,57 @@ struct EditorPreviewCanvas: View {
             .background(AetherTheme.background)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var motionPathOverlay: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Path { path in
+                    for (index, point) in motionPathPoints.enumerated() {
+                        let location = CGPoint(
+                            x: point.position.x * geometry.size.width,
+                            y: point.position.y * geometry.size.height
+                        )
+                        if index == 0 { path.move(to: location) } else { path.addLine(to: location) }
+                    }
+                }
+                .stroke(AetherTheme.accent.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 3]))
+                ForEach(motionPathPoints) { point in
+                    Circle()
+                        .fill(AetherTheme.accent)
+                        .frame(width: 10, height: 10)
+                        .overlay(Circle().stroke(AetherTheme.background, lineWidth: 1.5))
+                        .position(
+                            x: point.position.x * geometry.size.width,
+                            y: point.position.y * geometry.size.height
+                        )
+                        .contentShape(Rectangle().inset(by: -12))
+                        .gesture(
+                            DragGesture(minimumDistance: 0, coordinateSpace: .named("aetherMotionPath"))
+                                .onChanged { gesture in
+                                    let normalized = CGPoint(
+                                        x: gesture.location.x / max(geometry.size.width, 1),
+                                        y: gesture.location.y / max(geometry.size.height, 1)
+                                    )
+                                    onMoveMotionPathPoint?(point.id, normalized)
+                                }
+                        )
+                        .accessibilityLabel("Position keyframe at frame \(point.frame)")
+                }
+                if let current = motionPathCurrentPosition {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 8, height: 8)
+                        .overlay(Circle().stroke(AetherTheme.accent, lineWidth: 2))
+                        .position(
+                            x: current.x * geometry.size.width,
+                            y: current.y * geometry.size.height
+                        )
+                        .allowsHitTesting(false)
+                }
+            }
+            .coordinateSpace(name: "aetherMotionPath")
+        }
     }
 
     @ViewBuilder
