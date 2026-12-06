@@ -15,6 +15,7 @@ struct TimelineAudioSegment: Identifiable, Equatable {
     let fadeInFrames: Int
     let fadeOutFrames: Int
     let volumeKeyframes: [TimelineKeyframe]
+    let effects: [AudioEffectPackage]
 
     var destinationEndFrame: Int {
         let (end, overflow) = max(destinationStartFrame, 0).addingReportingOverflow(max(durationFrames, 0))
@@ -43,12 +44,13 @@ enum TimelineAudioScheduler {
             .joined(separator: "|")
         let segmentIdentity = segments.map {
             let automation = (try? JSONEncoder().encode($0.volumeKeyframes)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let effects = (try? JSONEncoder().encode($0.effects)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
             return [
                 $0.id.uuidString, $0.layerID.uuidString, $0.mediaID.uuidString,
                 String($0.trackIndex), String($0.sourceStartFrame), String($0.destinationStartFrame),
                 String($0.durationFrames), String($0.sourceDurationFrames), String($0.playbackRate),
                 String($0.volume), String($0.isMuted), String($0.fadeInFrames), String($0.fadeOutFrames),
-                automation
+                automation, effects
             ].joined(separator: ":")
         }.joined(separator: "|")
         let payload = "\(project.id.uuidString):\(composition.id.uuidString):\(composition.frameRate):\(composition.durationFrames):\(mediaIdentity):\(segmentIdentity)"
@@ -265,7 +267,8 @@ enum TimelineAudioScheduler {
                     isMuted: isMuted,
                     fadeInFrames: fadeIn,
                     fadeOutFrames: fadeOut,
-                    volumeKeyframes: volumeKeyframes
+                    volumeKeyframes: volumeKeyframes,
+                    effects: settings.effects ?? []
                 ))
             }
         }
