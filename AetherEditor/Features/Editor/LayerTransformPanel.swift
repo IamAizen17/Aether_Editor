@@ -257,8 +257,8 @@ struct LayerTransformPanel: View {
         guard let origin = dragStartLocation else { return }
         let width = max(size.width, 1)
         let height = max(size.height, 1)
-        var deltaX = (location.x - origin.x) / width * CGFloat(positionRangeX * 2)
-        var deltaY = (location.y - origin.y) / height * CGFloat(positionRangeY * 2)
+        var deltaX = Double((location.x - origin.x) / width) * positionRangeX * 2
+        var deltaY = Double((location.y - origin.y) / height) * positionRangeY * 2
 
         if lockAxis {
             if abs(deltaX) >= abs(deltaY) {
@@ -268,8 +268,8 @@ struct LayerTransformPanel: View {
             }
         }
 
-        transform.positionX = min(max(dragStartPosition.x + deltaX, -positionRangeX), positionRangeX)
-        transform.positionY = min(max(dragStartPosition.y + deltaY, -positionRangeY), positionRangeY)
+        transform.positionX = min(max(Double(dragStartPosition.x) + deltaX, -positionRangeX), positionRangeX)
+        transform.positionY = min(max(Double(dragStartPosition.y) + deltaY, -positionRangeY), positionRangeY)
     }
 
     private func keyframeTrackButton(_ title: String, property: String, values: [Double]) -> some View {
