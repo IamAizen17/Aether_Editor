@@ -71,7 +71,7 @@ enum TimelineFrameScheduler {
             at: localFrame,
             fallback: [Double(baseFrame)]
         )
-        guard let sourceValue = evaluated.first, sourceValue.isFinite, sourceValue >= 0, sourceValue < Double(Int.max - 1) else {
+        guard let sourceValue = evaluated.first, sourceValue.isFinite, sourceValue > -Double(Int.max - 1), sourceValue < Double(Int.max - 1) else {
             return nil
         }
         let maximumSourceFrame: Int
