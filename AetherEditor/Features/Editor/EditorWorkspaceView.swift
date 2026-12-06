@@ -716,7 +716,7 @@ struct EditorWorkspaceView: View {
 
     private func workspaceLayout(geometry: GeometryProxy) -> some View {
         let wide = geometry.size.width >= 760
-        return ZStack(alignment: .bottom) {
+        return ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
                 header.transition(.move(edge: .top).combined(with: .opacity))
                 if wide {
@@ -728,8 +728,7 @@ struct EditorWorkspaceView: View {
             .padding(.bottom, 8)
 
             bottomDock
-                .padding(.horizontal, 10)
-                .padding(.bottom, 10)
+                .padding(.bottom, 16)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .zIndex(5)
         }
@@ -1655,11 +1654,11 @@ struct EditorWorkspaceView: View {
                 onAlignCenter: { alignSelectedClips(edge: .center) },
                 onAlignRight: { alignSelectedClips(edge: .right) },
                 onPrecompose: precomposeSelectedLayers
-            )
+            ).padding(.horizontal, 10)
         } else if let selectedAsset = selectedAsset {
             LayerActionPanel(asset: selectedAsset, isLocked: layerLocked, hasAudio: selectedAssetHasAudio, isExpanded: $layerDockExpanded) { action in
                 handleLayerAction(action)
-            }
+            }.padding(.horizontal, 10)
         } else {
             EditorToolDock(
                 selection: $selectedTool,
@@ -1669,6 +1668,7 @@ struct EditorWorkspaceView: View {
                 onMore: { showingMore = true },
                 onSelectTool: chooseTool
             )
+            .padding(.trailing, 16)
         }
     }
 
