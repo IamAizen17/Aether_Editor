@@ -319,6 +319,14 @@ struct EditorWorkspaceView: View {
                     currentOutputFrame: max(currentFrame - layer.startFrame, 0),
                     currentSourceFrame: TimelineFrameScheduler.sourceFrame(for: layer, at: currentFrame) ?? 0,
                     sourceDurationFrames: layer.clips.first?.sourceDurationFrames ?? layer.durationFrames,
+                    defaultStartSourceFrame: layer.clips.first(where: {
+                        currentFrame >= $0.startFrame && currentFrame < $0.endFrame
+                    })?.sourceFrame(atDestinationOffset: 0) ?? 0,
+                    defaultEndSourceFrame: layer.clips.first(where: {
+                        currentFrame >= $0.startFrame && currentFrame < $0.endFrame
+                    }).flatMap { clip in
+                        clip.sourceFrame(atDestinationOffset: max(clip.durationFrames - 1, 0))
+                    } ?? max((layer.clips.first?.sourceDurationFrames ?? layer.durationFrames) - 1, 0),
                     keyframes: layer.timeRemapKeyframes,
                     interpolation: layer.timeRemapInterpolation,
                     onApply: updateSelectedTimeRemap
