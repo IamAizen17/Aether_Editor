@@ -308,7 +308,14 @@ struct EditorWorkspaceView: View {
         }
         .sheet(isPresented: $showingGraphEditor) {
             if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                TimelineGraphEditorPanel(keyframes: layer.keyframes, onApply: updateSelectedKeyframes)
+                TimelineGraphEditorPanel(
+                    keyframes: layer.keyframes,
+                    onSeekFrame: { frame in
+                        let frameRate = activeComposition?.frameRate ?? project.frameRate
+                        seekTimeline(to: TimelineTimebase.seconds(for: frame, frameRate: frameRate))
+                    },
+                    onApply: updateSelectedKeyframes
+                )
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
