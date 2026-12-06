@@ -170,6 +170,34 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertGreaterThan(newestShape.trackIndex, importedMedia.trackIndex)
     }
 
+    func testTrimPathsOperatorRoundTripsAndEvaluatesAnimatedPercentages() throws {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "trimStart", values: [0]),
+            TimelineKeyframe(frame: 20, property: "trimStart", values: [50])
+        ]
+        let shape = TimelineShape(
+            kind: .path,
+            points: [[0, 0], [1, 0], [1, 1]],
+            operators: [
+                TimelineShapeOperator(
+                    kind: .trimPaths,
+                    startPercent: 0,
+                    endPercent: 75,
+                    offsetPercent: 10,
+                    keyframes: keyframes
+                )
+            ]
+        )
+        let decoded = try JSONDecoder().decode(TimelineShape.self, from: JSONEncoder().encode(shape))
+        XCTAssertEqual(decoded, shape)
+        let trim = try XCTUnwrap(decoded.operators?.first)
+        XCTAssertEqual(
+            TimelineGraphEngine.evaluate(keyframes: trim.keyframes ?? [], property: "trimStart", at: 10, fallback: [trim.startPercent]).first,
+            25,
+            accuracy: 0.0001
+        )
+    }
+
     func testShapeLibraryDefinesTwentyThreePrimitives() {
         XCTAssertEqual(TimelineShapeKind.allCases.count, 23)
         XCTAssertEqual(Set(TimelineShapeKind.allCases.map(\.title)).count, 23)
