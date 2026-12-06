@@ -46,6 +46,7 @@ struct EditorPreviewCanvas: View {
     var isScaleLocked: Bool = false
     var showGrid: Bool = false
     var motionPathPoints: [EditorMotionPathPoint] = []
+    var motionPathCurve: [CGPoint] = []
     var motionPathCurrentPosition: CGPoint? = nil
     var onMoveMotionPathPoint: ((UUID, CGPoint) -> Void)? = nil
     @State private var pinchStartScale: Double?
@@ -145,10 +146,13 @@ struct EditorPreviewCanvas: View {
         GeometryReader { geometry in
             ZStack {
                 Path { path in
-                    for (index, point) in motionPathPoints.enumerated() {
+                    let curve = motionPathCurve.isEmpty
+                        ? motionPathPoints.map(\.position)
+                        : motionPathCurve
+                    for (index, point) in curve.enumerated() {
                         let location = CGPoint(
-                            x: point.position.x * geometry.size.width,
-                            y: point.position.y * geometry.size.height
+                            x: point.x * geometry.size.width,
+                            y: point.y * geometry.size.height
                         )
                         if index == 0 { path.move(to: location) } else { path.addLine(to: location) }
                     }
