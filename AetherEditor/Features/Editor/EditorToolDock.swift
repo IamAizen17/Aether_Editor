@@ -56,7 +56,6 @@ struct EditorToolDock: View {
     @Binding var selection: EditorTool
     let onImportMedia: () -> Void
     let onImportPhotosAction: () -> Void
-    let onImportPhotos: () -> Void
     let onImportAudio: () -> Void
     let onMore: () -> Void
     let onSelectTool: (EditorTool) -> Void
