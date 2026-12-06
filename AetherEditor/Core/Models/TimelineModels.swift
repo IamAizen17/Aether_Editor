@@ -1501,18 +1501,31 @@ enum TimelineGraphEngine {
         at frame: Int,
         fallback: [Double]
     ) -> [Double] {
+        evaluate(keyframes: keyframes, property: property, at: Double(frame), fallback: fallback)
+    }
+
+    /// Evaluates a property at fractional composition-frame time.
+    /// Audio automation uses this overload at the output sample rate so gain does not
+    /// step once per video frame while the audio stream continues between frames.
+    static func evaluate(
+        keyframes: [TimelineKeyframe],
+        property: String,
+        at frame: Double,
+        fallback: [Double]
+    ) -> [Double] {
+        guard frame.isFinite else { return fallback }
         let points = keyframes.filter { $0.property == property }.sorted { $0.frame < $1.frame }
         guard let first = points.first else { return fallback }
-        if frame <= first.frame { return first.values }
+        if frame <= Double(first.frame) { return first.values }
         guard let last = points.last else { return fallback }
-        if frame >= last.frame { return last.values }
+        if frame >= Double(last.frame) { return last.values }
 
         for index in 0..<(points.count - 1) {
             let start = points[index]
             let end = points[index + 1]
-            guard frame >= start.frame, frame <= end.frame else { continue }
+            guard frame >= Double(start.frame), frame <= Double(end.frame) else { continue }
             if start.isHold || start.interpolation == .hold { return start.values }
-            let localTime = Double(frame - start.frame)
+            let localTime = frame - Double(start.frame)
             let span = Double(max(end.frame - start.frame, 1))
             let count = min(start.values.count, end.values.count)
             guard count > 0 else { return fallback }
@@ -1660,10 +1673,10 @@ enum TimelineGraphEngine {
 
         func refine(_ lower: Int, _ upper: Int, depth: Int) {
             let span = upper - lower
-            guard span > 1, depth < 16 else { return }
+            guard span > 1, depth < 63 else { return }
             let midpoint = lower + span / 2
             let quarter = lower + span / 4
-            let threeQuarter = lower + (span * 3) / 4
+            let threeQuarter = upper - span / 4
             let startValue = valueAt(lower)
             let endValue = valueAt(upper)
             func linearValue(_ frame: Int) -> Double {
@@ -1675,7 +1688,9 @@ enum TimelineGraphEngine {
                 abs(valueAt(midpoint) - linearValue(midpoint)),
                 abs(valueAt(threeQuarter) - linearValue(threeQuarter))
             ]
-            let maximumDeviation = deviations.filter(\.isFinite).max() ?? .infinity
+            let maximumDeviation = deviations.contains(where: { !$0.isFinite })
+                ? Double.infinity
+                : (deviations.max() ?? 0)
             guard span > maximumStep || maximumDeviation > allowedError else { return }
             samples.insert(midpoint)
             refine(lower, midpoint, depth: depth + 1)

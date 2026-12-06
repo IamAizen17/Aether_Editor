@@ -702,7 +702,11 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Research official After Effects Parametric EQ, Reverb and Delay control names; document that the public AE docs do not specify numeric bounds for those effect controls.
 - [x] Record Alight Motion evidence limits: official retrieved docs establish audio extraction/resampling, not a Parametric EQ/Reverb/Delay chain.
 - [ ] Add AVAudioUnitEQ/AVAudioUnitReverb/AVAudioUnitDelay package models and per-layer AVAudioEngine routing.
-- [ ] Integrate the audio effect graph into synchronized preview and offline export; add signal-level regression tests.
+- [x] Integrate the shared AVAudioUnit effect graph into synchronized preview and offline export through TimelineAudioMixer and TimelineAudioEffectRenderer.
+- [x] Add signal-level Parametric EQ regression coverage and verify effect-specific PCM cache identities.
+- [x] Evaluate Bezier audio gain at fractional output-frame positions during offline PCM rendering to avoid video-frame-rate gain stepping.
+- [x] Harden adaptive AVAudioMix ramp sampling against non-finite curve probes and long automation spans.
+- [x] Add source-boundary, fractional frame-blend, split-rebase and precomposition time-remap regression tests.
 - [ ] Validate legacy projects with no gain automation/effects render identically.
 
 ### Phase 4: Shape operators and per-character text animation

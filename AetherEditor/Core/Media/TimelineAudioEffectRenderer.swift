@@ -235,32 +235,28 @@ enum TimelineAudioEffectRenderer {
         guard let channels = buffer.floatChannelData else { return }
         let channelCount = Int(buffer.format.channelCount)
         let frameCount = Int(buffer.frameLength)
-        let endFrame = segment.destinationStartFrame + max(segment.durationFrames, 1)
-        var gainCache: [Int: Float] = [:]
+        let startFrame = Double(segment.destinationStartFrame)
+        let endFrame = startFrame + Double(max(segment.durationFrames, 1))
+        let fadeInFrames = Double(max(segment.fadeInFrames, 0))
+        let fadeOutFrames = Double(max(segment.fadeOutFrames, 0))
 
         for sample in 0..<frameCount {
-            let compositionFrame = segment.destinationStartFrame
-                + Int((Double(firstOutputSample + sample) * Double(frameRate) / sampleRate).rounded(.down))
-            let gain: Float
-            if let cached = gainCache[compositionFrame] {
-                gain = cached
-            } else {
-                let animated = TimelineGraphEngine.evaluate(
-                    keyframes: segment.volumeKeyframes,
-                    property: "audioVolume",
-                    at: compositionFrame,
-                    fallback: [segment.volume]
-                ).first ?? segment.volume
-                let fadeIn = segment.fadeInFrames > 0
-                    ? min(max(Double(compositionFrame - segment.destinationStartFrame) / Double(segment.fadeInFrames), 0), 1)
-                    : 1
-                let fadeOut = segment.fadeOutFrames > 0
-                    ? min(max(Double(endFrame - compositionFrame) / Double(segment.fadeOutFrames), 0), 1)
-                    : 1
-                let value = segment.isMuted ? 0 : min(max(animated * fadeIn * fadeOut, 0), 4)
-                gain = Float(value.isFinite ? value : 0)
-                gainCache[compositionFrame] = gain
-            }
+            let compositionFrame = startFrame
+                + Double(firstOutputSample + sample) * Double(frameRate) / sampleRate
+            let animated = TimelineGraphEngine.evaluate(
+                keyframes: segment.volumeKeyframes,
+                property: "audioVolume",
+                at: compositionFrame,
+                fallback: [segment.volume]
+            ).first ?? segment.volume
+            let fadeIn = fadeInFrames > 0
+                ? min(max((compositionFrame - startFrame) / fadeInFrames, 0), 1)
+                : 1
+            let fadeOut = fadeOutFrames > 0
+                ? min(max((endFrame - compositionFrame) / fadeOutFrames, 0), 1)
+                : 1
+            let value = segment.isMuted ? 0 : min(max(animated * fadeIn * fadeOut, 0), 4)
+            let gain = Float(value.isFinite ? value : 0)
             for channel in 0..<channelCount {
                 channels[channel][sample] *= gain
             }

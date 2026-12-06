@@ -31,3 +31,11 @@ The compositor/cache signposts use the `PreviewPerformance` category and can be 
 - Current iPhone hardware and iOS version playback review.
 - iPad portrait and landscape layout review.
 - Large media import and memory-pressure testing.
+
+
+## Audio effects and automation regression coverage
+
+- `TimelineAudioEffectRendererTests` exercises the shared offline AVAudioEngine effect graph and verifies that a Parametric EQ changes the rendered PCM signal, not merely that a non-empty file is produced.
+- `TimelineAudioAutomationTests` checks fractional-frame Bezier evaluation and adaptive AVAudioMix ramp sampling, including non-finite curve probes and maximum ramp intervals.
+- `TimelineTimeRemapRegressionTests` checks lower/upper source bounds, frame-blend behavior at the final source frame, clip visibility bounds, split keyframe rebasing and precomposition source-frame equivalence.
+- Preview and export both use `TimelineAudioMixer`; preview assigns its AVMutableComposition and AVAudioMix to the synchronized audio player item, while export uses the same mixer before M4A mixdown and MP4 muxing.

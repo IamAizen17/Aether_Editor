@@ -190,3 +190,10 @@ The Graph Editor is a SwiftUI editing surface over property keyframes. It draws 
 Layer time remapping is independent of effect instances. timeRemapKeyframes map layer-local output frames to source-media frame values. TimelineFrameScheduler.sourceFrameSample returns either a nearest source frame or a pair of adjacent frames plus a blend weight. The compositor uses that sample for video source decoding and frame blending. Layers without a remap retain the legacy clip playback-rate/reverse/hold mapping.
 
 Audio gain automation is stored as optional TimelineAudioSettings.volumeKeyframes. The scheduler maps layer-local keyframes into root-composition frames, and the audio mixer combines gain automation with existing fade envelopes as AVMutableAudioMix volume ramps. Missing tracks retain the fixed-volume behavior.
+
+
+## Audio effect execution contract
+
+Audio effect packages are evaluated through one ordered AVAudioEngine graph built by `TimelineAudioEffectGraph`. The offline renderer extracts the selected source range, applies pitch-preserving time stretch when required, attaches enabled AVAudioUnit nodes in package order, and writes deterministic 48 kHz stereo PCM. `TimelineAudioMixer` is the shared integration point: synchronized preview consumes its composition/audio mix, and export consumes the same processed segments before M4A mixdown and MP4 muxing. Disabled effects are bypassed; unavailable source audio does not produce a synthetic segment.
+
+Audio gain keyframes and fade envelopes are evaluated against composition-frame time. Offline PCM applies gain at fractional frame positions derived from the output sample clock, avoiding per-video-frame gain steps. AVMutableAudioMix uses adaptive linear ramps with bounded frame intervals and curvature error tolerance. Cache identity includes source fingerprint, clip timing/rate, gain automation, fades, mute state, frame rate and the ordered effect package payload.
