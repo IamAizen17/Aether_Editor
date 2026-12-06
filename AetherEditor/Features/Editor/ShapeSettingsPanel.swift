@@ -141,7 +141,7 @@ struct ShapeSettingsPanel: View {
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingTrimGraph) {
-            TimelineGraphEditorPanel(keyframes: trimKeyframes) { updated in
+            TimelineGraphEditorPanel(keyframes: trimKeyframes, currentFrame: currentFrame) { updated in
                 trimKeyframes = updated
             }
             .presentationDetents([.medium, .large])
