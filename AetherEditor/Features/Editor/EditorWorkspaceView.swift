@@ -2894,6 +2894,7 @@ struct EditorWorkspaceView: View {
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
+        performHaptic(.medium)
     }
 
 
@@ -3268,6 +3269,7 @@ struct EditorWorkspaceView: View {
             store.save(project)
             refreshAudioMix()
             refreshCompositionPreview(idle: false)
+            performHaptic(.heavy)
             return
         default:
             return
@@ -3287,6 +3289,7 @@ struct EditorWorkspaceView: View {
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
+        performHaptic(.medium)
     }
 
 
