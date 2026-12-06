@@ -576,12 +576,20 @@ struct TimelineAudioSettings: Codable, Equatable {
     var isMuted: Bool
     var fadeInFrames: Int
     var fadeOutFrames: Int
+    var volumeKeyframes: [TimelineKeyframe]?
 
-    init(volume: Double = 1, isMuted: Bool = false, fadeInFrames: Int = 0, fadeOutFrames: Int = 0) {
+    init(
+        volume: Double = 1,
+        isMuted: Bool = false,
+        fadeInFrames: Int = 0,
+        fadeOutFrames: Int = 0,
+        volumeKeyframes: [TimelineKeyframe]? = nil
+    ) {
         self.volume = volume.isFinite ? min(max(volume, 0), 4) : 1
         self.isMuted = isMuted
         self.fadeInFrames = max(fadeInFrames, 0)
         self.fadeOutFrames = max(fadeOutFrames, 0)
+        self.volumeKeyframes = volumeKeyframes?.isEmpty == false ? volumeKeyframes : nil
     }
 }
 
