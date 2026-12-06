@@ -2130,6 +2130,42 @@ final class TimelineAudioSchedulerTests: XCTestCase {
         XCTAssertEqual(segments[0].fadeOutFrames, 10)
     }
 
+    func testAudioGainAutomationIsScheduledAndIncludedInMixIdentity() {
+        let mediaID = UUID()
+        let automation = [
+            TimelineKeyframe(frame: 0, property: "audioVolume", values: [0.25]),
+            TimelineKeyframe(frame: 20, property: "audioVolume", values: [1.5], easeInSpeed: [0.02], easeInInfluence: [0.25])
+        ]
+        let layer = TimelineLayer(
+            name: "Animated Music",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: mediaID,
+            clips: [TimelineClip(mediaID: mediaID, trackIndex: 0, startFrame: 10, durationFrames: 40)],
+            durationFrames: 50,
+            audioSettings: TimelineAudioSettings(volume: 0.8, volumeKeyframes: automation)
+        )
+        let asset = MediaAsset(id: mediaID, originalName: "Music.m4a", relativePath: "Media/Music.m4a", kind: .audio)
+        var project = EditorProject.make(name: "Audio Automation")
+        project.media = [asset]
+        var composition = project.compositions[0]
+        composition.durationFrames = 60
+        composition.layers = [layer]
+        project.compositions = [composition]
+
+        let segments = TimelineAudioScheduler.segments(in: composition, project: project)
+        let segment = try! XCTUnwrap(segments.first)
+        XCTAssertEqual(segment.volumeKeyframes.map(\.frame), [0, 20])
+        XCTAssertEqual(segment.volumeKeyframes.map(\.property), ["audioVolume", "audioVolume"])
+        XCTAssertEqual(segment.volumeKeyframes[0].values.first ?? -1, 0.25, accuracy: 0.0001)
+        let initialSignature = TimelineAudioScheduler.signature(in: composition, project: project)
+
+        var changed = automation
+        changed[1].easeInSpeed = [0.08]
+        composition.layers[0].audioSettings = TimelineAudioSettings(volume: 0.8, volumeKeyframes: changed)
+        XCTAssertNotEqual(initialSignature, TimelineAudioScheduler.signature(in: composition, project: project))
+    }
+
     func testAudioWaveformServiceDecodesAndCachesPCMPeaks() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AetherWaveform-\(UUID().uuidString)", isDirectory: true)
