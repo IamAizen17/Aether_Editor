@@ -1588,10 +1588,12 @@ final class TimelineFrameCompositor {
             scaledShape.cornerRadius *= Double(scale)
             scaledShape.strokeWidth *= Double(scale)
             let path = shapePath(scaledShape, rect: rect, frame: frame)
-            if shape.kind == .ring || shape.kind == .line || shape.kind == .path {
+            let hasTrimPaths = shape.operators?.contains(where: { $0.isEnabled && $0.kind == .trimPaths }) == true
+            if hasTrimPaths || shape.kind == .ring || shape.kind == .line || shape.kind == .path {
                 output.cgContext.setStrokeColor(color(shape.strokeHex ?? shape.fillHex).cgColor)
-                output.cgContext.setLineWidth(max(strokeWidth, min(size.width, size.height) * 0.10))
+                output.cgContext.setLineWidth(max(strokeWidth, min(size.width, size.height) * 0.01))
                 output.cgContext.setLineCap(.round)
+                output.cgContext.setLineJoin(.round)
                 output.cgContext.addPath(path.cgPath)
                 output.cgContext.strokePath()
                 return
