@@ -462,19 +462,25 @@ struct EditorWorkspaceView: View {
         }
         .sheet(isPresented: $showingTimeRemapEditor) {
             if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                let orderedClips = layer.clips.sorted { $0.startFrame < $1.startFrame }
+                let firstClip = orderedClips.first
+                let lastClip = orderedClips.last
+                let sourceDuration = orderedClips.compactMap(\.sourceDurationFrames).max() ?? layer.durationFrames
+                let startOffset = max(layer.startFrame - (firstClip?.startFrame ?? layer.startFrame), 0)
+                let endOffset: Int
+                if let lastClip {
+                    let finalFrame = min(max(layer.endFrame - 1, lastClip.startFrame), lastClip.endFrame - 1)
+                    endOffset = max(finalFrame - lastClip.startFrame, 0)
+                } else {
+                    endOffset = max(layer.durationFrames - 1, 0)
+                }
                 TimelineTimeRemapPanel(
                     durationFrames: max(layer.endFrame - layer.startFrame, layer.durationFrames),
                     currentOutputFrame: max(currentFrame - layer.startFrame, 0),
                     currentSourceFrame: TimelineFrameScheduler.sourceFrame(for: layer, at: currentFrame) ?? 0,
-                    sourceDurationFrames: layer.clips.first?.sourceDurationFrames ?? layer.durationFrames,
-                    defaultStartSourceFrame: layer.clips.first(where: {
-                        currentFrame >= $0.startFrame && currentFrame < $0.endFrame
-                    })?.sourceFrame(atDestinationOffset: 0) ?? 0,
-                    defaultEndSourceFrame: layer.clips.first(where: {
-                        currentFrame >= $0.startFrame && currentFrame < $0.endFrame
-                    }).flatMap { clip in
-                        clip.sourceFrame(atDestinationOffset: max(clip.durationFrames - 1, 0))
-                    } ?? max((layer.clips.first?.sourceDurationFrames ?? layer.durationFrames) - 1, 0),
+                    sourceDurationFrames: sourceDuration,
+                    defaultStartSourceFrame: firstClip?.sourceFrame(atDestinationOffset: startOffset) ?? 0,
+                    defaultEndSourceFrame: lastClip?.sourceFrame(atDestinationOffset: endOffset) ?? max(sourceDuration - 1, 0),
                     keyframes: layer.timeRemapKeyframes,
                     interpolation: layer.timeRemapInterpolation,
                     onApply: updateSelectedTimeRemap
