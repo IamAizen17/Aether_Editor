@@ -1417,6 +1417,48 @@ enum TimelineGraphEngine {
         return fallback
     }
 
+    static func adaptiveSampleFrames(
+        between boundaries: [Int],
+        maximumInterval: Int = 6,
+        tolerance: Double = 0.001,
+        valueAt: (Int) -> Double
+    ) -> [Int] {
+        let ordered = Array(Set(boundaries.map { max($0, 0) })).sorted()
+        guard ordered.count > 1 else { return ordered }
+        let maximumStep = max(maximumInterval, 1)
+        let allowedError = max(tolerance.isFinite ? tolerance : 0.001, 0)
+        var samples = Set(ordered)
+
+        func refine(_ lower: Int, _ upper: Int, depth: Int) {
+            let span = upper - lower
+            guard span > 1, depth < 16 else { return }
+            let midpoint = lower + span / 2
+            let quarter = lower + span / 4
+            let threeQuarter = lower + (span * 3) / 4
+            let startValue = valueAt(lower)
+            let endValue = valueAt(upper)
+            func linearValue(_ frame: Int) -> Double {
+                let progress = Double(frame - lower) / Double(span)
+                return startValue + (endValue - startValue) * progress
+            }
+            let deviations = [
+                abs(valueAt(quarter) - linearValue(quarter)),
+                abs(valueAt(midpoint) - linearValue(midpoint)),
+                abs(valueAt(threeQuarter) - linearValue(threeQuarter))
+            ]
+            let maximumDeviation = deviations.filter(\.isFinite).max() ?? .infinity
+            guard span > maximumStep || maximumDeviation > allowedError else { return }
+            samples.insert(midpoint)
+            refine(lower, midpoint, depth: depth + 1)
+            refine(midpoint, upper, depth: depth + 1)
+        }
+
+        for pair in zip(ordered, ordered.dropFirst()) {
+            refine(pair.0, pair.1, depth: 0)
+        }
+        return samples.sorted()
+    }
+
     static func bezierSegment(
         from start: TimelineKeyframe,
         to end: TimelineKeyframe,
