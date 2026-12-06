@@ -7,7 +7,7 @@ struct ShapeSettingsPanel: View {
     @State private var shape: TimelineShape
     @State private var strokeEnabled: Bool
     @State private var strokeColor: String
-    @State private var currentFrame: Int
+    let currentFrame: Int
     @State private var trimEnabled: Bool
     @State private var trimStart: Double
     @State private var trimEnd: Double
