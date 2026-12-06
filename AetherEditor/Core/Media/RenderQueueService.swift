@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import UIKit
 
 enum RenderQueueState: String, Codable, CaseIterable {
     case queued
@@ -61,6 +62,8 @@ final class RenderQueueService: ObservableObject {
     private let automaticallyStarts: Bool
     private var workerTask: Task<Void, Never>?
     private var activeJobID: UUID?
+    private var foregroundObserver: NSObjectProtocol?
+    private var shouldResumeAfterBackgroundExpiration = false
 
     init(
         repository: ProjectRepository = ProjectRepository(),
@@ -86,6 +89,15 @@ final class RenderQueueService: ObservableObject {
         self.outputDirectory = outputDirectory ?? documentsDirectory.appendingPathComponent("Aether Renders", isDirectory: true)
 
         restore()
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.resumeAfterBackgroundExpiration()
+            }
+        }
         if automaticallyStarts {
             startWorkerIfNeeded()
         }
@@ -249,13 +261,28 @@ final class RenderQueueService: ObservableObject {
                 guard let currentIndex = jobs.firstIndex(where: { $0.id == jobID }) else { continue }
                 if jobs[currentIndex].state != .cancelled {
                     if let exportError = error as? CompositionExportError,
-                       case .exportCancelled = exportError {
-                        jobs[currentIndex].state = .cancelled
+                       case .backgroundTimeExpired = exportError {
+                        jobs[currentIndex].state = .queued
+                        jobs[currentIndex].progress = 0
+                        jobs[currentIndex].startedAt = nil
+                        jobs[currentIndex].finishedAt = nil
+                        jobs[currentIndex].progressUpdatedAt = nil
+                        jobs[currentIndex].secondsPerProgressEMA = nil
+                        jobs[currentIndex].elapsedSeconds = 0
+                        jobs[currentIndex].remainingSeconds = nil
+                        jobs[currentIndex].errorMessage = "iOS background time expired. This render will resume when Aether becomes active."
+                        isPaused = true
+                        shouldResumeAfterBackgroundExpiration = true
                     } else {
-                        jobs[currentIndex].state = .failed
+                        if let exportError = error as? CompositionExportError,
+                           case .exportCancelled = exportError {
+                            jobs[currentIndex].state = .cancelled
+                        } else {
+                            jobs[currentIndex].state = .failed
+                        }
+                        jobs[currentIndex].errorMessage = error.localizedDescription
+                        jobs[currentIndex].finishedAt = Date()
                     }
-                    jobs[currentIndex].errorMessage = error.localizedDescription
-                    jobs[currentIndex].finishedAt = Date()
                 }
                 try? FileManager.default.removeItem(at: jobs[currentIndex].outputURL)
             }
@@ -263,6 +290,12 @@ final class RenderQueueService: ObservableObject {
             activeJobID = nil
             persist()
         }
+    }
+
+    private func resumeAfterBackgroundExpiration() {
+        guard shouldResumeAfterBackgroundExpiration else { return }
+        shouldResumeAfterBackgroundExpiration = false
+        resume()
     }
 
     private func updateProgress(_ progress: Double, for jobID: UUID) {
