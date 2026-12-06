@@ -240,6 +240,71 @@ struct EditorWorkspaceView: View {
     private var selectedAsset: MediaAsset? { timelineMedia.first { $0.id == selectedAssetID } }
     private var selectedAssets: [MediaAsset] { timelineMedia.filter { selectedAssetIDs.contains($0.id) } }
     private var currentFrame: Int { TimelineTimebase.frame(for: currentTime, frameRate: activeComposition?.frameRate ?? project.frameRate) }
+
+    private var selectedMotionPathPoints: [EditorMotionPathPoint] {
+        guard let composition = activeComposition,
+              let layerID = selectedAssetID,
+              let layer = composition.layers.first(where: { $0.id == layerID }) else { return [] }
+        let points = layer.keyframes
+            .filter { $0.property == "position" }
+            .sorted { $0.frame < $1.frame }
+        guard points.count > 1 else { return [] }
+        return points.compactMap { keyframe in
+            guard keyframe.values.count >= 2 else { return nil }
+            return EditorMotionPathPoint(
+                id: keyframe.id,
+                frame: keyframe.frame,
+                position: CGPoint(
+                    x: 0.5 + keyframe.values[0] / Double(max(composition.width, 1)),
+                    y: 0.5 + keyframe.values[1] / Double(max(composition.height, 1))
+                )
+            )
+        }
+    }
+
+    private var selectedMotionPathCurrentPosition: CGPoint? {
+        guard let composition = activeComposition,
+              let layerID = selectedAssetID,
+              let layer = composition.layers.first(where: { $0.id == layerID }),
+              selectedMotionPathPoints.count > 1 else { return nil }
+        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let position = TimelineGraphEngine.evaluate(
+            keyframes: layer.keyframes,
+            property: "position",
+            at: localFrame,
+            fallback: [layer.transform.positionX, layer.transform.positionY]
+        )
+        guard position.count >= 2 else { return nil }
+        return CGPoint(
+            x: 0.5 + position[0] / Double(max(composition.width, 1)),
+            y: 0.5 + position[1] / Double(max(composition.height, 1))
+        )
+    }
+
+    private func updateSelectedMotionPathPoint(_ id: UUID, position: CGPoint) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerID = selectedAssetID,
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }),
+              let keyframeIndex = project.compositions[compositionIndex].layers[layerIndex].keyframes.firstIndex(where: {
+                  $0.id == id && $0.property == "position"
+              }) else { return }
+        let composition = project.compositions[compositionIndex]
+        var layer = composition.layers[layerIndex]
+        var keyframe = layer.keyframes[keyframeIndex]
+        if keyframe.values.count < 2 {
+            keyframe.values.append(contentsOf: repeatElement(0, count: 2 - keyframe.values.count))
+        }
+        keyframe.values[0] = (position.x - 0.5) * Double(composition.width)
+        keyframe.values[1] = (position.y - 0.5) * Double(composition.height)
+        layer.keyframes[keyframeIndex] = keyframe
+        project.compositions[compositionIndex].layers[layerIndex] = layer
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
+    }
+
+
     private var soloLayerID: UUID? { layerSolo ? selectedAssetID : nil }
     private var hiddenLayerID: UUID? { layerHidden ? selectedAssetID : nil }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
@@ -1033,7 +1098,10 @@ struct EditorWorkspaceView: View {
                     fitScale: timelineExpanded ? 1 : 0.86,
                     scale: $compositionScale,
                     isScaleLocked: project.previewSettings.lockCompositionScale,
-                    showGrid: showGrid
+                    showGrid: showGrid,
+                    motionPathPoints: selectedMotionPathPoints,
+                    motionPathCurrentPosition: selectedMotionPathCurrentPosition,
+                    onMoveMotionPathPoint: updateSelectedMotionPathPoint
                 )
                 .padding(.horizontal, 18)
                 .frame(maxHeight: .infinity)
