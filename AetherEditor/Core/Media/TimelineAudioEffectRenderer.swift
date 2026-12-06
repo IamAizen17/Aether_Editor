@@ -6,6 +6,8 @@ enum TimelineAudioEffectRenderError: LocalizedError {
     case sourceRangeUnavailable
     case engineStartFailed(String)
     case renderProducedNoAudio
+    case renderTimedOut
+    case renderFailed
 
     var errorDescription: String? {
         switch self {
@@ -17,6 +19,10 @@ enum TimelineAudioEffectRenderError: LocalizedError {
             return "The audio effect engine could not start: \(message)"
         case .renderProducedNoAudio:
             return "The audio effect renderer produced no audio frames."
+        case .renderTimedOut:
+            return "The audio effect renderer could not advance its offline audio graph."
+        case .renderFailed:
+            return "The audio effect renderer reported an Audio Unit processing error."
         }
     }
 }
@@ -68,6 +74,8 @@ enum TimelineAudioEffectRenderer {
             String(segment.isMuted),
             String(segment.fadeInFrames),
             String(segment.fadeOutFrames),
+            String(frameRate),
+            "audio-effect-renderer-v2",
             String(data: effectData, encoding: .utf8) ?? "",
             String(data: keyframeData, encoding: .utf8) ?? ""
         ].joined(separator: "|")
@@ -77,14 +85,19 @@ enum TimelineAudioEffectRenderer {
             return outputURL
         }
 
-        try await Task.detached(priority: .userInitiated) {
-            try Self.render(
-                extractedURL: extractedURL,
-                outputURL: outputURL,
-                segment: segment,
-                frameRate: TimelineTimebase.normalizedFrameRate(frameRate)
-            )
-        }.value
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try Self.render(
+                    extractedURL: extractedURL,
+                    outputURL: outputURL,
+                    segment: segment,
+                    frameRate: TimelineTimebase.normalizedFrameRate(frameRate)
+                )
+            }.value
+        } catch {
+            try? fileManager.removeItem(at: outputURL)
+            throw error
+        }
         return outputURL
     }
 
@@ -164,6 +177,10 @@ enum TimelineAudioEffectRenderer {
             at: nil
         )
         player.play()
+        defer {
+            player.stop()
+            engine.stop()
+        }
 
         var renderedFrames = 0
         var contextRetries = 0
@@ -189,17 +206,19 @@ enum TimelineAudioEffectRenderer {
                 contextRetries = 0
             case .cannotDoInCurrentContext:
                 contextRetries += 1
-                if contextRetries > 100 { renderedFrames = outputFrameCount; continue }
+                if contextRetries > 100 {
+                    throw TimelineAudioEffectRenderError.renderTimedOut
+                }
                 Thread.sleep(forTimeInterval: 0.001)
             case .insufficientDataFromInputNode:
                 renderedFrames = outputFrameCount
+            case .error:
+                throw TimelineAudioEffectRenderError.renderFailed
             @unknown default:
-                renderedFrames = outputFrameCount
+                throw TimelineAudioEffectRenderError.renderFailed
             }
         }
 
-        player.stop()
-        engine.stop()
         guard outputFile.length > 0 else {
             try? FileManager.default.removeItem(at: outputURL)
             throw TimelineAudioEffectRenderError.renderProducedNoAudio
