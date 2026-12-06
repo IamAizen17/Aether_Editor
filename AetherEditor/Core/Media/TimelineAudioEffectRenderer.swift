@@ -150,8 +150,11 @@ enum TimelineAudioEffectRenderer {
             channels: 2,
             interleaved: false
         )!
+        // Preserve the segment's timeline duration rather than the decoded packet
+        // duration. Lossy source containers can omit encoder priming/padding frames;
+        // the renderer pads that shortfall so preview and export stay frame-aligned.
         let outputFrameCount = try Self.outputFrameCount(
-            sourceFrameCount: Int64(sourceCount),
+            sourceFrameCount: requestedCount,
             sourceSampleRate: sampleRate,
             outputSampleRate: outputFormat.sampleRate,
             playbackRate: playbackRate
