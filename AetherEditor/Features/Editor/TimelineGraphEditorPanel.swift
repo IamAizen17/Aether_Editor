@@ -159,6 +159,15 @@ struct TimelineGraphEditorPanel: View {
                 Label("Ease", systemImage: "waveform.path")
             }
             .disabled(selectedKeyframeID == nil)
+            if selectedProperty == "position" {
+                Menu {
+                    ForEach(TimelineSpatialBezierMode.allCases) { mode in
+                        Button(mode.rawValue.capitalized) { applySpatialMode(mode) }
+                    }
+                } label: {
+                    Label("Spatial", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                }
+            }
             Button {
                 copiedCurve = selectedKeyframe
             } label: {
@@ -239,6 +248,10 @@ struct TimelineGraphEditorPanel: View {
             keyframes[index].isHold = copiedCurve.isHold
             keyframes[index].legacyInterpolation = copiedCurve.legacyInterpolation
         }
+    }
+
+    private func applySpatialMode(_ mode: TimelineSpatialBezierMode) {
+        keyframes = TimelineGraphEngine.applySpatialBezierMode(mode, to: keyframes, property: selectedProperty)
     }
 
     private func toggleRoving() {
