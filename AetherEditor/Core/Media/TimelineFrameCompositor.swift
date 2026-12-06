@@ -111,6 +111,22 @@ final class TimelineFrameCompositor {
             guard let mediaID = layer.sourceMediaID,
                   let asset = project.media.first(where: { $0.id == mediaID }),
                   asset.kind == .video else { continue }
+            if layer.timeRemapKeyframes?.isEmpty == false {
+                let remappedFrames = (start...end).compactMap {
+                    TimelineFrameScheduler.sourceFrameSample(for: layer, at: $0)
+                }
+                guard let minimumSource = remappedFrames.map(\.lowerFrame).min(),
+                      let maximumSource = remappedFrames.map(\.upperFrame).max() else { continue }
+                let lower = max(minimumSource - 3, 0)
+                let upper = maximumSource > Int.max - 3 ? Int.max : maximumSource + 3
+                await cache.retainMediaFrames(
+                    projectID: project.id,
+                    mediaID: mediaID,
+                    keeping: lower...upper,
+                    pruneDisk: !isRealTimePlayback
+                )
+                continue
+            }
             guard let sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: start) else { continue }
             let activeClip = layer.clips.first { start >= $0.startFrame && start < $0.endFrame }
             let playbackRate = activeClip?.playbackRate ?? 1
