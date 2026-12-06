@@ -3389,5 +3389,29 @@ final class RenderQueuePersistenceTests: XCTestCase {
         )
     }
 
+
+    func testContinuousSpatialBezierPreservesHandleLengthsAndAlignsDirection() throws {
+        let keys = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),
+            TimelineKeyframe(
+                frame: 30,
+                property: "position",
+                values: [100, 0],
+                spatialInTangent: [-10, 0],
+                spatialOutTangent: [0, 20]
+            ),
+            TimelineKeyframe(frame: 90, property: "position", values: [100, 100])
+        ]
+        let continuous = TimelineGraphEngine.applySpatialBezierMode(.continuous, to: keys)
+        let middle = try XCTUnwrap(continuous.first(where: { $0.frame == 30 }))
+        let incoming = try XCTUnwrap(middle.spatialInTangent)
+        let outgoing = try XCTUnwrap(middle.spatialOutTangent)
+        let incomingLength = sqrt(incoming.reduce(0) { $0 + $1 * $1 })
+        let outgoingLength = sqrt(outgoing.reduce(0) { $0 + $1 * $1 })
+        XCTAssertEqual(incomingLength, 10, accuracy: 0.0001)
+        XCTAssertEqual(outgoingLength, 20, accuracy: 0.0001)
+        XCTAssertEqual(incoming[0] / incoming[1], outgoing[0] / outgoing[1], accuracy: 0.0001)
+    }
+
 }
 
