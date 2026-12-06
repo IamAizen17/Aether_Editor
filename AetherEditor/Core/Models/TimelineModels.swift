@@ -1732,19 +1732,40 @@ enum TimelineGraphEngine {
         guard offset > 0, !keyframes.isEmpty else { return keyframes }
         var result: [TimelineKeyframe] = []
 
+        func interpolate(
+            _ first: (time: Double, value: Double),
+            _ second: (time: Double, value: Double),
+            _ progress: Double
+        ) -> (time: Double, value: Double) {
+            (
+                time: first.time + (second.time - first.time) * progress,
+                value: first.value + (second.value - first.value) * progress
+            )
+        }
+
+        func assign(_ value: Double, dimension: Int, to values: inout [Double]) {
+            guard value.isFinite, dimension >= 0 else { return }
+            if values.count <= dimension {
+                values.append(contentsOf: repeatElement(0, count: dimension + 1 - values.count))
+            }
+            values[dimension] = value
+        }
+
         for (property, points) in Dictionary(grouping: keyframes, by: \.property) {
             let ordered = points.sorted { $0.frame < $1.frame }
-            let future = ordered.filter { $0.frame > offset }.map { point -> TimelineKeyframe in
+            var future = ordered.filter { $0.frame > offset }.map { point -> TimelineKeyframe in
                 var shifted = point
                 shifted.frame -= offset
                 return shifted
             }
+
             if let exact = ordered.first(where: { $0.frame == offset }) {
                 var boundary = exact
                 boundary.frame = 0
                 result.append(boundary)
             } else {
                 let previous = ordered.last(where: { $0.frame < offset })
+                let next = ordered.first(where: { $0.frame > offset })
                 let fallback = previous?.values ?? ordered.first?.values ?? []
                 let valueAtOrigin = evaluate(
                     keyframes: ordered,
@@ -1752,13 +1773,73 @@ enum TimelineGraphEngine {
                     at: offset,
                     fallback: fallback
                 )
+                let isHold = previous?.isHold == true || previous?.interpolation == .hold
                 var boundary = TimelineKeyframe(
                     frame: 0,
                     property: property,
                     values: valueAtOrigin,
-                    isHold: previous?.isHold == true || previous?.interpolation == .hold
+                    isHold: isHold
                 )
-                if !boundary.isHold {
+
+                if let previous, let next, !isHold,
+                   previous.easingPreset == nil || previous.easingPreset == .custom,
+                   let futureIndex = future.firstIndex(where: { $0.id == next.id }) {
+                    var shiftedNext = future[futureIndex]
+                    var boundarySpatialOut = boundary.spatialOutTangent ?? []
+                    var nextSpatialIn = shiftedNext.spatialInTangent ?? []
+                    let dimensions = min(previous.values.count, next.values.count)
+                    for dimension in 0..<dimensions {
+                        let segment = bezierSegment(from: previous, to: next, dimension: dimension)
+                        let parameter = solveBezierTime(Double(offset - previous.frame), segment: segment)
+                        let first = interpolate(segment.start, segment.control1, parameter)
+                        let second = interpolate(segment.control1, segment.control2, parameter)
+                        let third = interpolate(segment.control2, segment.end, parameter)
+                        let fourth = interpolate(first, second, parameter)
+                        let fifth = interpolate(second, third, parameter)
+                        let split = interpolate(fourth, fifth, parameter)
+
+                        boundary.values[dimension] = split.value
+                        let remainingTime = max(segment.end.time - split.time, 0.000001)
+                        let outgoingTime = max(fifth.time - split.time, 0.000001)
+                        let incomingTime = max(segment.end.time - third.time, 0.000001)
+                        let outgoingInfluence = min(max(outgoingTime / remainingTime, 0), 1)
+                        let incomingInfluence = min(max(incomingTime / remainingTime, 0), 1)
+                        boundary.setEase(
+                            dimension: dimension,
+                            outgoingSpeed: (fifth.value - split.value) / outgoingTime,
+                            outgoingInfluence: outgoingInfluence
+                        )
+                        assign(
+                            (segment.end.value - third.value) / incomingTime,
+                            dimension: dimension,
+                            to: &shiftedNext.easeInSpeed
+                        )
+                        assign(
+                            incomingInfluence,
+                            dimension: dimension,
+                            to: &shiftedNext.easeInInfluence
+                        )
+
+                        if property == "position" {
+                            assign(
+                                fifth.value - split.value,
+                                dimension: dimension,
+                                to: &boundarySpatialOut
+                            )
+                            assign(
+                                third.value - segment.end.value,
+                                dimension: dimension,
+                                to: &nextSpatialIn
+                            )
+                        }
+                    }
+                    if property == "position" {
+                        boundary.spatialOutTangent = boundarySpatialOut
+                        shiftedNext.spatialInTangent = nextSpatialIn
+                    }
+                    boundary.spatialBezierMode = previous.spatialBezierMode
+                    future[futureIndex] = shiftedNext
+                } else if !isHold {
                     let valueAfterOrigin = evaluate(
                         keyframes: ordered,
                         property: property,
