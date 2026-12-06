@@ -369,8 +369,13 @@ struct EditorWorkspaceView: View {
             }
         }
         .sheet(isPresented: $showingShapeSettings) {
-            if let shape = activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.shape {
-                ShapeSettingsPanel(shape: shape, onApply: updateSelectedShape)
+            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
+               let shape = layer.shape {
+                ShapeSettingsPanel(
+                    shape: shape,
+                    currentFrame: max(currentFrame - layer.startFrame, 0),
+                    onApply: updateSelectedShape
+                )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
