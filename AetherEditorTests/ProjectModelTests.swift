@@ -2463,7 +2463,10 @@ final class TimelineAudioMixerIntegrationTests: XCTestCase {
         composition.durationFrames = 45
         composition.layers = [
             TimelineLayer(name: "Music A", trackIndex: 0, source: .media,
-                sourceMediaID: mediaID, startFrame: 0, durationFrames: 30),
+                sourceMediaID: mediaID, startFrame: 0, durationFrames: 30,
+                audioSettings: TimelineAudioSettings(effects: [
+                    AudioEffectPackage(kind: .reverb, parameters: ["preset": 3, "wetDryMix": 55])
+                ])),
             TimelineLayer(name: "Music B", trackIndex: 1, source: .media,
                 sourceMediaID: mediaID, startFrame: 15, durationFrames: 30)
         ]
@@ -2477,7 +2480,15 @@ final class TimelineAudioMixerIntegrationTests: XCTestCase {
         let playerItem = try XCTUnwrap(item)
         let audioInputCount = playerItem.audioMix?.inputParameters.count
         let playerDuration = try await playerItem.asset.load(.duration)
+        let audioTracks = try await playerItem.asset.loadTracks(withMediaType: .audio)
+        let effectedTrack = try XCTUnwrap(audioTracks.first)
+        let rawTrack = try XCTUnwrap(audioTracks.last)
+        let effectedRange = try await effectedTrack.load(.timeRange)
+        let rawRange = try await rawTrack.load(.timeRange)
         XCTAssertEqual(audioInputCount, 2)
+        XCTAssertEqual(audioTracks.count, 2)
+        XCTAssertEqual(effectedRange.duration.seconds, 1, accuracy: 0.05)
+        XCTAssertEqual(rawRange.duration.seconds, 1, accuracy: 0.05)
         XCTAssertGreaterThan(playerDuration.seconds, 1.4)
     }
 }
@@ -2519,7 +2530,10 @@ final class CompositionExportTests: XCTestCase {
         )]
         composition.layers = [
             TimelineLayer(name: "Music", trackIndex: 0, source: .media,
-                sourceMediaID: mediaID, startFrame: 0, durationFrames: 4)
+                sourceMediaID: mediaID, startFrame: 0, durationFrames: 4,
+                audioSettings: TimelineAudioSettings(effects: [
+                    AudioEffectPackage(kind: .reverb, parameters: ["preset": 3, "wetDryMix": 55])
+                ]))
         ]
         project.compositions = [composition]
 

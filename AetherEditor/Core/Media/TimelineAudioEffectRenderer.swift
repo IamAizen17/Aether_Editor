@@ -75,7 +75,7 @@ enum TimelineAudioEffectRenderer {
             String(segment.fadeInFrames),
             String(segment.fadeOutFrames),
             String(frameRate),
-            "audio-effect-renderer-v2",
+            "audio-effect-renderer-v3",
             String(data: effectData, encoding: .utf8) ?? "",
             String(data: keyframeData, encoding: .utf8) ?? ""
         ].joined(separator: "|")
@@ -99,6 +99,24 @@ enum TimelineAudioEffectRenderer {
             throw error
         }
         return outputURL
+    }
+
+    static func outputFrameCount(
+        sourceFrameCount: Int64,
+        sourceSampleRate: Double,
+        outputSampleRate: Double,
+        playbackRate: Double
+    ) throws -> Int {
+        guard sourceFrameCount > 0, sourceSampleRate.isFinite, sourceSampleRate > 0,
+              outputSampleRate.isFinite, outputSampleRate > 0,
+              playbackRate.isFinite, playbackRate > 0 else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+        let outputCount = ceil(Double(sourceFrameCount) * outputSampleRate / sourceSampleRate / playbackRate)
+        guard outputCount.isFinite, outputCount >= 1, outputCount < Double(Int.max) else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+        return Int(outputCount)
     }
 
     private static func render(
@@ -126,13 +144,18 @@ enum TimelineAudioEffectRenderer {
         guard sourceCount > 0 else { throw TimelineAudioEffectRenderError.sourceRangeUnavailable }
 
         let playbackRate = min(max(segment.playbackRate.isFinite ? segment.playbackRate : 1, 0.05), 16)
-        let outputFrameCount = max(Int(ceil(Double(sourceCount) / playbackRate)), 1)
         let outputFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: 48_000,
             channels: 2,
             interleaved: false
         )!
+        let outputFrameCount = try Self.outputFrameCount(
+            sourceFrameCount: Int64(sourceCount),
+            sourceSampleRate: sampleRate,
+            outputSampleRate: outputFormat.sampleRate,
+            playbackRate: playbackRate
+        )
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
         engine.attach(player)
@@ -148,7 +171,8 @@ enum TimelineAudioEffectRenderer {
         TimelineAudioEffectGraph.connectLayer(
             source: effectSource,
             effects: segment.effects,
-            engine: engine
+            engine: engine,
+            format: outputFormat
         )
 
         do {
@@ -239,27 +263,20 @@ enum TimelineAudioEffectRenderer {
         let endFrame = startFrame + Double(max(segment.durationFrames, 1))
         let fadeInFrames = Double(max(segment.fadeInFrames, 0))
         let fadeOutFrames = Double(max(segment.fadeOutFrames, 0))
-
+        let automation = TimelineGraphEngine.makeEvaluator(
+            keyframes: segment.volumeKeyframes,
+            property: "audioVolume",
+            fallback: [segment.volume]
+        )
         for sample in 0..<frameCount {
-            let compositionFrame = startFrame
-                + Double(firstOutputSample + sample) * Double(frameRate) / sampleRate
-            let animated = TimelineGraphEngine.evaluate(
-                keyframes: segment.volumeKeyframes,
-                property: "audioVolume",
-                at: compositionFrame,
-                fallback: [segment.volume]
-            ).first ?? segment.volume
-            let fadeIn = fadeInFrames > 0
-                ? min(max((compositionFrame - startFrame) / fadeInFrames, 0), 1)
-                : 1
-            let fadeOut = fadeOutFrames > 0
-                ? min(max((endFrame - compositionFrame) / fadeOutFrames, 0), 1)
-                : 1
-            let value = segment.isMuted ? 0 : min(max(animated * fadeIn * fadeOut, 0), 4)
-            let gain = Float(value.isFinite ? value : 0)
-            for channel in 0..<channelCount {
-                channels[channel][sample] *= gain
-            }
+            let compositionFrame = startFrame + Double(firstOutputSample + sample) * Double(frameRate) / sampleRate
+            let evaluated = automation.value(at: compositionFrame).first ?? segment.volume
+            let animated = evaluated.isFinite ? evaluated : segment.volume
+            let fadeIn = fadeInFrames > 0 ? min(max((compositionFrame - startFrame) / fadeInFrames, 0), 1) : 1
+            let fadeOut = fadeOutFrames > 0 ? min(max((endFrame - compositionFrame) / fadeOutFrames, 0), 1) : 1
+            let rawGain = segment.isMuted ? 0 : animated * fadeIn * fadeOut
+            let gain = Float(rawGain.isFinite ? min(max(rawGain, 0), 4) : 0)
+            for channel in 0..<channelCount { channels[channel][sample] *= gain }
         }
     }
 

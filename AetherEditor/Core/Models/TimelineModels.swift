@@ -1495,61 +1495,50 @@ enum TimelineGraphEngine {
         let end: (time: Double, value: Double)
     }
 
-    static func evaluate(
-        keyframes: [TimelineKeyframe],
-        property: String,
-        at frame: Int,
-        fallback: [Double]
-    ) -> [Double] {
-        evaluate(keyframes: keyframes, property: property, at: Double(frame), fallback: fallback)
-    }
-
-    /// Evaluates a property at fractional composition-frame time.
-    /// Audio automation uses this overload at the output sample rate so gain does not
-    /// step once per video frame while the audio stream continues between frames.
-    static func evaluate(
-        keyframes: [TimelineKeyframe],
-        property: String,
-        at frame: Double,
-        fallback: [Double]
-    ) -> [Double] {
-        guard frame.isFinite else { return fallback }
-        let points = keyframes.filter { $0.property == property }.sorted { $0.frame < $1.frame }
-        guard let first = points.first else { return fallback }
-        if frame <= Double(first.frame) { return first.values }
-        guard let last = points.last else { return fallback }
-        if frame >= Double(last.frame) { return last.values }
-
-        for index in 0..<(points.count - 1) {
+    final class Evaluator {
+        private let points: [TimelineKeyframe]
+        private let fallback: [Double]
+        private var segmentIndex = 0
+        fileprivate init(points: [TimelineKeyframe], fallback: [Double]) { self.points = points; self.fallback = fallback }
+        func value(at frame: Double) -> [Double] {
+            guard frame.isFinite, let first = points.first else { return fallback }
+            if frame <= Double(first.frame) { return first.values }
+            guard let last = points.last else { return fallback }
+            if frame >= Double(last.frame) { return last.values }
+            guard points.count > 1 else { return first.values }
+            var index = min(max(segmentIndex, 0), points.count - 2)
+            while index > 0 && frame < Double(points[index].frame) { index -= 1 }
+            while index < points.count - 2 && frame > Double(points[index + 1].frame) { index += 1 }
+            segmentIndex = index
             let start = points[index]
             let end = points[index + 1]
-            guard frame >= Double(start.frame), frame <= Double(end.frame) else { continue }
             if start.isHold || start.interpolation == .hold { return start.values }
             let localTime = frame - Double(start.frame)
             let span = Double(max(end.frame - start.frame, 1))
             let count = min(start.values.count, end.values.count)
             guard count > 0 else { return fallback }
             if let preset = start.easingPreset, preset != .custom {
-                let progress = easingValue(preset, progress: min(max(localTime / span, 0), 1))
-                return (0..<count).map { component in
-                    let from = start.values[component]
-                    let to = end.values[component]
-                    return from + (to - from) * progress
-                }
+                let progress = TimelineGraphEngine.easingValue(preset, progress: min(max(localTime / span, 0), 1))
+                return (0..<count).map { start.values[$0] + (end.values[$0] - start.values[$0]) * progress }
             }
             return (0..<count).map { component in
-                let segment = bezierSegment(from: start, to: end, dimension: component)
-                let parameter = solveBezierTime(localTime, segment: segment)
-                return cubic(
-                    segment.start.value,
-                    segment.control1.value,
-                    segment.control2.value,
-                    segment.end.value,
-                    parameter
-                )
+                let segment = TimelineGraphEngine.bezierSegment(from: start, to: end, dimension: component)
+                let parameter = TimelineGraphEngine.solveBezierTime(localTime, segment: segment)
+                return TimelineGraphEngine.cubic(segment.start.value, segment.control1.value, segment.control2.value, segment.end.value, parameter)
             }
         }
-        return fallback
+    }
+
+    static func makeEvaluator(keyframes: [TimelineKeyframe], property: String, fallback: [Double]) -> Evaluator {
+        Evaluator(points: keyframes.filter { $0.property == property }.sorted { $0.frame < $1.frame }, fallback: fallback)
+    }
+
+    static func evaluate(keyframes: [TimelineKeyframe], property: String, at frame: Int, fallback: [Double]) -> [Double] {
+        makeEvaluator(keyframes: keyframes, property: property, fallback: fallback).value(at: Double(frame))
+    }
+
+    static func evaluate(keyframes: [TimelineKeyframe], property: String, at frame: Double, fallback: [Double]) -> [Double] {
+        makeEvaluator(keyframes: keyframes, property: property, fallback: fallback).value(at: frame)
     }
 
     static func applySpatialBezierMode(
@@ -1670,36 +1659,38 @@ enum TimelineGraphEngine {
         let maximumStep = max(maximumInterval, 1)
         let allowedError = max(tolerance.isFinite ? tolerance : 0.001, 0)
         var samples = Set(ordered)
-
+        var valueCache: [Int: Double] = [:]
+        func sample(_ frame: Int) -> Double {
+            if let cached = valueCache[frame] { return cached }
+            let value = valueAt(frame)
+            valueCache[frame] = value
+            return value
+        }
         func refine(_ lower: Int, _ upper: Int, depth: Int) {
             let span = upper - lower
             guard span > 1, depth < 63 else { return }
             let midpoint = lower + span / 2
-            let quarter = lower + span / 4
-            let threeQuarter = upper - span / 4
-            let startValue = valueAt(lower)
-            let endValue = valueAt(upper)
+            let probes: [Int]
+            if span <= maximumStep {
+                probes = Array((lower + 1)..<upper)
+            } else {
+                probes = Array(Set([lower + span / 4, midpoint, upper - span / 4]))
+                    .filter { $0 > lower && $0 < upper }.sorted()
+            }
+            let startValue = sample(lower)
+            let endValue = sample(upper)
             func linearValue(_ frame: Int) -> Double {
                 let progress = Double(frame - lower) / Double(span)
                 return startValue + (endValue - startValue) * progress
             }
-            let deviations = [
-                abs(valueAt(quarter) - linearValue(quarter)),
-                abs(valueAt(midpoint) - linearValue(midpoint)),
-                abs(valueAt(threeQuarter) - linearValue(threeQuarter))
-            ]
-            let maximumDeviation = deviations.contains(where: { !$0.isFinite })
-                ? Double.infinity
-                : (deviations.max() ?? 0)
+            let deviations = probes.map { abs(sample($0) - linearValue($0)) }
+            let maximumDeviation = deviations.contains(where: { !$0.isFinite }) ? Double.infinity : (deviations.max() ?? 0)
             guard span > maximumStep || maximumDeviation > allowedError else { return }
             samples.insert(midpoint)
             refine(lower, midpoint, depth: depth + 1)
             refine(midpoint, upper, depth: depth + 1)
         }
-
-        for pair in zip(ordered, ordered.dropFirst()) {
-            refine(pair.0, pair.1, depth: 0)
-        }
+        for pair in zip(ordered, ordered.dropFirst()) { refine(pair.0, pair.1, depth: 0) }
         return samples.sorted()
     }
 
@@ -1955,25 +1946,37 @@ enum TimelineGraphEngine {
         }
     }
 
-    private static func solveBezierTime(_ time: Double, segment: BezierSegment) -> Double {
+    static func solveBezierTime(_ time: Double, segment: BezierSegment) -> Double {
         let target = min(max(time, segment.start.time), segment.end.time)
+        let duration = segment.end.time - segment.start.time
+        guard duration > 0 else { return 0 }
+        let tolerance = max(duration * 0.000_000_1, 0.000_000_01)
         var lower = 0.0
         var upper = 1.0
-        for _ in 0..<32 {
-            let middle = (lower + upper) * 0.5
-            let candidate = cubic(
-                segment.start.time,
-                segment.control1.time,
-                segment.control2.time,
-                segment.end.time,
-                middle
-            )
-            if candidate < target { lower = middle } else { upper = middle }
+        var parameter = min(max((target - segment.start.time) / duration, 0), 1)
+        for _ in 0..<8 {
+            let candidate = cubic(segment.start.time, segment.control1.time, segment.control2.time, segment.end.time, parameter)
+            let error = candidate - target
+            if abs(error) <= tolerance { return parameter }
+            if error < 0 { lower = parameter } else { upper = parameter }
+            let inverse = 1 - parameter
+            let derivative = 3 * inverse * inverse * (segment.control1.time - segment.start.time)
+                + 6 * inverse * parameter * (segment.control2.time - segment.control1.time)
+                + 3 * parameter * parameter * (segment.end.time - segment.control2.time)
+            let next = abs(derivative) > 0.000_000_001 ? parameter - error / derivative : .nan
+            parameter = next.isFinite && next > lower && next < upper ? next : (lower + upper) * 0.5
         }
-        return (lower + upper) * 0.5
+        for _ in 0..<20 {
+            parameter = (lower + upper) * 0.5
+            let candidate = cubic(segment.start.time, segment.control1.time, segment.control2.time, segment.end.time, parameter)
+            let error = candidate - target
+            if abs(error) <= tolerance { break }
+            if error < 0 { lower = parameter } else { upper = parameter }
+        }
+        return parameter
     }
 
-    private static func cubic(_ p0: Double, _ p1: Double, _ p2: Double, _ p3: Double, _ t: Double) -> Double {
+    static func cubic(_ p0: Double, _ p1: Double, _ p2: Double, _ p3: Double, _ t: Double) -> Double {
         let inverse = 1 - t
         return inverse * inverse * inverse * p0
             + 3 * inverse * inverse * t * p1

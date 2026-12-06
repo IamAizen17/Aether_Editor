@@ -31,6 +31,31 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertNil(TimelineFrameScheduler.sourceFrameSample(for: layer, at: 25))
     }
 
+    func testNonMonotonicRemapEvaluatesSourceFramesWithoutMonotonicAssumptions() throws {
+        let mediaID = UUID()
+        let clip = TimelineClip(
+            mediaID: mediaID, trackIndex: 0, startFrame: 0, sourceStartFrame: 0,
+            durationFrames: 12, sourceDurationFrames: 20
+        )
+        let layer = TimelineLayer(
+            name: "Non-Monotonic Remap", trackIndex: 0, source: .media, sourceMediaID: mediaID,
+            clips: [clip],
+            timeRemapKeyframes: [
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [2]),
+                TimelineKeyframe(frame: 5, property: "timeRemap", values: [14]),
+                TimelineKeyframe(frame: 10, property: "timeRemap", values: [4])
+            ],
+            timeRemapInterpolation: .nearest,
+            startFrame: 0,
+            durationFrames: 12
+        )
+
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 0), 2)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 5), 14)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 10), 4)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: layer, at: 11), 4)
+    }
+
     func testSplitPreservesFractionalBezierEvaluationForLayerLocalTracks() throws {
         let mediaID = UUID()
         let clip = TimelineClip(
@@ -51,7 +76,10 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
             keyframes: curve("opacity", from: 0, to: 100),
             timeRemapKeyframes: curve("timeRemap", from: 8, to: 38),
             startFrame: 10, durationFrames: 30,
-            audioSettings: TimelineAudioSettings(volumeKeyframes: curve("audioVolume", from: 0, to: 1))
+            audioSettings: TimelineAudioSettings(
+                volumeKeyframes: curve("audioVolume", from: 0, to: 1),
+                effects: [AudioEffectPackage(kind: .delay, parameters: ["delayTime": 0.3, "feedback": 20])]
+            )
         )
         var composition = TimelineComposition(
             name: "Split Regression", width: 100, height: 100, frameRate: 30,
@@ -59,6 +87,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         )
         let rightID = try XCTUnwrap(TimelineEngine.splitClipIntoNewLayer(clip.id, at: 23, in: &composition))
         let right = try XCTUnwrap(composition.layers.first(where: { $0.id == rightID }))
+        XCTAssertEqual(right.audioSettings?.effects, source.audioSettings?.effects)
         let tracks: [(String, [TimelineKeyframe], [TimelineKeyframe])] = [
             ("opacity", source.keyframes, right.keyframes),
             ("timeRemap", source.timeRemapKeyframes ?? [], right.timeRemapKeyframes ?? []),
@@ -90,7 +119,14 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
                 TimelineKeyframe(frame: 24, property: "timeRemap", values: [30],
                     easeInSpeed: [0], easeInInfluence: [0.35])
             ],
-            timeRemapInterpolation: .frameBlend, startFrame: 40, durationFrames: 24
+            timeRemapInterpolation: .frameBlend, startFrame: 40, durationFrames: 24,
+            audioSettings: TimelineAudioSettings(
+                volumeKeyframes: [
+                    TimelineKeyframe(frame: 0, property: "audioVolume", values: [1]),
+                    TimelineKeyframe(frame: 24, property: "audioVolume", values: [0.5])
+                ],
+                effects: [AudioEffectPackage(kind: .reverb, parameters: ["preset": 3, "wetDryMix": 40])]
+            )
         )
         let companion = TimelineLayer(name: "Companion", trackIndex: 1, source: .shape,
             startFrame: 44, durationFrames: 20)
@@ -104,6 +140,8 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(nestedMedia.startFrame, 0)
         XCTAssertEqual(nestedMedia.clips.first?.startFrame, 0)
         XCTAssertEqual(nestedMedia.timeRemapKeyframes?.map(\.frame), [0, 24])
+        XCTAssertEqual(nestedMedia.audioSettings?.effects, mediaLayer.audioSettings?.effects)
+        XCTAssertEqual(nestedMedia.audioSettings?.volumeKeyframes?.map(\.frame), [0, 24])
 
         for parentFrame in 40...63 {
             let nestedFrame = parentFrame - 40

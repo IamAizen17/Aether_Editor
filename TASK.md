@@ -701,13 +701,18 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Add gain keyframe and Graph Editor controls to Audio Settings.
 - [x] Research official After Effects Parametric EQ, Reverb and Delay control names; document that the public AE docs do not specify numeric bounds for those effect controls.
 - [x] Record Alight Motion evidence limits: official retrieved docs establish audio extraction/resampling, not a Parametric EQ/Reverb/Delay chain.
-- [ ] Add AVAudioUnitEQ/AVAudioUnitReverb/AVAudioUnitDelay package models and per-layer AVAudioEngine routing.
+- [x] Add AVAudioUnitEQ/AVAudioUnitReverb/AVAudioUnitDelay package models and per-layer AVAudioEngine routing.
 - [x] Integrate the shared AVAudioUnit effect graph into synchronized preview and offline export through TimelineAudioMixer and TimelineAudioEffectRenderer.
 - [x] Add signal-level Parametric EQ regression coverage and verify effect-specific PCM cache identities.
 - [x] Evaluate Bezier audio gain at fractional output-frame positions during offline PCM rendering to avoid video-frame-rate gain stepping.
+- [x] Cache property-track ordering and segment lookup during sample-rate Bezier evaluation.
+- [x] Use a Newton-first Bezier time solver with bounded bisection fallback.
+- [x] Account for source/output sample-rate conversion when sizing rendered PCM.
+- [x] Exercise enabled effects through preview mixer and MP4 export integration tests.
 - [x] Harden adaptive AVAudioMix ramp sampling against non-finite curve probes and long automation spans.
-- [x] Add source-boundary, fractional frame-blend, split-rebase and precomposition time-remap regression tests.
-- [ ] Validate legacy projects with no gain automation/effects render identically.
+- [x] Verify emitted linear ramps stay within the configured gain error at every integer frame.
+- [x] Add source-boundary, non-monotonic remap, fractional frame-blend, split-rebase and precomposition time-remap regression tests, including audio effect/keyframe preservation.
+- [x] Validate legacy projects with no gain automation/effects render identically through the unchanged raw-track mixer path.
 
 ### Phase 4: Shape operators and per-character text animation
 - [ ] Add an ordered, versioned shape operator stack with Trim Paths start/end/offset keyframes.

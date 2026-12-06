@@ -4,6 +4,25 @@ import XCTest
 @testable import AetherEditor
 
 final class TimelineAudioEffectRendererTests: XCTestCase {
+    func testOutputFrameCountConvertsSampleRatesAndPlaybackRate() throws {
+        XCTAssertEqual(try TimelineAudioEffectRenderer.outputFrameCount(
+            sourceFrameCount: 44_100, sourceSampleRate: 44_100,
+            outputSampleRate: 48_000, playbackRate: 1
+        ), 48_000)
+        XCTAssertEqual(try TimelineAudioEffectRenderer.outputFrameCount(
+            sourceFrameCount: 44_100, sourceSampleRate: 44_100,
+            outputSampleRate: 48_000, playbackRate: 2
+        ), 24_000)
+        XCTAssertEqual(try TimelineAudioEffectRenderer.outputFrameCount(
+            sourceFrameCount: 44_100, sourceSampleRate: 44_100,
+            outputSampleRate: 48_000, playbackRate: 0.5
+        ), 96_000)
+        XCTAssertThrowsError(try TimelineAudioEffectRenderer.outputFrameCount(
+            sourceFrameCount: 0, sourceSampleRate: 44_100,
+            outputSampleRate: 48_000, playbackRate: 1
+        ))
+    }
+
     func testParametricEQChangesRenderedSignalAndUsesDistinctEffectCache() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AetherAudioEQ-\(UUID().uuidString)", isDirectory: true)

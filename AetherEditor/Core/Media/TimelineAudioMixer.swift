@@ -182,20 +182,22 @@ final class TimelineAudioMixer {
                         automationFrames.insert(max(endFrame - segment.fadeOutFrames, startFrame))
                     }
                     let baseFrames = automationFrames.sorted()
+                    let automation = TimelineGraphEngine.makeEvaluator(
+                        keyframes: segment.volumeKeyframes,
+                        property: "audioVolume",
+                        fallback: [segment.volume]
+                    )
                     func gain(at frame: Int) -> Float {
-                        let animated = TimelineGraphEngine.evaluate(
-                            keyframes: segment.volumeKeyframes,
-                            property: "audioVolume",
-                            at: frame,
-                            fallback: [segment.volume]
-                        ).first ?? segment.volume
+                        let evaluated = automation.value(at: Double(frame)).first ?? segment.volume
+                        let animated = evaluated.isFinite ? evaluated : segment.volume
                         let fadeIn = segment.fadeInFrames > 0
                             ? min(max(Double(frame - startFrame) / Double(segment.fadeInFrames), 0), 1)
                             : 1
                         let fadeOut = segment.fadeOutFrames > 0
                             ? min(max(Double(endFrame - frame) / Double(segment.fadeOutFrames), 0), 1)
                             : 1
-                        return Float(min(max(animated * fadeIn * fadeOut, 0), 4))
+                        let rawGain = animated * fadeIn * fadeOut
+                        return Float(rawGain.isFinite ? min(max(rawGain, 0), 4) : 0)
                     }
                     let orderedFrames = TimelineGraphEngine.adaptiveSampleFrames(
                         between: baseFrames,

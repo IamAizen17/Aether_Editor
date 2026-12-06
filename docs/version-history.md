@@ -8,6 +8,13 @@
 - Added regression coverage for memory budgets, cache trimming, Metal pool reuse and export lease restoration.
 - GitHub Actions iOS Simulator build and test passed 178 tests with 0 failures on commit f9779636.
 
+## 2026-12-06: Audio effect execution and timeline regression hardening
+- Connected ordered Parametric EQ, Reverb and Delay Audio Unit chains to the shared audio mixer used by preview and export.
+- Added signal-level EQ verification, effect-cache identity coverage, and preview/export integration tests.
+- Added fractional-frame Bezier gain evaluation, reusable curve evaluators, adaptive ramp accuracy checks and a Newton-first time solver.
+- Corrected offline PCM frame counts for source/output sample-rate conversion and invalidated stale renderer cache entries.
+- Added source-boundary, non-monotonic remap, split and precomposition regression coverage, including audio settings preservation.
+
 # Version history
 
 ## 2026-12-05: Timeline interaction and render workflow
