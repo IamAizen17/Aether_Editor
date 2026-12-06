@@ -3361,5 +3361,33 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(characterRange.amount(atCharacterIndex: 3, characterCount: 10), 0)
     }
 
+
+    func testTextAnimatorRangeSelectorKeyframesEvaluate() {
+        let keys = [
+            TimelineKeyframe(frame: 0, property: "rangeStart", values: [0]),
+            TimelineKeyframe(frame: 10, property: "rangeStart", values: [100])
+        ]
+        let value = TimelineGraphEngine.evaluate(
+            keyframes: keys,
+            property: "rangeStart",
+            at: 5,
+            fallback: [0]
+        ).first
+        XCTAssertEqual(value ?? -1, 50, accuracy: 0.0001)
+    }
+
+    func testHoldEasingPresetKeepsValueUntilNextKeyframe() {
+        let start = TimelineKeyframe(frame: 0, property: "opacity", values: [10], isHold: true)
+        let end = TimelineKeyframe(frame: 10, property: "opacity", values: [90])
+        XCTAssertEqual(
+            TimelineGraphEngine.evaluate(keyframes: [start, end], property: "opacity", at: 9, fallback: [0]),
+            [10]
+        )
+        XCTAssertEqual(
+            TimelineGraphEngine.evaluate(keyframes: [start, end], property: "opacity", at: 10, fallback: [0]),
+            [90]
+        )
+    }
+
 }
 
