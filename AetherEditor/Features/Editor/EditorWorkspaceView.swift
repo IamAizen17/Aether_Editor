@@ -1939,6 +1939,31 @@ struct EditorWorkspaceView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AetherTheme.stage)
+        .overlay(alignment: .bottomTrailing) {
+            Menu {
+                ForEach([0.25, 0.5, 0.75, 1.0, 2.0], id: \.self) { scale in
+                    Button("\(Int(scale * 100))%") {
+                        compositionScale = scale
+                    }
+                }
+                Button("Reset Zoom") { compositionScale = 1.0 }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 9, weight: .semibold))
+                    Text("\(Int(compositionScale * 100))%")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(AetherTheme.primaryText)
+                .frame(width: 80, height: 28)
+                .background(AetherTheme.surface.opacity(0.92), in: Capsule())
+                .overlay(Capsule().stroke(AetherTheme.separator, lineWidth: 1))
+            }
+            .accessibilityLabel("Canvas zoom, \(Int(compositionScale * 100)) percent")
+            .padding(.trailing, 16)
+            .padding(.bottom, 14)
+        }
     }
 
     private var transport: some View {
