@@ -697,6 +697,11 @@ struct TimelineLayerPreset: Codable, Identifiable, Equatable {
     }
 }
 
+enum TimelineTimeRemapInterpolation: String, Codable, CaseIterable {
+    case nearest
+    case frameBlend
+}
+
 struct TimelineLayer: Codable, Identifiable, Equatable {
     var id: UUID
     var name: String
@@ -709,6 +714,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     var clips: [TimelineClip]
     var transform: TimelineTransform
     var keyframes: [TimelineKeyframe]
+    var timeRemapKeyframes: [TimelineKeyframe]?
+    var timeRemapInterpolation: TimelineTimeRemapInterpolation?
     var startFrame: Int
     var durationFrames: Int
     var isVisible: Bool
@@ -736,6 +743,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         clips: [TimelineClip] = [],
         transform: TimelineTransform = .identity,
         keyframes: [TimelineKeyframe] = [],
+        timeRemapKeyframes: [TimelineKeyframe]? = nil,
+        timeRemapInterpolation: TimelineTimeRemapInterpolation? = nil,
         startFrame: Int = 0,
         durationFrames: Int = 900,
         isVisible: Bool = true,
@@ -762,6 +771,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         self.clips = clips
         self.transform = transform
         self.keyframes = keyframes.sorted { $0.frame < $1.frame }
+        self.timeRemapKeyframes = timeRemapKeyframes?.sorted { $0.frame < $1.frame }
+        self.timeRemapInterpolation = timeRemapKeyframes?.isEmpty == false ? (timeRemapInterpolation ?? .nearest) : nil
         self.startFrame = max(startFrame, 0)
         self.durationFrames = max(durationFrames, 1)
         self.isVisible = isVisible
