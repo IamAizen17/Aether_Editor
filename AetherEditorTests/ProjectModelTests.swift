@@ -3347,5 +3347,19 @@ final class RenderQueuePersistenceTests: XCTestCase {
         }
     }
 
+
+    func testTextRangeSelectorWrapsPercentagesAndClampsCharacters() {
+        let fullRange = TimelineTextRangeSelector(start: 0, end: 100, offset: 55, units: .percentage)
+        XCTAssertEqual(fullRange.amount(atCharacterIndex: 4, characterCount: 10), 1)
+
+        let wrappedRange = TimelineTextRangeSelector(start: 80, end: 20, units: .percentage)
+        XCTAssertEqual(wrappedRange.amount(atCharacterIndex: 9, characterCount: 10), 1)
+        XCTAssertEqual(wrappedRange.amount(atCharacterIndex: 5, characterCount: 10), 0)
+
+        let characterRange = TimelineTextRangeSelector(start: 2, end: 5, offset: 20, units: .characters)
+        XCTAssertEqual(characterRange.amount(atCharacterIndex: 9, characterCount: 10), 0)
+        XCTAssertEqual(characterRange.amount(atCharacterIndex: 3, characterCount: 10), 0)
+    }
+
 }
 
