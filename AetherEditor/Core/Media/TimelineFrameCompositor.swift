@@ -5,6 +5,15 @@ import UIKit
 import ImageIO
 import os
 
+private extension CGPoint {
+    static func interpolate(from start: CGPoint, to end: CGPoint, fraction: CGFloat) -> CGPoint {
+        CGPoint(
+            x: start.x + (end.x - start.x) * fraction,
+            y: start.y + (end.y - start.y) * fraction
+        )
+    }
+}
+
 private final class EffectLayerRenderSession {
     var activeLayers: Set<UUID> = []
     var renderedLayers: [String: CIImage] = [:]
@@ -1198,9 +1207,9 @@ final class TimelineFrameCompositor {
             guard let shape = layer.shape else { return nil }
             let width = max(Int((CGFloat(composition.width) * renderScale).rounded(.up)), 1)
             let height = max(Int((CGFloat(composition.height) * renderScale).rounded(.up)), 1)
-            let key = "shape-\(Self.cacheFingerprint(shape))-\(width)x\(height)"
+            let key = "shape-\(Self.cacheFingerprint(shape))-frame-\(localFrame)-\(width)x\(height)"
             if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
-            let rendered = renderShape(shape, scale: renderScale)
+            let rendered = renderShape(shape, scale: renderScale, frame: localFrame)
             rasterLayerCache.setObject(rendered, forKey: key as NSString, cost: Self.imageCost(rendered))
             return rendered
         case .text:
@@ -1566,7 +1575,7 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func renderShape(_ shape: TimelineShape, scale: CGFloat) -> UIImage {
+    private func renderShape(_ shape: TimelineShape, scale: CGFloat, frame: Int) -> UIImage {
         let scale = max(scale.isFinite ? scale : 1, 0.01)
         let size = CGSize(width: CGFloat(shape.width) * scale, height: CGFloat(shape.height) * scale)
         let renderer = UIGraphicsImageRenderer(size: size)
@@ -1576,7 +1585,7 @@ final class TimelineFrameCompositor {
             var scaledShape = shape
             scaledShape.cornerRadius *= Double(scale)
             scaledShape.strokeWidth *= Double(scale)
-            let path = shapePath(scaledShape, rect: rect)
+            let path = shapePath(scaledShape, rect: rect, frame: frame)
             if shape.kind == .ring || shape.kind == .line || shape.kind == .path {
                 output.cgContext.setStrokeColor(color(shape.strokeHex ?? shape.fillHex).cgColor)
                 output.cgContext.setLineWidth(max(strokeWidth, min(size.width, size.height) * 0.10))
@@ -1597,19 +1606,20 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func shapePath(_ shape: TimelineShape, rect: CGRect) -> UIBezierPath {
+    private func shapePath(_ shape: TimelineShape, rect: CGRect, frame: Int) -> UIBezierPath {
+        let basePath: UIBezierPath
         switch shape.kind {
         case .rectangle:
-            return UIBezierPath(rect: rect)
+            basePath = UIBezierPath(rect: rect)
         case .roundedRectangle:
-            return UIBezierPath(roundedRect: rect, cornerRadius: CGFloat(shape.cornerRadius))
+            basePath = UIBezierPath(roundedRect: rect, cornerRadius: CGFloat(shape.cornerRadius))
         case .ellipse, .ring:
-            return UIBezierPath(ovalIn: rect)
+            basePath = UIBezierPath(ovalIn: rect)
         case .line:
             let path = UIBezierPath()
             path.move(to: CGPoint(x: rect.minX, y: rect.midY))
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-            return path
+            basePath = path
         case .path:
             let path = UIBezierPath()
             guard let first = shape.points.first else { return path }
@@ -1617,7 +1627,7 @@ final class TimelineFrameCompositor {
             for point in shape.points.dropFirst() {
                 path.addLine(to: CGPoint(x: rect.minX + CGFloat(point[0]) * rect.width, y: rect.minY + CGFloat(point[1]) * rect.height))
             }
-            return path
+            basePath = path
         default:
             let points = shape.points.count >= 3 ? shape.points : shape.kind.defaultPoints
             let path = UIBezierPath()
@@ -1627,10 +1637,154 @@ final class TimelineFrameCompositor {
                 path.addLine(to: CGPoint(x: rect.minX + CGFloat(point[0]) * rect.width, y: rect.minY + CGFloat(point[1]) * rect.height))
             }
             path.close()
-            return path
+            basePath = path
         }
+
+        var result = basePath
+        for shapeOperator in shape.operators ?? [] where shapeOperator.isEnabled {
+            guard shapeOperator.kind == .trimPaths else { continue }
+            let start = TimelineGraphEngine.evaluate(
+                keyframes: shapeOperator.keyframes ?? [],
+                property: "trimStart",
+                at: frame,
+                fallback: [shapeOperator.startPercent]
+            ).first ?? shapeOperator.startPercent
+            let end = TimelineGraphEngine.evaluate(
+                keyframes: shapeOperator.keyframes ?? [],
+                property: "trimEnd",
+                at: frame,
+                fallback: [shapeOperator.endPercent]
+            ).first ?? shapeOperator.endPercent
+            let offset = TimelineGraphEngine.evaluate(
+                keyframes: shapeOperator.keyframes ?? [],
+                property: "trimOffset",
+                at: frame,
+                fallback: [shapeOperator.offsetPercent]
+            ).first ?? shapeOperator.offsetPercent
+            result = trimmedPath(result, startPercent: start, endPercent: end, offsetPercent: offset)
+        }
+        return result
     }
 
+    private func trimmedPath(
+        _ path: UIBezierPath,
+        startPercent: Double,
+        endPercent: Double,
+        offsetPercent: Double
+    ) -> UIBezierPath {
+        if endPercent - startPercent >= 100 { return path }
+        let points = flattenedPoints(path.cgPath)
+        guard points.count > 1 else { return UIBezierPath() }
+        let lengths = zip(points, points.dropFirst()).map { hypot($1.x - $0.x, $1.y - $0.y) }
+        let totalLength = lengths.reduce(0, +)
+        guard totalLength > 0.001 else { return UIBezierPath() }
+
+        func normalized(_ value: Double) -> Double {
+            let remainder = value.truncatingRemainder(dividingBy: 100)
+            return remainder < 0 ? remainder + 100 : remainder
+        }
+        let startUnit = normalized(startPercent + offsetPercent) / 100
+        let endUnit = normalized(endPercent + offsetPercent) / 100
+        if abs(startUnit - endUnit) < 0.000001 { return UIBezierPath() }
+        let startDistance = CGFloat(startUnit) * totalLength
+        let endDistance = CGFloat(endUnit) * totalLength
+        let result = UIBezierPath()
+
+        func appendRange(_ lower: CGFloat, _ upper: CGFloat) {
+            guard upper > lower else { return }
+            var distance: CGFloat = 0
+            var hasStarted = false
+            for index in lengths.indices {
+                let segmentLength = lengths[index]
+                let segmentEnd = distance + segmentLength
+                let overlapStart = max(lower, distance)
+                let overlapEnd = min(upper, segmentEnd)
+                if overlapEnd > overlapStart, segmentLength > 0 {
+                    let first = CGPoint.interpolate(
+                        from: points[index],
+                        to: points[index + 1],
+                        fraction: (overlapStart - distance) / segmentLength
+                    )
+                    let last = CGPoint.interpolate(
+                        from: points[index],
+                        to: points[index + 1],
+                        fraction: (overlapEnd - distance) / segmentLength
+                    )
+                    if !hasStarted {
+                        result.move(to: first)
+                        hasStarted = true
+                    } else {
+                        result.addLine(to: first)
+                    }
+                    result.addLine(to: last)
+                }
+                distance = segmentEnd
+            }
+        }
+
+        if endDistance > startDistance {
+            appendRange(startDistance, endDistance)
+        } else {
+            appendRange(startDistance, totalLength)
+            appendRange(0, endDistance)
+        }
+        return result
+    }
+
+    private func flattenedPoints(_ path: CGPath) -> [CGPoint] {
+        var points: [CGPoint] = []
+        var current = CGPoint.zero
+        var subpathStart = CGPoint.zero
+        func append(_ point: CGPoint) {
+            if let last = points.last, hypot(point.x - last.x, point.y - last.y) < 0.001 { return }
+            points.append(point)
+        }
+        path.applyWithBlock { elementPointer in
+            let element = elementPointer.pointee
+            switch element.type {
+            case .moveToPoint:
+                current = element.points[0]
+                subpathStart = current
+                append(current)
+            case .addLineToPoint:
+                current = element.points[0]
+                append(current)
+            case .addQuadCurveToPoint:
+                let control = element.points[0]
+                let end = element.points[1]
+                let origin = current
+                for step in 1...16 {
+                    let t = CGFloat(step) / 16
+                    let inverse = 1 - t
+                    append(CGPoint(
+                        x: inverse * inverse * origin.x + 2 * inverse * t * control.x + t * t * end.x,
+                        y: inverse * inverse * origin.y + 2 * inverse * t * control.y + t * t * end.y
+                    ))
+                }
+                current = end
+            case .addCurveToPoint:
+                let control1 = element.points[0]
+                let control2 = element.points[1]
+                let end = element.points[2]
+                let origin = current
+                for step in 1...24 {
+                    let t = CGFloat(step) / 24
+                    let inverse = 1 - t
+                    append(CGPoint(
+                        x: inverse * inverse * inverse * origin.x + 3 * inverse * inverse * t * control1.x + 3 * inverse * t * t * control2.x + t * t * t * end.x,
+                        y: inverse * inverse * inverse * origin.y + 3 * inverse * inverse * t * control1.y + 3 * inverse * t * t * control2.y + t * t * t * end.y
+                    ))
+                }
+                current = end
+            case .closeSubpath:
+                append(subpathStart)
+                current = subpathStart
+            @unknown default:
+                break
+            }
+        }
+        return points
+    }
 
 
     private func renderText(_ text: String, style: TimelineTextStyle, size: CGSize) -> UIImage {
