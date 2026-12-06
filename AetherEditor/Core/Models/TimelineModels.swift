@@ -1689,7 +1689,8 @@ enum TimelineGraphEngine {
     static func bezierSegment(
         from start: TimelineKeyframe,
         to end: TimelineKeyframe,
-        dimension: Int
+        dimension: Int,
+        includeSpatialTangents: Bool = true
     ) -> BezierSegment {
         let span = Double(max(end.frame - start.frame, 1))
         let from = start.values.indices.contains(dimension) ? start.values[dimension] : 0
@@ -1704,8 +1705,12 @@ enum TimelineGraphEngine {
         let scale = totalInfluence > 1 ? 1 / totalInfluence : 1
         let outDT = span * outgoingInfluence * scale
         let inDT = span * incomingInfluence * scale
-        let spatialOutgoing = start.property == "position" ? value(start.spatialOutTangent ?? [], dimension) : nil
-        let spatialIncoming = start.property == "position" ? value(end.spatialInTangent ?? [], dimension) : nil
+        let spatialOutgoing = includeSpatialTangents && start.property == "position"
+            ? value(start.spatialOutTangent ?? [], dimension)
+            : nil
+        let spatialIncoming = includeSpatialTangents && start.property == "position"
+            ? value(end.spatialInTangent ?? [], dimension)
+            : nil
         return BezierSegment(
             start: (Double(start.frame), from),
             control1: (Double(start.frame) + outDT, from + (spatialOutgoing ?? outgoingSpeed * outDT)),
