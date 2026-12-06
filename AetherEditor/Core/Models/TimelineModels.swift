@@ -162,6 +162,7 @@ enum TimelineSpatialBezierMode: String, Codable, CaseIterable, Identifiable {
 
 enum TimelineEasingPreset: String, Codable, CaseIterable, Identifiable {
     case custom
+    case hold
     case linear
     case easeIn
     case easeOut
@@ -179,6 +180,7 @@ enum TimelineEasingPreset: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .custom: return "Custom Bezier"
+        case .hold: return "Hold"
         case .linear: return "Linear"
         case .easeIn: return "Ease In"
         case .easeOut: return "Ease Out"
@@ -1683,6 +1685,8 @@ enum TimelineGraphEngine {
         switch preset {
         case .custom, .linear:
             return t
+        case .hold:
+            return t >= 1 ? 1 : 0
         case .easeIn:
             return t * t * t
         case .easeOut:
