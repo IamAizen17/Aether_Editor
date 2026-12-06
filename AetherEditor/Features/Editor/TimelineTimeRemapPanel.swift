@@ -31,7 +31,7 @@ struct TimelineTimeRemapPanel: View {
         self.currentSourceFrame = max(currentSourceFrame, 0)
         self.sourceDurationFrames = max(sourceDurationFrames, 1)
         self.defaultStartSourceFrame = min(max(defaultStartSourceFrame ?? currentSourceFrame, 0), max(sourceDurationFrames - 1, 0))
-        self.defaultEndSourceFrame = min(max(defaultEndSourceFrame ?? (sourceDurationFrames - 1), self.defaultStartSourceFrame), max(sourceDurationFrames - 1, 0))
+        self.defaultEndSourceFrame = min(max(defaultEndSourceFrame ?? (sourceDurationFrames - 1), 0), max(sourceDurationFrames - 1, 0))
         self.onApply = onApply
         _isEnabled = State(initialValue: keyframes?.isEmpty == false)
         _keyframes = State(initialValue: keyframes ?? [])
