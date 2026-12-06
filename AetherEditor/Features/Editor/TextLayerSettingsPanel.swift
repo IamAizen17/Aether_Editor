@@ -5,21 +5,34 @@ import UniformTypeIdentifiers
 struct TextLayerSettingsPanel: View {
     let initialText: String
     let initialStyle: TimelineTextStyle
-    let onApply: (String, TimelineTextStyle) -> Void
+    let currentFrame: Int
+    let onApply: (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var fontLibrary = FontLibraryService()
     @State private var text: String
     @State private var style: TimelineTextStyle
+    @State private var textAnimators: [TimelineTextAnimator]
+    @State private var selectedAnimatorID: UUID?
+    @State private var showingAnimatorGraph = false
     @State private var showingFontPicker = false
     @State private var showingFontImporter = false
     @State private var importError: String?
 
-    init(text: String, style: TimelineTextStyle, onApply: @escaping (String, TimelineTextStyle) -> Void) {
+    init(
+        text: String,
+        style: TimelineTextStyle,
+        animators: [TimelineTextAnimator] = [],
+        currentFrame: Int = 0,
+        onApply: @escaping (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void
+    ) {
         self.initialText = text
         self.initialStyle = style
+        self.currentFrame = max(currentFrame, 0)
         self.onApply = onApply
         _text = State(initialValue: text)
         _style = State(initialValue: style)
+        _textAnimators = State(initialValue: animators)
+        _selectedAnimatorID = State(initialValue: animators.first?.id)
     }
 
     var body: some View {
@@ -104,6 +117,93 @@ struct TextLayerSettingsPanel: View {
 
                     AetherColorPicker(title: "Text Colour", hex: $style.colorHex)
 
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("CHARACTER ANIMATORS")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .tracking(1)
+                                .foregroundStyle(AetherTheme.secondaryText)
+                            Spacer()
+                            Button {
+                                let animator = TimelineTextAnimator(name: "Animator \(textAnimators.count + 1)", opacity: 0, positionY: 18)
+                                textAnimators.append(animator)
+                                selectedAnimatorID = animator.id
+                            } label: {
+                                Label("Add", systemImage: "plus")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
+                        }
+                        if textAnimators.isEmpty {
+                            Text("Animate opacity, position, scale and tracking across a selected character range.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(AetherTheme.secondaryText)
+                        }
+                        ForEach(textAnimators) { animator in
+                            HStack(spacing: 8) {
+                                Button {
+                                    selectedAnimatorID = animator.id
+                                } label: {
+                                    HStack {
+                                        Image(systemName: "textformat.abc")
+                                        Text(animator.name)
+                                        Spacer()
+                                        if selectedAnimatorID == animator.id {
+                                            Image(systemName: "checkmark.circle.fill").foregroundStyle(AetherTheme.accent)
+                                        }
+                                    }
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(AetherTheme.primaryText)
+                                    .padding(10)
+                                    .background(selectedAnimatorID == animator.id ? AetherTheme.accent.opacity(0.12) : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+                                }
+                                .buttonStyle(.plain)
+                                Button(role: .destructive) {
+                                    textAnimators.removeAll { $0.id == animator.id }
+                                    if selectedAnimatorID == animator.id { selectedAnimatorID = textAnimators.first?.id }
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 11))
+                                        .padding(10)
+                                }
+                            }
+                        }
+
+                        if let selectedAnimatorIndex, textAnimators.indices.contains(selectedAnimatorIndex) {
+                            Toggle("Enabled", isOn: animatorBinding(\.isEnabled))
+                                .tint(AetherTheme.accent)
+                            Picker("Range Units", selection: rangeUnitsBinding) {
+                                Text("Percentage").tag(TimelineTextRangeUnits.percentage)
+                                Text("Characters").tag(TimelineTextRangeUnits.characters)
+                            }
+                            .pickerStyle(.segmented)
+                            AetherRulerSlider(title: "Range Start", value: rangeBinding(\.start), range: rangeUnitsBinding.wrappedValue == .percentage ? 0...100 : 0...Double(max(text.count, 1)), step: 1, suffix: rangeUnitsBinding.wrappedValue == .percentage ? "%" : " ch")
+                            AetherRulerSlider(title: "Range End", value: rangeBinding(\.end), range: rangeUnitsBinding.wrappedValue == .percentage ? 0...100 : 0...Double(max(text.count, 1)), step: 1, suffix: rangeUnitsBinding.wrappedValue == .percentage ? "%" : " ch")
+                            AetherRulerSlider(title: "Range Offset", value: rangeBinding(\.offset), range: rangeUnitsBinding.wrappedValue == .percentage ? -100...100 : -Double(max(text.count, 1))...Double(max(text.count, 1)), step: 1, suffix: rangeUnitsBinding.wrappedValue == .percentage ? "%" : " ch")
+                            AetherRulerSlider(title: "Opacity", value: animatorBinding(\.opacity), range: 0...100, step: 1, suffix: "%")
+                            AetherRulerSlider(title: "Position X", value: animatorBinding(\.positionX), range: -1_000...1_000, step: 1, suffix: " px")
+                            AetherRulerSlider(title: "Position Y", value: animatorBinding(\.positionY), range: -1_000...1_000, step: 1, suffix: " px")
+                            AetherRulerSlider(title: "Scale X", value: animatorBinding(\.scaleX), range: 0...500, step: 1, suffix: "%")
+                            AetherRulerSlider(title: "Scale Y", value: animatorBinding(\.scaleY), range: 0...500, step: 1, suffix: "%")
+                            AetherRulerSlider(title: "Tracking", value: animatorBinding(\.tracking), range: -100...300, step: 1, suffix: " px")
+                            HStack {
+                                Button {
+                                    addAnimatorKeyframes()
+                                    showingAnimatorGraph = true
+                                } label: {
+                                    Label("Add Keyframe", systemImage: "plus.diamond")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(AetherTheme.accent)
+                                if !(selectedAnimator?.keyframes?.isEmpty ?? true) {
+                                    Button("Graph") { showingAnimatorGraph = true }
+                                        .buttonStyle(.bordered)
+                                }
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+
                     if let importError {
                         Text(importError)
                             .font(.system(size: 10))
@@ -121,7 +221,7 @@ struct TextLayerSettingsPanel: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") {
-                        onApply(text, style)
+                        onApply(text, style, textAnimators)
                         dismiss()
                     }
                 }
@@ -168,6 +268,73 @@ struct TextLayerSettingsPanel: View {
         }
         .task { fontLibrary.reload() }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showingAnimatorGraph) {
+            if let animator = selectedAnimator {
+                TimelineGraphEditorPanel(keyframes: animator.keyframes ?? []) { updated in
+                    updateSelectedAnimator { $0.keyframes = updated.isEmpty ? nil : updated }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+        }
+    }
+
+    private var selectedAnimatorIndex: Int? {
+        guard let selectedAnimatorID else { return nil }
+        return textAnimators.firstIndex(where: { $0.id == selectedAnimatorID })
+    }
+
+    private var selectedAnimator: TimelineTextAnimator? {
+        selectedAnimatorIndex.flatMap { textAnimators.indices.contains($0) ? textAnimators[$0] : nil }
+    }
+
+    private var rangeUnitsBinding: Binding<TimelineTextRangeUnits> {
+        Binding(
+            get: { selectedAnimator?.rangeSelector.units ?? .percentage },
+            set: { value in updateSelectedAnimator { $0.rangeSelector.units = value } }
+        )
+    }
+
+    private func rangeBinding(_ keyPath: WritableKeyPath<TimelineTextRangeSelector, Double>) -> Binding<Double> {
+        Binding(
+            get: { selectedAnimator?.rangeSelector[keyPath: keyPath] ?? 0 },
+            set: { value in updateSelectedAnimator { $0.rangeSelector[keyPath: keyPath] = value } }
+        )
+    }
+
+    private func animatorBinding(_ keyPath: WritableKeyPath<TimelineTextAnimator, Double>) -> Binding<Double> {
+        Binding(
+            get: { selectedAnimator?[keyPath: keyPath] ?? 0 },
+            set: { value in updateSelectedAnimator { $0[keyPath: keyPath] = value } }
+        )
+    }
+
+    private func animatorBinding(_ keyPath: WritableKeyPath<TimelineTextAnimator, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { selectedAnimator?[keyPath: keyPath] ?? false },
+            set: { value in updateSelectedAnimator { $0[keyPath: keyPath] = value } }
+        )
+    }
+
+    private func updateSelectedAnimator(_ update: (inout TimelineTextAnimator) -> Void) {
+        guard let index = selectedAnimatorIndex, textAnimators.indices.contains(index) else { return }
+        update(&textAnimators[index])
+    }
+
+    private func addAnimatorKeyframes() {
+        guard let animator = selectedAnimator else { return }
+        var keys = animator.keyframes ?? []
+        if keys.isEmpty, currentFrame > 0 {
+            keys = TimelineGraphEngine.addKeyframe(keys, property: "opacity", frame: 0, values: [animator.opacity])
+            keys = TimelineGraphEngine.addKeyframe(keys, property: "position", frame: 0, values: [animator.positionX, animator.positionY])
+            keys = TimelineGraphEngine.addKeyframe(keys, property: "scale", frame: 0, values: [animator.scaleX, animator.scaleY])
+            keys = TimelineGraphEngine.addKeyframe(keys, property: "tracking", frame: 0, values: [animator.tracking])
+        }
+        keys = TimelineGraphEngine.addKeyframe(keys, property: "opacity", frame: currentFrame, values: [animator.opacity])
+        keys = TimelineGraphEngine.addKeyframe(keys, property: "position", frame: currentFrame, values: [animator.positionX, animator.positionY])
+        keys = TimelineGraphEngine.addKeyframe(keys, property: "scale", frame: currentFrame, values: [animator.scaleX, animator.scaleY])
+        keys = TimelineGraphEngine.addKeyframe(keys, property: "tracking", frame: currentFrame, values: [animator.tracking])
+        updateSelectedAnimator { $0.keyframes = keys }
     }
 
     private func styleToggle(_ title: String, symbol: String, isOn: Binding<Bool>) -> some View {
