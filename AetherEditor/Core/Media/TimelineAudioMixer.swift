@@ -68,12 +68,47 @@ final class TimelineAudioMixer {
             guard let media = project.media.first(where: { $0.id == segment.mediaID }) else {
                 throw TimelineAudioMixerError.mediaUnavailable(segment.mediaID)
             }
+            let sourceURL = try repository.mediaURL(for: media, projectID: project.id)
+            let activeEffects = segment.effects.filter(\.isEnabled)
+            if !activeEffects.isEmpty {
+                let processedURL = try await TimelineAudioEffectRenderer.renderSegment(
+                    sourceURL: sourceURL,
+                    segment: segment,
+                    frameRate: composition.frameRate
+                )
+                let processedAsset = AVURLAsset(url: processedURL)
+                let processedTracks = try await processedAsset.loadTracks(withMediaType: .audio)
+                for processedTrack in processedTracks {
+                    let sourceRange = try await processedTrack.load(.timeRange)
+                    guard CMTIME_IS_NUMERIC(sourceRange.start),
+                          CMTIME_IS_NUMERIC(sourceRange.duration),
+                          CMTimeCompare(sourceRange.duration, .zero) > 0 else { continue }
+                    guard let destinationTrack = output.addMutableTrack(
+                        withMediaType: .audio,
+                        preferredTrackID: kCMPersistentTrackID_Invalid
+                    ) else {
+                        throw TimelineAudioMixerError.compositionTrackUnavailable
+                    }
+                    let destinationStart = CMTime(value: Int64(segment.destinationStartFrame), timescale: frameRate)
+                    let requestedDuration = CMTime(value: Int64(max(segment.durationFrames, 1)), timescale: frameRate)
+                    let actualDuration = CMTimeMinimum(sourceRange.duration, requestedDuration)
+                    try destinationTrack.insertTimeRange(
+                        CMTimeRange(start: sourceRange.start, duration: actualDuration),
+                        of: processedTrack,
+                        at: destinationStart
+                    )
+                    let parameters = AVMutableAudioMixInputParameters(track: destinationTrack)
+                    parameters.setVolume(1, at: destinationStart)
+                    mixParameters.append(parameters)
+                }
+                continue
+            }
+
             let tracks: [AVAssetTrack]
             if let cached = sourceAssets[segment.mediaID] {
                 tracks = cached.tracks
             } else {
-                let url = try repository.mediaURL(for: media, projectID: project.id)
-                let asset = AVURLAsset(url: url)
+                let asset = AVURLAsset(url: sourceURL)
                 let loaded = try await asset.loadTracks(withMediaType: .audio)
                 sourceAssets[segment.mediaID] = (asset, loaded)
                 tracks = loaded
