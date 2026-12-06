@@ -208,7 +208,7 @@ enum TimelineAudioEffectRenderer {
 
         var renderedFrames = 0
         var contextRetries = 0
-        while renderedFrames < outputFrameCount {
+        renderLoop: while renderedFrames < outputFrameCount {
             let request = AVAudioFrameCount(min(2_048, outputFrameCount - renderedFrames))
             guard let buffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: request) else {
                 throw TimelineAudioEffectRenderError.renderProducedNoAudio
@@ -217,7 +217,7 @@ enum TimelineAudioEffectRenderer {
             switch status {
             case .success:
                 let count = Int(buffer.frameLength)
-                guard count > 0 else { renderedFrames = outputFrameCount; continue }
+                guard count > 0 else { break renderLoop }
                 applyAutomation(
                     to: buffer,
                     firstOutputSample: renderedFrames,
@@ -235,7 +235,7 @@ enum TimelineAudioEffectRenderer {
                 }
                 Thread.sleep(forTimeInterval: 0.001)
             case .insufficientDataFromInputNode:
-                renderedFrames = outputFrameCount
+                break renderLoop
             case .error:
                 throw TimelineAudioEffectRenderError.renderFailed
             @unknown default:
@@ -246,6 +246,33 @@ enum TimelineAudioEffectRenderer {
         guard outputFile.length > 0 else {
             try? FileManager.default.removeItem(at: outputURL)
             throw TimelineAudioEffectRenderError.renderProducedNoAudio
+        }
+        var missingFrames = Int64(outputFrameCount) - outputFile.length
+        guard missingFrames >= 0 else {
+            try? FileManager.default.removeItem(at: outputURL)
+            throw TimelineAudioEffectRenderError.renderFailed
+        }
+        while missingFrames > 0 {
+            let frameCount = Int(min(missingFrames, 2_048))
+            guard let silenceBuffer = AVAudioPCMBuffer(
+                pcmFormat: outputFormat,
+                frameCapacity: AVAudioFrameCount(frameCount)
+            ), let channels = silenceBuffer.floatChannelData else {
+                try? FileManager.default.removeItem(at: outputURL)
+                throw TimelineAudioEffectRenderError.renderProducedNoAudio
+            }
+            silenceBuffer.frameLength = AVAudioFrameCount(frameCount)
+            for channel in 0..<Int(outputFormat.channelCount) {
+                for frame in 0..<frameCount {
+                    channels[channel][frame] = 0
+                }
+            }
+            try outputFile.write(from: silenceBuffer)
+            missingFrames -= Int64(frameCount)
+        }
+        guard outputFile.length == Int64(outputFrameCount) else {
+            try? FileManager.default.removeItem(at: outputURL)
+            throw TimelineAudioEffectRenderError.renderFailed
         }
     }
 
