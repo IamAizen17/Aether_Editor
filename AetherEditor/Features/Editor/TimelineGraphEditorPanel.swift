@@ -281,13 +281,13 @@ struct TimelineGraphEditorPanel: View {
         guard let id = selectedKeyframeID,
               let index = keyframes.firstIndex(where: { $0.id == id }) else { return }
         var updated = keyframes[index]
-        updated.easingPreset = preset == .custom ? nil : preset
+        updated.easingPreset = preset == .custom || preset == .hold ? nil : preset
         updated.easeInSpeed = []
         updated.easeInInfluence = []
         updated.easeOutSpeed = []
         updated.easeOutInfluence = []
-        updated.isHold = false
-        updated.legacyInterpolation = nil
+        updated.isHold = preset == .hold
+        updated.legacyInterpolation = preset == .hold ? .hold : nil
         keyframes[index] = updated
     }
 
