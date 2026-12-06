@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import Metal
 import Darwin
+import UniformTypeIdentifiers
 
 private enum SupportTab: String, CaseIterable {
     case help = "Help"
@@ -11,21 +12,28 @@ private enum SupportTab: String, CaseIterable {
 
 struct SettingsView: View {
     @EnvironmentObject private var store: ProjectStore
+    @EnvironmentObject private var renderQueue: RenderQueueService
+    @StateObject private var fontLibrary = FontLibraryService()
     @ObservedObject private var memoryMonitor = MemoryPressureMonitor.shared
     @AppStorage("aether.defaults.aspect") private var aspect = "1:1"
     @AppStorage("aether.defaults.resolution") private var resolution = "1080p"
     @AppStorage("aether.defaults.fps") private var frameRate = 30
-    @AppStorage("aether.defaults.background") private var background = "#080B0C"
+    @AppStorage("aether.defaults.background") private var background = "#111113"
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
+    @AppStorage("aether.defaults.autoProxy") private var autoProxy = true
+    @AppStorage("aether.editor.leftHandedControls") private var leftHandedControls = false
+    @AppStorage("aether.editor.haptics") private var hapticsEnabled = true
     @AppStorage("aether.theme") private var theme = "Aether Default"
-    @AppStorage("aether.theme.background") private var customThemeBackground = "#080B0C"
-    @AppStorage("aether.theme.surface") private var customThemeSurface = "#131719"
-    @AppStorage("aether.theme.elevated") private var customThemeElevated = "#1B2022"
-    @AppStorage("aether.theme.accent") private var customThemeAccent = "#57E99A"
+    @AppStorage("aether.theme.background") private var customThemeBackground = "#15171B"
+    @AppStorage("aether.theme.surface") private var customThemeSurface = "#1D2026"
+    @AppStorage("aether.theme.elevated") private var customThemeElevated = "#252932"
+    @AppStorage("aether.theme.accent") private var customThemeAccent = "#1AD69B"
     @State private var showingPurgePreviewCache = false
     @State private var showingPurgeAllCaches = false
     @State private var showingSupport = false
+    @State private var showingFontImporter = false
+    @State private var fontImportMessage: String?
     @State private var isRunningCPU = false
     @State private var isRunningGPU = false
     @State private var isRunningMemory = false
@@ -43,23 +51,35 @@ struct SettingsView: View {
                         .font(.system(size: 12)).foregroundStyle(AetherTheme.secondaryText)
                 }
 
-                section("WORKSPACE", "Defaults used when creating a new composition.") {
+                section("PLAYBACK & PROXY ENGINE", "Composition defaults and preview media behavior.") {
                     settingRow("Aspect Ratio", detail: "Default composition shape") {
                         Picker("Aspect Ratio", selection: $aspect) {
-                            ForEach(["16:9", "9:16", "4:5", "1:1", "4:3", "Custom"], id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden().tint(AetherTheme.accent)
+                            ForEach(["16:9", "9:16", "4:5", "1:1", "4:3", "2.35:1", "Custom"], id: \.self) {
+                                Text($0).tag($0)
+                            }
+                        }
+                        .labelsHidden()
+                        .tint(AetherTheme.accent)
                     }
                     divider
-                    settingRow("Resolution", detail: "Maximum default output size") {
+                    settingRow("Resolution", detail: "Default composition output size") {
                         Picker("Resolution", selection: $resolution) {
-                            ForEach(["480p", "720p", "1080p", "1440p", "4K"], id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden().tint(AetherTheme.accent)
+                            ForEach(["480p", "720p", "1080p", "1440p", "4K"], id: \.self) {
+                                Text($0).tag($0)
+                            }
+                        }
+                        .labelsHidden()
+                        .tint(AetherTheme.accent)
                     }
                     divider
                     settingRow("Frame Rate", detail: "Default composition frame rate") {
                         Picker("Frame Rate", selection: $frameRate) {
-                            ForEach([24, 25, 30, 48, 50, 60, 90, 120], id: \.self) { Text("\($0) FPS").tag($0) }
-                        }.labelsHidden().tint(AetherTheme.accent)
+                            ForEach([12, 15, 24, 25, 30, 48, 50, 60, 90, 120], id: \.self) {
+                                Text("\($0) FPS").tag($0)
+                            }
+                        }
+                        .labelsHidden()
+                        .tint(AetherTheme.accent)
                     }
                     divider
                     VStack(alignment: .leading, spacing: 12) {
@@ -77,16 +97,30 @@ struct SettingsView: View {
                                     Text(AetherColorPreset.name(for: background))
                                         .font(.system(size: 11, weight: .semibold))
                                         .foregroundStyle(AetherTheme.primaryText)
-                                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 9, weight: .bold))
                                         .foregroundStyle(AetherTheme.secondaryText)
                                 }
                             }
                         }
                         AetherColorPicker(title: "Custom background", hex: $background)
                     }
+                    divider
+                    Toggle(isOn: $autoProxy) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Auto Proxy")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AetherTheme.primaryText)
+                            Text("Generate preview proxies for supported high-resolution media. Original media remains in final exports.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AetherTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(AetherTheme.accent)
                 }
 
-                section("APPEARANCE", "Choose the workspace appearance and interface colours.") {
+                section("EDITOR ERGONOMICS", "Personalize the workspace appearance and interaction.") {
                     VStack(alignment: .leading, spacing: 9) {
                         ForEach(["Aether Default", "White Theme", "Dark Theme (OLED)", "Eye Protection", "Custom"], id: \.self) { option in
                             Button { theme = option } label: {
@@ -96,11 +130,17 @@ struct SettingsView: View {
                                         .frame(width: 42, height: 32)
                                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(AetherTheme.separator, lineWidth: 1))
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(option).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                                        Text(themeDescription(option)).font(.system(size: 10)).foregroundStyle(AetherTheme.secondaryText)
+                                        Text(option)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(AetherTheme.primaryText)
+                                        Text(themeDescription(option))
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(AetherTheme.secondaryText)
                                     }
                                     Spacer()
-                                    if theme == option { Image(systemName: "checkmark.circle.fill").foregroundStyle(AetherTheme.accent) }
+                                    if theme == option {
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(AetherTheme.accent)
+                                    }
                                 }
                                 .padding(9)
                                 .background(theme == option ? AetherTheme.accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 11))
@@ -115,15 +155,13 @@ struct SettingsView: View {
                             AetherColorPicker(title: "Accent", hex: $customThemeAccent)
                         }
                     }
-                }
-
-                section("EDITING", "Choose how the timeline behaves when a layer is selected.") {
+                    divider
                     Toggle(isOn: $showAllLayersWhenSelected) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Show All Layers")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(AetherTheme.primaryText)
-                            Text("Keep every layer visible and highlight the active layer. Turn this off to focus the timeline on the active layer only.")
+                            Text("Keep every layer visible and highlight the active layer.")
                                 .font(.system(size: 10))
                                 .foregroundStyle(AetherTheme.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -131,9 +169,31 @@ struct SettingsView: View {
                     }
                     .tint(AetherTheme.accent)
                     .accessibilityLabel("Show all timeline layers when a layer is selected")
-                }
-
-                section("PREFERENCES", "Application-level display preferences.") {
+                    divider
+                    Toggle(isOn: $leftHandedControls) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Left-Handed Controls")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AetherTheme.primaryText)
+                            Text("Mirror the editor's transform and inspector control rails.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AetherTheme.secondaryText)
+                        }
+                    }
+                    .tint(AetherTheme.accent)
+                    divider
+                    Toggle(isOn: $hapticsEnabled) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Haptics")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AetherTheme.primaryText)
+                            Text("Enable tactile feedback for timeline and keyframe actions.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AetherTheme.secondaryText)
+                        }
+                    }
+                    .tint(AetherTheme.accent)
+                    divider
                     settingRow("Interface Language", detail: "English is the currently supported interface language.") {
                         Text("English")
                             .font(.system(size: 11, weight: .semibold))
@@ -141,8 +201,7 @@ struct SettingsView: View {
                     }
                 }
 
-
-                section("PERFORMANCE", "Control preview decoding and temporary frame storage.") {
+                section("METAL & MEMORY PRESSURE", "Live memory budgets and preview resource usage.") {
                     Toggle(isOn: $cacheFramesWhenIdle) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Cache Frames When Idle")
@@ -194,10 +253,51 @@ struct SettingsView: View {
                     }
                 }
 
-                section("STORAGE", "Project files and disposable cache are stored separately.") {
+                section("CUSTOM EFFECT PACKS", "Manage installed Metal shaders and reusable layer presets.") {
+                    NavigationLink {
+                        PacksPresetsView()
+                    } label: {
+                        actionRow("Manage Packs & Presets", detail: "Installed .aethereffect packages and saved layer setups", symbol: "sparkles")
+                    }
+                }
+
+                section("FONT LIBRARY", "Install and inspect fonts available to text layers.") {
+                    if fontLibrary.fonts.isEmpty {
+                        Text("No custom fonts installed.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(AetherTheme.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 5)
+                    } else {
+                        ForEach(fontLibrary.fonts) { font in
+                            settingRow(font.familyName, detail: font.postScriptName) {
+                                Text("Installed")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(AetherTheme.accent)
+                            }
+                            divider
+                        }
+                    }
+                    Button { showingFontImporter = true } label: {
+                        actionRow("Import Font", detail: "Install a .ttf, .otf or .ttc font file", symbol: "textformat")
+                    }
+                }
+
+                section("CACHE & RENDER QUEUE", "Project storage, disposable caches and background exports.") {
                     settingRow("Project Storage", detail: "Manifests and imported media") {
                         Text(formattedSize(store.storageSize()))
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.accent)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(AetherTheme.accent)
+                    }
+                    divider
+                    NavigationLink {
+                        RenderQueuePanel()
+                    } label: {
+                        actionRow(
+                            "Render Queue",
+                            detail: "\(renderQueue.jobs.filter { $0.state == .queued || $0.state == .rendering }.count) active · \(renderQueue.jobs.count) total jobs",
+                            symbol: "tray.and.arrow.up"
+                        )
                     }
                     divider
                     Button { showingPurgePreviewCache = true } label: {
@@ -287,6 +387,37 @@ struct SettingsView: View {
             .frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
         .background(AetherTheme.background)
+        .onAppear { fontLibrary.reload() }
+        .fileImporter(
+            isPresented: $showingFontImporter,
+            allowedContentTypes: [
+                UTType(filenameExtension: "ttf") ?? .data,
+                UTType(filenameExtension: "otf") ?? .data,
+                UTType(filenameExtension: "ttc") ?? .data
+            ],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                do {
+                    let entry = try fontLibrary.install(from: url)
+                    fontImportMessage = "Installed \(entry.familyName)."
+                } catch {
+                    fontImportMessage = "Font import failed: \(error.localizedDescription)"
+                }
+            case .failure(let error):
+                fontImportMessage = "Font import failed: \(error.localizedDescription)"
+            }
+        }
+        .alert("Font Library", isPresented: Binding(
+            get: { fontImportMessage != nil },
+            set: { if !$0 { fontImportMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { fontImportMessage = nil }
+        } message: {
+            Text(fontImportMessage ?? "")
+        }
         .task {
             memoryMonitor.refreshMemoryAvailability()
             while !Task.isCancelled {
@@ -313,7 +444,7 @@ struct SettingsView: View {
         case "Dark Theme (OLED)": return .black
         case "Eye Protection": return Color(hex: "#DCE6D2")
         case "Custom": return Color(hex: customThemeBackground)
-        default: return Color(hex: "#080B0C")
+        default: return Color(hex: "#15171B")
         }
     }
 
