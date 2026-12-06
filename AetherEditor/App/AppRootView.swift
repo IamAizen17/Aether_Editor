@@ -38,6 +38,7 @@ struct AppRootView: View {
     @State private var selectedSection: AppSection = .home
     @State private var showingNewProject = false
     @State private var showingRenderQueue = false
+    @State private var shouldImportProjectPackage = false
     @State private var activeProject: EditorProject?
     @State private var selectedProjectIDs: Set<UUID> = []
     @State private var showingBulkDeleteConfirmation = false
@@ -51,11 +52,11 @@ struct AppRootView: View {
                     Group {
                         switch selectedSection {
                         case .home:
-                            HomeView(onCreate: presentNewProject, onOpen: openProject)
+                            HomeView(onCreate: presentNewProject, onOpen: openProject, onOpenPacks: { selectedSection = .packs })
                         case .packs:
                             PacksPresetsView()
                         case .projects:
-                            ProjectsView(onOpen: openProject, selectedProjectIDs: $selectedProjectIDs)
+                            ProjectsView(onOpen: openProject, selectedProjectIDs: $selectedProjectIDs, shouldImportPackage: $shouldImportProjectPackage)
                         case .settings:
                             SettingsView()
                         }
@@ -179,6 +180,7 @@ struct AppRootView: View {
 
             Button {
                 selectedSection = .projects
+                shouldImportProjectPackage = true
             } label: {
                 Image(systemName: "square.and.arrow.down")
                     .font(.system(size: 16, weight: .semibold))
