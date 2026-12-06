@@ -95,7 +95,7 @@ struct TimelineTimeRemapPanel: View {
                 }
             }
             .sheet(isPresented: $showingGraphEditor) {
-                TimelineGraphEditorPanel(keyframes: keyframes) { updated in
+                TimelineGraphEditorPanel(keyframes: keyframes, currentFrame: currentOutputFrame) { updated in
                     keyframes = updated
                 }
                 .presentationDetents([.medium, .large])
