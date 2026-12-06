@@ -256,3 +256,11 @@
 - Prevented low-resolution preview proxies from being upscaled into higher-resolution preview output.
 - Centralized center-anchor timeline positioning for ruler labels, markers and keyframe diamonds.
 - Added an asymmetric four-corner export pixel-buffer orientation regression fixture.
+
+## 2026-12-06
+
+- Added per-dimension temporal Bezier handle data to timeline keyframes, with legacy interpolation decoding and Bezier time inversion in TimelineGraphEngine.
+- Added an interactive Graph Editor panel for property curves and selected-layer graph editing.
+- Added optional layer-level time-remap keyframes and Nearest Frame / Frame Blend source sampling in the compositor.
+- Added optional audio gain keyframe tracks, root-timeline scheduling, AVAudioMix automation, and gain graph controls.
+- Added regression tests for Bezier easing migration, time-remap sampling, and audio gain scheduling. The combined Simulator workflow is pending; implementation must not be considered verified until it passes.
