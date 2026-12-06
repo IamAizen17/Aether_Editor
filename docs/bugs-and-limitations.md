@@ -164,3 +164,11 @@ One simulator test emits an ImageIO file-open diagnostic for a precomposition fr
 - A zero result from os_proc_available_memory() is treated as exhausted process headroom. Foreground activation refreshes budgets so warning-level reductions can recover when the app returns with sufficient headroom.
 - RAM-only trimming preserves disk-cache metadata and in-flight disk-write identity. Full cache purge cancels and awaits outstanding preview-cache writes before deleting disk cache contents. Stale NSCache eviction records are pruned from LRU accounting.
 - The final GitHub Actions iOS Simulator build and test passed 178 tests with 0 failures on commit f9779636. Real-device memory-pressure and peak-export profiling remain outstanding. Real-device memory-pressure and peak-export profiling remain outstanding.
+
+## 2026-12-06: animation, remapping, and audio automation validation
+
+- The Graph Editor and time-remap UI/engine changes are implemented but require a fresh full Simulator build/test run.
+- Frame Blend currently performs adjacent decoded-frame compositing in the video compositor; it is not optical flow and does not estimate motion.
+- Time-remap preview prefetch retains the mapped source-frame window. Physical-device memory behavior and non-monotonic remap playback still require device validation.
+- Audio gain automation is integrated into AVMutableAudioMix ramps and needs end-to-end amplitude regression coverage through preview and export.
+- Audio EQ/reverb/delay package processing and background export continuation remain unimplemented at this checkpoint.
