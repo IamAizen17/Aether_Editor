@@ -152,6 +152,14 @@ enum TimelineInterpolation: String, Codable, CaseIterable {
     case easeInOut
 }
 
+enum TimelineSpatialBezierMode: String, Codable, CaseIterable, Identifiable {
+    case independent
+    case continuous
+    case auto
+
+    var id: String { rawValue }
+}
+
 enum TimelineEasingPreset: String, Codable, CaseIterable, Identifiable {
     case custom
     case linear
@@ -199,6 +207,9 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
     var legacyInterpolation: TimelineInterpolation?
     var easingPreset: TimelineEasingPreset?
     var isRoving: Bool?
+    var spatialInTangent: [Double]?
+    var spatialOutTangent: [Double]?
+    var spatialBezierMode: TimelineSpatialBezierMode?
 
     /// Compatibility adapter for older call sites and v1 project data.
     /// The renderer evaluates the handle arrays, never this enum.
@@ -222,7 +233,10 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         easeOutInfluence: [Double] = [],
         isHold: Bool = false,
         easingPreset: TimelineEasingPreset? = nil,
-        isRoving: Bool = false
+        isRoving: Bool = false,
+        spatialInTangent: [Double]? = nil,
+        spatialOutTangent: [Double]? = nil,
+        spatialBezierMode: TimelineSpatialBezierMode? = nil
     ) {
         self.id = id
         self.frame = max(frame, 0)
@@ -236,6 +250,9 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         self.legacyInterpolation = interpolation
         self.easingPreset = easingPreset
         self.isRoving = isRoving ? true : nil
+        self.spatialInTangent = spatialInTangent.map(Self.finiteValues)
+        self.spatialOutTangent = spatialOutTangent.map(Self.finiteValues)
+        self.spatialBezierMode = spatialBezierMode
         if !easeInSpeed.isEmpty || !easeInInfluence.isEmpty || !easeOutSpeed.isEmpty || !easeOutInfluence.isEmpty {
             self.legacyInterpolation = nil
         }
@@ -244,7 +261,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, frame, property, values, interpolation
         case easeInSpeed, easeInInfluence, easeOutSpeed, easeOutInfluence, isHold
-        case easingPreset, isRoving
+        case easingPreset, isRoving, spatialInTangent, spatialOutTangent, spatialBezierMode
     }
 
     init(from decoder: Decoder) throws {
@@ -261,6 +278,11 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         legacyInterpolation = try container.decodeIfPresent(TimelineInterpolation.self, forKey: .interpolation)
         easingPreset = try container.decodeIfPresent(TimelineEasingPreset.self, forKey: .easingPreset)
         isRoving = try container.decodeIfPresent(Bool.self, forKey: .isRoving)
+        spatialInTangent = Self.finiteValues(try container.decodeIfPresent([Double].self, forKey: .spatialInTangent) ?? [])
+        spatialOutTangent = Self.finiteValues(try container.decodeIfPresent([Double].self, forKey: .spatialOutTangent) ?? [])
+        spatialBezierMode = try container.decodeIfPresent(TimelineSpatialBezierMode.self, forKey: .spatialBezierMode)
+        if spatialInTangent?.isEmpty == true { spatialInTangent = nil }
+        if spatialOutTangent?.isEmpty == true { spatialOutTangent = nil }
         if legacyInterpolation == .hold { isHold = true }
     }
 
@@ -278,6 +300,9 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         try container.encodeIfPresent(isHold ? true : nil, forKey: .isHold)
         try container.encodeIfPresent(easingPreset, forKey: .easingPreset)
         try container.encodeIfPresent(isRoving, forKey: .isRoving)
+        try container.encodeIfPresent(spatialInTangent, forKey: .spatialInTangent)
+        try container.encodeIfPresent(spatialOutTangent, forKey: .spatialOutTangent)
+        try container.encodeIfPresent(spatialBezierMode, forKey: .spatialBezierMode)
     }
 
     mutating func setEase(
@@ -1472,6 +1497,51 @@ enum TimelineGraphEngine {
         return fallback
     }
 
+    static func applySpatialBezierMode(
+        _ mode: TimelineSpatialBezierMode,
+        to keyframes: [TimelineKeyframe],
+        property: String = "position"
+    ) -> [TimelineKeyframe] {
+        var result = keyframes
+        let indices = result.indices.filter { result[$0].property == property }.sorted {
+            result[$0].frame < result[$1].frame
+        }
+        guard indices.count > 1 else { return result }
+
+        for position in indices.indices {
+            let index = indices[position]
+            var incoming = Array(repeating: 0.0, count: result[index].values.count)
+            var outgoing = Array(repeating: 0.0, count: result[index].values.count)
+            let previous = position > 0 ? result[indices[position - 1]] : nil
+            let next = position + 1 < indices.count ? result[indices[position + 1]] : nil
+
+            for dimension in result[index].values.indices {
+                let current = result[index].values[dimension]
+                let previousValue = previous?.values.indices.contains(dimension) == true
+                    ? previous?.values[dimension] ?? current
+                    : current
+                let nextValue = next?.values.indices.contains(dimension) == true
+                    ? next?.values[dimension] ?? current
+                    : current
+                let direction = nextValue - previousValue
+                let magnitude = abs(direction)
+                let normalizedDirection = magnitude > 0 ? direction / magnitude : 0
+                let previousDistance = abs(current - previousValue)
+                let nextDistance = abs(nextValue - current)
+                incoming[dimension] = previous == nil ? 0 : -normalizedDirection * previousDistance / 3
+                outgoing[dimension] = next == nil ? 0 : normalizedDirection * nextDistance / 3
+            }
+
+            result[index].spatialBezierMode = mode
+            if mode == .independent {
+                continue
+            }
+            result[index].spatialInTangent = previous == nil ? nil : incoming
+            result[index].spatialOutTangent = next == nil ? nil : outgoing
+        }
+        return result
+    }
+
     static func reflowRovingKeyframes(_ keyframes: [TimelineKeyframe], property: String) -> [TimelineKeyframe] {
         var result = keyframes
         let indices = result.indices.filter { result[$0].property == property }.sorted {
@@ -1626,10 +1696,12 @@ enum TimelineGraphEngine {
         let scale = totalInfluence > 1 ? 1 / totalInfluence : 1
         let outDT = span * outgoingInfluence * scale
         let inDT = span * incomingInfluence * scale
+        let spatialOutgoing = start.property == "position" ? value(start.spatialOutTangent ?? [], dimension) : nil
+        let spatialIncoming = start.property == "position" ? value(end.spatialInTangent ?? [], dimension) : nil
         return BezierSegment(
             start: (Double(start.frame), from),
-            control1: (Double(start.frame) + outDT, from + outgoingSpeed * outDT),
-            control2: (Double(end.frame) - inDT, to - incomingSpeed * inDT),
+            control1: (Double(start.frame) + outDT, from + (spatialOutgoing ?? outgoingSpeed * outDT)),
+            control2: (Double(end.frame) - inDT, to + (spatialIncoming ?? -incomingSpeed * inDT)),
             end: (Double(end.frame), to)
         )
     }
