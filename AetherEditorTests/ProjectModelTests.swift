@@ -3047,5 +3047,200 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(restored.jobs.first?.progress, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: outputURL.path))
     }
+
+    func testTimeRemapClampsBelowZeroAndAboveSourceDuration() {
+        let mediaID = UUID()
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 0,
+            sourceStartFrame: 10,
+            durationFrames: 10,
+            sourceDurationFrames: 30
+        )
+        let layer = TimelineLayer(
+            name: "Bounded Remap",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: mediaID,
+            clips: [clip],
+            timeRemapKeyframes: [
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [-12]),
+                TimelineKeyframe(frame: 9, property: "timeRemap", values: [120])
+            ],
+            timeRemapInterpolation: .frameBlend,
+            durationFrames: 10
+        )
+
+        let first = TimelineFrameScheduler.sourceFrameSample(for: layer, at: 0)
+        XCTAssertEqual(first?.lowerFrame, 0)
+        XCTAssertEqual(first?.upperFrame, 1)
+        XCTAssertEqual(first?.blendFraction, 0, accuracy: 0.0001)
+
+        let last = TimelineFrameScheduler.sourceFrameSample(for: layer, at: 9)
+        XCTAssertEqual(last?.lowerFrame, 29)
+        XCTAssertEqual(last?.upperFrame, 29)
+        XCTAssertEqual(last?.blendFraction, 0, accuracy: 0.0001)
+    }
+
+    func testSplitRebasesEveryLayerLocalAnimationTrack() throws {
+        let mediaID = UUID()
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 0,
+            durationFrames: 20,
+            sourceDurationFrames: 100
+        )
+        let transformKeys = [
+            TimelineKeyframe(frame: 0, property: "opacity", values: [0]),
+            TimelineKeyframe(frame: 10, property: "opacity", values: [100]),
+            TimelineKeyframe(frame: 20, property: "opacity", values: [200])
+        ]
+        let remapKeys = [
+            TimelineKeyframe(frame: 0, property: "timeRemap", values: [10]),
+            TimelineKeyframe(frame: 10, property: "timeRemap", values: [20]),
+            TimelineKeyframe(frame: 20, property: "timeRemap", values: [30])
+        ]
+        let trimKeys = [
+            TimelineKeyframe(frame: 0, property: "trimStart", values: [0]),
+            TimelineKeyframe(frame: 10, property: "trimStart", values: [50]),
+            TimelineKeyframe(frame: 20, property: "trimStart", values: [100])
+        ]
+        let shape = TimelineShape(
+            kind: .path,
+            points: [[0, 0], [1, 1]],
+            operators: [TimelineShapeOperator(keyframes: trimKeys)]
+        )
+        let animator = TimelineTextAnimator(name: "Reveal", keyframes: trimKeys)
+        let packageEffect = TimelinePackageEffect(
+            packageID: "test.effect",
+            packageVersion: "1",
+            keyframes: trimKeys
+        )
+        let audio = TimelineAudioSettings(
+            volumeKeyframes: [
+                TimelineKeyframe(frame: 0, property: "audioVolume", values: [1]),
+                TimelineKeyframe(frame: 10, property: "audioVolume", values: [0.5]),
+                TimelineKeyframe(frame: 20, property: "audioVolume", values: [0.25])
+            ]
+        )
+        let source = TimelineLayer(
+            name: "Animated Source",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: mediaID,
+            shape: shape,
+            clips: [clip],
+            keyframes: transformKeys,
+            timeRemapKeyframes: remapKeys,
+            textAnimators: [animator],
+            startFrame: 10,
+            durationFrames: 20,
+            packageEffects: [packageEffect],
+            audioSettings: audio
+        )
+        var composition = TimelineComposition(
+            name: "Split",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 60,
+            layers: [source]
+        )
+
+        let splitID = try XCTUnwrap(TimelineEngine.splitClipIntoNewLayer(clip.id, at: 20, in: &composition))
+        let right = try XCTUnwrap(composition.layers.first(where: { $0.id == splitID }))
+        XCTAssertEqual(right.keyframes.map(\.frame), [0, 10])
+        XCTAssertEqual(TimelineGraphEngine.evaluate(keyframes: right.keyframes, property: "opacity", at: 0, fallback: [0]).first, 100)
+        XCTAssertEqual(right.timeRemapKeyframes?.map(\.frame), [0, 10])
+        XCTAssertEqual(right.timeRemapKeyframes?.first?.values.first, 20)
+        XCTAssertEqual(right.textAnimators?.first?.keyframes?.map(\.frame), [0, 10])
+        XCTAssertEqual(right.shape?.operators?.first?.keyframes?.map(\.frame), [0, 10])
+        XCTAssertEqual(right.packageEffects?.first?.keyframes?.map(\.frame), [0, 10])
+        XCTAssertEqual(right.audioSettings?.volumeKeyframes?.map(\.frame), [0, 10])
+    }
+
+    func testPrecomposeKeepsLayerLocalKeyframeTimeOrigins() throws {
+        let first = TimelineLayer(
+            name: "First",
+            trackIndex: 0,
+            source: .shape,
+            keyframes: [
+                TimelineKeyframe(frame: 0, property: "opacity", values: [0]),
+                TimelineKeyframe(frame: 10, property: "opacity", values: [100])
+            ],
+            startFrame: 40,
+            durationFrames: 30
+        )
+        let second = TimelineLayer(
+            name: "Second",
+            trackIndex: 1,
+            source: .shape,
+            timeRemapKeyframes: [
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [4]),
+                TimelineKeyframe(frame: 12, property: "timeRemap", values: [18])
+            ],
+            startFrame: 50,
+            durationFrames: 20
+        )
+        var parent = TimelineComposition(
+            name: "Parent",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 120,
+            layers: [first, second]
+        )
+        let nested = try XCTUnwrap(TimelineGraphEngine.precompose(
+            parent: &parent,
+            selectedLayerIDs: [first.id, second.id],
+            name: "Nested"
+        ))
+        let rebasedFirst = try XCTUnwrap(nested.layers.first(where: { $0.id == first.id }))
+        let rebasedSecond = try XCTUnwrap(nested.layers.first(where: { $0.id == second.id }))
+        XCTAssertEqual(rebasedFirst.startFrame, 0)
+        XCTAssertEqual(rebasedFirst.keyframes.map(\.frame), [0, 10])
+        XCTAssertEqual(rebasedSecond.startFrame, 10)
+        XCTAssertEqual(rebasedSecond.timeRemapKeyframes?.map(\.frame), [0, 12])
+    }
+
+    func testAdaptiveAudioAutomationSamplingTracksBezierCurvature() {
+        let keyframes = [
+            TimelineKeyframe(
+                frame: 0,
+                property: "audioVolume",
+                values: [0],
+                easeOutSpeed: [0],
+                easeOutInfluence: [0.45]
+            ),
+            TimelineKeyframe(
+                frame: 60,
+                property: "audioVolume",
+                values: [1],
+                easeInSpeed: [0],
+                easeInInfluence: [0.45]
+            )
+        ]
+        let frames = TimelineGraphEngine.adaptiveSampleFrames(
+            between: [0, 60],
+            maximumInterval: 6,
+            tolerance: 0.001,
+            valueAt: { frame in
+                TimelineGraphEngine.evaluate(
+                    keyframes: keyframes,
+                    property: "audioVolume",
+                    at: frame,
+                    fallback: [0]
+                ).first ?? 0
+            }
+        )
+        XCTAssertGreaterThan(frames.count, 2)
+        XCTAssertEqual(frames.first, 0)
+        XCTAssertEqual(frames.last, 60)
+        XCTAssertLessThanOrEqual(zip(frames, frames.dropFirst()).map { $1 - $0 }.max() ?? 0, 6)
+    }
+
 }
 
