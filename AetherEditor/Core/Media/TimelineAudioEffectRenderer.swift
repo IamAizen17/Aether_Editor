@@ -1,0 +1,251 @@
+import AVFoundation
+import Foundation
+
+enum TimelineAudioEffectRenderError: LocalizedError {
+    case cacheDirectoryUnavailable
+    case sourceRangeUnavailable
+    case engineStartFailed(String)
+    case renderProducedNoAudio
+
+    var errorDescription: String? {
+        switch self {
+        case .cacheDirectoryUnavailable:
+            return "The audio effect cache directory is unavailable."
+        case .sourceRangeUnavailable:
+            return "The selected source audio range is unavailable."
+        case .engineStartFailed(let message):
+            return "The audio effect engine could not start: \(message)"
+        case .renderProducedNoAudio:
+            return "The audio effect renderer produced no audio frames."
+        }
+    }
+}
+
+enum TimelineAudioEffectRenderer {
+    static func renderSegment(
+        sourceURL: URL,
+        segment: TimelineAudioSegment,
+        frameRate: Int
+    ) async throws -> URL {
+        let fileManager = FileManager.default
+        guard let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            throw TimelineAudioEffectRenderError.cacheDirectoryUnavailable
+        }
+        let directory = caches.appendingPathComponent("AetherAudioEffects", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let attributes = try? fileManager.attributesOfItem(atPath: sourceURL.path)
+        let sourceSize = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        let modifiedAt = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let sourceIdentity = "\(sourceURL.path)|\(sourceSize)|\(modifiedAt)"
+        let sourceHash = hash(sourceIdentity)
+        let extractedURL = directory.appendingPathComponent("source-\(sourceHash).m4a")
+        if !fileManager.fileExists(atPath: extractedURL.path) {
+            try await AudioExtractionService().extractAudio(from: sourceURL, to: extractedURL)
+        }
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let effectData = try encoder.encode(segment.effects)
+        let keyframeData = try encoder.encode(segment.volumeKeyframes)
+        let renderIdentity = [
+            sourceIdentity,
+            segment.id.uuidString,
+            String(segment.sourceStartFrame),
+            String(segment.sourceDurationFrames),
+            String(segment.destinationStartFrame),
+            String(segment.durationFrames),
+            String(segment.playbackRate),
+            String(segment.volume),
+            String(segment.isMuted),
+            String(segment.fadeInFrames),
+            String(segment.fadeOutFrames),
+            String(data: effectData, encoding: .utf8) ?? "",
+            String(data: keyframeData, encoding: .utf8) ?? ""
+        ].joined(separator: "|")
+        let outputURL = directory.appendingPathComponent("processed-\(hash(renderIdentity)).caf")
+        if fileManager.fileExists(atPath: outputURL.path),
+           ((try? fileManager.attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber)?.intValue ?? 0) > 0 {
+            return outputURL
+        }
+
+        try await Task.detached(priority: .userInitiated) {
+            try render(
+                extractedURL: extractedURL,
+                outputURL: outputURL,
+                segment: segment,
+                frameRate: TimelineTimebase.normalizedFrameRate(frameRate)
+            )
+        }.value
+        return outputURL
+    }
+
+    private static func render(
+        extractedURL: URL,
+        outputURL: URL,
+        segment: TimelineAudioSegment,
+        frameRate: Int
+    ) throws {
+        let sourceFile = try AVAudioFile(forReading: extractedURL)
+        let inputFormat = sourceFile.processingFormat
+        let sampleRate = inputFormat.sampleRate
+        guard sampleRate.isFinite, sampleRate > 0, sourceFile.length > 0 else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+
+        let startSeconds = Double(max(segment.sourceStartFrame, 0)) / Double(frameRate)
+        let durationSeconds = Double(max(segment.sourceDurationFrames, 0)) / Double(frameRate)
+        let startFrame = AVAudioFramePosition((startSeconds * sampleRate).rounded(.down))
+        guard startFrame >= 0, startFrame < sourceFile.length else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+        let requestedCount = max(Int64((durationSeconds * sampleRate).rounded(.up)), 1)
+        let availableCount = sourceFile.length - startFrame
+        let sourceCount = AVAudioFrameCount(min(requestedCount, availableCount, Int64(UInt32.max)))
+        guard sourceCount > 0 else { throw TimelineAudioEffectRenderError.sourceRangeUnavailable }
+
+        let playbackRate = min(max(segment.playbackRate.isFinite ? segment.playbackRate : 1, 0.05), 16)
+        let outputFrameCount = max(Int(ceil(Double(sourceCount) / playbackRate)), 1)
+        let outputFormat = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 2,
+            interleaved: false
+        )!
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        engine.attach(player)
+
+        var effectSource: AVAudioNode = player
+        if abs(playbackRate - 1) > 0.0001 {
+            let timePitch = AVAudioUnitTimePitch()
+            timePitch.rate = Float(playbackRate)
+            engine.attach(timePitch)
+            engine.connect(player, to: timePitch, format: inputFormat)
+            effectSource = timePitch
+        }
+        TimelineAudioEffectGraph.connectLayer(
+            source: effectSource,
+            effects: segment.effects,
+            engine: engine
+        )
+
+        do {
+            try engine.enableManualRenderingMode(
+                .offline,
+                format: outputFormat,
+                maximumFrameCount: 2_048
+            )
+            engine.prepare()
+            try engine.start()
+        } catch {
+            throw TimelineAudioEffectRenderError.engineStartFailed(error.localizedDescription)
+        }
+
+        try? FileManager.default.removeItem(at: outputURL)
+        let outputFile = try AVAudioFile(
+            forWriting: outputURL,
+            settings: outputFormat.settings,
+            commonFormat: .pcmFormatFloat32,
+            interleaved: false
+        )
+        player.scheduleSegment(
+            sourceFile,
+            startingFrame: startFrame,
+            frameCount: sourceCount,
+            at: nil
+        )
+        player.play()
+
+        var renderedFrames = 0
+        var contextRetries = 0
+        while renderedFrames < outputFrameCount {
+            let request = AVAudioFrameCount(min(2_048, outputFrameCount - renderedFrames))
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: request) else {
+                throw TimelineAudioEffectRenderError.renderProducedNoAudio
+            }
+            let status = try engine.renderOffline(request, to: buffer)
+            switch status {
+            case .success:
+                let count = Int(buffer.frameLength)
+                guard count > 0 else { break }
+                applyAutomation(
+                    to: buffer,
+                    firstOutputSample: renderedFrames,
+                    segment: segment,
+                    frameRate: frameRate,
+                    sampleRate: outputFormat.sampleRate
+                )
+                try outputFile.write(from: buffer)
+                renderedFrames += count
+                contextRetries = 0
+            case .cannotDoInCurrentContext:
+                contextRetries += 1
+                if contextRetries > 100 { break }
+                Thread.sleep(forTimeInterval: 0.001)
+            case .insufficientDataFromInputNode:
+                renderedFrames = outputFrameCount
+            @unknown default:
+                renderedFrames = outputFrameCount
+            }
+        }
+
+        player.stop()
+        engine.stop()
+        guard outputFile.length > 0 else {
+            try? FileManager.default.removeItem(at: outputURL)
+            throw TimelineAudioEffectRenderError.renderProducedNoAudio
+        }
+    }
+
+    private static func applyAutomation(
+        to buffer: AVAudioPCMBuffer,
+        firstOutputSample: Int,
+        segment: TimelineAudioSegment,
+        frameRate: Int,
+        sampleRate: Double
+    ) {
+        guard let channels = buffer.floatChannelData else { return }
+        let channelCount = Int(buffer.format.channelCount)
+        let frameCount = Int(buffer.frameLength)
+        let endFrame = segment.destinationStartFrame + max(segment.durationFrames, 1)
+        var gainCache: [Int: Float] = [:]
+
+        for sample in 0..<frameCount {
+            let compositionFrame = segment.destinationStartFrame
+                + Int((Double(firstOutputSample + sample) * Double(frameRate) / sampleRate).rounded(.down))
+            let gain: Float
+            if let cached = gainCache[compositionFrame] {
+                gain = cached
+            } else {
+                let animated = TimelineGraphEngine.evaluate(
+                    keyframes: segment.volumeKeyframes,
+                    property: "audioVolume",
+                    at: compositionFrame,
+                    fallback: [segment.volume]
+                ).first ?? segment.volume
+                let fadeIn = segment.fadeInFrames > 0
+                    ? min(max(Double(compositionFrame - segment.destinationStartFrame) / Double(segment.fadeInFrames), 0), 1)
+                    : 1
+                let fadeOut = segment.fadeOutFrames > 0
+                    ? min(max(Double(endFrame - compositionFrame) / Double(segment.fadeOutFrames), 0), 1)
+                    : 1
+                let value = segment.isMuted ? 0 : min(max(animated * fadeIn * fadeOut, 0), 4)
+                gain = Float(value.isFinite ? value : 0)
+                gainCache[compositionFrame] = gain
+            }
+            for channel in 0..<channelCount {
+                channels[channel][sample] *= gain
+            }
+        }
+    }
+
+    private static func hash(_ value: String) -> String {
+        var result: UInt64 = 14_695_981_039_346_656_037
+        for byte in value.utf8 {
+            result ^= UInt64(byte)
+            result = result &* 1_099_511_628_211
+        }
+        return String(result, radix: 16)
+    }
+}
