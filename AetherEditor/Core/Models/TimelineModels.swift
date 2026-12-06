@@ -466,6 +466,65 @@ struct TimelineShape: Codable, Equatable {
     }
 }
 
+enum TimelineTextRangeUnits: String, Codable, CaseIterable {
+    case percentage
+    case characters
+}
+
+struct TimelineTextRangeSelector: Codable, Equatable {
+    var start: Double
+    var end: Double
+    var offset: Double
+    var units: TimelineTextRangeUnits
+
+    init(start: Double = 0, end: Double = 100, offset: Double = 0, units: TimelineTextRangeUnits = .percentage) {
+        self.start = start.isFinite ? start : 0
+        self.end = end.isFinite ? end : 100
+        self.offset = offset.isFinite ? offset : 0
+        self.units = units
+    }
+}
+
+struct TimelineTextAnimator: Codable, Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var isEnabled: Bool
+    var rangeSelector: TimelineTextRangeSelector
+    var opacity: Double
+    var positionX: Double
+    var positionY: Double
+    var scaleX: Double
+    var scaleY: Double
+    var tracking: Double
+    var keyframes: [TimelineKeyframe]?
+
+    init(
+        id: UUID = UUID(),
+        name: String = "Animator",
+        isEnabled: Bool = true,
+        rangeSelector: TimelineTextRangeSelector = TimelineTextRangeSelector(),
+        opacity: Double = 100,
+        positionX: Double = 0,
+        positionY: Double = 0,
+        scaleX: Double = 100,
+        scaleY: Double = 100,
+        tracking: Double = 0,
+        keyframes: [TimelineKeyframe] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.isEnabled = isEnabled
+        self.rangeSelector = rangeSelector
+        self.opacity = min(max(opacity.isFinite ? opacity : 100, 0), 100)
+        self.positionX = positionX.isFinite ? positionX : 0
+        self.positionY = positionY.isFinite ? positionY : 0
+        self.scaleX = min(max(scaleX.isFinite ? scaleX : 100, 0), 500)
+        self.scaleY = min(max(scaleY.isFinite ? scaleY : 100, 0), 500)
+        self.tracking = tracking.isFinite ? tracking : 0
+        self.keyframes = keyframes.isEmpty ? nil : keyframes.sorted { $0.frame < $1.frame }
+    }
+}
+
 enum TimelineLayerSource: String, Codable {
     case media
     case shape
@@ -763,6 +822,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     var keyframes: [TimelineKeyframe]
     var timeRemapKeyframes: [TimelineKeyframe]?
     var timeRemapInterpolation: TimelineTimeRemapInterpolation?
+    var textAnimators: [TimelineTextAnimator]?
     var startFrame: Int
     var durationFrames: Int
     var isVisible: Bool
@@ -792,6 +852,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         keyframes: [TimelineKeyframe] = [],
         timeRemapKeyframes: [TimelineKeyframe]? = nil,
         timeRemapInterpolation: TimelineTimeRemapInterpolation? = nil,
+        textAnimators: [TimelineTextAnimator]? = nil,
         startFrame: Int = 0,
         durationFrames: Int = 900,
         isVisible: Bool = true,
@@ -820,6 +881,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         self.keyframes = keyframes.sorted { $0.frame < $1.frame }
         self.timeRemapKeyframes = timeRemapKeyframes?.sorted { $0.frame < $1.frame }
         self.timeRemapInterpolation = timeRemapKeyframes?.isEmpty == false ? (timeRemapInterpolation ?? .nearest) : nil
+        self.textAnimators = textAnimators?.isEmpty == false ? textAnimators : nil
         self.startFrame = max(startFrame, 0)
         self.durationFrames = max(durationFrames, 1)
         self.isVisible = isVisible
