@@ -271,9 +271,12 @@ struct TimelineGraphEditorPanel: View {
                         let p2 = point(time: segment.control2.time, value: segment.control2.value, in: rect, frames: frames, values: range)
                         let p3 = point(time: segment.end.time, value: segment.end.value, in: rect, frames: frames, values: range)
     
+                        let curvePoints = curveSamples(from: start, to: end, rect: rect, frames: frames, values: range)
                         Path { path in
                             path.move(to: p0)
-                            path.addCurve(to: p3, control1: p1, control2: p2)
+                            for (pointIndex, location) in curvePoints.enumerated() where pointIndex > 0 {
+                                path.addLine(to: location)
+                            }
                         }
                         .stroke(AetherTheme.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
     
@@ -417,6 +420,27 @@ struct TimelineGraphEditorPanel: View {
             let base = end.values.indices.contains(selectedDimension) ? end.values[selectedDimension] : 0
             updated.setEase(dimension: selectedDimension, incomingSpeed: (base - mapped.value) / dt, incomingInfluence: dt / span)
             keyframes[index] = updated
+        }
+    }
+
+    private func curveSamples(
+        from start: TimelineKeyframe,
+        to end: TimelineKeyframe,
+        rect: CGRect,
+        frames: ClosedRange<Double>,
+        values: ClosedRange<Double>
+    ) -> [CGPoint] {
+        let span = max(end.frame - start.frame, 1)
+        return (0...32).map { sampleIndex in
+            let frame = start.frame + Int((Double(span) * Double(sampleIndex) / 32).rounded())
+            let evaluated = TimelineGraphEngine.evaluate(
+                keyframes: keyframes,
+                property: selectedProperty,
+                at: frame,
+                fallback: start.values
+            )
+            let value = evaluated.indices.contains(selectedDimension) ? evaluated[selectedDimension] : 0
+            return point(time: Double(frame), value: value, in: rect, frames: frames, values: values)
         }
     }
 
