@@ -80,7 +80,7 @@ enum TimelineFrameScheduler {
         } else {
             maximumSourceFrame = Int.max - 2
         }
-        let boundedSourceFrame = min(sourceValue, Double(maximumSourceFrame))
+        let boundedSourceFrame = min(max(sourceValue, 0), Double(maximumSourceFrame))
         if layer.timeRemapInterpolation == .frameBlend {
             let lower = min(max(Int(floor(boundedSourceFrame)), 0), maximumSourceFrame)
             let upper = min(lower + 1, maximumSourceFrame)
