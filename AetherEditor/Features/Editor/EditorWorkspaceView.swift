@@ -547,7 +547,11 @@ struct EditorWorkspaceView: View {
                 keyframes: layer.keyframes,
                 currentFrame: max(currentFrame - layer.startFrame, 0),
                 compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
-                onApply: updateSelectedLayerTransform
+                onPreviewChange: previewSelectedLayerTransform,
+                onCancel: { previewSelectedLayerTransform(layer.transform) },
+                onApply: { updatedTransform, editedKeyframes in
+                    updateSelectedLayerTransform(updatedTransform, editedKeyframes, baseline: layer.transform)
+                }
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -3724,12 +3728,25 @@ struct EditorWorkspaceView: View {
         refreshCompositionPreview(idle: false)
     }
 
-    private func updateSelectedLayerTransform(_ transform: TimelineTransform, _ editedKeyframes: [TimelineKeyframe]) {
+    private func previewSelectedLayerTransform(_ transform: TimelineTransform) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].transform = transform
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        refreshCompositionPreview(idle: false)
+    }
+
+    private func updateSelectedLayerTransform(
+        _ transform: TimelineTransform,
+        _ editedKeyframes: [TimelineKeyframe],
+        baseline: TimelineTransform? = nil
+    ) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
-        let previous = layer.transform
+        let previous = baseline ?? layer.transform
         let localFrame = max(currentFrame - layer.startFrame, 0)
         var keyframes = editedKeyframes
 
