@@ -20,8 +20,10 @@ final class TimelineAudioEffectRendererTests: XCTestCase {
             channels[0][frame] = sample
             channels[1][frame] = sample
         }
-        let sourceFile = try AVAudioFile(forWriting: sourceURL, settings: format.settings)
-        try sourceFile.write(from: buffer)
+        do {
+            let sourceFile = try AVAudioFile(forWriting: sourceURL, settings: format.settings)
+            try sourceFile.write(from: buffer)
+        }
 
         let mediaID = UUID()
         let segment = TimelineAudioSegment(
