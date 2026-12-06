@@ -334,7 +334,7 @@ struct NewProjectPanel: View {
         project.previewSettings.useVideoProxies = autoProxy
         store.save(project)
         defaultAspect = aspect
-        defaultResolution = resolution
+        defaultResolution = resolution == "2K" ? "1440p" : (resolution == "Custom" ? "1080p" : resolution)
         defaultFPS = frameRate
         defaultBackground = background
         defaultAutoProxy = autoProxy
