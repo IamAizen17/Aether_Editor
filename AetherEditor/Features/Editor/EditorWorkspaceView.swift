@@ -3806,6 +3806,18 @@ struct EditorWorkspaceView: View {
                autoKeyframeEnabled || keyframes.contains(where: { $0.property == "tracking" }) {
                 keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "tracking", frame: localFrame, values: [current.tracking], interpolation: .easeInOut)
             }
+            if previous.rangeSelector.start != current.rangeSelector.start,
+               autoKeyframeEnabled || keyframes.contains(where: { $0.property == "rangeStart" }) {
+                keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "rangeStart", frame: localFrame, values: [current.rangeSelector.start], interpolation: .easeInOut)
+            }
+            if previous.rangeSelector.end != current.rangeSelector.end,
+               autoKeyframeEnabled || keyframes.contains(where: { $0.property == "rangeEnd" }) {
+                keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "rangeEnd", frame: localFrame, values: [current.rangeSelector.end], interpolation: .easeInOut)
+            }
+            if previous.rangeSelector.offset != current.rangeSelector.offset,
+               autoKeyframeEnabled || keyframes.contains(where: { $0.property == "rangeOffset" }) {
+                keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: "rangeOffset", frame: localFrame, values: [current.rangeSelector.offset], interpolation: .easeInOut)
+            }
             updatedAnimators[animatorIndex].keyframes = keyframes.isEmpty ? nil : keyframes
         }
         layer.text = value
