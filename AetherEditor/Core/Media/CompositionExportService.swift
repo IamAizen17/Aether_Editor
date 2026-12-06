@@ -54,6 +54,7 @@ enum CompositionExportError: LocalizedError {
     case pixelBufferAllocationFailed
     case writerAppendFailed(String)
     case exportCancelled
+    case backgroundTimeExpired
 
     var errorDescription: String? {
         switch self {
@@ -71,6 +72,8 @@ enum CompositionExportError: LocalizedError {
             return "The video encoder rejected a frame: \(reason)"
         case .exportCancelled:
             return "The render was cancelled."
+        case .backgroundTimeExpired:
+            return "iOS ended the background execution window. The render was returned to the queue for retry."
         }
     }
 }
@@ -112,6 +115,8 @@ final class CompositionExportService: ObservableObject {
     private var activeWriter: AVAssetWriter?
     private var activeAudioExportSession: AVAssetExportSession?
     private var cancellationRequested = false
+    private var backgroundTaskExpired = false
+    private var backgroundTaskIdentifier: UIBackgroundTaskIdentifier = .invalid
     @Published private(set) var isExporting = false
     @Published private(set) var progress: Double = 0
 
@@ -201,14 +206,27 @@ final class CompositionExportService: ObservableObject {
         let memoryRegistrationIDs = memoryMonitor.prepareForExport()
         isExporting = true
         cancellationRequested = false
+        backgroundTaskExpired = false
         progress = 0
+        backgroundTaskIdentifier = UIApplication.shared.beginBackgroundTask(withName: "AetherCompositionExport") { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.backgroundTaskExpired = true
+                self.cancel()
+            }
+        }
         defer {
+            if backgroundTaskIdentifier != .invalid {
+                UIApplication.shared.endBackgroundTask(backgroundTaskIdentifier)
+                backgroundTaskIdentifier = .invalid
+            }
             memoryMonitor.restoreAfterExport(memoryRegistrationIDs)
             memoryMonitor.unregister(exportRegistration)
             isExporting = false
             activeWriter = nil
             activeAudioExportSession = nil
             cancellationRequested = false
+            backgroundTaskExpired = false
         }
 
         let hasAudioSegments = !TimelineAudioScheduler.segments(in: composition, project: project).isEmpty
@@ -350,6 +368,9 @@ final class CompositionExportService: ObservableObject {
             writer.cancelWriting()
             compositor.cancelActiveRender()
             try? FileManager.default.removeItem(at: outputURL)
+            if backgroundTaskExpired {
+                throw CompositionExportError.backgroundTimeExpired
+            }
             if cancellationRequested || Task.isCancelled {
                 throw CompositionExportError.exportCancelled
             }
