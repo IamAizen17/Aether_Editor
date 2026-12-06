@@ -673,3 +673,53 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Decode the available real FFX samples and record hashes, effect identities and observed parameter values.
 - [ ] Obtain matching decoded presets for Curves, Levels, Color Balance, Tritone, Bilateral Blur, Directional Blur, Displacement Map, Turbulent/Fractal Noise, Mesh Warp, Find Edges, Mosaic, Posterize, Cartoon, Echo, Time Displacement and Posterize Time.
 - [ ] Author new `.aethereffect` manifests only after the matching documentation and decoded preset evidence is recorded.
+
+
+## Requested animation, audio, shape/text, and export engine expansion (2026-12-06)
+
+### Phase 1: Graph Editor and per-keyframe Bezier easing
+- [x] Replace stored fixed easing cases with per-dimension ease-in/ease-out speed and normalized influence arrays; retain a legacy decode/source adapter for existing projects.
+- [x] Reconstruct Bezier control handles from speed, influence and frame span; solve the time component before evaluating each value dimension.
+- [x] Add a native SwiftUI Graph Editor with property/dimension selection, draggable value keyframes and draggable incoming/outgoing ease handles.
+- [x] Connect selected-layer Graph Editor edits to project persistence and composition invalidation.
+- [x] Add legacy decode, per-dimension evaluation and handle round-trip regression tests.
+- [ ] Run the full iOS Simulator build/test workflow against the final phase commit; fix all failures before phase acceptance.
+
+### Phase 2: Layer-level time remapping
+- [x] Add optional layer-local time-remap keyframes and Nearest Frame / Frame Blend modes; projects without remap data keep existing clip source-frame behavior.
+- [x] Evaluate remap curves in TimelineFrameScheduler and return source-frame samples.
+- [x] Decode and blend adjacent source frames for Frame Blend preview; this is frame blending, not optical flow.
+- [x] Add a layer Time Remapping panel that edits the curve through the Graph Editor.
+- [x] Include remap source ranges in preview cache retention and preserve remap metadata through precompose/split model paths.
+- [x] Add nearest/blended source-frame regression tests.
+- [ ] Run the full Simulator suite and validate non-monotonic remap, clip boundaries, nested compositions, frame blend, and cache invalidation.
+
+### Phase 3: Audio automation and effect chain
+- [x] Add optional per-layer audio gain keyframes and map them to root-composition frame time.
+- [x] Combine keyframed gain and existing fade envelopes into AVMutableAudioMix automation.
+- [x] Include complete audio automation data in the audio-mix cache signature.
+- [x] Add gain keyframe and Graph Editor controls to Audio Settings.
+- [x] Research official After Effects Parametric EQ, Reverb and Delay control names; document that the public AE docs do not specify numeric bounds for those effect controls.
+- [x] Record Alight Motion evidence limits: official retrieved docs establish audio extraction/resampling, not a Parametric EQ/Reverb/Delay chain.
+- [ ] Add AVAudioUnitEQ/AVAudioUnitReverb/AVAudioUnitDelay package models and per-layer AVAudioEngine routing.
+- [ ] Integrate the audio effect graph into synchronized preview and offline export; add signal-level regression tests.
+- [ ] Validate legacy projects with no gain automation/effects render identically.
+
+### Phase 4: Shape operators and per-character text animation
+- [ ] Add an ordered, versioned shape operator stack with Trim Paths start/end/offset keyframes.
+- [ ] Apply Trim Paths after base shape geometry in TimelineFrameCompositor.
+- [ ] Add text range selectors with percentage/character units and per-glyph opacity, position, scale and tracking animators.
+- [ ] Replace whole-bitmap text caching with cached glyph layout keyed by content/style; animate glyphs at render time.
+- [ ] Add deterministic geometry, range-selection, text-layout, cache and export parity tests.
+- [ ] Verify layers without operators/animators preserve existing output.
+
+### Phase 5: Background export continuation
+- [ ] Wrap export with UIApplication background-task lifecycle and expiration handling.
+- [ ] Ensure expiration cancels rendering, removes partial output and routes the job through RenderQueueService recovery/requeue semantics.
+- [ ] Test backgrounding, expiration, cancellation, completion and relaunch recovery on a physical iOS device.
+
+### Validation loop
+- [ ] Run tests after each phase; while a workflow is running, continue source audits, regression tests and documentation updates.
+- [ ] Do not start the next phase until the current phase's Simulator suite is green.
+- [ ] Re-run the full suite on the final combined head and inspect the complete PR diff.
+- [ ] Physical-device validation remains separate from Simulator CI and must be recorded explicitly.
