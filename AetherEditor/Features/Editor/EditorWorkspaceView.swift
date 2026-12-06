@@ -93,6 +93,7 @@ struct EditorWorkspaceView: View {
     @StateObject private var renderQueueService = RenderQueueService()
     @State private var frameCompositor = TimelineFrameCompositor()
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
+    @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
     @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
     @State private var layerDockExpanded = false
     @State private var selectedAssetID: UUID?
@@ -393,6 +394,8 @@ struct EditorWorkspaceView: View {
             let composition = activeComposition {
                 LayerTransformPanel(
                 transform: layer.transform,
+                keyframes: layer.keyframes,
+                currentFrame: max(currentFrame - layer.startFrame, 0),
                 compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
                 onApply: updateSelectedLayerTransform
                 )
@@ -3502,11 +3505,48 @@ struct EditorWorkspaceView: View {
         refreshCompositionPreview(idle: false)
     }
 
-    private func updateSelectedLayerTransform(_ transform: TimelineTransform) {
+    private func updateSelectedLayerTransform(_ transform: TimelineTransform, _ editedKeyframes: [TimelineKeyframe]) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
-        project.compositions[compositionIndex].layers[layerIndex].transform = transform
+        var layer = project.compositions[compositionIndex].layers[layerIndex]
+        let previous = layer.transform
+        let localFrame = max(currentFrame - layer.startFrame, 0)
+        var keyframes = editedKeyframes
+
+        func shouldKeyframe(_ property: String, changed: Bool) -> Bool {
+            changed && (autoKeyframeEnabled || keyframes.contains(where: { $0.property == property }))
+        }
+        if shouldKeyframe("position", changed: previous.positionX != transform.positionX || previous.positionY != transform.positionY) {
+            keyframes = TimelineGraphEngine.addKeyframe(
+                keyframes, property: "position", frame: localFrame,
+                values: [transform.positionX, transform.positionY], interpolation: .easeInOut
+            )
+        }
+        if shouldKeyframe("scale", changed: previous.scaleX != transform.scaleX || previous.scaleY != transform.scaleY) {
+            keyframes = TimelineGraphEngine.addKeyframe(
+                keyframes, property: "scale", frame: localFrame,
+                values: [transform.scaleX, transform.scaleY], interpolation: .easeInOut
+            )
+        }
+        if shouldKeyframe("rotation", changed: previous.rotation != transform.rotation) {
+            keyframes = TimelineGraphEngine.addKeyframe(
+                keyframes, property: "rotation", frame: localFrame,
+                values: [transform.rotation], interpolation: .easeInOut
+            )
+        }
+        if shouldKeyframe("opacity", changed: previous.opacity != transform.opacity) {
+            keyframes = TimelineGraphEngine.addKeyframe(
+                keyframes, property: "opacity", frame: localFrame,
+                values: [transform.opacity], interpolation: .easeInOut
+            )
+        }
+
+        layer.transform = transform
+        layer.keyframes = keyframes.sorted {
+            $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame
+        }
+        project.compositions[compositionIndex].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
