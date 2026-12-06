@@ -229,7 +229,6 @@ struct TimelineGraphEditorPanel: View {
         keyframe.values[selectedDimension] = mapped.value
         keyframes[index] = keyframe
         keyframes.sort { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
-        onApply(keyframes)
     }
 
     private func updateHandle(segmentIndex: Int, kind: HandleKind, location: CGPoint, rect: CGRect, frames: ClosedRange<Double>, values: ClosedRange<Double>) {
@@ -255,7 +254,6 @@ struct TimelineGraphEditorPanel: View {
             updated.setEase(dimension: selectedDimension, incomingSpeed: (base - mapped.value) / dt, incomingInfluence: dt / span)
             keyframes[index] = updated
         }
-        onApply(keyframes)
     }
 
     private func point(time: Double, value: Double, in rect: CGRect, frames: ClosedRange<Double>, values: ClosedRange<Double>) -> CGPoint {
