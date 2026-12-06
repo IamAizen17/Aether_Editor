@@ -270,7 +270,7 @@ struct TextLayerSettingsPanel: View {
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingAnimatorGraph) {
             if let animator = selectedAnimator {
-                TimelineGraphEditorPanel(keyframes: animator.keyframes ?? []) { updated in
+                TimelineGraphEditorPanel(keyframes: animator.keyframes ?? [], currentFrame: currentFrame) { updated in
                     updateSelectedAnimator { $0.keyframes = updated.isEmpty ? nil : updated }
                 }
                 .presentationDetents([.medium, .large])
