@@ -102,7 +102,7 @@ struct TimelineTimeRemapPanel: View {
             let lastOutput = max(durationFrames - 1, 1)
             let lastSource = max(sourceDurationFrames - 1, currentSourceFrame)
             keyframes = [
-                TimelineKeyframe(frame: 0, property: "timeRemap", values: [Double(min(currentSourceFrame, lastSource)]) ),
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [Double(min(currentSourceFrame, lastSource)) ),
                 TimelineKeyframe(frame: lastOutput, property: "timeRemap", values: [Double(lastSource)])
             ]
         }
