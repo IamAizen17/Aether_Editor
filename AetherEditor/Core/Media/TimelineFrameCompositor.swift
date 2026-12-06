@@ -2030,23 +2030,7 @@ final class TimelineFrameCompositor {
         characterIndex: Int,
         characterCount: Int
     ) -> Double {
-        let position: Double
-        let start: Double
-        let end: Double
-        switch selector.units {
-        case .percentage:
-            position = (Double(characterIndex) + 0.5) / Double(max(characterCount, 1)) * 100
-            start = selector.start + selector.offset
-            end = selector.end + selector.offset
-        case .characters:
-            position = Double(characterIndex)
-            start = selector.start + selector.offset
-            end = selector.end + selector.offset
-        }
-        if start <= end {
-            return position >= start && position < end ? 1 : 0
-        }
-        return position >= start || position < end ? 1 : 0
+        selector.amount(atCharacterIndex: characterIndex, characterCount: characterCount)
     }
 
     private struct TextRasterDescriptor: Codable {
