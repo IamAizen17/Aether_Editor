@@ -1946,7 +1946,7 @@ final class TimelineFrameCompositor {
                 var offsetY = 0.0
                 var scaleX = 1.0
                 var scaleY = 1.0
-                var tracking = 0.0
+                var trackingOffset = 0.0
                 for animator in animators {
                     let amount = textRangeAmount(
                         animator.rangeSelector,
@@ -1983,11 +1983,20 @@ final class TimelineFrameCompositor {
                     offsetY += (position.count > 1 ? position[1] : animator.positionY) * amount
                     scaleX *= max(0, 1 + ((scale.first ?? animator.scaleX) / 100 - 1) * amount)
                     scaleY *= max(0, 1 + ((scale.count > 1 ? scale[1] : animator.scaleY) / 100 - 1) * amount)
-                    tracking += trackingValue * amount
+                    if glyph.characterIndex > 0 {
+                        let precedingAmount = (0..<glyph.characterIndex).reduce(0.0) {
+                            $0 + textRangeAmount(
+                                animator.rangeSelector,
+                                characterIndex: $1,
+                                characterCount: layout.characterCount
+                            )
+                        }
+                        trackingOffset += trackingValue * precedingAmount
+                    }
                 }
 
                 let glyphRect = glyph.rect.offsetBy(
-                    dx: CGFloat(Double(glyph.characterIndex) * tracking * Double(scale)),
+                    dx: CGFloat(trackingOffset * Double(scale)),
                     dy: 0
                 )
                 let center = CGPoint(x: glyphRect.midX, y: glyphRect.midY)
