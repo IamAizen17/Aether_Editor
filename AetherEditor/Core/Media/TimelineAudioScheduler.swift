@@ -42,12 +42,13 @@ enum TimelineAudioScheduler {
             .map { "\($0.id.uuidString):\($0.relativePath):\($0.kind.rawValue)" }
             .joined(separator: "|")
         let segmentIdentity = segments.map {
-            [
+            let automation = (try? JSONEncoder().encode($0.volumeKeyframes)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            return [
                 $0.id.uuidString, $0.layerID.uuidString, $0.mediaID.uuidString,
                 String($0.trackIndex), String($0.sourceStartFrame), String($0.destinationStartFrame),
                 String($0.durationFrames), String($0.sourceDurationFrames), String($0.playbackRate),
                 String($0.volume), String($0.isMuted), String($0.fadeInFrames), String($0.fadeOutFrames),
-                $0.volumeKeyframes.map { "\($0.frame):\($0.values.map(String.init).joined(separator: ","))" }.joined(separator: ";")
+                automation
             ].joined(separator: ":")
         }.joined(separator: "|")
         let payload = "\(project.id.uuidString):\(composition.id.uuidString):\(composition.frameRate):\(composition.durationFrames):\(mediaIdentity):\(segmentIdentity)"
