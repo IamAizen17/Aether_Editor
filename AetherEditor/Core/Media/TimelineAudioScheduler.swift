@@ -14,6 +14,7 @@ struct TimelineAudioSegment: Identifiable, Equatable {
     let isMuted: Bool
     let fadeInFrames: Int
     let fadeOutFrames: Int
+    let volumeKeyframes: [TimelineKeyframe]
 
     var destinationEndFrame: Int {
         let (end, overflow) = max(destinationStartFrame, 0).addingReportingOverflow(max(durationFrames, 0))
@@ -45,7 +46,8 @@ enum TimelineAudioScheduler {
                 $0.id.uuidString, $0.layerID.uuidString, $0.mediaID.uuidString,
                 String($0.trackIndex), String($0.sourceStartFrame), String($0.destinationStartFrame),
                 String($0.durationFrames), String($0.sourceDurationFrames), String($0.playbackRate),
-                String($0.volume), String($0.isMuted), String($0.fadeInFrames), String($0.fadeOutFrames)
+                String($0.volume), String($0.isMuted), String($0.fadeInFrames), String($0.fadeOutFrames),
+                $0.volumeKeyframes.map { "\($0.frame):\($0.values.map(String.init).joined(separator: ","))" }.joined(separator: ";")
             ].joined(separator: ":")
         }.joined(separator: "|")
         let payload = "\(project.id.uuidString):\(composition.id.uuidString):\(composition.frameRate):\(composition.durationFrames):\(mediaIdentity):\(segmentIdentity)"
@@ -239,6 +241,15 @@ enum TimelineAudioScheduler {
                     max(destinationDurationFrames - fadeIn, 0)
                 )
 
+                let volumeKeyframes = (settings.volumeKeyframes ?? []).map { keyframe -> TimelineKeyframe in
+                    var mapped = keyframe
+                    let localSeconds = Double(layer.startFrame + keyframe.frame) / frameRate
+                    mapped.frame = max(Int(((timeOffset + localSeconds) * Double(rootFrameRate)).rounded()), 0)
+                    mapped.property = "audioVolume"
+                    mapped.values = keyframe.values.map { min(max($0 * inheritedVolume, 0), 4) }
+                    return mapped
+                }.sorted { $0.frame < $1.frame }
+
                 result.append(TimelineAudioSegment(
                     id: clip.id,
                     layerID: layer.id,
@@ -252,7 +263,8 @@ enum TimelineAudioScheduler {
                     volume: min(max(volume, 0), 4),
                     isMuted: isMuted,
                     fadeInFrames: fadeIn,
-                    fadeOutFrames: fadeOut
+                    fadeOutFrames: fadeOut,
+                    volumeKeyframes: volumeKeyframes
                 ))
             }
         }
