@@ -230,7 +230,7 @@ struct HomeView: View {
             if installedPacks.isEmpty {
                 Button(action: onOpenPacks) {
                     HStack(spacing: 10) {
-                        Image(systemName: "sparkles.rectangle.stack")
+                        Image(systemName: "sparkles")
                             .font(.system(size: 19))
                             .foregroundStyle(AetherTheme.accent)
                         VStack(alignment: .leading, spacing: 3) {
