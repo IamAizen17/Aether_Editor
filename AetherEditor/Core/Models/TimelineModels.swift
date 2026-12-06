@@ -152,6 +152,40 @@ enum TimelineInterpolation: String, Codable, CaseIterable {
     case easeInOut
 }
 
+enum TimelineEasingPreset: String, Codable, CaseIterable, Identifiable {
+    case custom
+    case linear
+    case easeIn
+    case easeOut
+    case easeInOut
+    case bounce
+    case elastic
+    case back
+    case steps
+    case cyclic
+    case random
+    case spring
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .custom: return "Custom Bezier"
+        case .linear: return "Linear"
+        case .easeIn: return "Ease In"
+        case .easeOut: return "Ease Out"
+        case .easeInOut: return "Ease In-Out"
+        case .bounce: return "Bounce"
+        case .elastic: return "Elastic"
+        case .back: return "Back / Overshoot"
+        case .steps: return "Steps"
+        case .cyclic: return "Cyclic"
+        case .random: return "Random"
+        case .spring: return "Spring"
+        }
+    }
+}
+
 struct TimelineKeyframe: Codable, Identifiable, Equatable {
     var id: UUID
     var frame: Int
@@ -163,6 +197,8 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
     var easeOutInfluence: [Double]
     var isHold: Bool
     var legacyInterpolation: TimelineInterpolation?
+    var easingPreset: TimelineEasingPreset?
+    var isRoving: Bool?
 
     /// Compatibility adapter for older call sites and v1 project data.
     /// The renderer evaluates the handle arrays, never this enum.
@@ -184,7 +220,9 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         easeInInfluence: [Double] = [],
         easeOutSpeed: [Double] = [],
         easeOutInfluence: [Double] = [],
-        isHold: Bool = false
+        isHold: Bool = false,
+        easingPreset: TimelineEasingPreset? = nil,
+        isRoving: Bool = false
     ) {
         self.id = id
         self.frame = max(frame, 0)
@@ -196,6 +234,8 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         self.easeOutInfluence = Self.normalizedInfluences(easeOutInfluence)
         self.isHold = isHold || interpolation == .hold
         self.legacyInterpolation = interpolation
+        self.easingPreset = easingPreset
+        self.isRoving = isRoving ? true : nil
         if !easeInSpeed.isEmpty || !easeInInfluence.isEmpty || !easeOutSpeed.isEmpty || !easeOutInfluence.isEmpty {
             self.legacyInterpolation = nil
         }
@@ -204,6 +244,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, frame, property, values, interpolation
         case easeInSpeed, easeInInfluence, easeOutSpeed, easeOutInfluence, isHold
+        case easingPreset, isRoving
     }
 
     init(from decoder: Decoder) throws {
@@ -218,6 +259,8 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         easeOutInfluence = Self.normalizedInfluences(try container.decodeIfPresent([Double].self, forKey: .easeOutInfluence) ?? [])
         isHold = try container.decodeIfPresent(Bool.self, forKey: .isHold) ?? false
         legacyInterpolation = try container.decodeIfPresent(TimelineInterpolation.self, forKey: .interpolation)
+        easingPreset = try container.decodeIfPresent(TimelineEasingPreset.self, forKey: .easingPreset)
+        isRoving = try container.decodeIfPresent(Bool.self, forKey: .isRoving)
         if legacyInterpolation == .hold { isHold = true }
     }
 
@@ -233,6 +276,8 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         try container.encodeIfPresent(easeOutSpeed.isEmpty ? nil : easeOutSpeed, forKey: .easeOutSpeed)
         try container.encodeIfPresent(easeOutInfluence.isEmpty ? nil : easeOutInfluence, forKey: .easeOutInfluence)
         try container.encodeIfPresent(isHold ? true : nil, forKey: .isHold)
+        try container.encodeIfPresent(easingPreset, forKey: .easingPreset)
+        try container.encodeIfPresent(isRoving, forKey: .isRoving)
     }
 
     mutating func setEase(
@@ -253,6 +298,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         assign(&easeOutSpeed, outgoingSpeed)
         assign(&easeOutInfluence, outgoingInfluence.map { min(max($0, 0), 1) })
         isHold = false
+        easingPreset = nil
         legacyInterpolation = nil
     }
 
@@ -1400,8 +1446,17 @@ enum TimelineGraphEngine {
             guard frame >= start.frame, frame <= end.frame else { continue }
             if start.isHold || start.interpolation == .hold { return start.values }
             let localTime = Double(frame - start.frame)
+            let span = Double(max(end.frame - start.frame, 1))
             let count = min(start.values.count, end.values.count)
             guard count > 0 else { return fallback }
+            if let preset = start.easingPreset, preset != .custom {
+                let progress = easingValue(preset, progress: min(max(localTime / span, 0), 1))
+                return (0..<count).map { component in
+                    let from = start.values[component]
+                    let to = end.values[component]
+                    return from + (to - from) * progress
+                }
+            }
             return (0..<count).map { component in
                 let segment = bezierSegment(from: start, to: end, dimension: component)
                 let parameter = solveBezierTime(localTime, segment: segment)
@@ -1415,6 +1470,57 @@ enum TimelineGraphEngine {
             }
         }
         return fallback
+    }
+
+    static func reflowRovingKeyframes(_ keyframes: [TimelineKeyframe], property: String) -> [TimelineKeyframe] {
+        var result = keyframes
+        let indices = result.indices.filter { result[$0].property == property }.sorted {
+            result[$0].frame < result[$1].frame
+        }
+        guard indices.count > 2 else { return result }
+        result[indices[0]].isRoving = nil
+        result[indices[indices.count - 1]].isRoving = nil
+        let anchors = indices.filter { result[$0].isRoving != true }
+        guard anchors.count > 1 else { return result }
+
+        for pair in zip(anchors, anchors.dropFirst()) {
+            let startIndex = pair.0
+            let endIndex = pair.1
+            let movingIndices = indices.filter {
+                $0 > startIndex && $0 < endIndex && result[$0].isRoving == true
+            }
+            guard !movingIndices.isEmpty else { continue }
+            let segmentIndices = [startIndex] + movingIndices + [endIndex]
+            var distances: [Double] = []
+            for segment in zip(segmentIndices, segmentIndices.dropFirst()) {
+                let first = result[segment.0].values
+                let second = result[segment.1].values
+                let dimensions = min(first.count, second.count)
+                let distance = sqrt((0..<dimensions).reduce(0.0) { total, dimension in
+                    let delta = second[dimension] - first[dimension]
+                    return total + delta * delta
+                })
+                distances.append(distance.isFinite ? distance : 0)
+            }
+            let totalDistance = distances.reduce(0, +)
+            let frameSpan = max(result[endIndex].frame - result[startIndex].frame, movingIndices.count + 1)
+            var cumulative = 0.0
+            for position in movingIndices.indices {
+                cumulative += distances[position]
+                let fraction = totalDistance > 0
+                    ? cumulative / totalDistance
+                    : Double(position + 1) / Double(movingIndices.count + 1)
+                let minimumFrame = result[segmentIndices[position]].frame + 1
+                let remaining = movingIndices.count - position
+                let maximumFrame = result[endIndex].frame - remaining
+                let proposed = result[startIndex].frame + Int((Double(frameSpan) * fraction).rounded())
+                result[movingIndices[position]].frame = min(max(proposed, minimumFrame), maximumFrame)
+            }
+        }
+
+        return result.sorted {
+            $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame
+        }
     }
 
     static func adaptiveSampleFrames(
@@ -1457,6 +1563,49 @@ enum TimelineGraphEngine {
             refine(pair.0, pair.1, depth: 0)
         }
         return samples.sorted()
+    }
+
+    static func easingValue(_ preset: TimelineEasingPreset, progress: Double) -> Double {
+        let t = min(max(progress.isFinite ? progress : 0, 0), 1)
+        switch preset {
+        case .custom, .linear:
+            return t
+        case .easeIn:
+            return t * t * t
+        case .easeOut:
+            return 1 - pow(1 - t, 3)
+        case .easeInOut:
+            return t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+        case .bounce:
+            let n1 = 7.5625
+            let d1 = 2.75
+            if t < 1 / d1 { return n1 * t * t }
+            if t < 2 / d1 {
+                let shifted = t - 1.5 / d1
+                return n1 * shifted * shifted + 0.75
+            }
+            if t < 2.5 / d1 {
+                let shifted = t - 2.25 / d1
+                return n1 * shifted * shifted + 0.9375
+            }
+            let shifted = t - 2.625 / d1
+            return n1 * shifted * shifted + 0.984375
+        case .elastic:
+            if t == 0 || t == 1 { return t }
+            return 1 + pow(2, -10 * t) * sin((t * 10 - 0.75) * (2 * .pi / 3))
+        case .back:
+            let c1 = 1.70158
+            let c3 = c1 + 1
+            return 1 + c3 * pow(t - 1, 3) + c1 * pow(t - 1, 2)
+        case .steps:
+            return t >= 1 ? 1 : floor(t * 6) / 6
+        case .cyclic:
+            return 0.5 - 0.5 * cos(2 * .pi * t)
+        case .random:
+            return t + sin(t * 31.4159265359) * sin(t * 7.13) * 0.04
+        case .spring:
+            return 1 - exp(-7 * t) * cos(12 * t)
+        }
     }
 
     static func bezierSegment(
