@@ -256,6 +256,10 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
             easeInInfluence = []
             easeOutSpeed = []
             easeOutInfluence = []
+            spatialEaseInSpeed = nil
+            spatialEaseInInfluence = nil
+            spatialEaseOutSpeed = nil
+            spatialEaseOutInfluence = nil
         }
     }
 
@@ -393,6 +397,10 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         easingPreset = nil
         legacyInterpolation = nil
         temporalBezierMode = .independent
+        spatialEaseInSpeed = nil
+        spatialEaseInInfluence = nil
+        spatialEaseOutSpeed = nil
+        spatialEaseOutInfluence = nil
     }
 
     mutating func setSpatialEase(

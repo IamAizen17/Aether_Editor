@@ -85,6 +85,24 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertLessThan(eased[1], linear[1])
     }
 
+    func testComponentTemporalEditClearsScalarSpatialVelocityOverrides() {
+        var keyframe = TimelineKeyframe(
+            frame: 10,
+            property: "position",
+            values: [10, 10],
+            spatialBezierMode: .independent,
+            spatialEaseInSpeed: 2,
+            spatialEaseInInfluence: 0.2,
+            spatialEaseOutSpeed: 3,
+            spatialEaseOutInfluence: 0.4
+        )
+        keyframe.setEase(dimension: 0, outgoingSpeed: 1, outgoingInfluence: 0.3)
+        XCTAssertNil(keyframe.spatialEaseInSpeed)
+        XCTAssertNil(keyframe.spatialEaseInInfluence)
+        XCTAssertNil(keyframe.spatialEaseOutSpeed)
+        XCTAssertNil(keyframe.spatialEaseOutInfluence)
+    }
+
     func testApplyingPositionTemporalModeClearsScalarVelocityOverrides() {
         let first = TimelineKeyframe(
             frame: 0,
