@@ -8,6 +8,7 @@ struct TextLayerSettingsPanel: View {
     let currentFrame: Int
     let onPreviewChange: (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void
     let onCancel: () -> Void
+    let onClose: (() -> Void)?
     let onApply: (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var fontLibrary = FontLibraryService()
@@ -28,6 +29,7 @@ struct TextLayerSettingsPanel: View {
         currentFrame: Int = 0,
         onPreviewChange: @escaping (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void = { _, _, _ in },
         onCancel: @escaping () -> Void = {},
+        onClose: (() -> Void)? = nil,
         onApply: @escaping (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void
     ) {
         self.initialText = text
@@ -35,6 +37,7 @@ struct TextLayerSettingsPanel: View {
         self.currentFrame = max(currentFrame, 0)
         self.onPreviewChange = onPreviewChange
         self.onCancel = onCancel
+        self.onClose = onClose
         self.onApply = onApply
         _text = State(initialValue: text)
         _style = State(initialValue: style)
@@ -73,7 +76,7 @@ struct TextLayerSettingsPanel: View {
             HStack {
                 Button("Cancel") {
                     onCancel()
-                    dismiss()
+                    closePanel()
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(AetherTheme.secondaryText)
@@ -353,6 +356,10 @@ struct TextLayerSettingsPanel: View {
         textAnimators.append(animator)
         selectedAnimatorID = animator.id
         selectedTab = "animator"
+    }
+
+    private func closePanel() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private func emitPreview() {

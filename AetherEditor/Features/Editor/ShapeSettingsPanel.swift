@@ -4,6 +4,7 @@ struct ShapeSettingsPanel: View {
     let initialShape: TimelineShape
     let onPreviewChange: (TimelineShape) -> Void
     let onCancel: () -> Void
+    let onClose: (() -> Void)?
     let onApply: (TimelineShape) -> Void
     let currentFrame: Int
 
@@ -24,12 +25,14 @@ struct ShapeSettingsPanel: View {
         currentFrame: Int = 0,
         onPreviewChange: @escaping (TimelineShape) -> Void = { _ in },
         onCancel: @escaping () -> Void = {},
+        onClose: (() -> Void)? = nil,
         onApply: @escaping (TimelineShape) -> Void
     ) {
         self.initialShape = shape
         self.currentFrame = max(currentFrame, 0)
         self.onPreviewChange = onPreviewChange
         self.onCancel = onCancel
+        self.onClose = onClose
         self.onApply = onApply
         let trim = shape.operators?.first(where: { $0.kind == .trimPaths })
         _shape = State(initialValue: shape)
@@ -74,7 +77,7 @@ struct ShapeSettingsPanel: View {
             HStack {
                 Button("Cancel") {
                     onCancel()
-                    dismiss()
+                    closePanel()
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(AetherTheme.secondaryText)
@@ -185,6 +188,10 @@ struct ShapeSettingsPanel: View {
                 emptyState("Trim Paths is disabled")
             }
         }
+    }
+
+    private func closePanel() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private func makeEditedShape() -> TimelineShape {

@@ -6,6 +6,7 @@ struct LayerTransformPanel: View {
     let currentFrame: Int
     let onPreviewChange: (TimelineTransform) -> Void
     let onCancel: () -> Void
+    let onClose: (() -> Void)?
     let onApply: (TimelineTransform, [TimelineKeyframe]) -> Void
 
     @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
@@ -23,6 +24,7 @@ struct LayerTransformPanel: View {
         compositionSize: CGSize,
         onPreviewChange: @escaping (TimelineTransform) -> Void = { _ in },
         onCancel: @escaping () -> Void = {},
+        onClose: (() -> Void)? = nil,
         onApply: @escaping (TimelineTransform, [TimelineKeyframe]) -> Void
     ) {
         self.initialTransform = transform
@@ -30,6 +32,7 @@ struct LayerTransformPanel: View {
         self.currentFrame = max(currentFrame, 0)
         self.onPreviewChange = onPreviewChange
         self.onCancel = onCancel
+        self.onClose = onClose
         self.onApply = onApply
         _transform = State(initialValue: transform)
         _keyframes = State(initialValue: keyframes)
@@ -109,7 +112,7 @@ struct LayerTransformPanel: View {
             HStack {
                 Button("Cancel") {
                     onCancel()
-                    dismiss()
+                    closePanel()
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(AetherTheme.secondaryText)
@@ -120,7 +123,7 @@ struct LayerTransformPanel: View {
                 Spacer()
                 Button("Apply") {
                     onApply(transform, keyframes)
-                    dismiss()
+                    closePanel()
                 }
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(AetherTheme.accent)
@@ -212,6 +215,10 @@ struct LayerTransformPanel: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func closePanel() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private func readout(_ title: String, _ value: Double, _ suffix: String) -> AetherPropertyPanelReadout {

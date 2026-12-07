@@ -15,6 +15,7 @@ struct TimelineGraphEditorPanel: View {
 
     private let onApply: ([TimelineKeyframe]) -> Void
     private let onPreviewChange: ([TimelineKeyframe]) -> Void
+    private let onClose: (() -> Void)?
     private let onSeekFrame: ((Int) -> Void)?
     private let currentFrame: Int
     private let initialKeyframes: [TimelineKeyframe]
@@ -32,10 +33,12 @@ struct TimelineGraphEditorPanel: View {
         currentFrame: Int = 0,
         onSeekFrame: ((Int) -> Void)? = nil,
         onPreviewChange: @escaping ([TimelineKeyframe]) -> Void = { _ in },
+        onClose: (() -> Void)? = nil,
         onApply: @escaping ([TimelineKeyframe]) -> Void
     ) {
         self.onApply = onApply
         self.onPreviewChange = onPreviewChange
+        self.onClose = onClose
         self.onSeekFrame = onSeekFrame
         self.currentFrame = max(currentFrame, 0)
         self.initialKeyframes = keyframes.sorted { $0.frame < $1.frame }
@@ -92,7 +95,7 @@ struct TimelineGraphEditorPanel: View {
             HStack {
                 Button("Cancel") {
                     onPreviewChange(initialKeyframes)
-                    dismiss()
+                    closePanel()
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(AetherTheme.secondaryText)
@@ -170,6 +173,10 @@ struct TimelineGraphEditorPanel: View {
             selectedKeyframeID = propertyKeyframes.first?.id
         }
         .preferredColorScheme(.dark)
+    }
+
+    private func closePanel() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private var controls: some View {

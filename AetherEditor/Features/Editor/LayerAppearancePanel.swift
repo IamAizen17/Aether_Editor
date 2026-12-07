@@ -3,6 +3,7 @@ import SwiftUI
 struct LayerAppearancePanel: View {
     let onPreviewChange: (TimelineLayerBorder?, TimelineLayerShadow?, TimelineBlendMode, Double) -> Void
     let onCancel: () -> Void
+    let onClose: (() -> Void)?
     let onApply: (TimelineLayerBorder?, TimelineLayerShadow?, TimelineBlendMode, Double) -> Void
 
     @State private var selectedTab = "border"
@@ -22,6 +23,7 @@ struct LayerAppearancePanel: View {
         initialSelectedTab: String = "border",
         onPreviewChange: @escaping (TimelineLayerBorder?, TimelineLayerShadow?, TimelineBlendMode, Double) -> Void = { _, _, _, _ in },
         onCancel: @escaping () -> Void = {},
+        onClose: (() -> Void)? = nil,
         onApply: @escaping (TimelineLayerBorder?, TimelineLayerShadow?, TimelineBlendMode, Double) -> Void
     ) {
         self.onPreviewChange = onPreviewChange
@@ -67,7 +69,7 @@ struct LayerAppearancePanel: View {
             HStack {
                 Button("Cancel") {
                     onCancel()
-                    dismiss()
+                    closePanel()
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(AetherTheme.secondaryText)
@@ -154,6 +156,10 @@ struct LayerAppearancePanel: View {
                 }
             }
         }
+    }
+
+    private func closePanel() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private var enabledShadow: TimelineLayerShadow {
