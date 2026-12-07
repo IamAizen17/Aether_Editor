@@ -1,6 +1,6 @@
 # Aether Effect Authoring Guide
 
-This guide describes the current build-time and user-installed effect package workflow. It also records the compatibility direction for After Effects-style parameters and Alight Motion-style effect controls. ABI v1 limitations are called out explicitly; proposed v2 features are not implemented yet.
+This guide describes the current build-time and user-installed effect package workflow. It records the ABI v2 typed-control path and the effect-panel interaction model. ABI v1 packages remain supported for compatibility.
 
 ## 1. Create one package per effect
 
@@ -105,6 +105,20 @@ ABI v1 rules:
 - A compile or dispatch failure fails the render request. Never publish a partially written frame.
 
 For alpha-safe colour work, unpremultiply only when alpha is non-zero, operate on straight RGB, then premultiply again before writing. Spatial effects must define edge sampling behavior and must not read outside the valid input extent.
+
+## 3.1 ABI v2 typed controls and live effect-panel behavior
+
+ABI v2 supports typed float, integer, boolean, angle, colour, point, 3D point, enumeration, path and layer-reference values. A path parameter is packed into the separate pathPoints buffer; its record stores the point count and payload offset. The built-in Curves package uses this contract for a draggable point-based RGB curve.
+
+The Effects panel provides:
+- Snapped ruler sliders that update the bound parameter during every drag-change callback and emit selection haptics when crossing a step.
+- Aether toggle styling for boolean controls and effect enablement.
+- A circular hue/saturation picker for colour parameters.
+- Three tonal colour wheels for Color Balance Shadows, Midtones and Highlights.
+- A point-curve editor for path parameters. Curve edits are sent to the effect instance during dragging, not on release.
+- A 50/50 original/effected preview using the selected source: Current Frame, Project Thumbnail or Aether Default.
+
+A malformed package, failed Metal compilation or duplicate package identifier must be isolated to that package. Discovery records a diagnostic and continues with healthy packages. Never construct a dictionary with uniqueKeysWithValues from untrusted package identifiers; validate uniqueness first.
 
 ## 4. Parameter naming and host behavior
 
@@ -315,4 +329,4 @@ Legacy ABI v2 kernels remain supported when they do not declare these dependenci
 
 Aether's effect catalogue follows a research-before-build rule: verify the actual control model in current documentation and decode a real preset before creating a package manifest. The decoded samples currently available include ADBE Sharpen, BCC Unsharp Mask, Sapphire Sharpen, Hue/Saturation, Sapphire Glow/Vignette, Sapphire BlurMoCurves and Twixtor Pro. They do not provide direct preset evidence for Curves, Levels, Color Balance, Tritone, Bilateral Blur, Directional Blur, Displacement Map, Turbulent/Fractal Noise, Mesh Warp, Find Edges, Mosaic, Posterize, Cartoon, Echo, Time Displacement or Posterize Time.
 
-No new manifests for those requested effects have been authored. Do not invent defaults, parameter ranges, enum labels or color values to fill this gap. Add the requested packages only after a matching decoded preset and the relevant effect documentation have been recorded in `docs/research.md`.
+The current branch now includes independent packages for Sharpen, Exposure, Tint, Tritone, Color Balance and Curves. Their public labels and known limitations are recorded in `docs/after-effects-50-effect-reference.md`. Do not invent undocumented defaults, ranges, enum labels or color values for the remaining effects; add each package only after the matching effect documentation and reference evidence have been recorded in `docs/research.md`.
