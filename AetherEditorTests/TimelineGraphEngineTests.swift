@@ -168,6 +168,34 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(values[1], -10, accuracy: 0.0001)
     }
 
+    func testBuiltInEffectParametersEvaluateKeyframes() {
+        var effect = TimelineEffect(
+            kind: .brightnessContrast,
+            parameters: ["brightness": 0, "contrast": 1]
+        )
+        effect.keyframes = [
+            TimelineKeyframe(frame: 0, property: "brightness", values: [0], interpolation: .linear),
+            TimelineKeyframe(frame: 10, property: "brightness", values: [1], interpolation: .linear)
+        ]
+        XCTAssertEqual(effect.evaluatedParameters(atFrame: 5)["brightness"] ?? .nan, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(effect.evaluatedParameters(atFrame: 5)["contrast"] ?? .nan, 1, accuracy: 0.0001)
+    }
+
+    func testBuiltInEffectKeyframesRoundTrip() throws {
+        let effect = TimelineEffect(
+            kind: .brightnessContrast,
+            parameters: ["brightness": 0, "contrast": 1],
+            keyframes: [
+                TimelineKeyframe(frame: 0, property: "brightness", values: [0]),
+                TimelineKeyframe(frame: 12, property: "brightness", values: [0.8])
+            ]
+        )
+        let data = try JSONEncoder().encode(effect)
+        let decoded = try JSONDecoder().decode(TimelineEffect.self, from: data)
+        XCTAssertEqual(decoded.keyframes?.count, 2)
+        XCTAssertEqual(decoded.evaluatedParameters(atFrame: 6)["brightness"] ?? .nan, 0.4, accuracy: 0.0001)
+    }
+
     func testSpatialTemporalVelocityFieldsRoundTrip() throws {
         let source = TimelineKeyframe(
             frame: 12,

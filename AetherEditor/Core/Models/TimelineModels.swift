@@ -879,6 +879,7 @@ struct EffectParameterDefinition: Identifiable {
     let range: ClosedRange<Double>
     let step: Double
     let suffix: String
+    var supportsAnimation: Bool = true
     var id: String { key }
 }
 
@@ -887,12 +888,37 @@ struct TimelineEffect: Codable, Identifiable, Equatable {
     var kind: TimelineEffectKind
     var isEnabled: Bool
     var parameters: [String: Double]
+    var keyframes: [TimelineKeyframe]?
 
-    init(id: UUID = UUID(), kind: TimelineEffectKind, isEnabled: Bool = true, parameters: [String: Double]? = nil) {
+    init(
+        id: UUID = UUID(),
+        kind: TimelineEffectKind,
+        isEnabled: Bool = true,
+        parameters: [String: Double]? = nil,
+        keyframes: [TimelineKeyframe]? = nil
+    ) {
         self.id = id
         self.kind = kind
         self.isEnabled = isEnabled
         self.parameters = parameters ?? kind.defaultParameters
+        self.keyframes = keyframes?.isEmpty == true ? nil : keyframes
+    }
+
+    func evaluatedParameters(atFrame frame: Int) -> [String: Double] {
+        var evaluated = parameters
+        for key in parameters.keys {
+            let value = parameters[key] ?? kind.defaultParameters[key] ?? 0
+            let result = TimelineGraphEngine.evaluate(
+                keyframes: keyframes ?? [],
+                property: key,
+                at: Double(frame),
+                fallback: [value]
+            )
+            if let first = result.first, first.isFinite {
+                evaluated[key] = first
+            }
+        }
+        return evaluated
     }
 }
 

@@ -363,6 +363,7 @@ final class TimelineFrameCompositor {
                         image: composite,
                         effects: layer.effects ?? [],
                         packageEffects: packageEffects,
+                        atFrame: frame,
                         textureQuality: textureQuality,
                         requestedOutputBounds: bounds
                     ).cropped(to: bounds)
@@ -573,6 +574,7 @@ final class TimelineFrameCompositor {
             image: sourceImage,
             effects: layer.effects ?? [],
             packageEffects: packageEffects,
+            atFrame: frame,
             textureQuality: textureQuality,
             requestedOutputBounds: sourceImage.extent
         )

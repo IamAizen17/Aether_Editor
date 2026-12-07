@@ -37,23 +37,25 @@ final class MetalEffectRenderer {
         image: UIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
+        atFrame: Int = 0,
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview
     ) -> UIImage? {
-        try? renderThrowing(image: image, effects: effects, packageEffects: packageEffects, backend: backend, textureQuality: textureQuality)
+        try? renderThrowing(image: image, effects: effects, packageEffects: packageEffects, atFrame: atFrame, backend: backend, textureQuality: textureQuality)
     }
 
     func renderThrowing(
         image: UIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
+        atFrame: Int = 0,
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview,
         requestedOutputBounds: CGRect? = nil
     ) throws -> UIImage? {
         guard let cgImage = image.cgImage else { return nil }
         let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
-        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context)
+        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context, atFrame: atFrame)
         guard let rendered = try renderEngine.renderThrowing(
             input: CIImage(cgImage: cgImage),
             graph: graph,
@@ -67,6 +69,7 @@ final class MetalEffectRenderer {
         image: CIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
+        atFrame: Int = 0,
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview,
         requestedOutputBounds: CGRect? = nil
@@ -84,7 +87,8 @@ final class MetalEffectRenderer {
     private func makeGraph(
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode],
-        context: RenderContext
+        context: RenderContext,
+        atFrame: Int
     ) throws -> RenderGraph {
         let useMetalPackages = context.backend != .cpu && deviceManager.isGPUAvailable
         var graph = RenderGraph()
@@ -102,7 +106,7 @@ final class MetalEffectRenderer {
                         effect.kind == .radialBlur ? ["type": .enumeration("zoom")] : [:]
                     graph.appendPackageEffect(
                         package,
-                        overrides: normalizedParameters(for: effect, manifest: package.manifest),
+                        overrides: normalizedParameters(for: effect, manifest: package.manifest, atFrame: atFrame),
                         typedOverrides: typedOverrides
                     )
                 }
@@ -111,7 +115,7 @@ final class MetalEffectRenderer {
             if !packageEffects.isEmpty {
                 NSLog("Aether skipped \(packageEffects.count) custom package effect(s) because the Metal backend is unavailable.")
             }
-            appendLegacyCoreImageEffects(effects, to: &graph)
+            appendLegacyCoreImageEffects(effects, atFrame: atFrame, to: &graph)
         }
         if useMetalPackages {
             for packageEffect in packageEffects {
@@ -153,17 +157,21 @@ final class MetalEffectRenderer {
 
     private func normalizedParameters(
         for effect: TimelineEffect,
-        manifest: EffectPackageManifest
+        manifest: EffectPackageManifest,
+        atFrame frame: Int
     ) -> [String: Double] {
-        Dictionary(uniqueKeysWithValues: manifest.parameters.map { parameter in
-            let supplied = effect.parameters[parameter.key] ?? parameter.defaultValue
+        let animatedParameters = effect.evaluatedParameters(atFrame: frame)
+        return Dictionary(uniqueKeysWithValues: manifest.parameters.map { parameter in
+            let supplied = animatedParameters[parameter.key] ?? parameter.defaultValue
             let value = supplied.isFinite ? supplied : parameter.defaultValue
             return (parameter.key, min(max(value, parameter.minimum), parameter.maximum))
         })
     }
 
-    private func appendLegacyCoreImageEffects(_ effects: [TimelineEffect], to graph: inout RenderGraph) {
-        for effect in effects where effect.isEnabled {
+    private func appendLegacyCoreImageEffects(_ effects: [TimelineEffect], atFrame frame: Int, to graph: inout RenderGraph) {
+        for sourceEffect in effects where sourceEffect.isEnabled {
+            var effect = sourceEffect
+            effect.parameters = effect.evaluatedParameters(atFrame: frame)
             graph.append { input, _ in
                 switch effect.kind {
                 case .radialBlur:

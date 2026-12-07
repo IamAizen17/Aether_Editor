@@ -424,7 +424,7 @@ private final class EffectPreviewModel: ObservableObject {
                     typedParameterOverrides: reference.typedParameters ?? [:]
                 )
             }
-            let result = self.renderer.render(image: source, effects: effects, packageEffects: packageNodes)
+            let result = self.renderer.render(image: source, effects: effects, packageEffects: packageNodes, atFrame: frame)
             DispatchQueue.main.async {
                 guard self.isCurrent(revision: currentRevision) else { return }
                 self.processed = result
@@ -514,9 +514,8 @@ struct EffectComparisonPreview: View {
     }
 
     private var hasAnimatedEffects: Bool {
-        packageEffects.contains(where: { (effect: TimelinePackageEffect) in
-            !(effect.keyframes ?? []).isEmpty
-        })
+        effects.contains(where: { !($0.keyframes ?? []).isEmpty })
+            || packageEffects.contains(where: { !(($0.keyframes ?? []).isEmpty) })
     }
 
     private var renderFrame: Int {

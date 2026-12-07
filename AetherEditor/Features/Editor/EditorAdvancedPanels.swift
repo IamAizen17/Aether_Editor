@@ -1094,6 +1094,10 @@ struct EffectsPanel: View {
     @State private var copiedPackageEffects: [TimelinePackageEffect]?
     @State private var presetEffectsToSave: [TimelineEffect]?
     @State private var showingEffectDetails = false
+    @State private var showingBuiltInGraphEditor = false
+    @State private var graphBuiltInEffectID: UUID?
+    @State private var graphBuiltInProperty: String?
+    @State private var graphBuiltInKeyframes: [TimelineKeyframe] = []
     @State private var showingPackageGraphEditor = false
     @State private var graphPackageEffectID: UUID?
     @State private var graphPackageProperty: String?
@@ -1339,6 +1343,21 @@ struct EffectsPanel: View {
         } message: {
             Text("Save the current effects and their parameter values to My Effects.")
         }
+        .sheet(isPresented: $showingBuiltInGraphEditor) {
+            if let effectID = graphBuiltInEffectID,
+               let property = graphBuiltInProperty {
+                TimelineGraphEditorPanel(
+                    keyframes: graphBuiltInKeyframes,
+                    currentFrame: currentFrame,
+                    initialProperty: property,
+                    frameRate: frameRate
+                ) { updated in
+                    update(effectID) { effect in
+                        effect.keyframes = updated.isEmpty ? nil : updated
+                    }
+                }
+            }
+        }
         .sheet(isPresented: $showingPackageGraphEditor) {
             if let effectID = graphPackageEffectID,
                let property = graphPackageProperty {
@@ -1548,7 +1567,10 @@ struct EffectsPanel: View {
                 Menu {
                     Button { showingEffectDetails = true } label: { Label("Effect Details", systemImage: "info.circle") }
                     Button {
-                        update(effect.id) { $0.parameters = $0.kind.defaultParameters }
+                        update(effect.id) {
+                            $0.parameters = $0.kind.defaultParameters
+                            $0.keyframes = nil
+                        }
                     } label: { Label("Reset to Defaults", systemImage: "arrow.counterclockwise") }
                     Button {
                         var duplicate = effect
@@ -1578,9 +1600,39 @@ struct EffectsPanel: View {
             ScrollView {
                 VStack(spacing: 16) {
                     ForEach(effect.kind.parameterDefinitions) { parameter in
-                        let value = effect.parameters[parameter.key] ?? effect.kind.defaultParameters[parameter.key] ?? 0
-                        EffectParameterControl(parameter: parameter, value: value) { newValue in
-                            update(effect.id) { $0.parameters[parameter.key] = newValue }
+                        let value = effect.evaluatedParameters(atFrame: currentFrame)[parameter.key]
+                            ?? effect.parameters[parameter.key]
+                            ?? effect.kind.defaultParameters[parameter.key]
+                            ?? 0
+                        HStack(spacing: 8) {
+                            EffectParameterControl(parameter: parameter, value: value) { newValue in
+                                setEffectParameter(effect.id, parameter: parameter, value: newValue)
+                            }
+                            if parameter.supportsAnimation {
+                                let isKeyframed = effect.keyframes?.contains {
+                                    $0.property == parameter.key && $0.frame == currentFrame
+                                } ?? false
+                                Button {
+                                    toggleEffectKeyframe(effect.id, parameter: parameter)
+                                } label: {
+                                    Image(systemName: isKeyframed ? "diamond.fill" : "diamond")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(isKeyframed ? AetherTheme.accent : AetherTheme.secondaryText)
+                                        .frame(width: 30, height: 34)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(isKeyframed ? "Remove parameter keyframe" : "Add parameter keyframe")
+                                Button {
+                                    openBuiltInEffectGraph(effect, parameter: parameter)
+                                } label: {
+                                    Image(systemName: "chart.xyaxis.line")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(AetherTheme.secondaryText)
+                                        .frame(width: 30, height: 34)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Open (parameter.title) graph editor")
+                            }
                         }
                     }
                     if effect.kind.parameterDefinitions.isEmpty {
@@ -2362,6 +2414,83 @@ struct EffectsPanel: View {
         stack = []
         commit()
         commitPackages()
+    }
+
+    private func setEffectParameter(_ id: UUID, parameter: EffectParameterDefinition, value: Double) {
+        update(id) { effect in
+            let hasAnimation = effect.keyframes?.contains { $0.property == parameter.key } ?? false
+            if parameter.supportsAnimation && hasAnimation {
+                effect.keyframes = TimelineGraphEngine.addKeyframe(
+                    effect.keyframes ?? [],
+                    property: parameter.key,
+                    frame: currentFrame,
+                    values: [value],
+                    interpolation: .linear
+                )
+            } else {
+                effect.parameters[parameter.key] = value
+            }
+        }
+    }
+
+    private func toggleEffectKeyframe(_ id: UUID, parameter: EffectParameterDefinition) {
+        update(id) { effect in
+            var keyframes = effect.keyframes ?? []
+            if let index = keyframes.firstIndex(where: { $0.property == parameter.key && $0.frame == currentFrame }) {
+                keyframes.remove(at: index)
+            } else {
+                let evaluated = effect.evaluatedParameters(atFrame: currentFrame)
+                let current = evaluated[parameter.key] ?? effect.parameters[parameter.key] ?? 0
+                if currentFrame > 0 && !keyframes.contains(where: { $0.property == parameter.key }) {
+                    let base = effect.parameters[parameter.key] ?? parameter.range.lowerBound
+                    keyframes = TimelineGraphEngine.addKeyframe(
+                        keyframes,
+                        property: parameter.key,
+                        frame: 0,
+                        values: [base],
+                        interpolation: .linear
+                    )
+                }
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: parameter.key,
+                    frame: currentFrame,
+                    values: [current],
+                    interpolation: .linear
+                )
+            }
+            effect.keyframes = keyframes.isEmpty ? nil : keyframes
+        }
+    }
+
+    private func openBuiltInEffectGraph(_ effect: TimelineEffect, parameter: EffectParameterDefinition) {
+        var keyframes = effect.keyframes ?? []
+        if !keyframes.contains(where: { $0.property == parameter.key }) {
+            let value = effect.evaluatedParameters(atFrame: currentFrame)[parameter.key]
+                ?? effect.parameters[parameter.key]
+                ?? parameter.range.lowerBound
+            if currentFrame > 0 {
+                let base = effect.parameters[parameter.key] ?? value
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: parameter.key,
+                    frame: 0,
+                    values: [base],
+                    interpolation: .linear
+                )
+            }
+            keyframes = TimelineGraphEngine.addKeyframe(
+                keyframes,
+                property: parameter.key,
+                frame: currentFrame,
+                values: [value],
+                interpolation: .linear
+            )
+        }
+        graphBuiltInEffectID = effect.id
+        graphBuiltInProperty = parameter.key
+        graphBuiltInKeyframes = keyframes
+        showingBuiltInGraphEditor = true
     }
 
     private func update(_ id: UUID, _ mutation: (inout TimelineEffect) -> Void) {
