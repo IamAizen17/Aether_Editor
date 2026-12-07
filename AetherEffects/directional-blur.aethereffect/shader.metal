@@ -15,22 +15,23 @@ kernel void aether_main(
     const uint height = outputTexture.get_height();
     if (position.x >= width || position.y >= height) return;
 
-    const float blurLength = clamp(parameters->records[0].value.x, 0.0, 100.0);
+    const float blurLength = clamp(parameters->records[0].value.x, 0.0, 1000.0);
     const float direction = parameters->records[1].value.x * (M_PI_F / 180.0);
     const float2 axis = float2(cos(direction), sin(direction));
     const int2 maximum = int2(int(inputTexture.get_width()) - 1, int(inputTexture.get_height()) - 1);
     const float2 center = float2(position);
-    constexpr int sampleCount = 9;
-    constexpr float weights[sampleCount] = {
-        0.02763055, 0.06628225, 0.12383154, 0.18017382, 0.20416368,
-        0.18017382, 0.12383154, 0.06628225, 0.02763055
-    };
+    constexpr int sampleCount = 33;
     float4 accumulated = float4(0.0);
+    float totalWeight = 0.0;
     for (int sample = 0; sample < sampleCount; ++sample) {
         const float t = (float(sample) / float(sampleCount - 1)) - 0.5;
+        const float normalizedDistance = t / 0.22;
+        const float weight = exp(-0.5 * normalizedDistance * normalizedDistance);
         const float2 samplePoint = center + axis * (t * blurLength);
         const int2 pixel = clamp(int2(round(samplePoint)), int2(0), maximum);
-        accumulated += float4(inputTexture.read(uint2(pixel))) * weights[sample];
+        accumulated += float4(inputTexture.read(uint2(pixel))) * weight;
+        totalWeight += weight;
     }
+    accumulated /= max(totalWeight, 0.0001);
     outputTexture.write(half4(accumulated), position);
 }
