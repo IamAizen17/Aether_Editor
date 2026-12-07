@@ -2,14 +2,14 @@
 
 ## Preview-Patch work (2026-12-07)
 
-- Branch: `Preview-Patch`; draft PR #4 targets `main`. Keep all follow-up commits on this branch and do not retarget the PR.
+- Branch: `Preview-Patch`; PR #4 targets `main` and its head branch must remain unchanged. Keep all follow-up commits on this branch; AGENTS.md prohibits retargeting the PR.
 - [x] Exclude segmented timeline layers while the playhead is in a clip gap so one empty lane cannot invalidate the full multi-layer composite.
 - [x] Use single-flight, newest-pending-frame-wins scheduling during playback; retain two-request capacity for paused scrubbing.
 - [x] Base Auto quality changes on sustained foreground frame cost; exclude background pre-render timing from interactive quality feedback.
 - [x] Preserve project-scoped disk preview frames when closing an editor and allow atomic writes already in progress to finish.
 - [x] Add regression tests for overlapping layer order, independent source-frame mapping across video layers, clip-gap handling, cache persistence and playback pump concurrency.
-- [ ] Reconcile PR #4 with `main` without changing its head branch; GitHub currently reports merge conflicts because `Preview-Patch` starts from `test-flight` and `main` does not contain that full baseline. The preview-only delta is 13 files relative to `test-flight` commit `6e69210b`.
-- [ ] Run the complete iOS Simulator build/test workflow on this branch and fix all failures.
+- [ ] Resolve the PR #4 base-history conflict through an owner-approved repository-history plan. Keep the PR head branch `Preview-Patch`; do not retarget, force-push or merge under the current repository contract.
+- [ ] Run the complete iOS Simulator build/test workflow on this branch and fix all failures. A push trigger has now been added; run 1464 is the active verification run.
 - [ ] Profile playback, cache hit rate, dropped frames, render latency and thermal behavior on iPhone 11 and an iPhone XS-class device.
 - [ ] Continue GPU-first composition-target work only after the above correctness and CI gates are green.
 
@@ -745,3 +745,15 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [ ] Do not start the next phase until the current phase's Simulator suite is green.
 - [ ] Re-run the full suite on the final combined head and inspect the complete PR diff.
 - [ ] Physical-device validation remains separate from Simulator CI and must be recorded explicitly.
+
+
+## Preview-Patch validation and performance audit (2026-12-07)
+
+- [x] Add push-triggered Simulator validation for Preview-Patch.
+- [x] Add Preview-Patch to the unsigned IPA workflow's push allowlist.
+- [x] Document playback/scrub concurrency, newest-frame coalescing, target display timestamp scheduling, cache retention and Auto quality hysteresis.
+- [ ] Complete the active Simulator build and test run; inspect job logs and fix failures.
+- [ ] Complete the unsigned IPA archive, package integrity check and artifact upload.
+- [ ] Re-run both workflows on the final combined commit after all code/documentation changes.
+- [ ] Inspect the final PR diff and ensure PR #4 head remains Preview-Patch.
+- [ ] Profile 3GB-class and iPhone 11 hardware for actual FPS, P50/P95/P99 render latency, cache hits, dropped frames, RSS and thermal response. Simulator success is not a performance certification.

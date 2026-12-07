@@ -1,0 +1,55 @@
+# Preview pipeline performance contract
+
+## Goal
+
+Keep the composition preview responsive while preserving frame-accurate multi-layer output. Preview is a composition render, not a selected-media player. Every published frame must represent all active visual layers at the requested composition frame, in deterministic track order.
+
+## Scheduling
+
+- Playback permits one in-flight composition render. This prevents stale expensive frames from occupying the render budget while the playhead advances.
+- Paused preview and scrubbing permit up to two in-flight renders.
+- The pump retains one pending request and replaces it with the newest playhead frame. Intermediate pending frames are intentionally dropped.
+- Each request carries a generation and sequence. Seek, composition changes, backgrounding and explicit invalidation advance the generation; stale work must not publish.
+- The playback clock derives the requested frame from CADisplayLink.targetTimestamp. Display refresh remains system-scheduled and best-effort.
+
+## Composition correctness
+
+- TimelineFrameScheduler selects visible layers whose composition interval contains the requested frame.
+- Segmented layers are inactive between clip intervals.
+- Active layers are sorted by trackIndex, with a stable UUID tie-breaker.
+- Each layer resolves its own clip source frame, playback rate, reverse/hold state and optional time-remap sample.
+- The compositor blends all active visual layers, including effects, mattes, adjustment layers and nested compositions.
+- A missing required visual source fails the composition render. Never replace a failed composition with an unlabelled raw source frame.
+
+## Cache policy
+
+- Memory cache is transient and budgeted. Memory warnings clear transient frame indexes and image objects.
+- Disk preview frames are project-scoped under the app Caches directory. Closing an editor clears transient memory but preserves disk frames and allows already-started atomic writes to finish.
+- The operating system may purge Caches at any time. Cache files are optimization artifacts, never project data.
+- Cache identity includes project/composition revision, render dimensions/quality, isolation state and effect/render-contract signatures.
+- Playback reads exact in-memory composition frames first; it does not block the display path on JPEG disk reads.
+- Background pre-render is speculative and must not feed its wall-clock duration into interactive Auto quality feedback.
+
+## Adaptive quality
+
+Auto starts with a device-memory-tiered render dimension and applies thermal caps. Foreground render duration is smoothed; 30 consecutive slow samples lower resolution, while 120 consecutive fast samples allow gradual recovery. A memory-pressure event may reduce quality immediately. These are conservative heuristics, not measured FPS guarantees.
+
+## Verification
+
+Simulator tests cover scheduler selection, overlapping-layer ordering, independent source-frame mapping, clip gaps, playback pump bounds, cache persistence and quality hysteresis. The CI workflow runs XcodeGen and xcodebuild test on an iOS Simulator.
+
+On physical devices, record:
+- Presented FPS and dropped-frame ratio.
+- Render latency P50/P95/P99.
+- Cache hit/miss ratio for media and composition frames.
+- Number of cancelled/stale render requests.
+- Peak resident memory and tracked cache bytes.
+- Thermal state and quality-tier transitions.
+
+Test the minimum supported device class and iPhone 11 at 1080p with multiple overlapping video, image, shape, text, effect and precomposition layers. Do not claim 60 FPS without measured results.
+
+## Current limitations
+
+- The renderer still uses the existing Core Image composition path for final layer assembly. The GPU-first composition-target and pooled CVPixelBuffer/CVMetalTexture path is not complete.
+- Physical-device profiling has not been completed by this automation session.
+- PR #4 has a base-history conflict because its head contains the test-flight baseline while its base is main. Repository instructions prohibit retargeting; do not merge until the repository owner approves a history-resolution plan.

@@ -173,3 +173,21 @@ One simulator test emits an ImageIO file-open diagnostic for a precomposition fr
 - Time-remap preview prefetch retains the mapped source-frame window. Physical-device memory behavior and non-monotonic remap playback still require device validation.
 - Audio gain automation is integrated into AVMutableAudioMix ramps and needs end-to-end amplitude regression coverage through preview and export.
 - Audio EQ/reverb/delay package processing and background export continuation remain unimplemented at this checkpoint.
+
+
+## Preview-Patch audit: 2026-12-07
+
+The Preview-Patch branch adds bounded playback scheduling and regression coverage for overlapping visual layers. The current implementation deliberately uses one in-flight composition render during playback and allows two while paused/scrubbing. The pump replaces queued intermediate frames with the latest requested playhead frame. The playback driver samples the next CADisplayLink target timestamp; actual display cadence remains system-controlled.
+
+The layer scheduler excludes segmented layers while the playhead is between their clips. The compositor still renders every active visual layer in deterministic track order and returns no new frame when a required visual source fails, rather than publishing an incomplete or raw-source substitute. Tests cover overlapping tracks, independent source-frame mapping, clip gaps, playback pump limits, disk-cache persistence and Auto quality hysteresis.
+
+Project close now clears transient in-memory cache state while preserving project-scoped disk frames. Atomic writes already in progress are allowed to finish. This preserves reusable preview work across editor reopen; it does not make cache files durable user data, and iOS may evict the Caches directory.
+
+Auto preview quality uses sustained foreground render-cost hysteresis: 30 slow samples to reduce resolution and 120 fast samples to recover. Background pre-render timing is excluded. The threshold policy is a heuristic and requires physical-device tuning.
+
+Validation state at this audit:
+- The Simulator workflow has been enabled for pushes to Preview-Patch.
+- A Simulator run is in progress; no result is claimed until all jobs complete.
+- An unsigned IPA workflow has been enabled for Preview-Patch and is queued.
+- No physical iPhone XS/iPhone 11 profiling has been performed in this environment. Smoothness, dropped-frame rate, thermal behavior and 60 FPS are not device-verified.
+- PR #4 remains based on main as required by AGENTS.md. Its branch history includes the test-flight baseline and GitHub reports a dirty merge state; do not merge or rewrite branch history as part of this preview patch.
