@@ -121,7 +121,7 @@ Older frames outside the retained window are removed from the disk cache and mem
 
 ## Approved Effects panel interaction model
 
-The Effects panel keeps a single-source 50/50 comparison pinned above both the stack and an individual effect's controls: the left half is Original and the right half is Effect. The source is project-configurable and persisted in Project Settings:
+The Effects panel keeps a single source image pinned above both the stack and an individual effect's controls, split vertically at 50%: the left half is Original and the right half is Effect. The source is project-configurable and persisted in Project Settings:
 - Current Frame uses the editor's current composited preview frame.
 - Project Thumbnail loads the project's media-derived thumbnail.
 - Aether Default uses the bundled generated studio still-life test image when no project image is desired.
