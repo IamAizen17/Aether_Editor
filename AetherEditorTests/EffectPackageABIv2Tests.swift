@@ -13,6 +13,7 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.levels"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.directional-blur"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.posterize"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.emboss"))
     }
 
     func testBrokenBundledPackageDoesNotBlockHealthyPackageDiscovery() throws {
@@ -68,6 +69,11 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertEqual(posterize.manifest.typedParameters?.map(\.title), ["Level"])
         XCTAssertEqual(posterize.manifest.typedParameters?.first?.minimum, 2)
         XCTAssertEqual(posterize.manifest.typedParameters?.first?.maximum, 255)
+
+        let emboss = try XCTUnwrap(byName["Emboss"])
+        XCTAssertEqual(emboss.manifest.typedParameters?.map(\.title), [
+            "Direction", "Relief", "Contrast", "Blend With Original"
+        ])
     }
 
     func testTypedParameterBufferUsesAlignedStableRecordsAndSeparatePathPayload() throws {

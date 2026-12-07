@@ -55,7 +55,7 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 34 | Beam | Generate | Planned |
 | 35 | Gradient Ramp | Generate | Planned |
 | 36 | Cartoon | Stylize | Planned |
-| 37 | Emboss | Stylize | Planned |
+| 37 | Emboss | Stylize | Implemented in Aether; visual parity review required |
 | 38 | Find Edges | Stylize | Existing package; parameter parity review required |
 | 39 | Glow | Stylize | Existing package; parameter parity review required |
 | 40 | Mosaic | Stylize | Existing package; parameter parity review required |
