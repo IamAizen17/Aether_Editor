@@ -262,74 +262,79 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var graphToolbar: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                graphModeButton(.value, symbol: "waveform.path")
-                graphModeButton(.speed, symbol: "speedometer")
-                graphModeButton(.curve, symbol: "point.3.connected.trianglepath.dotted")
-            }
-            .padding(3)
-            .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-            Spacer()
-            Menu {
-                Button("Zoom In") { graphZoom = min(graphZoom * 1.25, 8) }
-                    .disabled(graphZoom >= 8 || graphMode == .curve)
-                Button("Zoom Out") { graphZoom = max(graphZoom / 1.25, 0.5) }
-                    .disabled(graphZoom <= 0.5 || graphMode == .curve)
-                Button("Pan Earlier") { graphPanFrames -= max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
-                    .disabled(graphMode == .curve)
-                Button("Pan Later") { graphPanFrames += max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
-                    .disabled(graphMode == .curve)
-                if graphMode == .curve {
-                    Divider()
-                    Button(allowCurveOvershoot ? "Clamp Curve to 0–100%" : "Allow Overshoot") {
-                        allowCurveOvershoot.toggle()
-                    }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                HStack(spacing: 2) {
+                    graphModeButton(.value, symbol: "waveform.path")
+                    graphModeButton(.speed, symbol: "speedometer")
+                    graphModeButton(.curve, symbol: "point.3.connected.trianglepath.dotted")
                 }
-                Divider()
-                Button("Fit Graph") { graphZoom = 1; graphPanFrames = 0 }
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 32, height: 32)
-                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                .padding(3)
+                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+
+                graphToolButton("minus.magnifyingglass", action: { graphZoom = max(graphZoom / 1.25, 0.5) }, enabled: graphZoom > 0.5 && graphMode != .curve)
+                graphToolButton("plus.magnifyingglass", action: { graphZoom = min(graphZoom * 1.25, 8) }, enabled: graphZoom < 8 && graphMode != .curve)
+                Button {
+                    graphZoom = 1
+                    graphPanFrames = 0
+                } label: {
+                    Text("Fit to Project")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .padding(.horizontal, 9)
+                        .frame(height: 32)
+                        .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .disabled(graphMode == .curve)
+                .opacity(graphMode == .curve ? 0.4 : 1)
+
+                graphToolButton("chevron.left", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
+                graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
+                graphToolButton(isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square", action: toggleMultiSelect, enabled: !propertyKeyframes.isEmpty && graphMode != .curve)
+                graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
+                Menu {
+                    Button("Pan Earlier") { graphPanFrames -= max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
+                        .disabled(graphMode == .curve)
+                    Button("Pan Later") { graphPanFrames += max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
+                        .disabled(graphMode == .curve)
+                    if graphMode == .curve {
+                        Divider()
+                        Button(allowCurveOvershoot ? "Clamp Curve to 0–100%" : "Allow Overshoot") {
+                            allowCurveOvershoot.toggle()
+                        }
+                    }
+                    Divider()
+                    Button(isMultiSelectEnabled ? "Finish Multi-Select" : "Select Multiple") { toggleMultiSelect() }
+                    Button("Select All Keyframes") { selectAllKeyframes() }
+                        .disabled(propertyKeyframes.isEmpty)
+                    Divider()
+                    Button("Copy Selected Keyframes") { copySelectedKeyframes() }
+                        .disabled(selectedKeyframeIDs.isEmpty)
+                    Button("Paste Selected at Playhead") { pasteSelectedKeyframesAtPlayhead() }
+                        .disabled(copiedKeyframes.isEmpty)
+                    Divider()
+                    Button("Keyframe Velocity…") { showingVelocityEditor = true }
+                        .disabled(graphTargetKeyframe == nil)
+                    Divider()
+                    Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
+                    Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
+                    Divider()
+                    Button("Copy Curve") { copiedCurve = graphMode == .curve ? selectedCurveSegment?.start : selectedKeyframe }
+                    Button("Paste Curve") { pasteCurve(toAll: false) }
+                    Button("Paste Curve to All") { pasteCurve(toAll: true) }
+                    Divider()
+                    Button("Delete Selected Keyframes", role: .destructive) { deleteSelectedKeyframes() }
+                        .disabled(selectedKeyframeIDs.isEmpty && selectedKeyframeID == nil)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 13, weight: .bold))
+                        .frame(width: 32, height: 32)
+                        .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .foregroundStyle(AetherTheme.primaryText)
             }
-            .foregroundStyle(AetherTheme.primaryText)
-            graphToolButton("chevron.left", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
-            graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
-            graphToolButton(isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square", action: toggleMultiSelect, enabled: !propertyKeyframes.isEmpty && graphMode != .curve)
-            graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
-            Menu {
-                Button(isMultiSelectEnabled ? "Finish Multi-Select" : "Select Multiple") { toggleMultiSelect() }
-                Button("Select All Keyframes") { selectAllKeyframes() }
-                    .disabled(propertyKeyframes.isEmpty)
-                Divider()
-                Button("Copy Selected Keyframes") { copySelectedKeyframes() }
-                    .disabled(selectedKeyframeIDs.isEmpty)
-                Button("Paste Selected at Playhead") { pasteSelectedKeyframesAtPlayhead() }
-                    .disabled(copiedKeyframes.isEmpty)
-                Divider()
-                Button("Keyframe Velocity…") { showingVelocityEditor = true }
-                    .disabled(graphTargetKeyframe == nil)
-                Divider()
-                Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
-                Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
-                Divider()
-                Button("Copy Curve") { copiedCurve = graphMode == .curve ? selectedCurveSegment?.start : selectedKeyframe }
-                Button("Paste Curve") { pasteCurve(toAll: false) }
-                Button("Paste Curve to All") { pasteCurve(toAll: true) }
-                Divider()
-                Button("Delete Selected Keyframes", role: .destructive) { deleteSelectedKeyframes() }
-                    .disabled(selectedKeyframeIDs.isEmpty && selectedKeyframeID == nil)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 13, weight: .bold))
-                    .frame(width: 32, height: 32)
-                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
-            }
-            .foregroundStyle(AetherTheme.primaryText)
+            .padding(.horizontal, 12)
         }
-        .padding(.horizontal, 12)
         .padding(.bottom, 8)
     }
 
@@ -1695,7 +1700,7 @@ struct TimelineGraphEditorPanel: View {
               last.frame > first.frame else { return [] }
         let lower = Double(first.frame)
         let upper = Double(last.frame)
-        let step = max((upper - lower) / 160, 0.25)
+        let step = max((upper - lower) / 320, 0.125)
         var result: [(frame: Double, speed: Double)] = []
         var frame = lower
         while frame < upper {
