@@ -1278,6 +1278,11 @@ struct EditorWorkspaceView: View {
                     packageEffects: layer.packageEffects ?? [],
                     currentFrame: currentFrame,
                     frameRate: activeComposition?.frameRate ?? project.frameRate,
+                    layerStartFrame: layer.startFrame,
+                    onSeekFrame: { localFrame in
+                        let fps = activeComposition?.frameRate ?? project.frameRate
+                        seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                    },
                     availableLayers: activeComposition?.layers ?? [],
                     project: project,
                     previewFrameStore: previewFrameStore,

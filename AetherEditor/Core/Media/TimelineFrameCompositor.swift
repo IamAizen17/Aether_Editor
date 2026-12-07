@@ -363,7 +363,7 @@ final class TimelineFrameCompositor {
                         image: composite,
                         effects: layer.effects ?? [],
                         packageEffects: packageEffects,
-                        atFrame: frame,
+                        atFrame: max(frame - layer.startFrame, 0),
                         textureQuality: textureQuality,
                         requestedOutputBounds: bounds
                     ).cropped(to: bounds)
@@ -549,6 +549,7 @@ final class TimelineFrameCompositor {
         }
         defer { session.activeLayers.remove(layer.id) }
 
+        let localFrame = max(frame - layer.startFrame, 0)
         let packageEffects = try await resolvedPackageEffectNodes(
             for: layer,
             inputImage: sourceImage,
@@ -574,7 +575,7 @@ final class TimelineFrameCompositor {
             image: sourceImage,
             effects: layer.effects ?? [],
             packageEffects: packageEffects,
-            atFrame: frame,
+            atFrame: localFrame,
             textureQuality: textureQuality,
             requestedOutputBounds: sourceImage.extent
         )
@@ -670,7 +671,8 @@ final class TimelineFrameCompositor {
         session: EffectLayerRenderSession,
         allowTemporalFrames: Bool
     ) async throws -> [PackageEffectNode] {
-        let nodes = try packageEffectNodes(for: layer, atFrame: frame)
+        let localFrame = max(frame - layer.startFrame, 0)
+        let nodes = try packageEffectNodes(for: layer, atFrame: localFrame)
         guard !nodes.isEmpty else { return [] }
         let compositionFrameCount = TimelineEngine.timelineDurationFrames(for: composition)
         var resolvedNodes: [PackageEffectNode] = []

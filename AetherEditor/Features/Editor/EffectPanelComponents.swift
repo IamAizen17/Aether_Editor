@@ -483,6 +483,7 @@ struct EffectComparisonPreview: View {
     var installedPackages: [CompiledEffectPackage] = []
     var packageRevision = 0
     var currentFrame = 0
+    var layerStartFrame = 0
     var sourceImage: UIImage? = nil
     var sourceIdentity = "default"
     @StateObject private var model = EffectPreviewModel()
@@ -493,6 +494,7 @@ struct EffectComparisonPreview: View {
         installedPackages: [CompiledEffectPackage] = [],
         packageRevision: Int = 0,
         currentFrame: Int = 0,
+        layerStartFrame: Int = 0,
         sourceImage: UIImage? = nil,
         sourceIdentity: String = "default"
     ) {
@@ -501,6 +503,7 @@ struct EffectComparisonPreview: View {
         self.installedPackages = installedPackages
         self.packageRevision = packageRevision
         self.currentFrame = currentFrame
+        self.layerStartFrame = layerStartFrame
         self.sourceImage = sourceImage
         self.sourceIdentity = sourceIdentity
     }
@@ -519,7 +522,7 @@ struct EffectComparisonPreview: View {
     }
 
     private var renderFrame: Int {
-        hasAnimatedEffects ? currentFrame : 0
+        hasAnimatedEffects ? max(currentFrame - layerStartFrame, 0) : 0
     }
 
     var body: some View {

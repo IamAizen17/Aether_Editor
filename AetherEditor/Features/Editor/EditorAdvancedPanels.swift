@@ -58,7 +58,7 @@ struct AudioLayerSettingsPanel: View {
 
                     HStack(spacing: 10) {
                         Button {
-                            if volumeKeyframes.isEmpty, currentFrame > 0 {
+                            if volumeKeyframes.isEmpty, localFrame > 0 {
                                 volumeKeyframes = TimelineGraphEngine.addKeyframe(
                                     volumeKeyframes,
                                     property: "audioVolume",
@@ -69,7 +69,7 @@ struct AudioLayerSettingsPanel: View {
                             volumeKeyframes = TimelineGraphEngine.addKeyframe(
                                 volumeKeyframes,
                                 property: "audioVolume",
-                                frame: currentFrame,
+                                frame: localFrame,
                                 values: [volume]
                             )
                             commit()
@@ -1065,6 +1065,8 @@ struct EffectsPanel: View {
     let packageEffects: [TimelinePackageEffect]
     let currentFrame: Int
     let frameRate: Int
+    let layerStartFrame: Int
+    let onSeekFrame: (Int) -> Void
     let availableLayers: [TimelineLayer]
     let project: EditorProject
     @ObservedObject var previewFrameStore: CompositionPreviewFrameStore
@@ -1103,6 +1105,8 @@ struct EffectsPanel: View {
     @State private var graphPackageProperty: String?
     @State private var graphPackageKeyframes: [TimelineKeyframe] = []
     @State private var projectThumbnail: UIImage?
+
+    private var localFrame: Int { max(currentFrame - layerStartFrame, 0) }
 
     private var effectPreviewImage: UIImage? {
         switch project.previewSettings.effectPreviewSource {
@@ -1348,9 +1352,10 @@ struct EffectsPanel: View {
                let property = graphBuiltInProperty {
                 TimelineGraphEditorPanel(
                     keyframes: graphBuiltInKeyframes,
-                    currentFrame: currentFrame,
+                    currentFrame: localFrame,
                     initialProperty: property,
-                    frameRate: frameRate
+                    frameRate: frameRate,
+                    onSeekFrame: onSeekFrame
                 ) { updated in
                     update(effectID) { effect in
                         effect.keyframes = updated.isEmpty ? nil : updated
@@ -1363,9 +1368,10 @@ struct EffectsPanel: View {
                let property = graphPackageProperty {
                 TimelineGraphEditorPanel(
                     keyframes: graphPackageKeyframes,
-                    currentFrame: currentFrame,
+                    currentFrame: localFrame,
                     initialProperty: property,
-                    frameRate: frameRate
+                    frameRate: frameRate,
+                    onSeekFrame: onSeekFrame
                 ) { updated in
                     updatePackage(effectID) { effect in
                         effect.keyframes = updated.isEmpty ? nil : updated
@@ -1592,7 +1598,7 @@ struct EffectsPanel: View {
             .padding(.horizontal, 15).padding(.vertical, 14)
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
 
-            EffectComparisonPreview(effects: [effect].filter(\.isEnabled), currentFrame: currentFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
+            EffectComparisonPreview(effects: [effect].filter(\.isEnabled), currentFrame: currentFrame, layerStartFrame: layerStartFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
                 .frame(height: 96)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -1600,7 +1606,7 @@ struct EffectsPanel: View {
             ScrollView {
                 VStack(spacing: 16) {
                     ForEach(effect.kind.parameterDefinitions) { parameter in
-                        let value = effect.evaluatedParameters(atFrame: currentFrame)[parameter.key]
+                        let value = effect.evaluatedParameters(atFrame: localFrame)[parameter.key]
                             ?? effect.parameters[parameter.key]
                             ?? effect.kind.defaultParameters[parameter.key]
                             ?? 0
@@ -1610,7 +1616,7 @@ struct EffectsPanel: View {
                             }
                             if parameter.supportsAnimation {
                                 let isKeyframed = effect.keyframes?.contains {
-                                    $0.property == parameter.key && $0.frame == currentFrame
+                                    $0.property == parameter.key && $0.frame == localFrame
                                 } ?? false
                                 Button {
                                     toggleEffectKeyframe(effect.id, parameter: parameter)
@@ -1701,7 +1707,7 @@ struct EffectsPanel: View {
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
 
             EffectComparisonPreview(effects: [], packageEffects: [effect].filter(\.isEnabled),
-                installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
+                installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame, layerStartFrame: layerStartFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
                 .frame(height: 96)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -1751,18 +1757,18 @@ struct EffectsPanel: View {
                                     definitions: package.manifest.parameters,
                                     baseValues: effect.parameters,
                                     keyframes: effect.keyframes ?? [],
-                                    atFrame: currentFrame
+                                    atFrame: localFrame
                                 )
                                 HStack(alignment: .center, spacing: 8) {
                                     EffectParameterControl(parameter: definition, value: evaluated[parameter.key] ?? parameter.defaultValue) { value in
-                                        setPackageParameter(effect.id, parameter: parameter, value: value, atFrame: currentFrame)
+                                        setPackageParameter(effect.id, parameter: parameter, value: value, atFrame: localFrame)
                                     }
                                     if parameter.supportsAnimation {
                                         let isKeyframed = effect.keyframes?.contains {
-                                            $0.property == parameter.key && $0.frame == currentFrame
+                                            $0.property == parameter.key && $0.frame == localFrame
                                         } ?? false
                                         Button {
-                                            togglePackageKeyframe(effect.id, parameter: parameter, package: package, atFrame: currentFrame)
+                                            togglePackageKeyframe(effect.id, parameter: parameter, package: package, atFrame: localFrame)
                                         } label: {
                                             Image(systemName: isKeyframed ? "diamond.fill" : "diamond")
                                                 .font(.system(size: 15, weight: .semibold))
@@ -1811,7 +1817,7 @@ struct EffectsPanel: View {
             definitions: parameters,
             baseValues: effect.typedParameters ?? [:],
             keyframes: effect.keyframes ?? [],
-            atFrame: currentFrame
+            atFrame: localFrame
         )
         let currentValues: [String: EffectParameterValue] = Dictionary(
             uniqueKeysWithValues: parameters.compactMap { parameter -> (String, EffectParameterValue)? in
@@ -1871,7 +1877,7 @@ struct EffectsPanel: View {
                                         groupParameters[1].key: .float(nextGreen),
                                         groupParameters[2].key: .float(nextBlue)
                                     ],
-                                    atFrame: currentFrame
+                                    atFrame: localFrame
                                 )
                             }
                         } else {
@@ -1897,12 +1903,12 @@ struct EffectsPanel: View {
                 definitions: package.manifest.typedParameters ?? [],
                 baseValues: effect.typedParameters ?? [:],
                 keyframes: keyframes,
-                atFrame: currentFrame
+                atFrame: localFrame
             )
             let value = evaluated[parameter.key] ?? parameter.defaultValue
             let components = value.map { typedKeyframeComponents($0, parameter: parameter) } ?? []
             if !components.isEmpty {
-                if currentFrame > 0 {
+                if localFrame > 0 {
                     keyframes = TimelineGraphEngine.addKeyframe(
                         keyframes,
                         property: parameter.key,
@@ -1914,7 +1920,7 @@ struct EffectsPanel: View {
                 keyframes = TimelineGraphEngine.addKeyframe(
                     keyframes,
                     property: parameter.key,
-                    frame: currentFrame,
+                    frame: localFrame,
                     values: components,
                     interpolation: parameter.interpolation ?? .linear
                 )
@@ -1937,10 +1943,10 @@ struct EffectsPanel: View {
                 definitions: package.manifest.parameters,
                 baseValues: effect.parameters,
                 keyframes: keyframes,
-                atFrame: currentFrame
+                atFrame: localFrame
             )
             let value = evaluated[parameter.key] ?? parameter.defaultValue
-            if currentFrame > 0 {
+            if localFrame > 0 {
                 keyframes = TimelineGraphEngine.addKeyframe(
                     keyframes,
                     property: parameter.key,
@@ -1952,7 +1958,7 @@ struct EffectsPanel: View {
             keyframes = TimelineGraphEngine.addKeyframe(
                 keyframes,
                 property: parameter.key,
-                frame: currentFrame,
+                frame: localFrame,
                 values: [value],
                 interpolation: parameter.interpolation ?? .linear
             )
@@ -1972,7 +1978,7 @@ struct EffectsPanel: View {
             definitions: package.manifest.typedParameters ?? [],
             baseValues: effect.typedParameters ?? [:],
             keyframes: effect.keyframes ?? [],
-            atFrame: currentFrame
+            atFrame: localFrame
         )
         let current = evaluated[parameter.key] ?? parameter.defaultValue
         VStack(alignment: .leading, spacing: 8) {
@@ -2021,12 +2027,12 @@ struct EffectsPanel: View {
                         let typed: EffectParameterValue = parameter.type == .integer
                             ? .integer(Int(value.rounded()))
                             : parameter.type == .angle ? .angle(value) : .float(value)
-                        setTypedPackageParameter(effect.id, parameter: parameter, value: typed, atFrame: currentFrame)
+                        setTypedPackageParameter(effect.id, parameter: parameter, value: typed, atFrame: localFrame)
                     }
                 case .boolean:
                     Toggle(parameter.title, isOn: Binding(
                         get: { current?.boolean ?? false },
-                        set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .boolean($0), atFrame: currentFrame) }
+                        set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .boolean($0), atFrame: localFrame) }
                     ))
                     .font(.system(size: 11, weight: .semibold))
                     .toggleStyle(AetherEffectToggleStyle())
@@ -2037,7 +2043,7 @@ struct EffectsPanel: View {
                     if options.count == 2 {
                         Picker(parameter.title, selection: Binding(
                             get: { current?.string ?? options.first?.id ?? "" },
-                            set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .enumeration($0), atFrame: currentFrame) }
+                            set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .enumeration($0), atFrame: localFrame) }
                         )) {
                             ForEach(options) { option in
                                 Text(option.title).tag(option.id)
@@ -2048,7 +2054,7 @@ struct EffectsPanel: View {
                     } else {
                         Picker(parameter.title, selection: Binding(
                             get: { current?.string ?? options.first?.id ?? "" },
-                            set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .enumeration($0), atFrame: currentFrame) }
+                            set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .enumeration($0), atFrame: localFrame) }
                         )) {
                             ForEach(options) { option in
                                 Text(option.title).tag(option.id)
@@ -2076,7 +2082,7 @@ struct EffectsPanel: View {
                             effect.id,
                             parameter: parameter,
                             value: .color(Double(red), Double(green), Double(blue), Double(alpha)),
-                            atFrame: currentFrame
+                            atFrame: localFrame
                         )
                     }
                     .padding(12)
@@ -2092,7 +2098,7 @@ struct EffectsPanel: View {
                                     var next = current?.components ?? components
                                     next[index] = value
                                     let typed = parameter.type == .point ? EffectParameterValue.point(next[0], next[1]) : EffectParameterValue.point3D(next[0], next[1], next[2])
-                                    setTypedPackageParameter(effect.id, parameter: parameter, value: typed, atFrame: currentFrame)
+                                    setTypedPackageParameter(effect.id, parameter: parameter, value: typed, atFrame: localFrame)
                                 }
                             ), format: .number.precision(.fractionLength(0...2)))
                             .keyboardType(.decimalPad)
@@ -2108,7 +2114,7 @@ struct EffectsPanel: View {
                             effect.id,
                             parameter: parameter,
                             value: .path(next),
-                            atFrame: currentFrame
+                            atFrame: localFrame
                         )
                     }
                     .padding(12)
@@ -2116,7 +2122,7 @@ struct EffectsPanel: View {
                 case .layer:
                     Picker(parameter.title, selection: Binding(
                         get: { current?.string ?? "" },
-                        set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .layer($0.isEmpty ? nil : $0), atFrame: currentFrame) }
+                        set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .layer($0.isEmpty ? nil : $0), atFrame: localFrame) }
                     )) {
                         Text("None").tag("")
                         ForEach(availableLayers) { layer in
@@ -2133,11 +2139,11 @@ struct EffectsPanel: View {
                 HStack {
                     Spacer()
                     Button {
-                        toggleTypedPackageKeyframe(effect, parameter: parameter, package: package, atFrame: currentFrame)
+                        toggleTypedPackageKeyframe(effect, parameter: parameter, package: package, atFrame: localFrame)
                     } label: {
                         Label(
-                            effect.keyframes?.contains(where: { $0.property == parameter.key && $0.frame == currentFrame }) == true ? "Keyframed" : "Add Keyframe",
-                            systemImage: effect.keyframes?.contains(where: { $0.property == parameter.key && $0.frame == currentFrame }) == true ? "diamond.fill" : "diamond"
+                            effect.keyframes?.contains(where: { $0.property == parameter.key && $0.frame == localFrame }) == true ? "Keyframed" : "Add Keyframe",
+                            systemImage: effect.keyframes?.contains(where: { $0.property == parameter.key && $0.frame == localFrame }) == true ? "diamond.fill" : "diamond"
                         )
                         .font(.system(size: 9, weight: .semibold))
                     }
@@ -2423,7 +2429,7 @@ struct EffectsPanel: View {
                 effect.keyframes = TimelineGraphEngine.addKeyframe(
                     effect.keyframes ?? [],
                     property: parameter.key,
-                    frame: currentFrame,
+                    frame: localFrame,
                     values: [value],
                     interpolation: .linear
                 )
@@ -2436,12 +2442,12 @@ struct EffectsPanel: View {
     private func toggleEffectKeyframe(_ id: UUID, parameter: EffectParameterDefinition) {
         update(id) { effect in
             var keyframes = effect.keyframes ?? []
-            if let index = keyframes.firstIndex(where: { $0.property == parameter.key && $0.frame == currentFrame }) {
+            if let index = keyframes.firstIndex(where: { $0.property == parameter.key && $0.frame == localFrame }) {
                 keyframes.remove(at: index)
             } else {
-                let evaluated = effect.evaluatedParameters(atFrame: currentFrame)
+                let evaluated = effect.evaluatedParameters(atFrame: localFrame)
                 let current = evaluated[parameter.key] ?? effect.parameters[parameter.key] ?? 0
-                if currentFrame > 0 && !keyframes.contains(where: { $0.property == parameter.key }) {
+                if localFrame > 0 && !keyframes.contains(where: { $0.property == parameter.key }) {
                     let base = effect.parameters[parameter.key] ?? parameter.range.lowerBound
                     keyframes = TimelineGraphEngine.addKeyframe(
                         keyframes,
@@ -2454,7 +2460,7 @@ struct EffectsPanel: View {
                 keyframes = TimelineGraphEngine.addKeyframe(
                     keyframes,
                     property: parameter.key,
-                    frame: currentFrame,
+                    frame: localFrame,
                     values: [current],
                     interpolation: .linear
                 )
@@ -2466,10 +2472,10 @@ struct EffectsPanel: View {
     private func openBuiltInEffectGraph(_ effect: TimelineEffect, parameter: EffectParameterDefinition) {
         var keyframes = effect.keyframes ?? []
         if !keyframes.contains(where: { $0.property == parameter.key }) {
-            let value = effect.evaluatedParameters(atFrame: currentFrame)[parameter.key]
+            let value = effect.evaluatedParameters(atFrame: localFrame)[parameter.key]
                 ?? effect.parameters[parameter.key]
                 ?? parameter.range.lowerBound
-            if currentFrame > 0 {
+            if localFrame > 0 {
                 let base = effect.parameters[parameter.key] ?? value
                 keyframes = TimelineGraphEngine.addKeyframe(
                     keyframes,
@@ -2482,7 +2488,7 @@ struct EffectsPanel: View {
             keyframes = TimelineGraphEngine.addKeyframe(
                 keyframes,
                 property: parameter.key,
-                frame: currentFrame,
+                frame: localFrame,
                 values: [value],
                 interpolation: .linear
             )
