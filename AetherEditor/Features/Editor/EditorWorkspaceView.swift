@@ -485,6 +485,7 @@ struct EditorWorkspaceView: View {
                 } ?? max(layer.durationFrames - 1, 0)
                 TimelineTimeRemapPanel(
                     durationFrames: max(layer.endFrame - layer.startFrame, layer.durationFrames),
+                    frameRate: activeComposition?.frameRate ?? project.frameRate,
                     currentOutputFrame: max(currentFrame - layer.startFrame, 0),
                     currentSourceFrame: TimelineFrameScheduler.sourceFrame(for: layer, at: currentFrame) ?? 0,
                     sourceDurationFrames: sourceDuration,
