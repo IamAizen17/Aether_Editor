@@ -898,3 +898,11 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Avoid keyframe frame collisions when dragging a group and preserve per-keyframe metadata.
 - [x] Refresh Auto/Continuous tangents after group moves, paste, deletion, and keyframe insertion.
 - [ ] Add undo/redo coverage and interaction tests for selection/drag gestures.
+
+### Spatial interpolation and motion paths
+
+- [x] Support Linear, independent Bezier, Continuous Bezier and Auto Bezier spatial paths.
+- [x] Preserve tangent collinearity when editing a Continuous spatial handle.
+- [x] Recompute Auto/Continuous spatial tangents when neighboring position keyframes are inserted, edited, pasted, moved or deleted.
+- [x] Sample motion paths at subframe precision for smooth overlays.
+- [ ] Add dedicated spatial-path interaction tests for crossing, zero-length handles and 3D position tracks.

@@ -37,16 +37,18 @@ Aether uses one versioned animation model and one deterministic evaluator across
 - Graph Editor exposes Value, Speed, and normalized Curve modes, plus multi-keyframe selection, group move/scale-by-offset, copy/paste, and delete operations. Speed mode exposes editable incoming/outgoing velocity handles and uses the exact cubic derivative for custom Bezier tracks.
 - Curve mode edits one adjacent keyframe interval in normalized time/progress space, matching Alight Motion's interval easing model, with optional overshoot and direct cubic handles.
 - Temporal modes persist as Independent, Continuous, or Auto Bezier. Continuous mode links incoming/outgoing velocity; Auto uses monotone tangent generation to reduce overshoot.
+- Spatial motion paths expose draggable keyframes and tangent handles. Linear, independent Bezier, Continuous Bezier, and Auto Bezier are supported; continuous handle drags preserve collinearity and auto tangents refresh when adjacent position keys change.
 - Updating an existing keyframe changes its values without discarding its interpolation, handle, or temporal-mode metadata.
 - Existing workspace auto-keyframing routes transform/effect/audio/time-remap edits into keyframe tracks.
 - Time-remap and audio automation already have dedicated regression suites.
-- Remaining parity work includes split/linked tangent UI refinements, automatic tangent refresh after all external property edits, multi-keyframe selection and transforms, spatial motion-path interaction, and final cross-consumer regression coverage.
+- Remaining parity work includes a richer numeric Keyframe Velocity dialog, split/linked tangent UI refinements, multi-keyframe undo/redo, and final cross-consumer regression coverage.
 
 ## Acceptance criteria
 
 - Value Graph and Speed Graph represent the same evaluated Bezier segment and its derivative.
 - Changing a handle changes preview and export identically without moving endpoint keyframe values or times.
-- Moving a multi-selection preserves relative frame/value offsets, avoids duplicate frames on a property, and refreshes Auto/Continuous tangents.
+- Moving a multi-selection preserves relative frame/value offsets, avoids duplicate frames on a property, and refreshes temporal and spatial Auto/Continuous tangents.
+- Spatial motion-path handles remain collinear in Continuous mode and auto tangents update when adjacent position keyframes change.
 - Each adjacent keyframe interval can have a different easing curve.
 - Copy/paste curve affects only the selected property unless Paste to All is explicitly chosen.
 - Auto-keyframe edits existing animated properties at the current local frame and does not silently animate unrelated properties.
