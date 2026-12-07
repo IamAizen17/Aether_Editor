@@ -2569,7 +2569,10 @@ private struct AetherEffectToggleStyle: ToggleStyle {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(configuration.label)
+        .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(configuration.isOn.wrappedValue ? .isSelected : [])
+        .accessibilityValue(configuration.isOn.wrappedValue ? "On" : "Off")
     }
 }
 
