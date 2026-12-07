@@ -201,3 +201,8 @@ The first Preview-Patch Simulator run completed XcodeGen successfully and reache
 ### Layer Transform panel API mismatch: 2026-12-07
 
 The next Simulator build exposed an existing integration mismatch: EditorWorkspaceView supplied live-preview and cancel callbacks to LayerTransformPanel, but the panel initializer did not declare or consume them. The panel now accepts both callbacks, emits transform changes for live preview, and invokes the cancel callback before dismissal so the workspace restores the original transform. The following Simulator run must validate the full project and tests.
+
+
+### Final-head regression test fixture correction: 2026-12-07
+
+The final-head Simulator run compiled the app and generated the Xcode project, then failed while compiling the newly added visual-source classification test: its TimelineLayer fixture omitted the required trackIndex argument. The test fixture now supplies trackIndex 0. This is a test-only compile fix; rerun the full Simulator suite on the new head.

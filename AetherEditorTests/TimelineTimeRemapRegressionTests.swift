@@ -12,6 +12,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         func layer(_ source: TimelineLayerSource, mediaID: UUID? = nil) -> TimelineLayer {
             TimelineLayer(
                 name: source.rawValue,
+                trackIndex: 0,
                 source: source,
                 sourceMediaID: mediaID,
                 startFrame: 0,
