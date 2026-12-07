@@ -45,7 +45,7 @@
 - [x] Add an independent Curves package using the ABI v2 path buffer and a draggable point-curve control.
 - [ ] Capture exact control defaults, ranges, precision, units and enum options for all 50 effects against a pinned After Effects version.
 - [ ] Implement and parity-test all 50 effects as independent .aethereffect packages. Do not label an effect 1:1 until visual fixtures and parameter evidence pass.
-- [ ] Finish Adobe parity gaps: Exposure Bypass Linear Light Conversion and Individual Channels, Tint Swap Colors, Curves Bezier/Pencil/Auto and curve-file interchange, plus exact Sharpen/Color Balance pixel behavior.
+- [ ] Finish Adobe parity gaps: pinned-version slider ranges/defaults and pixel-transfer fixtures for Exposure/Sharpen/Color Balance; Curves Bezier/Pencil/Auto and curve-file interchange; exact Color Balance tonal weighting.
 - [x] Add regression coverage for malformed metadata, Metal shader compilation failure and duplicate installed identifiers; healthy packages remain discoverable.
 - [ ] Add dedicated parameter-pack and runtime command-buffer failure tests.
 
