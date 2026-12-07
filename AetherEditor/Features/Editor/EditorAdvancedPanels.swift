@@ -1155,22 +1155,6 @@ struct EffectsPanel: View {
             }
     }
 
-    private var effectComparisonPreview: some View {
-        EffectComparisonPreview(
-            effects: stack.filter(\.isEnabled),
-            packageEffects: packageStack.filter(\.isEnabled),
-            installedPackages: installedPackages,
-            packageRevision: packageRevision,
-            currentFrame: currentFrame,
-            sourceImage: effectPreviewImage,
-            sourceIdentity: effectPreviewIdentity
-        )
-        .frame(height: 156)
-        .padding(.horizontal, 14)
-        .padding(.top, 12)
-        .padding(.bottom, 12)
-    }
-
     private var selectedEffect: TimelineEffect? {
         stack.first { $0.id == selectedEffectID }
     }
@@ -1181,7 +1165,8 @@ struct EffectsPanel: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(spacing: 12) {
+            if selectedEffect == nil && selectedPackageEffect == nil {
+                VStack(spacing: 12) {
                 Button {
                     if selectedEffectID != nil || selectedPackageEffectID != nil {
                         selectedEffectID = nil
@@ -1228,10 +1213,10 @@ struct EffectsPanel: View {
             .padding(.vertical, 12)
             .background(AetherTheme.surface.opacity(0.72))
 
-            Rectangle().fill(AetherTheme.separator).frame(width: 1)
+                Rectangle().fill(AetherTheme.separator).frame(width: 1)
+            }
 
             VStack(spacing: 0) {
-                effectComparisonPreview
                 packageDiagnosticsBanner
                 if let effect = selectedEffect {
                     effectDetails(effect)
@@ -1244,6 +1229,19 @@ struct EffectsPanel: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(AetherTheme.background)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 24, coordinateSpace: .local)
+                .onEnded { value in
+                    guard value.startLocation.x < 28, value.translation.width > 72 else { return }
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                        selectedEffectID = nil
+                        selectedPackageEffectID = nil
+                    }
+                }
+        )
+        .animation(.spring(response: 0.30, dampingFraction: 0.88), value: selectedEffectID)
+        .animation(.spring(response: 0.30, dampingFraction: 0.88), value: selectedPackageEffectID)
         .onAppear {
             stack = effects
             packageStack = packageEffects
@@ -1514,6 +1512,16 @@ struct EffectsPanel: View {
     private func effectDetails(_ effect: TimelineEffect) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
+                Button {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) { selectedEffectID = nil }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .frame(width: 36, height: 36)
+                        .background(AetherTheme.elevated, in: Circle())
+                }
+                .accessibilityLabel("Back to effect stack")
                 Image(systemName: effect.kind.symbol).font(.system(size: 15)).foregroundStyle(AetherTheme.accent)
                 Text(effect.kind.title).font(.system(size: 15, weight: .bold)).foregroundStyle(AetherTheme.primaryText).lineLimit(1)
                 Spacer()
@@ -1543,8 +1551,9 @@ struct EffectsPanel: View {
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
 
             EffectComparisonPreview(effects: [effect].filter(\.isEnabled), currentFrame: currentFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
-                .frame(height: 156)
-                .padding(14)
+                .frame(height: 96)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
 
             ScrollView {
                 VStack(spacing: 16) {
@@ -1568,6 +1577,16 @@ struct EffectsPanel: View {
     private func packageEffectDetails(_ effect: TimelinePackageEffect) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
+                Button {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) { selectedPackageEffectID = nil }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .frame(width: 36, height: 36)
+                        .background(AetherTheme.elevated, in: Circle())
+                }
+                .accessibilityLabel("Back to effect stack")
                 Image(systemName: "shippingbox.fill").font(.system(size: 15)).foregroundStyle(AetherTheme.accent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(installedPackages.first(where: { $0.manifest.id == effect.packageID })?.manifest.name ?? effect.packageID)
@@ -1611,8 +1630,9 @@ struct EffectsPanel: View {
 
             EffectComparisonPreview(effects: [], packageEffects: [effect].filter(\.isEnabled),
                 installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
-                .frame(height: 156)
-                .padding(14)
+                .frame(height: 96)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
 
             ScrollView {
                 VStack(spacing: 16) {
