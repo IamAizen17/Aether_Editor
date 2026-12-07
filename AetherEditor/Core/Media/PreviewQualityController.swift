@@ -6,6 +6,7 @@ final class PreviewQualityController {
     private var currentDimension: CGFloat
     private var averageRenderDuration: Double?
     private var consecutiveFastFrames = 0
+    private var consecutiveSlowFrames = 0
 
     init() {
         let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
@@ -41,15 +42,21 @@ final class PreviewQualityController {
 
         guard let averageRenderDuration = self.averageRenderDuration else { return }
         if averageRenderDuration > targetFrameDuration * 1.12 {
-            currentDimension = max(currentDimension * 0.82, 270)
+            consecutiveSlowFrames += 1
             consecutiveFastFrames = 0
+            if consecutiveSlowFrames >= 30 {
+                currentDimension = max(currentDimension * 0.82, 270)
+                consecutiveSlowFrames = 0
+            }
         } else if averageRenderDuration < targetFrameDuration * 0.58 {
             consecutiveFastFrames += 1
-            if consecutiveFastFrames >= 24 {
+            consecutiveSlowFrames = 0
+            if consecutiveFastFrames >= 120 {
                 currentDimension = min(currentDimension * 1.08, baseDimension)
                 consecutiveFastFrames = 0
             }
         } else {
+            consecutiveSlowFrames = 0
             consecutiveFastFrames = 0
         }
     }
@@ -59,6 +66,7 @@ final class PreviewQualityController {
         currentDimension = min(currentDimension, 360)
         averageRenderDuration = nil
         consecutiveFastFrames = 0
+        consecutiveSlowFrames = 0
         lock.unlock()
     }
 }
