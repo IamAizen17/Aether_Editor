@@ -48,6 +48,29 @@ final class CompositionPreviewFramePumpTests: XCTestCase {
         XCTAssertEqual(pump.inFlightCount, 0)
     }
 
+    func testRequestForActiveFrameClearsAnObsoletePendingFrame() async {
+        let pump = CompositionPreviewFramePump()
+        pump.setMaximumConcurrentRequests(1)
+        var startedFrames: [Int] = []
+        pump.submit(frame: 30) { frame, _, _ in
+            startedFrames.append(frame)
+            try? await Task.sleep(nanoseconds: 40_000_000)
+        }
+        while startedFrames.isEmpty { await Task.yield() }
+
+        pump.submit(frame: 31) { frame, _, _ in
+            startedFrames.append(frame)
+        }
+        pump.submit(frame: 30) { frame, _, _ in
+            startedFrames.append(frame)
+        }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(startedFrames, [30])
+        XCTAssertEqual(pump.droppedFrameCount, 1)
+        XCTAssertEqual(pump.inFlightCount, 0)
+    }
+
     func testCancelInvalidatesPendingGeneration() async {
         let pump = CompositionPreviewFramePump()
         var completedFrames: [Int] = []

@@ -2,6 +2,35 @@ import XCTest
 @testable import AetherEditor
 
 final class TimelineTimeRemapRegressionTests: XCTestCase {
+    func testRequiredVisualSourceClassificationPreventsPartialComposites() {
+        let videoID = UUID()
+        let audioID = UUID()
+        let video = MediaAsset(id: videoID, originalName: "Video", relativePath: "Media/video.mov", kind: .video)
+        let audio = MediaAsset(id: audioID, originalName: "Audio", relativePath: "Media/audio.m4a", kind: .audio)
+        let media = [video, audio]
+
+        func layer(_ source: TimelineLayerSource, mediaID: UUID? = nil) -> TimelineLayer {
+            TimelineLayer(
+                name: source.rawValue,
+                source: source,
+                sourceMediaID: mediaID,
+                startFrame: 0,
+                durationFrames: 10
+            )
+        }
+
+        XCTAssertTrue(TimelineFrameCompositor.requiresVisualSource(for: layer(.media, mediaID: videoID), media: media))
+        XCTAssertFalse(TimelineFrameCompositor.requiresVisualSource(for: layer(.media, mediaID: audioID), media: media))
+        XCTAssertTrue(TimelineFrameCompositor.requiresVisualSource(for: layer(.media, mediaID: UUID()), media: media))
+        XCTAssertTrue(TimelineFrameCompositor.requiresVisualSource(for: layer(.shape), media: media))
+        XCTAssertTrue(TimelineFrameCompositor.requiresVisualSource(for: layer(.text), media: media))
+        XCTAssertTrue(TimelineFrameCompositor.requiresVisualSource(for: layer(.precomposition), media: media))
+        XCTAssertTrue(TimelineFrameCompositor.requiresVisualSource(for: layer(.camera), media: media))
+        XCTAssertFalse(TimelineFrameCompositor.requiresVisualSource(for: layer(.null), media: media))
+        XCTAssertFalse(TimelineFrameCompositor.requiresVisualSource(for: layer(.group), media: media))
+        XCTAssertFalse(TimelineFrameCompositor.requiresVisualSource(for: layer(.adjustment), media: media))
+    }
+
     func testOverlappingLayersRemainActiveInStableTrackOrder() {
         let back = TimelineLayer(
             name: "Back", trackIndex: 0, source: .shape,
