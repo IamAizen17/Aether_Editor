@@ -1082,6 +1082,7 @@ struct EffectsPanel: View {
     @State private var shouldPresentPackageImporter = false
     @State private var packageLoadError: String?
     @State private var packageLoadDiagnostics: [String] = []
+    @State private var isReorderingEffects = false
     @State private var selectedEffectID: UUID?
     @State private var showingLibrary = false
     @State private var showingSavedEffects = false
@@ -1295,6 +1296,17 @@ struct EffectsPanel: View {
                 }
                 Spacer()
                 HStack(spacing: 7) {
+                    if !stack.isEmpty || !packageStack.isEmpty {
+                        Button {
+                            isReorderingEffects.toggle()
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        } label: {
+                            Text(isReorderingEffects ? "Done" : "Reorder")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(isReorderingEffects ? AetherTheme.accent : AetherTheme.secondaryText)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Button { showingPackageLibrary = true } label: {
                         Image(systemName: "shippingbox")
                             .font(.system(size: 12, weight: .bold))
@@ -1478,6 +1490,7 @@ struct EffectsPanel: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .environment(\.editMode, .constant(isReorderingEffects ? .active : .inactive))
             }
         }
     }
