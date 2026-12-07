@@ -2,7 +2,7 @@ name: Build iOS IPA
 
 on:
   push:
-    branches: [main, test-flight, Preview-Patch]
+    branches: [main, test-flight]
   workflow_dispatch:
     inputs:
       configuration:
