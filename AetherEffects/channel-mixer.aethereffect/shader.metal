@@ -61,9 +61,9 @@ kernel void aether_main(
     float3 result = float3(red, green, blue);
 
     if (parameters->records[12].value.x >= 0.5) {
-        float monochrome = dot(result, float3(0.2126, 0.7152, 0.0722));
-        result = float3(monochrome);
+        result = float3(result.r);
     }
 
     outputTexture.write(half4(half3(clamp(result, 0.0, 1.0) * alpha), half(alpha)), position);
 }
+
