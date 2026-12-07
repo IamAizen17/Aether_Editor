@@ -3019,44 +3019,83 @@ private struct EffectComparisonPreview: View {
     let effects: [TimelineEffect]
     var packageEffects: [TimelinePackageEffect] = []
     var installedPackages: [CompiledEffectPackage] = []
-    var packageRevision: Int = 0
-    var currentFrame: Int = 0
+    var packageRevision = 0
+    var currentFrame = 0
     var sourceImage: UIImage? = nil
-    var sourceIdentity: String = "default"
+    var sourceIdentity = "default"
     @StateObject private var model = EffectPreviewModel()
 
     private var originalImage: UIImage {
         sourceImage ?? EffectPreviewModel.sample
     }
 
+    private var effectedImage: UIImage {
+        model.processedIdentity == sourceIdentity ? (model.processed ?? originalImage) : originalImage
+    }
+
     var body: some View {
         GeometryReader { geometry in
-            HStack(spacing: 0) {
-                previewImage(originalImage)
-                    .overlay(alignment: .topLeading) { previewLabel("ORIGINAL") }
-                Rectangle().fill(Color.white.opacity(0.82)).frame(width: 1)
-                previewImage(model.processedIdentity == sourceIdentity ? (model.processed ?? originalImage) : originalImage)
-                    .overlay(alignment: .topLeading) { previewLabel("EFFECT") }
+            let size = geometry.size
+            ZStack(alignment: .topLeading) {
+                previewImage(originalImage, size: size)
+                    .overlay(alignment: .topLeading) {
+                        previewLabel("ORIGINAL")
+                    }
+
+                previewImage(effectedImage, size: size)
+                    .mask(alignment: .trailing) {
+                        Rectangle()
+                            .frame(width: size.width / 2, height: size.height)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        previewLabel("EFFECT")
+                    }
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.88))
+                    .frame(width: 1.5, height: size.height)
+                    .offset(x: size.width / 2 - 0.75)
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
         }
-        .onAppear { model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
-        .onChange(of: effects) { model.render($0, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
-        .onChange(of: packageEffects) { model.render(effects, packageEffects: $0, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
-        .onChange(of: packageRevision) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
-        .onChange(of: currentFrame) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
-        .onChange(of: sourceIdentity) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
+        .onAppear {
+            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+        }
+        .onChange(of: effects) {
+            model.render($0, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+        }
+        .onChange(of: packageEffects) {
+            model.render(effects, packageEffects: $0, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+        }
+        .onChange(of: packageRevision) { _ in
+            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+        }
+        .onChange(of: currentFrame) { _ in
+            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+        }
+        .onChange(of: sourceIdentity) { _ in
+            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+        }
     }
 
-    private func previewImage(_ image: UIImage) -> some View {
-        Image(uiImage: image).resizable().scaledToFill().frame(maxWidth: .infinity).clipped()
+    private func previewImage(_ image: UIImage, size: CGSize) -> some View {
+        Image(uiImage: image)
+            .resizable()
+            .scaledToFill()
+            .frame(width: size.width, height: size.height)
+            .clipped()
     }
 
     private func previewLabel(_ title: String) -> some View {
-        Text(title).font(.system(size: 7, weight: .heavy, design: .monospaced)).tracking(0.8)
-            .foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 5)
-            .background(.black.opacity(0.55), in: Capsule()).padding(7)
+        Text(title)
+            .font(.system(size: 7, weight: .heavy, design: .monospaced))
+            .tracking(0.8)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
+            .background(.black.opacity(0.55), in: Capsule())
+            .padding(7)
     }
 }
 
