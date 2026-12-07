@@ -186,6 +186,22 @@ struct ProjectSettingsPanel: View {
             }
             .padding(10)
             .background(AetherTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("EFFECT COMPARISON PREVIEW")
+                Text("Choose the source image used by the Effects panel's 50/50 original and processed comparison.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AetherTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Picker("Preview Source", selection: $project.previewSettings.effectPreviewSource) {
+                    Text("Current Frame").tag("Current Frame")
+                    Text("Project Thumbnail").tag("Project Thumbnail")
+                    Text("Aether Default").tag("Aether Default")
+                }
+                .pickerStyle(.segmented)
+                .tint(AetherTheme.accent)
+            }
+            .padding(12)
+            .background(AetherTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
             settingsToggle("Lock Composition Scale", detail: "Disable pinch zoom and double-tap reset in the composition viewer.", value: $project.previewSettings.lockCompositionScale)
         }
     }
