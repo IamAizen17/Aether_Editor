@@ -1592,6 +1592,26 @@ struct EffectsPanel: View {
                     }) {
                         if package.manifest.shaderContractVersion == 2 {
                             typedPackageParameterSections(package.manifest.typedParameters ?? [], effect: effect, package: package)
+                            if package.manifest.id == "com.aether.builtin.tint" {
+                                Button {
+                                    swapTintColors(effect.id)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "arrow.up.arrow.down")
+                                        Text("Swap Colors")
+                                        Spacer()
+                                        Text("BLACK ↔ WHITE")
+                                            .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(AetherTheme.secondaryText)
+                                    }
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(AetherTheme.primaryText)
+                                    .padding(12)
+                                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Swap Tint black and white colors")
+                            }
                             if (package.manifest.typedParameters ?? []).isEmpty {
                                 Text("This package has no adjustable parameters.")
                                     .font(.system(size: 11)).foregroundStyle(AetherTheme.secondaryText)
@@ -1960,6 +1980,29 @@ struct EffectsPanel: View {
                 var values = effect.typedParameters ?? [:]
                 values[parameter.key] = value
                 effect.typedParameters = values
+            }
+        }
+    }
+
+    private func swapTintColors(_ id: UUID) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        updatePackage(id) { effect in
+            var values = effect.typedParameters ?? [:]
+            let black = values["mapBlackTo"] ?? .color(0, 0, 0, 1)
+            let white = values["mapWhiteTo"] ?? .color(1, 1, 1, 1)
+            values["mapBlackTo"] = white
+            values["mapWhiteTo"] = black
+            effect.typedParameters = values
+
+            if var keyframes = effect.keyframes {
+                for index in keyframes.indices {
+                    if keyframes[index].property == "mapBlackTo" {
+                        keyframes[index].property = "mapWhiteTo"
+                    } else if keyframes[index].property == "mapWhiteTo" {
+                        keyframes[index].property = "mapBlackTo"
+                    }
+                }
+                effect.keyframes = keyframes
             }
         }
     }
