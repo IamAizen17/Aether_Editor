@@ -826,8 +826,8 @@ struct TimelineGraphEditorPanel: View {
         values: ClosedRange<Double>
     ) -> [CGPoint] {
         let span = max(end.frame - start.frame, 1)
-        return (0...32).map { sampleIndex in
-            let frame = start.frame + Int((Double(span) * Double(sampleIndex) / 32).rounded())
+        return (0...64).map { sampleIndex in
+            let frame = Double(start.frame) + Double(span) * Double(sampleIndex) / 64
             let evaluated = TimelineGraphEngine.evaluate(
                 keyframes: keyframes,
                 property: selectedProperty,
@@ -835,7 +835,7 @@ struct TimelineGraphEditorPanel: View {
                 fallback: start.values
             )
             let value = evaluated.indices.contains(selectedDimension) ? evaluated[selectedDimension] : 0
-            return point(time: Double(frame), value: value, in: rect, frames: frames, values: values)
+            return point(time: frame, value: value, in: rect, frames: frames, values: values)
         }
     }
 

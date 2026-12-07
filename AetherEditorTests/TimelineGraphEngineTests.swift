@@ -76,6 +76,21 @@ final class TimelineGraphEngineTests: XCTestCase {
         }
     }
 
+
+    func testLinearVelocityIsConstantAcrossTheSegment() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "rotation", values: [10], interpolation: .linear),
+            TimelineKeyframe(frame: 40, property: "rotation", values: [110], interpolation: .linear)
+        ]
+        for frame in stride(from: 0.0, through: 40.0, by: 0.5) {
+            XCTAssertEqual(
+                TimelineGraphEngine.velocity(keyframes: keyframes, property: "rotation", at: frame, dimension: 0),
+                2.5,
+                accuracy: 0.0001
+            )
+        }
+    }
+
     func testHoldSegmentHasZeroVelocityUntilNextKeyframe() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "opacity", values: [25], interpolation: .hold),
