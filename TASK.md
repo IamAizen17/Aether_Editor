@@ -15,7 +15,7 @@
 - Minimum deployment target: iOS/iPadOS 16.0; support iPhone X and newer hardware that can run iOS 16, plus iPad.
 - Use one SwiftUI codebase with adaptive layouts. Gate iOS 26+ visual enhancements behind availability checks; keep a complete iOS 16 fallback.
 - Use XcodeGen through `project.yml`. Never commit a generated `.xcodeproj`.
-- Keep active development on `test-flight` and update PR #2 only.
+- For this preview task, keep all commits on `Preview-Patch` and update PR #4 without changing its head branch. Unrelated work follows its own active branch instructions.
 - Vanta Studio is a technical reference for media workflows only. Do not port its compressor, compression UI, or source code.
 - Aether Editor is proprietary and closed source. Do not add an open-source license.
 - Engine implementation is active; prioritize the frame-based composition timeline and playback pipeline over UI-only placeholders.
