@@ -76,11 +76,13 @@ final class CompositionPlaybackDriver: NSObject {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        let nextFrame = clock.frame(at: link.timestamp)
+        // Schedule the composition frame for the upcoming display deadline.
+        let nextFrame = clock.frame(at: link.targetTimestamp)
         if nextFrame != state.frame {
             state.frame = nextFrame
         }
         if !clock.loopEnabled, nextFrame >= clock.durationFrames - 1 {
+            clock.seek(to: nextFrame, at: CACurrentMediaTime())
             pause()
         }
     }
