@@ -142,7 +142,7 @@ These are native Aether implementations using documented labels where available,
 - Color Balance uses a smooth luminance-based tonal weighting approximation. Adobe's exact internal weighting curves are not publicly specified.
 - Tritone includes the documented Blend With Original control. Its value follows Adobe's blend convention: 0 applies the effect fully and 100 returns the original.
 - Sharpen uses a local unsharp-mask-style kernel. Exact Adobe kernel, range/default and edge handling still need reference capture.
-- Curves supports RGB, Red, Green and Blue channels with point-based cubic Bezier and freehand Pencil editing, Smooth and Reset actions. Adobe's Auto adjustment database and .amp/.acv interchange remain unimplemented.
+- Curves supports RGB, Red, Green and Blue channels with point-based cubic Bezier and freehand Pencil editing, Smooth and Reset actions. The Metal shader locates curve segments with binary search for up to 256 sorted points. Adobe's Auto adjustment database and .amp/.acv interchange remain unimplemented.
 
 Do not mark any of these packages as pixel-exact until reference captures and image-difference fixtures pass for a pinned After Effects version.
 
