@@ -35,7 +35,7 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 14 | Brightness & Contrast | Color Correction | Existing package; parameter parity review required |
 | 15 | Channel Mixer | Color Correction | Planned |
 | 16 | Color Balance | Color Correction | Aether package added; tonal-weighting parity review required |
-| 17 | Curves | Color Correction | Aether package added; curve interpolation parity review required |
+| 17 | Curves | Color Correction | Aether package added with Bezier/Pencil/Smooth/Reset; Auto and visual parity review remain |
 | 18 | Exposure | Color Correction | Aether package added with Master/Individual Channels and Bypass Linear Light Conversion; range parity review required |
 | 19 | Hue/Saturation | Color Correction | Partial related controls exist; not parity |
 | 20 | Levels | Color Correction | Existing package; parameter parity review required |
@@ -94,7 +94,7 @@ This matrix records exact labels published by Adobe Help where available. Adobe 
 | 14 | Brightness & Contrast | Brightness; Contrast |
 | 15 | Channel Mixer | Red-Red; Red-Green; Red-Blue; Red-Const; Green-Red; Green-Green; Green-Blue; Green-Const; Blue-Red; Blue-Green; Blue-Blue; Blue-Const; Monochrome |
 | 16 | Color Balance | Shadow Red/Green/Blue; Midtone Red/Green/Blue; Highlight Red/Green/Blue; Preserve Luminosity |
-| 17 | Curves | Channel; curve graph controls (individual graph handles are not named as separate properties) |
+| 17 | Curves | Channel; Bezier; Pencil; Smooth; Reset; Auto |
 | 18 | Exposure | Channel (Master / Individual Channels); Master: Exposure, Offset, Gamma Correction; Red/Green/Blue: Exposure, Offset, Gamma Correction; Bypass Linear Light Conversion |
 | 19 | Hue/Saturation | Channel Control; Channel Range; Master Hue; Master Saturation; Master Lightness; Colorize; Colorize Hue; Colorize Saturation; Colorize Lightness |
 | 20 | Levels | Channel; Input Black Level; Input White Level; Gamma; Output Black Level; Output White Level; Histogram |
