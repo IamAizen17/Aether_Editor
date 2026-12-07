@@ -125,7 +125,7 @@ struct AudioLayerSettingsPanel: View {
                                     Spacer()
                                     Toggle("Enabled", isOn: effectEnabledBinding(effect.id))
                                         .labelsHidden()
-                                        .tint(AetherTheme.accent)
+                                        .toggleStyle(AetherEffectToggleStyle())
                                     Button(role: .destructive) {
                                         effects.removeAll { $0.id == effect.id }
                                         commit()
@@ -140,7 +140,7 @@ struct AudioLayerSettingsPanel: View {
                                             VStack(alignment: .leading, spacing: 7) {
                                                 Toggle("Band \(band)", isOn: parameterBoolBinding(effect.id, key: "band\(band)Enabled"))
                                                     .font(.system(size: 10, weight: .semibold))
-                                                    .tint(AetherTheme.accent)
+                                                    .toggleStyle(AetherEffectToggleStyle())
                                                 if effect.parameters["band\(band)Enabled", default: 1] >= 0.5 {
                                                     AetherRulerSlider(title: "Frequency", value: parameterBinding(effect.id, key: "band\(band)Frequency", fallback: [120, 1_000, 8_000][band - 1]), range: 20...24_000, step: 1, suffix: " Hz")
                                                     AetherRulerSlider(title: "Bandwidth", value: parameterBinding(effect.id, key: "band\(band)Bandwidth", fallback: 1), range: 0.05...5, step: 0.05, suffix: " oct")
