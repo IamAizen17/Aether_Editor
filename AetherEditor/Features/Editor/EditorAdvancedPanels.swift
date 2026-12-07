@@ -2494,7 +2494,8 @@ private struct AetherEffectColorWheel: View {
             GeometryReader { geometry in
                 let diameter = min(geometry.size.width, geometry.size.height)
                 let radius = max(diameter / 2 - 8, 1)
-                let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                let wheelCenter = CGPoint(x: diameter / 2, y: diameter / 2)
+                let gestureCenter = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
                 let markerAngle = hsb.hue * 2 * .pi
                 let markerDistance = radius * hsb.saturation
                 ZStack {
@@ -2520,18 +2521,18 @@ private struct AetherEffectColorWheel: View {
                         .frame(width: 13, height: 13)
                         .overlay(Circle().stroke(Color.black.opacity(0.8), lineWidth: 2))
                         .position(
-                            x: center.x + cos(markerAngle) * markerDistance,
-                            y: center.y + sin(markerAngle) * markerDistance
+                            x: wheelCenter.x + cos(markerAngle) * markerDistance,
+                            y: wheelCenter.y + sin(markerAngle) * markerDistance
                         )
                 }
                 .frame(width: diameter, height: diameter)
-                .position(center)
-                .contentShape(Circle())
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
                 .gesture(
-                    DragGesture(minimumDistance: 0)
+                    DragGesture(minimumDistance: 0, coordinateSpace: .local)
                         .onChanged { gesture in
-                            let dx = gesture.location.x - center.x
-                            let dy = gesture.location.y - center.y
+                            let dx = gesture.location.x - gestureCenter.x
+                            let dy = gesture.location.y - gestureCenter.y
                             let distance = min(hypot(dx, dy), radius)
                             let hue = (atan2(dy, dx) / (2 * .pi) + 1).truncatingRemainder(dividingBy: 1)
                             let saturation = distance / radius
