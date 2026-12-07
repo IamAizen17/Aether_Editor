@@ -1667,7 +1667,8 @@ enum TimelineGraphEngine {
     static func applyTemporalBezierMode(
         _ mode: TimelineTemporalBezierMode,
         to keyframes: [TimelineKeyframe],
-        property: String
+        property: String,
+        keyframeIDs: Set<UUID>? = nil
     ) -> [TimelineKeyframe] {
         var result = keyframes
         let indices = result.indices.filter { result[$0].property == property }.sorted {
@@ -1677,6 +1678,7 @@ enum TimelineGraphEngine {
 
         for position in indices.indices {
             let index = indices[position]
+            guard keyframeIDs == nil || keyframeIDs?.contains(result[index].id) == true else { continue }
             var keyframe = result[index]
             keyframe.temporalBezierMode = mode
             guard mode != .independent else {
@@ -2060,8 +2062,12 @@ enum TimelineGraphEngine {
         values: [Double],
         interpolation: TimelineInterpolation = .linear
     ) -> [TimelineKeyframe] {
-        var result = keyframes.filter { !($0.property == property && $0.frame == frame) }
-        result.append(TimelineKeyframe(frame: frame, property: property, values: values, interpolation: interpolation))
+        var result = keyframes
+        if let existingIndex = result.firstIndex(where: { $0.property == property && $0.frame == frame }) {
+            result[existingIndex].values = values
+        } else {
+            result.append(TimelineKeyframe(frame: frame, property: property, values: values, interpolation: interpolation))
+        }
         return result.sorted { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
     }
 

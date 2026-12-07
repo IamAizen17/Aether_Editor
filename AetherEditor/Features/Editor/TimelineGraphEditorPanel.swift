@@ -323,7 +323,7 @@ struct TimelineGraphEditorPanel: View {
                         Button(mode.title) { applyTemporalMode(mode) }
                     }
                 } label: {
-                    Label("Temporal", systemImage: "point.3.connected.trianglepath.dotted")
+                    Label(graphTargetKeyframe?.temporalBezierMode?.title ?? "Temporal", systemImage: "point.3.connected.trianglepath.dotted")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(AetherTheme.accent)
                 }
@@ -352,7 +352,7 @@ struct TimelineGraphEditorPanel: View {
                                     .font(.system(size: 9, weight: .medium))
                                     .lineLimit(1)
                             }
-                            .foregroundStyle(selectedKeyframe?.easingPreset == preset || (preset == .hold && selectedKeyframe?.isHold == true) ? AetherTheme.accent : AetherTheme.secondaryText)
+                            .foregroundStyle(graphTargetKeyframe?.easingPreset == preset || (preset == .hold && graphTargetKeyframe?.isHold == true) ? AetherTheme.accent : AetherTheme.secondaryText)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 7)
                             .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
@@ -515,6 +515,10 @@ struct TimelineGraphEditorPanel: View {
         keyframes.first(where: { $0.id == selectedKeyframeID })
     }
 
+    private var graphTargetKeyframe: TimelineKeyframe? {
+        graphMode == .curve ? selectedCurveSegment?.start : selectedKeyframe
+    }
+
     private func selectNeighbor(_ direction: Int) {
         let points = propertyKeyframes
         guard !points.isEmpty else { return }
@@ -604,7 +608,13 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func applyTemporalMode(_ mode: TimelineTemporalBezierMode) {
-        keyframes = TimelineGraphEngine.applyTemporalBezierMode(mode, to: keyframes, property: selectedProperty)
+        let targetID = graphMode == .curve ? selectedCurveSegment?.start.id : selectedKeyframeID
+        keyframes = TimelineGraphEngine.applyTemporalBezierMode(
+            mode,
+            to: keyframes,
+            property: selectedProperty,
+            keyframeIDs: targetID.map { Set([$0]) }
+        )
     }
 
     private func applySpatialMode(_ mode: TimelineSpatialBezierMode) {
@@ -822,7 +832,24 @@ struct TimelineGraphEditorPanel: View {
         guard let index = keyframes.firstIndex(where: { $0.id == id }) else { return }
         let mapped = coordinates(for: location, in: rect, frames: frames, values: values)
         var keyframe = keyframes[index]
-        keyframe.frame = max(Int(mapped.time.rounded()), 0)
+        let previousFrame = keyframe.frame
+        var targetFrame = max(Int(mapped.time.rounded()), 0)
+        let occupiedFrames = Set(keyframes.enumerated().compactMap { offset, candidate in
+            offset != index && candidate.property == keyframe.property ? candidate.frame : nil
+        })
+        if occupiedFrames.contains(targetFrame) {
+            var direction = targetFrame >= previousFrame ? 1 : -1
+            while occupiedFrames.contains(targetFrame) {
+                let candidate = targetFrame + direction
+                if candidate < 0 {
+                    targetFrame = 0
+                    direction = 1
+                } else {
+                    targetFrame = candidate
+                }
+            }
+        }
+        keyframe.frame = targetFrame
         if graphMode == .value {
             if keyframe.values.count <= selectedDimension {
                 keyframe.values.append(contentsOf: repeatElement(0, count: selectedDimension + 1 - keyframe.values.count))
@@ -831,6 +858,14 @@ struct TimelineGraphEditorPanel: View {
         }
         keyframes[index] = keyframe
         keyframes.sort { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
+        if let mode = keyframe.temporalBezierMode, mode != .independent {
+            keyframes = TimelineGraphEngine.applyTemporalBezierMode(
+                mode,
+                to: keyframes,
+                property: keyframe.property,
+                keyframeIDs: [id]
+            )
+        }
     }
 
     private func updateHandle(segmentIndex: Int, kind: HandleKind, location: CGPoint, rect: CGRect, frames: ClosedRange<Double>, values: ClosedRange<Double>) {

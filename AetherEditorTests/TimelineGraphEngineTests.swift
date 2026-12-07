@@ -144,6 +144,40 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertGreaterThan(value, 1)
     }
 
+
+    func testUpdatingExistingKeyframePreservesItsTemporalHandlesAndMode() {
+        var existing = TimelineKeyframe(frame: 10, property: "opacity", values: [50])
+        existing.setEase(dimension: 0, incomingSpeed: 1.5, outgoingSpeed: 2.5, incomingInfluence: 0.2, outgoingInfluence: 0.4)
+        existing.temporalBezierMode = .continuous
+        let updated = TimelineGraphEngine.addKeyframe(
+            [existing],
+            property: "opacity",
+            frame: 10,
+            values: [75],
+            interpolation: .easeInOut
+        )
+        XCTAssertEqual(updated.count, 1)
+        XCTAssertEqual(updated[0].values, [75])
+        XCTAssertEqual(updated[0].easeInSpeed, [1.5])
+        XCTAssertEqual(updated[0].easeOutSpeed, [2.5])
+        XCTAssertEqual(updated[0].temporalBezierMode, .continuous)
+    }
+
+    func testAddingNewKeyframeDoesNotReplaceOtherTrackMetadata() {
+        var existing = TimelineKeyframe(frame: 10, property: "position", values: [5, 10])
+        existing.setEase(dimension: 0, outgoingSpeed: 3, outgoingInfluence: 0.4)
+        let updated = TimelineGraphEngine.addKeyframe(
+            [existing],
+            property: "position",
+            frame: 20,
+            values: [20, 30],
+            interpolation: .easeInOut
+        )
+        XCTAssertEqual(updated.count, 2)
+        XCTAssertEqual(updated.first?.easeOutSpeed, [3])
+        XCTAssertEqual(updated.last?.interpolation, .easeInOut)
+    }
+
     func testRovingKeyframesAreReflowedBetweenAnchors() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),
