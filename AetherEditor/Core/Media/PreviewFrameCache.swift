@@ -361,7 +361,7 @@ final class PreviewFrameCache: ObservableObject {
                 revision: revision,
                 cacheVariant: variant
            ) {
-            diskFrames = await Task.detached(priority: .utility) {
+            let scannedFrames = await Task.detached(priority: .utility) {
                 let files = (try? FileManager.default.contentsOfDirectory(
                     at: directory,
                     includingPropertiesForKeys: nil,
@@ -372,6 +372,7 @@ final class PreviewFrameCache: ObservableObject {
                     return Int(url.deletingPathExtension().lastPathComponent)
                 }.filter { $0 >= 0 && $0 < frameCount }
             }.value
+            diskFrames = isDiskCacheEnabled ? scannedFrames : []
         } else {
             diskFrames = []
         }

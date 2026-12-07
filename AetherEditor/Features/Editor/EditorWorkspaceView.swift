@@ -167,6 +167,7 @@ struct EditorWorkspaceView: View {
     @State private var generatingPreviewProxyIDs: Set<UUID> = []
     private let previewProxyService = PreviewProxyService()
     @State private var timelineCacheCoverageStore = TimelineCacheCoverageStore()
+    @State private var cacheCoverageRefreshID = UUID()
     @State private var memoryPressureRegistration: UUID?
 
     private let repository = ProjectRepository()
@@ -3058,6 +3059,8 @@ struct EditorWorkspaceView: View {
     }
 
     private func refreshTimelineCacheCoverage() {
+        let refreshID = UUID()
+        cacheCoverageRefreshID = refreshID
         guard let composition = activeComposition else {
             timelineCacheCoverageStore.ranges = []
             return
@@ -3083,7 +3086,8 @@ struct EditorWorkspaceView: View {
                 cacheVariant: variant,
                 includeDisk: !playbackDriver.isPlaying
             )
-            guard project.id == projectID,
+            guard cacheCoverageRefreshID == refreshID,
+                  project.id == projectID,
                   activeComposition?.id == compositionID,
                   activeComposition?.revision == revision,
                   TimelineEngine.timelineDurationFrames(for: activeComposition ?? composition) == frameCount,
