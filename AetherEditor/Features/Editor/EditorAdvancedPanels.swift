@@ -2839,6 +2839,14 @@ private final class EffectPreviewModel: ObservableObject {
     }
 
     static let sample: UIImage = {
+        if let url = Bundle.main.url(
+            forResource: "default-preview",
+            withExtension: "jpg",
+            subdirectory: "AetherEffects/Preview"
+        ), let image = UIImage(contentsOfFile: url.path) {
+            return image
+        }
+
         let size = CGSize(width: 480, height: 270)
         return UIGraphicsImageRenderer(size: size).image { output in
             let rect = CGRect(origin: .zero, size: size)
