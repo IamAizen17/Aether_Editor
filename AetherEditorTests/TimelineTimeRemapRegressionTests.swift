@@ -25,7 +25,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         )
 
         let active = TimelineFrameScheduler.activeLayers(in: composition, at: 10)
-        XCTAssertEqual(active.map(\\.id), [back.id, front.id])
+        XCTAssertEqual(active.map(\.id), [back.id, front.id])
     }
 
     func testLayerWithMultipleClipsIsInactiveInsideTimelineGaps() throws {
@@ -52,11 +52,11 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
             durationFrames: 24, layers: [segmented, overlay]
         )
 
-        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: composition, at: 3).map(\\.id), [segmented.id, overlay.id])
+        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: composition, at: 3).map(\.id), [segmented.id, overlay.id])
         XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: segmented, at: 3), 15)
-        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: composition, at: 8).map(\\.id), [overlay.id])
+        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: composition, at: 8).map(\.id), [overlay.id])
         XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: segmented, at: 8))
-        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: composition, at: 14).map(\\.id), [segmented.id, overlay.id])
+        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: composition, at: 14).map(\.id), [segmented.id, overlay.id])
         XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: segmented, at: 14), 42)
     }
 
