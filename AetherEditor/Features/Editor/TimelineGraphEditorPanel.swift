@@ -216,7 +216,7 @@ struct TimelineGraphEditorPanel: View {
                 .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
             }
             Spacer(minLength: 0)
-            Text(selectedKeyframe.map { "F\($0.frame)" } ?? "—")
+            Text(graphTargetKeyframe.map { "F\($0.frame)" } ?? "—")
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(AetherTheme.accent)
         }
@@ -327,7 +327,7 @@ struct TimelineGraphEditorPanel: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(AetherTheme.accent)
                 }
-                .disabled(selectedKeyframe == nil)
+                .disabled(graphTargetKeyframe == nil)
                 if selectedProperty == "position" {
                     Menu {
                         ForEach(TimelineSpatialBezierMode.allCases) { mode in
