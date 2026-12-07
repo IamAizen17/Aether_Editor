@@ -6,6 +6,8 @@ struct TextLayerSettingsPanel: View {
     let initialText: String
     let initialStyle: TimelineTextStyle
     let currentFrame: Int
+    let frameRate: Int
+    let onSeekFrame: (Int) -> Void
     let onPreviewChange: (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void
     let onCancel: () -> Void
     let onClose: (() -> Void)?
@@ -27,6 +29,8 @@ struct TextLayerSettingsPanel: View {
         style: TimelineTextStyle,
         animators: [TimelineTextAnimator] = [],
         currentFrame: Int = 0,
+        frameRate: Int = 30,
+        onSeekFrame: @escaping (Int) -> Void = { _ in },
         onPreviewChange: @escaping (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void = { _, _, _ in },
         onCancel: @escaping () -> Void = {},
         onClose: (() -> Void)? = nil,
@@ -35,6 +39,8 @@ struct TextLayerSettingsPanel: View {
         self.initialText = text
         self.initialStyle = style
         self.currentFrame = max(currentFrame, 0)
+        self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
+        self.onSeekFrame = onSeekFrame
         self.onPreviewChange = onPreviewChange
         self.onCancel = onCancel
         self.onClose = onClose

@@ -6,6 +6,7 @@ struct AudioLayerSettingsPanel: View {
     let settings: TimelineAudioSettings
     let frameRate: Int
     let currentFrame: Int
+    let onSeekFrame: (Int) -> Void
     let onChange: (TimelineAudioSettings) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var volume: Double
@@ -16,10 +17,11 @@ struct AudioLayerSettingsPanel: View {
     @State private var fadeInFrames: Double
     @State private var fadeOutFrames: Double
 
-    init(settings: TimelineAudioSettings, frameRate: Int, currentFrame: Int = 0, onChange: @escaping (TimelineAudioSettings) -> Void) {
+    init(settings: TimelineAudioSettings, frameRate: Int, currentFrame: Int = 0, onSeekFrame: @escaping (Int) -> Void = { _ in }, onChange: @escaping (TimelineAudioSettings) -> Void) {
         self.settings = settings
         self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
         self.currentFrame = max(currentFrame, 0)
+        self.onSeekFrame = onSeekFrame
         self.onChange = onChange
         _volume = State(initialValue: settings.volume)
         _volumeKeyframes = State(initialValue: settings.volumeKeyframes ?? [])
@@ -226,7 +228,7 @@ struct AudioLayerSettingsPanel: View {
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingGainGraph) {
-            TimelineGraphEditorPanel(keyframes: volumeKeyframes, currentFrame: currentFrame) { updated in
+            TimelineGraphEditorPanel(keyframes: volumeKeyframes, currentFrame: currentFrame, frameRate: frameRate, onSeekFrame: onSeekFrame) { updated in
                 volumeKeyframes = updated
                 commit()
             }
@@ -1066,6 +1068,7 @@ struct EffectsPanel: View {
     let currentFrame: Int
     let frameRate: Int
     let layerStartFrame: Int
+    let autoKeyframeEnabled: Bool
     let onSeekFrame: (Int) -> Void
     let availableLayers: [TimelineLayer]
     let project: EditorProject
@@ -2425,14 +2428,26 @@ struct EffectsPanel: View {
     private func setEffectParameter(_ id: UUID, parameter: EffectParameterDefinition, value: Double) {
         update(id) { effect in
             let hasAnimation = effect.keyframes?.contains { $0.property == parameter.key } ?? false
-            if parameter.supportsAnimation && hasAnimation {
-                effect.keyframes = TimelineGraphEngine.addKeyframe(
-                    effect.keyframes ?? [],
+            if parameter.supportsAnimation && (hasAnimation || autoKeyframeEnabled) {
+                var keyframes = effect.keyframes ?? []
+                if localFrame > 0 && !hasAnimation {
+                    let base = effect.parameters[parameter.key] ?? parameter.range.lowerBound
+                    keyframes = TimelineGraphEngine.addKeyframe(
+                        keyframes,
+                        property: parameter.key,
+                        frame: 0,
+                        values: [base],
+                        interpolation: .linear
+                    )
+                }
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
                     property: parameter.key,
                     frame: localFrame,
                     values: [value],
                     interpolation: .linear
                 )
+                effect.keyframes = keyframes
             } else {
                 effect.parameters[parameter.key] = value
             }

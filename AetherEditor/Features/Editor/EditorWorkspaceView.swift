@@ -486,6 +486,10 @@ struct EditorWorkspaceView: View {
                 TimelineTimeRemapPanel(
                     durationFrames: max(layer.endFrame - layer.startFrame, layer.durationFrames),
                     frameRate: activeComposition?.frameRate ?? project.frameRate,
+                    onSeekFrame: { localFrame in
+                        let fps = activeComposition?.frameRate ?? project.frameRate
+                        seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                    },
                     currentOutputFrame: max(currentFrame - layer.startFrame, 0),
                     currentSourceFrame: TimelineFrameScheduler.sourceFrame(for: layer, at: currentFrame) ?? 0,
                     sourceDurationFrames: sourceDuration,
@@ -508,6 +512,11 @@ struct EditorWorkspaceView: View {
             settings: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.audioSettings ?? TimelineAudioSettings(),
             frameRate: activeComposition?.frameRate ?? project.frameRate,
             currentFrame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0),
+            onSeekFrame: { localFrame in
+                let layerStart = activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0
+                let fps = activeComposition?.frameRate ?? project.frameRate
+                seekTimeline(to: TimelineTimebase.seconds(for: layerStart + localFrame, frameRate: fps))
+            },
             onChange: updateSelectedLayerAudioSettings
             )
             .presentationDetents([.medium, .large])
@@ -1279,6 +1288,7 @@ struct EditorWorkspaceView: View {
                     currentFrame: currentFrame,
                     frameRate: activeComposition?.frameRate ?? project.frameRate,
                     layerStartFrame: layer.startFrame,
+                    autoKeyframeEnabled: autoKeyframeEnabled,
                     onSeekFrame: { localFrame in
                         let fps = activeComposition?.frameRate ?? project.frameRate
                         seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
@@ -1558,6 +1568,11 @@ struct EditorWorkspaceView: View {
             ShapeSettingsPanel(
                 shape: shape,
                 currentFrame: max(currentFrame - layer.startFrame, 0),
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                onSeekFrame: { localFrame in
+                    let fps = activeComposition?.frameRate ?? project.frameRate
+                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                },
                 onPreviewChange: previewSelectedShape,
                 onCancel: { previewSelectedShape(shape) },
                 onClose: { showingShapeSettings = false },
@@ -1570,6 +1585,11 @@ struct EditorWorkspaceView: View {
                 style: layer.textStyle ?? TimelineTextStyle(),
                 animators: layer.textAnimators ?? [],
                 currentFrame: max(currentFrame - layer.startFrame, 0),
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                onSeekFrame: { localFrame in
+                    let fps = activeComposition?.frameRate ?? project.frameRate
+                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                },
                 onPreviewChange: previewSelectedTextSettings,
                 onCancel: {
                     previewSelectedTextSettings(layer.text ?? layer.name, layer.textStyle ?? TimelineTextStyle(), layer.textAnimators ?? [])

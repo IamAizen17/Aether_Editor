@@ -4,6 +4,7 @@ struct TimelineTimeRemapPanel: View {
     @Environment(\.dismiss) private var dismiss
     private let durationFrames: Int
     private let frameRate: Int
+    private let onSeekFrame: (Int) -> Void
     private let currentOutputFrame: Int
     private let currentSourceFrame: Int
     private let sourceDurationFrames: Int
@@ -19,6 +20,7 @@ struct TimelineTimeRemapPanel: View {
     init(
         durationFrames: Int,
         frameRate: Int = 30,
+        onSeekFrame: @escaping (Int) -> Void = { _ in },
         currentOutputFrame: Int,
         currentSourceFrame: Int,
         sourceDurationFrames: Int,
@@ -30,6 +32,7 @@ struct TimelineTimeRemapPanel: View {
     ) {
         self.durationFrames = max(durationFrames, 1)
         self.frameRate = min(max(frameRate, 1), 240)
+        self.onSeekFrame = onSeekFrame
         self.currentOutputFrame = max(currentOutputFrame, 0)
         self.currentSourceFrame = max(currentSourceFrame, 0)
         self.sourceDurationFrames = max(sourceDurationFrames, 1)
@@ -98,7 +101,7 @@ struct TimelineTimeRemapPanel: View {
                 }
             }
             .sheet(isPresented: $showingGraphEditor) {
-                TimelineGraphEditorPanel(keyframes: keyframes, currentFrame: currentOutputFrame, frameRate: frameRate) { updated in
+                TimelineGraphEditorPanel(keyframes: keyframes, currentFrame: currentOutputFrame, frameRate: frameRate, onSeekFrame: onSeekFrame) { updated in
                     keyframes = updated
                 }
                 .presentationDetents([.medium, .large])

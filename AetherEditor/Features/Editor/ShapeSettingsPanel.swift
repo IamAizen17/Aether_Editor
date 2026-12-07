@@ -7,6 +7,8 @@ struct ShapeSettingsPanel: View {
     let onClose: (() -> Void)?
     let onApply: (TimelineShape) -> Void
     let currentFrame: Int
+    let frameRate: Int
+    let onSeekFrame: (Int) -> Void
 
     @State private var shape: TimelineShape
     @State private var strokeEnabled: Bool
@@ -23,6 +25,8 @@ struct ShapeSettingsPanel: View {
     init(
         shape: TimelineShape,
         currentFrame: Int = 0,
+        frameRate: Int = 30,
+        onSeekFrame: @escaping (Int) -> Void = { _ in },
         onPreviewChange: @escaping (TimelineShape) -> Void = { _ in },
         onCancel: @escaping () -> Void = {},
         onClose: (() -> Void)? = nil,
@@ -30,6 +34,8 @@ struct ShapeSettingsPanel: View {
     ) {
         self.initialShape = shape
         self.currentFrame = max(currentFrame, 0)
+        self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
+        self.onSeekFrame = onSeekFrame
         self.onPreviewChange = onPreviewChange
         self.onCancel = onCancel
         self.onClose = onClose
@@ -120,7 +126,7 @@ struct ShapeSettingsPanel: View {
         .onChange(of: trimKeyframes) { _ in emitPreview() }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingTrimGraph) {
-            TimelineGraphEditorPanel(keyframes: trimKeyframes, currentFrame: currentFrame) { updated in
+            TimelineGraphEditorPanel(keyframes: trimKeyframes, currentFrame: currentFrame, frameRate: frameRate, onSeekFrame: onSeekFrame) { updated in
                 trimKeyframes = updated
             }
             .presentationDetents([.medium, .large])
