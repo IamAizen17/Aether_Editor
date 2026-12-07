@@ -291,22 +291,61 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertTrue(writer.startWriting(), writer.error?.localizedDescription ?? "Writer failed to start.")
         writer.startSession(atSourceTime: .zero)
         let pool = try XCTUnwrap(adaptor.pixelBufferPool)
-
-        for frame in 0..<4 {
+        let sourceImages: [CGImage] = try (0..<4).map { frame in
             let color = [UIColor.red, .green, .blue, .yellow][frame]
             let image = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { context in
                 color.setFill()
                 context.cgContext.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
             }
-            var optionalBuffer: CVPixelBuffer?
-            XCTAssertEqual(CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &optionalBuffer), kCVReturnSuccess)
-            let buffer = try XCTUnwrap(optionalBuffer)
-            try CompositionPixelBufferConverter.draw(try XCTUnwrap(image.cgImage), into: buffer)
-            XCTAssertTrue(adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(frame), timescale: 1)))
+            return try XCTUnwrap(image.cgImage)
         }
 
-        input.markAsFinished()
-        await withCheckedContinuation { continuation in writer.finishWriting { continuation.resume() } }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let queue = DispatchQueue(label: "AetherBackwardScrubFixtureWriter")
+            var frameIndex = 0
+            var finished = false
+            input.requestMediaDataWhenReady(on: queue) {
+                guard !finished else { return }
+                while input.isReadyForMoreMediaData && frameIndex < sourceImages.count {
+                    var optionalBuffer: CVPixelBuffer?
+                    let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &optionalBuffer)
+                    guard status == kCVReturnSuccess, let buffer = optionalBuffer else {
+                        finished = true
+                        writer.cancelWriting()
+                        continuation.resume(throwing: NSError(domain: "AetherBackwardScrubFixture", code: Int(status)))
+                        return
+                    }
+                    do {
+                        try CompositionPixelBufferConverter.draw(sourceImages[frameIndex], into: buffer)
+                    } catch {
+                        finished = true
+                        writer.cancelWriting()
+                        continuation.resume(throwing: error)
+                        return
+                    }
+                    let timestamp = CMTime(value: Int64(frameIndex), timescale: 1)
+                    guard adaptor.append(buffer, withPresentationTime: timestamp) else {
+                        finished = true
+                        writer.cancelWriting()
+                        continuation.resume(throwing: writer.error ?? NSError(domain: "AetherBackwardScrubFixture", code: 2))
+                        return
+                    }
+                    frameIndex += 1
+                }
+
+                if frameIndex == sourceImages.count {
+                    finished = true
+                    input.markAsFinished()
+                    writer.finishWriting {
+                        if writer.status == .completed {
+                            continuation.resume()
+                        } else {
+                            continuation.resume(throwing: writer.error ?? NSError(domain: "AetherBackwardScrubFixture", code: 3))
+                        }
+                    }
+                }
+            }
+        }
         XCTAssertEqual(writer.status, .completed, writer.error?.localizedDescription ?? "Writer failed.")
 
         let decoder = PreviewVideoFrameDecoder()
