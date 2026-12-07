@@ -2,6 +2,14 @@
 
 ## Preview-Patch work (2026-12-07)
 
+### Playback and cache follow-up
+- [x] Correct both cache-variant builders so 1/16 output dimensions use the 67.5-pixel quality target and cannot collide with 540p cache identities.
+- [x] Make persistent disk-cache enablement a real shared setting: disable disk reads/writes while preserving in-memory frames; re-enable reuse of previously persisted frames.
+- [x] Stop cancelling sequential look-ahead caching on every foreground playback frame; run look-ahead work at utility priority and honor the idle-cache toggle.
+- [ ] Continue playback scheduling and compositor profiling; confirm actual presented FPS and dropped-frame behavior on iPhone 11 hardware.
+- [ ] Complete all per-layer panels on the shared AetherPropertyPanel shell and validate live drag-to-preview behavior.
+- [ ] Integrate and validate every effect package supplied in Aether New Effects.zip.
+
 - Branch: `Preview-Patch`; PR #4 targets `main` and its head branch must remain unchanged. Keep all follow-up commits on this branch; AGENTS.md prohibits retargeting the PR.
 - [x] Exclude segmented timeline layers while the playhead is in a clip gap so one empty lane cannot invalidate the full multi-layer composite.
 - [x] Use single-flight, newest-pending-frame-wins scheduling during playback; retain two-request capacity for paused scrubbing.

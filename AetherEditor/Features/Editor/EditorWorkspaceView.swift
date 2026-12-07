@@ -93,6 +93,7 @@ struct EditorWorkspaceView: View {
     @StateObject private var renderQueueService = RenderQueueService()
     @State private var frameCompositor = TimelineFrameCompositor()
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
+    @AppStorage("aether.preview.diskCacheEnabled") private var diskCacheEnabled = true
     @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
     @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
     @State private var layerDockExpanded = false
@@ -750,6 +751,7 @@ struct EditorWorkspaceView: View {
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification), perform: handleAudioSessionInterruption)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification), perform: handleAudioRouteChange)
         .onChange(of: cacheFramesWhenIdle, perform: handleCacheSettingChange)
+        .onChange(of: diskCacheEnabled) { previewCache.setDiskCacheEnabled($0) }
         .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
         .confirmationDialog("Import Media From", isPresented: $showingImportSourceDialog, titleVisibility: .visible) {
             Button("Photos") { showingPhotosPicker = true }
@@ -802,7 +804,7 @@ struct EditorWorkspaceView: View {
     private func prepareWorkspace() {
         activateAudioSession()
         activeCompositionID = project.rootCompositionID
-        previewCache.configure(projectID: project.id)
+        previewCache.configure(projectID: project.id, diskCacheEnabled: diskCacheEnabled)
         registerMemoryPressureResources()
         ensureTimelineClips()
         configurePlayer()
@@ -1713,8 +1715,9 @@ struct EditorWorkspaceView: View {
         if let exact = exactCachedFrame {
             result = (frameToLoad, exact)
         } else {
-            // Foreground playhead frames outrank look-ahead cache work.
-            compositionPrefetchTask?.cancel()
+            // Foreground requests are independently scheduled. Do not cancel the
+            // sequential look-ahead task on every playback tick or it can never fill
+            // more than the first frame of its cache window.
             let renderScale = frameCompositor.previewRenderScale(
                 for: snapshot,
                 project: projectSnapshot,
@@ -2882,6 +2885,10 @@ struct EditorWorkspaceView: View {
             return
         }
         let cacheEnabled = cacheFramesWhenIdle
+        if !cacheEnabled && (idle || playbackDriver.isPlaying) {
+            if !playbackDriver.isPlaying { scheduleActiveCompositionPreviewFrameLoad() }
+            return
+        }
         var snapshot = project
         for index in snapshot.compositions.indices {
             snapshot.compositions[index].durationFrames = TimelineEngine.timelineDurationFrames(for: snapshot.compositions[index])
@@ -2897,7 +2904,7 @@ struct EditorWorkspaceView: View {
         let prefetchGeneration = UUID()
         compositionPrefetchGeneration = prefetchGeneration
 
-        compositionPrefetchTask = Task { @MainActor in
+        compositionPrefetchTask = Task(priority: .utility) { @MainActor in
             let coalescingDelay: UInt64 = idle && cacheEnabled ? 120_000_000 : (playbackDriver.isPlaying ? 0 : 40_000_000)
             try? await Task.sleep(nanoseconds: coalescingDelay)
             guard !Task.isCancelled, compositionPrefetchGeneration == prefetchGeneration, project.id == projectID else {

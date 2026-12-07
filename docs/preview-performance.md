@@ -53,3 +53,8 @@ Test the minimum supported device class and iPhone 11 at 1080p with multiple ove
 - The renderer still uses the existing Core Image composition path for final layer assembly. The GPU-first composition-target and pooled CVPixelBuffer/CVMetalTexture path is not complete.
 - Physical-device profiling has not been completed by this automation session.
 - PR #4 has a base-history conflict because its head contains the test-flight baseline while its base is main. Repository instructions prohibit retargeting; do not merge until the repository owner approves a history-resolution plan.
+
+
+## Cache controls and playback scheduling follow-up
+
+The persistent disk-cache switch gates disk frame reads and writes without disabling the in-memory frame cache. The idle-frame caching switch gates background pre-rendering. Foreground playback requests no longer cancel the current look-ahead task on every frame; look-ahead work runs at utility priority so foreground rendering can take precedence. A 1/16 preview uses a distinct cache identity matching its 67.5-pixel render target. Disk cache is intended for frame restoration and non-real-time preview, while playback consumes memory-resident frames.

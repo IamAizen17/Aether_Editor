@@ -17,6 +17,7 @@ struct SettingsView: View {
     @AppStorage("aether.defaults.fps") private var frameRate = 30
     @AppStorage("aether.defaults.background") private var background = "#080B0C"
     @AppStorage("aether.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
+    @AppStorage("aether.preview.diskCacheEnabled") private var diskCacheEnabled = true
     @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
     @AppStorage("aether.theme") private var theme = "Aether Default"
     @AppStorage("aether.theme.background") private var customThemeBackground = "#080B0C"
@@ -156,6 +157,20 @@ struct SettingsView: View {
                     }
                     .tint(AetherTheme.accent)
                     .accessibilityLabel("Cache frames when idle")
+                    divider
+                    Toggle(isOn: $diskCacheEnabled) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Persistent Disk Cache")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AetherTheme.primaryText)
+                            Text("Keep rendered composition frames on device storage so they can be restored after closing and reopening a project. Live playback still prioritizes RAM frames.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AetherTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(AetherTheme.accent)
+                    .accessibilityLabel("Persistent disk cache")
                     divider
                     settingRow("Memory Pressure", detail: "Proactive iOS memory-pressure monitoring") {
                         Text(memoryMonitor.pressureLevel.rawValue.capitalized)

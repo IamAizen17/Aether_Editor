@@ -59,6 +59,51 @@ final class PreviewMediaPipelineTests: XCTestCase {
         }
     }
 
+    func testSixteenthQualityUsesDistinctCacheVariantDimensions() throws {
+        var project = EditorProject.make(name: "Preview Cache Identity")
+        let composition = try XCTUnwrap(project.compositions.first)
+
+        project.previewSettings.quality = "1/16"
+        let sixteenth = TimelineFrameCompositor.cacheVariant(for: composition, project: project)
+
+        project.previewSettings.quality = "Eighth"
+        let eighth = TimelineFrameCompositor.cacheVariant(for: composition, project: project)
+
+        XCTAssertNotEqual(sixteenth, eighth)
+        XCTAssertTrue(sixteenth.contains("w"), "Cache identity must include output dimensions.")
+    }
+
+    @MainActor
+    func testDiskCacheSettingDisablesPersistenceButKeepsMemoryFrames() async throws {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { context in
+            UIColor.blue.setFill()
+            context.cgContext.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        }
+
+        cache.configure(projectID: projectID, diskCacheEnabled: false)
+        await cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 3, cacheVariant: "disk-toggle-test", persistToDisk: true)
+        XCTAssertNotNil(cache.cachedPrecompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 3, cacheVariant: "disk-toggle-test"))
+
+        cache.close(projectID: projectID)
+        cache.configure(projectID: projectID, diskCacheEnabled: false)
+        XCTAssertNil(await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 3, cacheVariant: "disk-toggle-test"))
+
+        cache.setDiskCacheEnabled(true)
+        await cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 3, cacheVariant: "disk-toggle-test", persistToDisk: true)
+        await cache.waitForPendingDiskWrites(projectID: projectID)
+        cache.close(projectID: projectID)
+        cache.configure(projectID: projectID, diskCacheEnabled: true)
+        XCTAssertNotNil(await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 3, cacheVariant: "disk-toggle-test"))
+    }
+
     func testPreviewQualityMapsSixteenthToTheRequestedResolution() {
         XCTAssertEqual(TimelineFrameCompositor.previewDimension(for: "1/16", autoDimension: 540), 67.5)
         XCTAssertEqual(TimelineFrameCompositor.previewDimension(for: "Eighth", autoDimension: 540), 135)

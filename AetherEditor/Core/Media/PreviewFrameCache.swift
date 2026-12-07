@@ -40,6 +40,7 @@ final class PreviewFrameCache: ObservableObject {
     private var prefetchTask: Task<Void, Never>?
     private var diskWriteTasks: [String: (projectID: UUID, writeID: UUID, task: Task<Bool, Never>)] = [:]
     private var activeProjectID: UUID?
+    private(set) var isDiskCacheEnabled = true
     private var memoryWarningObserver: NSObjectProtocol?
     private var mediaFrameKeys: [String: (projectID: UUID, mediaID: UUID, frame: Int)] = [:]
     private var precompositionFrameKeys: [String: (projectID: UUID, compositionID: UUID, revision: Int, frame: Int, cacheVariant: String)] = [:]
@@ -73,8 +74,13 @@ final class PreviewFrameCache: ObservableObject {
         prefetchTask?.cancel()
     }
 
-    func configure(projectID: UUID) {
+    func configure(projectID: UUID, diskCacheEnabled: Bool = true) {
         activeProjectID = projectID
+        isDiskCacheEnabled = diskCacheEnabled
+    }
+
+    func setDiskCacheEnabled(_ enabled: Bool) {
+        isDiskCacheEnabled = enabled
     }
 
     func image(projectID: UUID, mediaID: UUID, sourceFrame: Int, renderSize: CGSize = CGSize(width: 540, height: 540)) async -> UIImage? {
@@ -84,7 +90,7 @@ final class PreviewFrameCache: ObservableObject {
             touchMemoryKey(key)
             return image
         }
-        guard let url = frameURL(projectID: projectID, mediaID: mediaID, frame: sourceFrame, renderSize: size) else { return nil }
+        guard isDiskCacheEnabled, let url = frameURL(projectID: projectID, mediaID: mediaID, frame: sourceFrame, renderSize: size) else { return nil }
         let image = await Self.decodeImage(at: url, priority: .userInitiated)
         guard let image else { return nil }
         cacheMemory(image, forKey: key)
@@ -209,7 +215,7 @@ final class PreviewFrameCache: ObservableObject {
         precompositionFrameKeys[key] = (projectID, compositionID, revision, normalizedFrame, variant)
         indexPrecompositionFrame(projectID: projectID, compositionID: compositionID, revision: revision, frame: normalizedFrame, cacheVariant: variant)
 
-        guard persistToDisk else { return }
+        guard persistToDisk, isDiskCacheEnabled else { return }
         diskWriteTasks[key]?.task.cancel()
         let writeID = UUID()
         let writeTask = Task.detached(priority: .utility) {
@@ -341,6 +347,7 @@ final class PreviewFrameCache: ObservableObject {
         includeDisk: Bool = true
     ) async -> [PreviewFrameCacheRange] {
         guard frameCount > 0 else { return [] }
+        let includeDisk = includeDisk && isDiskCacheEnabled
         let variant = normalizedCacheVariant(cacheVariant)
         let indexKey = PrecompositionIndexKey(
             projectID: projectID,
@@ -575,7 +582,7 @@ final class PreviewFrameCache: ObservableObject {
         let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize)
         cacheMemory(image, forKey: key)
         mediaFrameKeys[key] = (projectID, mediaID, frame)
-        guard persistToDisk,
+        guard persistToDisk, isDiskCacheEnabled,
               let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize) else { return }
 
         diskWriteTasks[key]?.task.cancel()

@@ -987,6 +987,7 @@ final class TimelineFrameCompositor {
         case "Half": dimension = 540
         case "Quarter": dimension = 270
         case "Eighth": dimension = 135
+        case "1/16": dimension = 67.5
         default: dimension = 540
         }
         let previewScale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
@@ -1125,6 +1126,7 @@ final class TimelineFrameCompositor {
         case "Half": dimension = 540
         case "Quarter": dimension = 270
         case "Eighth": dimension = 135
+        case "1/16": dimension = 67.5
         default: dimension = 540
         }
         let previewScale = min(1, dimension / max(CGFloat(composition.width), CGFloat(composition.height)))
