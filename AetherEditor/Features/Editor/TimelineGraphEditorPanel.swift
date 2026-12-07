@@ -809,6 +809,23 @@ struct TimelineGraphEditorPanel: View {
                 )
             }
         }
+        refreshSpatialModes(for: property)
+    }
+
+    private func refreshSpatialModes(for property: String) {
+        for mode in [TimelineSpatialBezierMode.continuous, .auto] {
+            let affectedIDs = Set(keyframes.filter {
+                $0.property == property && $0.spatialBezierMode == mode
+            }.map(\.id))
+            if !affectedIDs.isEmpty {
+                keyframes = TimelineGraphEngine.applySpatialBezierMode(
+                    mode,
+                    to: keyframes,
+                    property: property,
+                    keyframeIDs: affectedIDs
+                )
+            }
+        }
     }
 
     private var graph: some View {

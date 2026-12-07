@@ -1611,7 +1611,8 @@ enum TimelineGraphEngine {
     static func applySpatialBezierMode(
         _ mode: TimelineSpatialBezierMode,
         to keyframes: [TimelineKeyframe],
-        property: String = "position"
+        property: String = "position",
+        keyframeIDs: Set<UUID>? = nil
     ) -> [TimelineKeyframe] {
         var result = keyframes
         let indices = result.indices.filter { result[$0].property == property }.sorted {
@@ -1621,6 +1622,7 @@ enum TimelineGraphEngine {
 
         for position in indices.indices {
             let index = indices[position]
+            guard keyframeIDs == nil || keyframeIDs?.contains(result[index].id) == true else { continue }
             let previous = position > 0 ? result[indices[position - 1]] : nil
             let next = position + 1 < indices.count ? result[indices[position + 1]] : nil
             result[index].spatialBezierMode = mode
@@ -2099,6 +2101,14 @@ enum TimelineGraphEngine {
             }.map(\.id))
             if !affectedIDs.isEmpty {
                 result = applyTemporalBezierMode(mode, to: result, property: property, keyframeIDs: affectedIDs)
+            }
+        }
+        for mode in [TimelineSpatialBezierMode.continuous, .auto] {
+            let affectedIDs = Set(result.filter {
+                $0.property == property && $0.spatialBezierMode == mode
+            }.map(\.id))
+            if !affectedIDs.isEmpty {
+                result = applySpatialBezierMode(mode, to: result, property: property, keyframeIDs: affectedIDs)
             }
         }
         return result.sorted { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }

@@ -233,6 +233,40 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(unchanged?.values, [75])
     }
 
+
+    func testContinuousSpatialModeKeepsIncomingAndOutgoingTangentsCollinear() {
+        let source = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),
+            TimelineKeyframe(frame: 10, property: "position", values: [10, 10]),
+            TimelineKeyframe(frame: 20, property: "position", values: [20, 0])
+        ]
+        let result = TimelineGraphEngine.applySpatialBezierMode(.continuous, to: source, property: "position")
+        let middle = result.first(where: { $0.frame == 10 })!
+        let incoming = middle.spatialInTangent ?? []
+        let outgoing = middle.spatialOutTangent ?? []
+        XCTAssertEqual(incoming.count, 2)
+        XCTAssertEqual(outgoing.count, 2)
+        XCTAssertLessThan(incoming[0] * outgoing[0] + incoming[1] * outgoing[1], 0)
+    }
+
+    func testAutoSpatialTangentsRecomputeWhenAdjacentPositionChanges() {
+        let source = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),
+            TimelineKeyframe(frame: 10, property: "position", values: [10, 10]),
+            TimelineKeyframe(frame: 20, property: "position", values: [20, 20])
+        ]
+        let auto = TimelineGraphEngine.applySpatialBezierMode(.auto, to: source, property: "position")
+        let updated = TimelineGraphEngine.addKeyframe(
+            auto,
+            property: "position",
+            frame: 20,
+            values: [20, 0],
+            interpolation: .linear
+        )
+        let middle = updated.first(where: { $0.frame == 10 })!
+        XCTAssertEqual(middle.spatialOutTangent?.last ?? .nan, 0, accuracy: 0.0001)
+    }
+
     func testRovingKeyframesAreReflowedBetweenAnchors() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),

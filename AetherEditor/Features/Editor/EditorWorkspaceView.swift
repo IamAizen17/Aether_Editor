@@ -295,8 +295,8 @@ struct EditorWorkspaceView: View {
         var curve: [CGPoint] = []
         for pair in zip(points, points.dropFirst()) {
             let span = max(pair.1.frame - pair.0.frame, 1)
-            for sample in 0...32 {
-                let frame = pair.0.frame + Int((Double(span) * Double(sample) / 32).rounded())
+            for sample in 0...64 {
+                let frame = Double(pair.0.frame) + Double(span) * Double(sample) / 64
                 let position = TimelineGraphEngine.evaluate(
                     keyframes: layer.keyframes,
                     property: "position",
@@ -352,12 +352,29 @@ struct EditorWorkspaceView: View {
             (position.x - (0.5 + keyframe.values[0] / Double(max(composition.width, 1)))) * Double(composition.width),
             (position.y - (0.5 + keyframe.values[1] / Double(max(composition.height, 1)))) * Double(composition.height)
         ]
+        let previousMode = keyframe.spatialBezierMode ?? .independent
         if kind == .incoming {
             keyframe.spatialInTangent = tangent
         } else {
             keyframe.spatialOutTangent = tangent
         }
-        keyframe.spatialBezierMode = .independent
+        if previousMode == .continuous {
+            let opposite = kind == .incoming ? keyframe.spatialOutTangent : keyframe.spatialInTangent
+            let oppositeLength = sqrt((opposite ?? []).reduce(0) { $0 + $1 * $1 })
+            let editedLength = sqrt(tangent.reduce(0) { $0 + $1 * $1 })
+            let linkedLength = oppositeLength > 0 ? oppositeLength : editedLength
+            if editedLength > 0 {
+                let linked = tangent.map { -$0 / editedLength * linkedLength }
+                if kind == .incoming {
+                    keyframe.spatialOutTangent = linked
+                } else {
+                    keyframe.spatialInTangent = linked
+                }
+            }
+            keyframe.spatialBezierMode = .continuous
+        } else {
+            keyframe.spatialBezierMode = .independent
+        }
         layer.keyframes[keyframeIndex] = keyframe
         project.compositions[compositionIndex].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
