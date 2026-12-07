@@ -80,6 +80,43 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertTrue(service.lastLoadDiagnostics.contains { $0.contains("broken-installed.aethereffect") })
     }
 
+    func testMetalCompileFailureDoesNotBlockHealthyPackageDiscovery() throws {
+        let resourceBundle = Bundle(for: EffectPackageService.self)
+        let sourceDirectory = try XCTUnwrap(
+            resourceBundle.resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
+        )
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherEffectMetalIsolation-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+        try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+        let healthySource = sourceDirectory.appendingPathComponent("gaussian-blur.aethereffect", isDirectory: true)
+        let healthyCopy = temporaryDirectory.appendingPathComponent("healthy.aethereffect", isDirectory: true)
+        let brokenCopy = temporaryDirectory.appendingPathComponent("broken-metal.aethereffect", isDirectory: true)
+        try FileManager.default.copyItem(at: healthySource, to: healthyCopy)
+        try FileManager.default.copyItem(at: healthySource, to: brokenCopy)
+
+        let manifestURL = brokenCopy.appendingPathComponent("effects.json")
+        var manifest = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any]
+        )
+        manifest["id"] = "com.aether.test.broken-metal"
+        manifest["name"] = "Broken Metal"
+        try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+            .write(to: manifestURL, options: .atomic)
+
+        let shaderURL = brokenCopy.appendingPathComponent("shader.metal")
+        var shader = try String(contentsOf: shaderURL, encoding: .utf8)
+        shader += "\nthis is not valid Metal source;\n"
+        try Data(shader.utf8).write(to: shaderURL, options: .atomic)
+
+        let service = try EffectPackageService()
+        let packages = try service.bundledPackages(from: temporaryDirectory)
+        XCTAssertTrue(packages.contains { $0.manifest.id == "com.aether.builtin.gaussian-blur" })
+        XCTAssertFalse(packages.contains { $0.manifest.id == "com.aether.test.broken-metal" })
+        XCTAssertTrue(service.lastLoadDiagnostics.contains { $0.contains("broken-metal.aethereffect") })
+    }
+
     func testDuplicateInstalledPackageIdentifiersAreSkippedIndividually() throws {
         let resourceBundle = Bundle(for: EffectPackageService.self)
         let sourceDirectory = try XCTUnwrap(
