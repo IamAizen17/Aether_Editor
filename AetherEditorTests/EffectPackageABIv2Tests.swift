@@ -15,6 +15,10 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.posterize"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.emboss"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.tint"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.sharpen"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.exposure"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.tritone"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.color-balance"))
     }
 
     func testBrokenBundledPackageDoesNotBlockHealthyPackageDiscovery() throws {
@@ -80,7 +84,28 @@ final class EffectPackageABIv2Tests: XCTestCase {
 
         let tint = try XCTUnwrap(byName["Tint"])
         XCTAssertEqual(tint.manifest.typedParameters?.map(\.title), [
-            "Map Black To", "Map White To", "Amount To Tint"
+            "Map Black To", "Map White To", "Amount to Tint"
+        ])
+
+        let sharpen = try XCTUnwrap(byName["Sharpen"])
+        XCTAssertEqual(sharpen.manifest.typedParameters?.map(\.title), ["Sharpen Amount"])
+
+        let exposure = try XCTUnwrap(byName["Exposure"])
+        XCTAssertEqual(exposure.manifest.typedParameters?.map(\.title), [
+            "Exposure", "Offset", "Gamma Correction"
+        ])
+
+        let tritone = try XCTUnwrap(byName["Tritone"])
+        XCTAssertEqual(tritone.manifest.typedParameters?.map(\.title), [
+            "Shadows", "Midtones", "Highlights", "Blend With Original"
+        ])
+
+        let colorBalance = try XCTUnwrap(byName["Color Balance"])
+        XCTAssertEqual(colorBalance.manifest.typedParameters?.map(\.title), [
+            "Shadow Red Balance", "Shadow Green Balance", "Shadow Blue Balance",
+            "Midtone Red Balance", "Midtone Green Balance", "Midtone Blue Balance",
+            "Highlight Red Balance", "Highlight Green Balance", "Highlight Blue Balance",
+            "Preserve Luminosity"
         ])
     }
 
