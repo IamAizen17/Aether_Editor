@@ -109,7 +109,7 @@ For alpha-safe colour work, unpremultiply only when alpha is non-zero, operate o
 
 ## 3.1 ABI v2 typed controls and live effect-panel behavior
 
-ABI v2 supports typed float, integer, boolean, angle, colour, point, 3D point, enumeration, path and layer-reference values. A path parameter is packed into the separate pathPoints buffer; its record stores the point count and payload offset. The built-in Curves package uses this contract for a draggable point-based RGB curve.
+ABI v2 supports typed float, integer, boolean, angle, colour, point, 3D point, enumeration, path and layer-reference values. A path parameter is packed into the separate pathPoints buffer; its record stores the point count and payload offset. Current path values are normalized to 0...1 and require strictly increasing X coordinates; the built-in Curves package uses this contract for its draggable RGB curve. A future arbitrary vector-path control will need a distinct path constraint/type.
 
 The Effects panel provides:
 - Snapped ruler sliders that update the bound parameter during every drag-change callback and emit selection haptics when crossing a step.
