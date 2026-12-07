@@ -879,7 +879,9 @@ struct TimelineGraphEditorPanel: View {
                 outgoingInfluence: outgoingInfluence
             )
         }
-        updated.temporalBezierMode = wasContinuous && abs(incomingSpeed - outgoingSpeed) < 0.000001
+        let handlesRemainLinked = abs(incomingSpeed - outgoingSpeed) < 0.000001
+            && abs(incomingInfluence - outgoingInfluence) < 0.000001
+        updated.temporalBezierMode = wasContinuous && handlesRemainLinked
             ? .continuous : .independent
         keyframes[index] = updated
     }
