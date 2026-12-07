@@ -543,7 +543,7 @@ struct EditorWorkspaceView: View {
                     currentFrame: max(currentFrame - layer.startFrame, 0),
                     onPreviewChange: previewSelectedShape,
                     onCancel: { previewSelectedShape(shape) },
-                    onApply: updateSelectedShape
+                    onApply: { updateSelectedShape($0, baseline: shape) }
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -599,13 +599,22 @@ struct EditorWorkspaceView: View {
             }
         }
         .sheet(isPresented: $showingBlendSettings) {
-            LayerBlendSettingsPanel(
-            blendMode: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.blendMode ?? .normal,
-            opacity: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.transform.opacity ?? 100,
-            onChange: updateSelectedLayerBlendSettings
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                LayerAppearancePanel(
+                    border: layer.border,
+                    shadow: layer.shadow,
+                    blendMode: layer.blendMode,
+                    opacity: layer.transform.opacity,
+                    initialSelectedTab: "blend",
+                    onPreviewChange: previewSelectedLayerAppearance,
+                    onCancel: {
+                        previewSelectedLayerAppearance(layer.border, layer.shadow, layer.blendMode, layer.transform.opacity)
+                    },
+                    onApply: updateSelectedLayerAppearance
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
         }
         .sheet(isPresented: $showingExportSheet) {
             if let composition = activeComposition {
@@ -3715,13 +3724,13 @@ struct EditorWorkspaceView: View {
         refreshCompositionPreview(idle: false)
     }
 
-    private func updateSelectedShape(_ shape: TimelineShape) {
+    private func updateSelectedShape(_ shape: TimelineShape, baseline: TimelineShape? = nil) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         var updatedShape = shape
-        let previousOperators = layer.shape?.operators ?? []
+        let previousOperators = baseline?.operators ?? layer.shape?.operators ?? []
         let localFrame = max(currentFrame - layer.startFrame, 0)
         if var operators = updatedShape.operators {
             for operatorIndex in operators.indices {

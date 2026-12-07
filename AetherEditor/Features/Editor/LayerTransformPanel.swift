@@ -13,6 +13,7 @@ struct LayerTransformPanel: View {
     @State private var transform: TimelineTransform
     @State private var selectedTab = "move"
     @State private var scaleLinked = true
+    @State private var anchorLinked = false
     @Environment(\.dismiss) private var dismiss
 
     init(
@@ -191,7 +192,7 @@ struct LayerTransformPanel: View {
                 secondValue: $transform.anchorY,
                 range: 0...1,
                 step: 0.001,
-                isLinked: .constant(false),
+                isLinked: $anchorLinked,
                 onEditingChanged: { editing in
                     if !editing { commitKeyframe(property: "anchor", values: [transform.anchorX, transform.anchorY]) }
                 }

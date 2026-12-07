@@ -19,12 +19,14 @@ struct LayerAppearancePanel: View {
         shadow: TimelineLayerShadow?,
         blendMode: TimelineBlendMode = .normal,
         opacity: Double = 100,
+        initialSelectedTab: String = "border",
         onPreviewChange: @escaping (TimelineLayerBorder?, TimelineLayerShadow?, TimelineBlendMode, Double) -> Void = { _, _, _, _ in },
         onCancel: @escaping () -> Void = {},
         onApply: @escaping (TimelineLayerBorder?, TimelineLayerShadow?, TimelineBlendMode, Double) -> Void
     ) {
         self.onPreviewChange = onPreviewChange
         self.onCancel = onCancel
+        _selectedTab = State(initialValue: initialSelectedTab)
         self.onApply = onApply
         _borderEnabled = State(initialValue: (border?.width ?? 0) > 0)
         _border = State(initialValue: border ?? TimelineLayerBorder())
