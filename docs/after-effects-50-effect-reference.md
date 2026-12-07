@@ -98,7 +98,7 @@ This matrix records exact labels published by Adobe Help where available. Adobe 
 | 18 | Exposure | Exposure; Offset; Gamma Correction; Bypass Linear Light Conversion |
 | 19 | Hue/Saturation | Channel Control; Channel Range; Master Hue; Master Saturation; Master Lightness; Colorize; Colorize Hue; Colorize Saturation; Colorize Lightness |
 | 20 | Levels | Channel; Input Black Level; Input White Level; Gamma; Output Black Level; Output White Level; Histogram |
-| 21 | Tint | Map Black To; Map White To; Amount to Tint; Swap Colors |
+| 21 | Tint | Map Black To; Map White To; Amount To Tint; Swap Colors |
 | 22 | Bezier Warp | Editable warp boundaries and distortion mesh; full panel labels require reference capture |
 | 23 | Bulge | Horizontal Radius; Vertical Radius; Bulge Height; Taper Radius; Antialiasing; Pin All Edges |
 | 24 | Corner Pin | Upper Left; Upper Right; Lower Left; Lower Right |
@@ -142,7 +142,7 @@ These are native Aether implementations using documented labels where available,
 - Color Balance uses a smooth luminance-based tonal weighting approximation. Adobe's exact internal weighting curves are not publicly specified.
 - Tritone includes the documented Blend With Original control. Its value follows Adobe's blend convention: 0 applies the effect fully and 100 returns the original.
 - Sharpen uses a local unsharp-mask-style kernel. Exact Adobe kernel, range/default and edge handling still need reference capture.
-- Curves supports RGB, Red, Green and Blue channels with a smooth point-based curve. It does not yet reproduce Adobe's Bezier/Pencil tools, Auto adjustment database or .amp/.acv interchange.
+- Curves supports RGB, Red, Green and Blue channels with point-based cubic Bezier and freehand Pencil editing, Smooth and Reset actions. Adobe's Auto adjustment database and .amp/.acv interchange remain unimplemented.
 
 Do not mark any of these packages as pixel-exact until reference captures and image-difference fixtures pass for a pinned After Effects version.
 
