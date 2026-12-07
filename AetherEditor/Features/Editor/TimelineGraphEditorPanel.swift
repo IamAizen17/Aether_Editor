@@ -271,7 +271,7 @@ struct TimelineGraphEditorPanel: View {
             .foregroundStyle(AetherTheme.primaryText)
             graphToolButton("chevron.left", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
             graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
-            graphToolButton(isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square", action: toggleMultiSelect, enabled: !propertyKeyframes.isEmpty)
+            graphToolButton(isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square", action: toggleMultiSelect, enabled: !propertyKeyframes.isEmpty && graphMode != .curve)
             graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
             Menu {
                 Button(isMultiSelectEnabled ? "Finish Multi-Select" : "Select Multiple") { toggleMultiSelect() }
@@ -592,6 +592,9 @@ struct TimelineGraphEditorPanel: View {
         keyframes.append(pasted)
         keyframes.sort { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
         selectedKeyframeID = pasted.id
+        selectedKeyframeIDs = [pasted.id]
+        isMultiSelectEnabled = false
+        refreshTemporalModes(for: selectedProperty)
     }
 
     private func applyPreset(_ preset: TimelineEasingPreset) {
@@ -627,6 +630,7 @@ struct TimelineGraphEditorPanel: View {
             keyframes[index].legacyInterpolation = copiedCurve.legacyInterpolation
             keyframes[index].temporalBezierMode = copiedCurve.temporalBezierMode
         }
+        refreshTemporalModes(for: selectedProperty)
     }
 
     private func applyTemporalMode(_ mode: TimelineTemporalBezierMode) {
