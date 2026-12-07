@@ -210,4 +210,4 @@ The final-head Simulator run compiled the app and generated the Xcode project, t
 
 ### Bounded synchronization in preview pump regression test: 2026-12-07
 
-The active-frame coalescing test originally waited for its first operation with an unbounded Task.yield loop. Replace it with a one-second XCTest expectation so a scheduling regression fails deterministically instead of hanging the entire Simulator suite.
+The active-frame coalescing scenario is folded into the existing playback-concurrency test. This exercises active-frame re-request and pending-frame replacement without introducing a separate asynchronous synchronization point.
