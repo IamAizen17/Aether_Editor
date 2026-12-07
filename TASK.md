@@ -55,7 +55,7 @@
 - [x] Make effect sliders publish every drag update, snap consistently relative to the range lower bound, display step-appropriate precision and emit selection haptics at step boundaries.
 - [x] Add an accessible custom toggle style with animated state and haptic feedback for effect enablement and boolean parameters.
 - [x] Add circular colour controls for typed colour parameters and Shadows/Midtones/Highlights wheels for Color Balance.
-- [x] Add Curves channel selection, point-based Bezier editing, freehand Pencil editing, Smooth, Reset, Add Point and Remove Point; curve edits update while dragging.
+- [x] Add Curves channel selection, point-based Bezier editing, freehand Pencil editing, Smooth, Reset, Add Point and Remove Point; curve edits update while dragging. Validate normalized monotonic path points and use binary-search segment lookup in the Metal shader.
 - [x] Reskin the effect stack with active-state labels, flat dark rows, hairline separators and an explicit Reorder/Done mode for drag handles.
 - [x] Isolate effect-package discovery, manifest validation and Metal compilation failures; skip a bad package without blocking healthy packages.
 - [x] Keep partial package-load failures non-blocking and visible through an in-panel diagnostics banner.
