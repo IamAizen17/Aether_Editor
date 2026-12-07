@@ -906,3 +906,9 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Recompute Auto/Continuous spatial tangents when neighboring position keyframes are inserted, edited, pasted, moved or deleted.
 - [x] Sample motion paths at subframe precision for smooth overlays.
 - [ ] Add dedicated spatial-path interaction tests for crossing, zero-length handles and 3D position tracks.
+
+### Numeric keyframe velocity
+
+- [x] Add incoming/outgoing speed and influence fields for the selected keyframe dimension.
+- [x] Validate finite speeds and 0–100% influence before applying.
+- [x] Preserve Continuous mode only when the edited incoming/outgoing values remain linked.

@@ -36,12 +36,13 @@ Aether uses one versioned animation model and one deterministic evaluator across
 - Existing model has per-dimension temporal handles, spatial tangents, roving, custom Bezier evaluation, preset easing, and legacy decoding.
 - Graph Editor exposes Value, Speed, and normalized Curve modes, plus multi-keyframe selection, group move/scale-by-offset, copy/paste, and delete operations. Speed mode exposes editable incoming/outgoing velocity handles and uses the exact cubic derivative for custom Bezier tracks.
 - Curve mode edits one adjacent keyframe interval in normalized time/progress space, matching Alight Motion's interval easing model, with optional overshoot and direct cubic handles.
+- A numeric Keyframe Velocity editor exposes incoming/outgoing speed and influence for the selected dimension, with finite-value and 0–100% influence validation.
 - Temporal modes persist as Independent, Continuous, or Auto Bezier. Continuous mode links incoming/outgoing velocity; Auto uses monotone tangent generation to reduce overshoot.
 - Spatial motion paths expose draggable keyframes and tangent handles. Linear, independent Bezier, Continuous Bezier, and Auto Bezier are supported; continuous handle drags preserve collinearity and auto tangents refresh when adjacent position keys change.
 - Updating an existing keyframe changes its values without discarding its interpolation, handle, or temporal-mode metadata.
 - Existing workspace auto-keyframing routes transform/effect/audio/time-remap edits into keyframe tracks.
 - Time-remap and audio automation already have dedicated regression suites.
-- Remaining parity work includes a richer numeric Keyframe Velocity dialog, split/linked tangent UI refinements, multi-keyframe undo/redo, and final cross-consumer regression coverage.
+- Remaining parity work includes split/linked tangent UI refinements, multi-keyframe undo/redo, and final cross-consumer regression coverage.
 
 ## Acceptance criteria
 
