@@ -95,7 +95,8 @@ final class MetalEffectRenderer {
                 for effect in enabledEffects {
                     let packageID = effect.kind.builtInPackageID
                     guard let package = packages[packageID] else {
-                        throw EffectPackageError.packageUnavailable(packageID)
+                        NSLog("Aether skipped unavailable built-in effect package %@", packageID)
+                        continue
                     }
                     let typedOverrides: [String: EffectParameterValue] =
                         effect.kind == .radialBlur ? ["type": .enumeration("zoom")] : [:]

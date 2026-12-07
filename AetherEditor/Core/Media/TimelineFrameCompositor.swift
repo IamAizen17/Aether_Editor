@@ -787,45 +787,51 @@ final class TimelineFrameCompositor {
             packages = compiledPackages ?? loaded
             packageCacheLock.unlock()
         }
-        return try references.map { reference in
-            guard let package = packages[reference.packageID],
-                  package.manifest.supportsVersion(reference.packageVersion) else {
-                throw EffectPackageError.packageUnavailable(reference.packageID)
-            }
-            let parameterOverrides = EffectParameterEvaluator.evaluate(
-                definitions: package.manifest.parameters,
-                baseValues: reference.parameters,
-                keyframes: reference.keyframes ?? [],
-                atFrame: frame
-            )
-            var typedParameterOverrides = EffectShaderABIV2.evaluatedValues(
-                definitions: package.manifest.typedParameters ?? [],
-                baseValues: reference.typedParameters ?? [:],
-                keyframes: reference.keyframes ?? [],
-                atFrame: frame
-            )
-            if package.manifest.id == "com.aether.soft-glow",
-               reference.packageVersion == "2.0.0" || reference.packageVersion == "1.0.0" {
-                let oldThreshold = typedParameterOverrides["threshold"]?.components?.first
-                    ?? reference.parameters["threshold"]
-                if let oldThreshold, oldThreshold.isFinite {
-                    typedParameterOverrides["threshold"] = .float(oldThreshold * 100.0)
+        var nodes: [PackageEffectNode] = []
+        for reference in references {
+            do {
+                guard let package = packages[reference.packageID],
+                      package.manifest.supportsVersion(reference.packageVersion) else {
+                    throw EffectPackageError.packageUnavailable(reference.packageID)
                 }
-            }
-            if package.manifest.id == "com.aether.builtin.color-invert",
-               reference.packageVersion != "2.2.0" {
-                let oldBlend = typedParameterOverrides["blendWithOriginal"]?.components?.first
-                    ?? reference.parameters["blendWithOriginal"]
-                if let oldBlend, oldBlend.isFinite {
-                    typedParameterOverrides["blendWithOriginal"] = .float(100.0 - min(max(oldBlend, 0.0), 100.0))
+                let parameterOverrides = EffectParameterEvaluator.evaluate(
+                    definitions: package.manifest.parameters,
+                    baseValues: reference.parameters,
+                    keyframes: reference.keyframes ?? [],
+                    atFrame: frame
+                )
+                var typedParameterOverrides = EffectShaderABIV2.evaluatedValues(
+                    definitions: package.manifest.typedParameters ?? [],
+                    baseValues: reference.typedParameters ?? [:],
+                    keyframes: reference.keyframes ?? [],
+                    atFrame: frame
+                )
+                if package.manifest.id == "com.aether.soft-glow",
+                   reference.packageVersion == "2.0.0" || reference.packageVersion == "1.0.0" {
+                    let oldThreshold = typedParameterOverrides["threshold"]?.components?.first
+                        ?? reference.parameters["threshold"]
+                    if let oldThreshold, oldThreshold.isFinite {
+                        typedParameterOverrides["threshold"] = .float(oldThreshold * 100.0)
+                    }
                 }
+                if package.manifest.id == "com.aether.builtin.color-invert",
+                   reference.packageVersion != "2.2.0" {
+                    let oldBlend = typedParameterOverrides["blendWithOriginal"]?.components?.first
+                        ?? reference.parameters["blendWithOriginal"]
+                    if let oldBlend, oldBlend.isFinite {
+                        typedParameterOverrides["blendWithOriginal"] = .float(100.0 - min(max(oldBlend, 0.0), 100.0))
+                    }
+                }
+                nodes.append(PackageEffectNode(
+                    package: package,
+                    parameterOverrides: parameterOverrides,
+                    typedParameterOverrides: typedParameterOverrides
+                ))
+            } catch {
+                NSLog("Aether skipped unavailable effect instance %@: %@", reference.packageID, error.localizedDescription)
             }
-            return PackageEffectNode(
-                package: package,
-                parameterOverrides: parameterOverrides,
-                typedParameterOverrides: typedParameterOverrides
-            )
         }
+        return nodes
     }
 
     private func imageGenerator(

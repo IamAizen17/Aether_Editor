@@ -154,7 +154,12 @@ final class MetalPackageEffectExecutor {
         if packages.contains(where: { $0.package.usesExtendedRenderContext }) {
             return try applySequential(image, packages: packages, context: context, requestedOutputBounds: requestedOutputBounds)
         }
-        return try applyLegacy(image, packages: packages, context: context)
+        do {
+            return try applyLegacy(image, packages: packages, context: context)
+        } catch {
+            NSLog("Aether effect batch failed; retrying effects independently: %@", error.localizedDescription)
+            return try applyLegacyIndividually(image, packages: packages, context: context)
+        }
     }
 
     func applyAsync(
@@ -167,7 +172,44 @@ final class MetalPackageEffectExecutor {
         if packages.contains(where: { $0.package.usesExtendedRenderContext }) {
             return try await applySequentialAsync(image, packages: packages, context: context, requestedOutputBounds: requestedOutputBounds)
         }
-        return try await applyLegacyAsync(image, packages: packages, context: context)
+        do {
+            return try await applyLegacyAsync(image, packages: packages, context: context)
+        } catch {
+            NSLog("Aether async effect batch failed; retrying effects independently: %@", error.localizedDescription)
+            return try await applyLegacyIndividuallyAsync(image, packages: packages, context: context)
+        }
+    }
+
+    private func applyLegacyIndividually(
+        _ image: CIImage,
+        packages: [PackageEffectNode],
+        context: RenderContext
+    ) throws -> CIImage {
+        var output = image
+        for effect in packages {
+            do {
+                output = try applyLegacy(output, packages: [effect], context: context)
+            } catch {
+                NSLog("Aether skipped effect %@ after render failure: %@", effect.package.manifest.name, error.localizedDescription)
+            }
+        }
+        return output
+    }
+
+    private func applyLegacyIndividuallyAsync(
+        _ image: CIImage,
+        packages: [PackageEffectNode],
+        context: RenderContext
+    ) async throws -> CIImage {
+        var output = image
+        for effect in packages {
+            do {
+                output = try await applyLegacyAsync(output, packages: [effect], context: context)
+            } catch {
+                NSLog("Aether skipped effect %@ after async render failure: %@", effect.package.manifest.name, error.localizedDescription)
+            }
+        }
+        return output
     }
 
     private func applySequential(
@@ -180,23 +222,27 @@ final class MetalPackageEffectExecutor {
         var currentImage = image
         var retainedOutput: MTLTexture?
         for effect in packages {
-            if effect.package.usesExtendedRenderContext {
-                let result = try renderExtended(
-                    currentImage,
-                    effect: effect,
-                    context: context,
-                    requestedOutputBounds: requestedOutputBounds
-                )
-                let previous = retainedOutput
-                currentImage = result.image
-                if let previous { pool.recycle(previous) }
-                retainedOutput = result.texture
-            } else {
-                let next = try applyLegacy(currentImage, packages: [effect], context: context)
-                let previous = retainedOutput
-                currentImage = next
-                if let previous { pool.recycle(previous) }
-                retainedOutput = nil
+            do {
+                if effect.package.usesExtendedRenderContext {
+                    let result = try renderExtended(
+                        currentImage,
+                        effect: effect,
+                        context: context,
+                        requestedOutputBounds: requestedOutputBounds
+                    )
+                    let previous = retainedOutput
+                    currentImage = result.image
+                    if let previous { pool.recycle(previous) }
+                    retainedOutput = result.texture
+                } else {
+                    let next = try applyLegacy(currentImage, packages: [effect], context: context)
+                    let previous = retainedOutput
+                    currentImage = next
+                    if let previous { pool.recycle(previous) }
+                    retainedOutput = nil
+                }
+            } catch {
+                NSLog("Aether skipped effect %@ after render failure: %@", effect.package.manifest.name, error.localizedDescription)
             }
         }
         return currentImage
@@ -212,23 +258,27 @@ final class MetalPackageEffectExecutor {
         var currentImage = image
         var retainedOutput: MTLTexture?
         for effect in packages {
-            if effect.package.usesExtendedRenderContext {
-                let result = try await renderExtendedAsync(
-                    currentImage,
-                    effect: effect,
-                    context: context,
-                    requestedOutputBounds: requestedOutputBounds
-                )
-                let previous = retainedOutput
-                currentImage = result.image
-                if let previous { pool.recycle(previous) }
-                retainedOutput = result.texture
-            } else {
-                let next = try await applyLegacyAsync(currentImage, packages: [effect], context: context)
-                let previous = retainedOutput
-                currentImage = next
-                if let previous { pool.recycle(previous) }
-                retainedOutput = nil
+            do {
+                if effect.package.usesExtendedRenderContext {
+                    let result = try await renderExtendedAsync(
+                        currentImage,
+                        effect: effect,
+                        context: context,
+                        requestedOutputBounds: requestedOutputBounds
+                    )
+                    let previous = retainedOutput
+                    currentImage = result.image
+                    if let previous { pool.recycle(previous) }
+                    retainedOutput = result.texture
+                } else {
+                    let next = try await applyLegacyAsync(currentImage, packages: [effect], context: context)
+                    let previous = retainedOutput
+                    currentImage = next
+                    if let previous { pool.recycle(previous) }
+                    retainedOutput = nil
+                }
+            } catch {
+                NSLog("Aether skipped effect %@ after async render failure: %@", effect.package.manifest.name, error.localizedDescription)
             }
         }
         return currentImage

@@ -524,36 +524,38 @@ final class EffectPackageService {
         .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
 
         for packageURL in packageURLs {
-            let manifest = try validate(at: packageURL)
-            let shaderURL = packageURL.appendingPathComponent(manifest.shaderFile)
-            let shaderData = try Data(contentsOf: shaderURL, options: [.mappedIfSafe])
-            let bundledDigest = SHA256.hash(data: shaderData).map { String(format: "%02x", $0) }.joined()
-            let bundledPreviewDigest = manifest.previewFile.flatMap { previewFile -> String? in
-                guard let data = try? Data(contentsOf: packageURL.appendingPathComponent(previewFile)) else { return nil }
-                return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            }
-            let destination = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
-
-            let destinationExists = fileManager.fileExists(atPath: destination.path)
-            if destinationExists,
-               let installedManifest = try? validate(at: destination),
-               let installedShader = try? Data(
-                   contentsOf: destination.appendingPathComponent(installedManifest.shaderFile),
-                   options: [.mappedIfSafe]
-               ) {
-                let installedDigest = SHA256.hash(data: installedShader).map { String(format: "%02x", $0) }.joined()
-                let installedPreviewDigest = installedManifest.previewFile.flatMap { previewFile -> String? in
-                    guard let data = try? Data(contentsOf: destination.appendingPathComponent(previewFile)) else { return nil }
+            do {
+                let manifest = try validate(at: packageURL)
+                let shaderURL = packageURL.appendingPathComponent(manifest.shaderFile)
+                let shaderData = try Data(contentsOf: shaderURL, options: [.mappedIfSafe])
+                let bundledDigest = SHA256.hash(data: shaderData).map { String(format: "%02x", $0) }.joined()
+                let bundledPreviewDigest = manifest.previewFile.flatMap { previewFile -> String? in
+                    guard let data = try? Data(contentsOf: packageURL.appendingPathComponent(previewFile)) else { return nil }
                     return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
                 }
-                if installedManifest == manifest &&
-                    installedDigest == bundledDigest &&
-                    installedPreviewDigest == bundledPreviewDigest {
-                    continue
+                let destination = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
+                let destinationExists = fileManager.fileExists(atPath: destination.path)
+                if destinationExists,
+                   let installedManifest = try? validate(at: destination),
+                   let installedShader = try? Data(
+                       contentsOf: destination.appendingPathComponent(installedManifest.shaderFile),
+                       options: [.mappedIfSafe]
+                   ) {
+                    let installedDigest = SHA256.hash(data: installedShader).map { String(format: "%02x", $0) }.joined()
+                    let installedPreviewDigest = installedManifest.previewFile.flatMap { previewFile -> String? in
+                        guard let data = try? Data(contentsOf: destination.appendingPathComponent(previewFile)) else { return nil }
+                        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                    }
+                    if installedManifest == manifest &&
+                        installedDigest == bundledDigest &&
+                        installedPreviewDigest == bundledPreviewDigest {
+                        continue
+                    }
                 }
+                _ = try install(at: packageURL, replacingExisting: destinationExists)
+            } catch {
+                NSLog("Aether skipped bundled effect package %@: %@", packageURL.lastPathComponent, error.localizedDescription)
             }
-
-            _ = try install(at: packageURL, replacingExisting: destinationExists)
         }
     }
 
@@ -571,12 +573,16 @@ final class EffectPackageService {
         var identifiers = Set<String>()
         var compiled: [CompiledEffectPackage] = []
         for packageURL in packageURLs {
-            let manifest = try validate(at: packageURL)
-            guard identifiers.insert(manifest.id).inserted else {
-                throw EffectPackageError.invalidPackage("Bundled packages contain duplicate ID: \(manifest.id)")
+            do {
+                let manifest = try validate(at: packageURL)
+                guard identifiers.insert(manifest.id).inserted else {
+                    throw EffectPackageError.invalidPackage("Bundled packages contain duplicate ID: \(manifest.id)")
+                }
+                let installedURL = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
+                compiled.append(try compile(at: installedURL))
+            } catch {
+                NSLog("Aether skipped bundled effect %@: %@", packageURL.lastPathComponent, error.localizedDescription)
             }
-            let installedURL = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
-            compiled.append(try compile(at: installedURL))
         }
         return compiled
     }
@@ -586,6 +592,14 @@ final class EffectPackageService {
         let urls = try fileManager.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [])
             .filter { $0.pathExtension == "aethereffect" && !$0.lastPathComponent.hasPrefix(".") }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        return try urls.map { try compile(at: $0) }
+        var compiled: [CompiledEffectPackage] = []
+        for url in urls {
+            do {
+                compiled.append(try compile(at: url))
+            } catch {
+                NSLog("Aether skipped installed effect %@: %@", url.lastPathComponent, error.localizedDescription)
+            }
+        }
+        return compiled
     }
 }
