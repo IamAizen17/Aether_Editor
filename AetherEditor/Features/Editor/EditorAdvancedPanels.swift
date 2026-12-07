@@ -1065,6 +1065,8 @@ struct EffectsPanel: View {
     let packageEffects: [TimelinePackageEffect]
     let currentFrame: Int
     let availableLayers: [TimelineLayer]
+    let project: EditorProject
+    @ObservedObject var previewFrameStore: CompositionPreviewFrameStore
     let onChange: ([TimelineEffect]) -> Void
     let onPackageChange: ([TimelinePackageEffect]) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -1088,6 +1090,29 @@ struct EffectsPanel: View {
     @State private var copiedPackageEffects: [TimelinePackageEffect]?
     @State private var presetEffectsToSave: [TimelineEffect]?
     @State private var showingEffectDetails = false
+    @State private var projectThumbnail: UIImage?
+
+    private var effectPreviewImage: UIImage? {
+        switch project.previewSettings.effectPreviewSource {
+        case "Current Frame":
+            return previewFrameStore.frame?.image ?? projectThumbnail
+        case "Project Thumbnail":
+            return projectThumbnail
+        default:
+            return nil
+        }
+    }
+
+    private var effectPreviewIdentity: String {
+        switch project.previewSettings.effectPreviewSource {
+        case "Current Frame":
+            return "frame-\(previewFrameStore.frame?.sequence ?? 0)"
+        case "Project Thumbnail":
+            return "thumbnail-\(project.id.uuidString)-\(project.modifiedAt.timeIntervalSince1970)"
+        default:
+            return "aether-default"
+        }
+    }
 
     private var selectedEffect: TimelineEffect? {
         stack.first { $0.id == selectedEffectID }
@@ -1165,6 +1190,10 @@ struct EffectsPanel: View {
             packageStack = packageEffects
             savedPresets = loadPresets()
             loadInstalledPackages()
+        }
+        .task(id: project.modifiedAt) {
+            let data = await ProjectThumbnailService().thumbnailData(for: project)
+            projectThumbnail = data.flatMap(UIImage.init(data:))
         }
         .sheet(isPresented: $showingLibrary) {
             EffectLibraryPanel(packages: installedPackages) { package in
@@ -1286,7 +1315,7 @@ struct EffectsPanel: View {
             .padding(.top, 18)
             .padding(.bottom, 12)
 
-            EffectComparisonPreview(effects: stack.filter(\.isEnabled), packageEffects: packageStack.filter(\.isEnabled), installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame)
+            EffectComparisonPreview(effects: stack.filter(\.isEnabled), packageEffects: packageStack.filter(\.isEnabled), installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
                 .frame(height: 156)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 14)
@@ -1424,7 +1453,7 @@ struct EffectsPanel: View {
             .padding(.horizontal, 15).padding(.vertical, 14)
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
 
-            EffectComparisonPreview(effects: [effect].filter(\.isEnabled), currentFrame: currentFrame)
+            EffectComparisonPreview(effects: [effect].filter(\.isEnabled), currentFrame: currentFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
                 .frame(height: 156)
                 .padding(14)
 
@@ -1493,7 +1522,7 @@ struct EffectsPanel: View {
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
 
             EffectComparisonPreview(effects: [], packageEffects: [effect].filter(\.isEnabled),
-                installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame)
+                installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
                 .frame(height: 156)
                 .padding(14)
 
@@ -2344,11 +2373,11 @@ private final class EffectPreviewModel: ObservableObject {
     private var revision = 0
     private var pendingRender: DispatchWorkItem?
 
-    func render(_ effects: [TimelineEffect], packageEffects: [TimelinePackageEffect] = [], packages: [CompiledEffectPackage] = [], atFrame frame: Int = 0) {
+    func render(_ effects: [TimelineEffect], packageEffects: [TimelinePackageEffect] = [], packages: [CompiledEffectPackage] = [], atFrame frame: Int = 0, sourceImage: UIImage? = nil) {
         revision += 1
         let currentRevision = revision
         pendingRender?.cancel()
-        let source = EffectPreviewModel.sample
+        let source = sourceImage ?? EffectPreviewModel.sample
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             let packageNodes = packageEffects.compactMap { reference -> PackageEffectNode? in
@@ -2406,24 +2435,32 @@ private struct EffectComparisonPreview: View {
     var installedPackages: [CompiledEffectPackage] = []
     var packageRevision: Int = 0
     var currentFrame: Int = 0
+    var sourceImage: UIImage? = nil
+    var sourceIdentity: String = "default"
     @StateObject private var model = EffectPreviewModel()
+
+    private var originalImage: UIImage {
+        sourceImage ?? EffectPreviewModel.sample
+    }
 
     var body: some View {
         GeometryReader { geometry in
             HStack(spacing: 0) {
-                previewImage(EffectPreviewModel.sample)
+                previewImage(originalImage)
                     .overlay(alignment: .topLeading) { previewLabel("ORIGINAL") }
-                previewImage(model.processed ?? EffectPreviewModel.sample)
+                Rectangle().fill(Color.white.opacity(0.82)).frame(width: 1)
+                previewImage(model.processed ?? originalImage)
                     .overlay(alignment: .topLeading) { previewLabel("EFFECT") }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
         }
-        .onAppear { model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame) }
-        .onChange(of: effects) { model.render($0, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame) }
-        .onChange(of: packageEffects) { model.render(effects, packageEffects: $0, packages: installedPackages, atFrame: currentFrame) }
-        .onChange(of: packageRevision) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame) }
-        .onChange(of: currentFrame) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame) }
+        .onAppear { model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
+        .onChange(of: effects) { model.render($0, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
+        .onChange(of: packageEffects) { model.render(effects, packageEffects: $0, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
+        .onChange(of: packageRevision) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
+        .onChange(of: currentFrame) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
+        .onChange(of: sourceIdentity) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
     }
 
     private func previewImage(_ image: UIImage) -> some View {
