@@ -4,7 +4,7 @@
   "id": "com.aether.builtin.color-balance",
   "name": "Color Balance",
   "category": "Color Correction",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Independently shifts red, green, and blue balance in shadows, midtones, and highlights, matching After Effects' classic Color Balance effect, with an optional Preserve Luminosity to hold the original brightness after the shift.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
@@ -211,5 +211,7 @@
     "temporalFrameOffsets": [],
     "layerInputs": []
   },
-  "compatibleVersions": []
+  "compatibleVersions": [
+    "1.0.0"
+  ]
 }
