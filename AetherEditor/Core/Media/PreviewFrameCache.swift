@@ -41,6 +41,7 @@ final class PreviewFrameCache: ObservableObject {
     private var diskWriteTasks: [String: (projectID: UUID, writeID: UUID, task: Task<Bool, Never>)] = [:]
     private var activeProjectID: UUID?
     private(set) var isDiskCacheEnabled = true
+    private var diskCacheGeneration = UUID()
     private var memoryWarningObserver: NSObjectProtocol?
     private var mediaFrameKeys: [String: (projectID: UUID, mediaID: UUID, frame: Int)] = [:]
     private var precompositionFrameKeys: [String: (projectID: UUID, compositionID: UUID, revision: Int, frame: Int, cacheVariant: String)] = [:]
@@ -84,10 +85,10 @@ final class PreviewFrameCache: ObservableObject {
         isDiskCacheEnabled = enabled
         guard !enabled else { return }
 
+        diskCacheGeneration = UUID()
         for pendingWrite in diskWriteTasks.values {
             pendingWrite.task.cancel()
         }
-        diskWriteTasks.removeAll()
     }
 
     func image(projectID: UUID, mediaID: UUID, sourceFrame: Int, renderSize: CGSize = CGSize(width: 540, height: 540)) async -> UIImage? {
@@ -597,16 +598,24 @@ final class PreviewFrameCache: ObservableObject {
 
         diskWriteTasks[key]?.task.cancel()
         let writeID = UUID()
+        let writeGeneration = diskCacheGeneration
+        let temporaryURL = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(url.lastPathComponent).\(writeID.uuidString).tmp")
         let writeTask = Task.detached(priority: .utility) {
             autoreleasepool {
                 guard !Task.isCancelled, let data = image.jpegData(compressionQuality: 0.80),
                       !Task.isCancelled else { return false }
                 do {
-                    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try FileManager.default.createDirectory(at: temporaryURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                     guard !Task.isCancelled else { return false }
-                    try data.write(to: url, options: .atomic)
+                    try data.write(to: temporaryURL, options: .atomic)
+                    guard !Task.isCancelled else {
+                        try? FileManager.default.removeItem(at: temporaryURL)
+                        return false
+                    }
                     return true
                 } catch {
+                    try? FileManager.default.removeItem(at: temporaryURL)
                     return false
                 }
             }
@@ -614,9 +623,29 @@ final class PreviewFrameCache: ObservableObject {
         diskWriteTasks[key] = (projectID, writeID, writeTask)
         Task { @MainActor [weak self] in
             let saved = await writeTask.value
-            guard let self, self.diskWriteTasks[key]?.writeID == writeID else { return }
+            guard let self else {
+                if saved { try? FileManager.default.removeItem(at: temporaryURL) }
+                return
+            }
+            guard self.diskWriteTasks[key]?.writeID == writeID else {
+                if saved { try? FileManager.default.removeItem(at: temporaryURL) }
+                return
+            }
             self.diskWriteTasks.removeValue(forKey: key)
-            if saved, self.activeProjectID == projectID { self.cachedFrameCount += 1 }
+            guard saved, self.isDiskCacheEnabled, self.diskCacheGeneration == writeGeneration else {
+                if saved { try? FileManager.default.removeItem(at: temporaryURL) }
+                return
+            }
+            do {
+                if FileManager.default.fileExists(atPath: url.path) {
+                    _ = try FileManager.default.replaceItemAt(url, withItemAt: temporaryURL)
+                } else {
+                    try FileManager.default.moveItem(at: temporaryURL, to: url)
+                }
+                if self.activeProjectID == projectID { self.cachedFrameCount += 1 }
+            } catch {
+                try? FileManager.default.removeItem(at: temporaryURL)
+            }
         }
     }
 
