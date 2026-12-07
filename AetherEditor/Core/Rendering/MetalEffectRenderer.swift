@@ -108,8 +108,8 @@ final class MetalEffectRenderer {
                 }
             }
         } else {
-            guard packageEffects.isEmpty else {
-                throw MetalExecutionError.deviceUnavailable
+            if !packageEffects.isEmpty {
+                NSLog("Aether skipped \(packageEffects.count) custom package effect(s) because the Metal backend is unavailable.")
             }
             appendLegacyCoreImageEffects(effects, to: &graph)
         }

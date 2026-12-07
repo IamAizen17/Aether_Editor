@@ -148,8 +148,19 @@ final class MetalPackageEffectExecutor {
     ) throws -> CIImage {
         guard !packages.isEmpty else { return image }
         let requestsPartialRegion = requestedOutputBounds.map { $0.integral != image.extent.integral } ?? false
-        if requestsPartialRegion && packages.contains(where: { !$0.package.usesExtendedRenderContext }) {
-            throw EffectPackageError.invalidPackage("Partial output-region rendering requires the extended ABI v2 kernel contract.")
+        if requestsPartialRegion {
+            let regionCompatible = packages.filter { $0.package.usesExtendedRenderContext }
+            let skippedCount = packages.count - regionCompatible.count
+            if skippedCount > 0 {
+                NSLog("Aether skipped %d legacy effect(s) that do not declare region-based rendering.", skippedCount)
+            }
+            guard !regionCompatible.isEmpty else { return image }
+            return try applySequential(
+                image,
+                packages: regionCompatible,
+                context: context,
+                requestedOutputBounds: requestedOutputBounds
+            )
         }
         if packages.contains(where: { $0.package.usesExtendedRenderContext }) {
             return try applySequential(image, packages: packages, context: context, requestedOutputBounds: requestedOutputBounds)
@@ -169,6 +180,21 @@ final class MetalPackageEffectExecutor {
         requestedOutputBounds: CGRect? = nil
     ) async throws -> CIImage {
         guard !packages.isEmpty else { return image }
+        let requestsPartialRegion = requestedOutputBounds.map { $0.integral != image.extent.integral } ?? false
+        if requestsPartialRegion {
+            let regionCompatible = packages.filter { $0.package.usesExtendedRenderContext }
+            let skippedCount = packages.count - regionCompatible.count
+            if skippedCount > 0 {
+                NSLog("Aether skipped %d legacy effect(s) that do not declare region-based rendering.", skippedCount)
+            }
+            guard !regionCompatible.isEmpty else { return image }
+            return try await applySequentialAsync(
+                image,
+                packages: regionCompatible,
+                context: context,
+                requestedOutputBounds: requestedOutputBounds
+            )
+        }
         if packages.contains(where: { $0.package.usesExtendedRenderContext }) {
             return try await applySequentialAsync(image, packages: packages, context: context, requestedOutputBounds: requestedOutputBounds)
         }
