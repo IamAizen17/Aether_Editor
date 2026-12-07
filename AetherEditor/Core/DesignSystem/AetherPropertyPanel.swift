@@ -47,98 +47,122 @@ struct AetherPropertyPanel<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Text(title.uppercased())
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .tracking(1.1)
-                    .foregroundStyle(AetherTheme.secondaryText)
-                Spacer(minLength: 4)
-                ForEach(readouts) { readout in
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(readout.title.uppercased())
-                            .font(.system(size: 7, weight: .bold, design: .monospaced))
-                            .foregroundStyle(AetherTheme.subtleText)
-                        Text(readout.value)
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundStyle(AetherTheme.accent)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            header
             Rectangle().fill(AetherTheme.separator).frame(height: 1)
-
             HStack(spacing: 0) {
-                VStack(spacing: 13) {
-                    ForEach(actions) { action in
-                        Button(action: action.action) {
-                            VStack(spacing: 4) {
-                                Image(systemName: action.symbol)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .frame(height: 19)
-                                Text(action.title)
-                                    .font(.system(size: 7, weight: .semibold))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
-                            }
-                            .foregroundStyle(action.isActive ? AetherTheme.accent : AetherTheme.secondaryText)
-                            .frame(width: 46, height: 39)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!action.isEnabled)
-                        .opacity(action.isEnabled ? 1 : 0.35)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 3)
-                .padding(.top, 12)
-                .frame(width: 54)
-                .background(AetherTheme.surface)
-
+                utilityRail
                 Rectangle().fill(AetherTheme.separator).frame(width: 1)
-
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 12)
-
+                centerSurface
                 Rectangle().fill(AetherTheme.separator).frame(width: 1)
-
-                VStack(spacing: 13) {
-                    ForEach(tabs) { tab in
-                        Button {
-                            selectedTab = tab.id
-                        } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: tab.symbol)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .frame(height: 19)
-                                Text(tab.title)
-                                    .font(.system(size: 7, weight: .semibold))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
-                            }
-                            .foregroundStyle(selectedTab == tab.id ? AetherTheme.accent : AetherTheme.secondaryText)
-                            .frame(width: 48, minHeight: 39)
-                            .background(selectedTab == tab.id ? AetherTheme.accent.opacity(0.10) : .clear)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 3)
-                .padding(.top, 12)
-                .frame(width: 54)
-                .background(AetherTheme.surface)
+                modeRail
             }
         }
         .background(AetherTheme.background)
         .preferredColorScheme(.dark)
     }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text(title.uppercased())
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .tracking(1.1)
+                .foregroundStyle(AetherTheme.secondaryText)
+            Spacer(minLength: 4)
+            ForEach(readouts) { readout in
+                readoutView(readout)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    private func readoutView(_ readout: AetherPropertyPanelReadout) -> some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            Text(readout.title.uppercased())
+                .font(.system(size: 7, weight: .bold, design: .monospaced))
+                .foregroundStyle(AetherTheme.subtleText)
+            Text(readout.value)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundStyle(AetherTheme.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+    }
+
+    private var utilityRail: some View {
+        VStack(spacing: 13) {
+            ForEach(actions) { action in
+                utilityButton(action)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 3)
+        .padding(.top, 12)
+        .frame(width: 54)
+        .background(AetherTheme.surface)
+    }
+
+    private func utilityButton(_ action: AetherPropertyPanelAction) -> some View {
+        Button(action: action.action) {
+            VStack(spacing: 4) {
+                Image(systemName: action.symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(height: 19)
+                Text(action.title)
+                    .font(.system(size: 7, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(action.isActive ? AetherTheme.accent : AetherTheme.secondaryText)
+            .frame(width: 46, height: 39)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!action.isEnabled)
+        .opacity(action.isEnabled ? 1 : 0.35)
+    }
+
+    private var centerSurface: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
+    }
+
+    private var modeRail: some View {
+        VStack(spacing: 13) {
+            ForEach(tabs) { tab in
+                modeButton(tab)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 3)
+        .padding(.top, 12)
+        .frame(width: 54)
+        .background(AetherTheme.surface)
+    }
+
+    private func modeButton(_ tab: AetherPropertyPanelTab) -> some View {
+        Button {
+            selectedTab = tab.id
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(height: 19)
+                Text(tab.title)
+                    .font(.system(size: 7, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(selectedTab == tab.id ? AetherTheme.accent : AetherTheme.secondaryText)
+            .frame(width: 48, height: 39)
+            .background(selectedTab == tab.id ? AetherTheme.accent.opacity(0.10) : .clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
 }
 
 struct AetherTrackpad: View {
