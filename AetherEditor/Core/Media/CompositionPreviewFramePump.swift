@@ -26,7 +26,7 @@ final class CompositionPreviewFramePump {
     func setMaximumConcurrentRequests(_ requestedCount: Int) {
         maximumConcurrentRequests = min(max(requestedCount, 1), Self.maxInFlight)
         if tasks.count > maximumConcurrentRequests {
-            for task in tasks.values { task.cancel() }
+            cancelAll()
         }
         drain()
     }
@@ -64,6 +64,8 @@ final class CompositionPreviewFramePump {
         for task in tasks.values {
             task.cancel()
         }
+        tasks.removeAll()
+        activeFrames.removeAll()
     }
 
     func isCurrent(_ candidate: UUID) -> Bool {
