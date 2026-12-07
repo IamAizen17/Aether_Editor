@@ -65,6 +65,7 @@ struct TimelinePanel: View {
     var waveforms: [UUID: AudioWaveformData] = [:]
     var cacheRanges: [PreviewFrameCacheRange] = []
     @Binding var currentTime: Double
+    @ObservedObject var playbackState: CompositionPlaybackState
     var duration: Double
     var frameRate: Int
     var onSeek: (Double) -> Void
@@ -93,6 +94,11 @@ struct TimelinePanel: View {
     private let rowHeight: CGFloat = 32
     private let basePointsPerSecond: CGFloat = 68.0 / 30.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * zoomScale }
+    private var playheadTime: Double {
+        playbackState.isPlaying
+            ? TimelineTimebase.seconds(for: playbackState.frame, frameRate: frameRate)
+            : currentTime
+    }
 
     private var orderedMedia: [MediaAsset] {
         let visual = media.filter { $0.kind != .audio }
@@ -119,7 +125,7 @@ struct TimelinePanel: View {
             let layout = TimelineCoordinateSpace(
                 laneWidth: laneWidth,
                 pointsPerSecond: pointsPerSecond,
-                playheadTime: currentTime
+                playheadTime: playheadTime
             )
             let safeDuration = max(duration.isFinite ? duration : 60, 1)
             let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
@@ -163,14 +169,14 @@ struct TimelinePanel: View {
                                 guard draggingClipID == nil,
                                       draggingTrimClipID == nil,
                                       abs(value.translation.width) > abs(value.translation.height) else { return }
-                                if panStartTime == nil { panStartTime = currentTime }
+                                if panStartTime == nil { panStartTime = playheadTime }
                                 let delta = value.translation.width / max(layout.pointsPerSecond, 0.001)
-                                onScrub(frameAlignedTime(max((panStartTime ?? currentTime) - Double(delta), 0)))
+                                onScrub(frameAlignedTime(max((panStartTime ?? playheadTime) - Double(delta), 0)))
                             }
                             .onEnded { _ in
                                 let didPan = panStartTime != nil
                                 panStartTime = nil
-                                if didPan { onSeek(currentTime) }
+                                if didPan { onSeek(playheadTime) }
                             }
                     )
                 }
@@ -273,7 +279,7 @@ struct TimelinePanel: View {
                     }
                     .onEnded { _ in
                         rulerStartTime = nil
-                        onSeek(currentTime)
+                        onSeek(playheadTime)
                     }
             )
             .frame(width: layout.laneWidth, height: 35)
@@ -302,7 +308,7 @@ struct TimelinePanel: View {
             .reduce(0) { $0 + max($1.endFrame - $1.startFrame, 0) }
         let diskFrames = cacheRanges.filter { $0.level == .disk }
             .reduce(0) { $0 + max($1.endFrame - $1.startFrame, 0) }
-        let playheadFrame = TimelineTimebase.frame(for: currentTime, frameRate: frameRate)
+        let playheadFrame = TimelineTimebase.frame(for: playheadTime, frameRate: frameRate)
         let memoryAtPlayhead = cacheRanges.contains {
             $0.level == .memory && playheadFrame >= $0.startFrame && playheadFrame < $0.endFrame
         }
@@ -341,7 +347,7 @@ struct TimelinePanel: View {
                     context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(color))
                 }
 
-                let playheadX = layout.x(forSeconds: currentTime)
+                let playheadX = layout.x(forSeconds: playheadTime)
                 if playheadX >= 0 && playheadX <= width {
                     var marker = Path()
                     marker.move(to: CGPoint(x: playheadX, y: 1))
@@ -655,7 +661,7 @@ struct TimelinePanel: View {
         }
         if magneticTimelineEnabled {
             candidates += markers.map(\.frame)
-            candidates.append(TimelineTimebase.frame(for: currentTime, frameRate: frameRate))
+            candidates.append(TimelineTimebase.frame(for: playheadTime, frameRate: frameRate))
         }
         return max(
             TimelineEngine.snappedFrame(

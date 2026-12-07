@@ -237,7 +237,17 @@ struct EditorWorkspaceView: View {
 
     private var selectedAsset: MediaAsset? { timelineMedia.first { $0.id == selectedAssetID } }
     private var selectedAssets: [MediaAsset] { timelineMedia.filter { selectedAssetIDs.contains($0.id) } }
-    private var currentFrame: Int { TimelineTimebase.frame(for: currentTime, frameRate: activeComposition?.frameRate ?? project.frameRate) }
+    private var playheadSeconds: Double {
+        playbackDriver.isPlaying
+            ? TimelineTimebase.seconds(for: playbackDriver.frame, frameRate: activeComposition?.frameRate ?? project.frameRate)
+            : currentTime
+    }
+
+    private var currentFrame: Int {
+        playbackDriver.isPlaying
+            ? playbackDriver.frame
+            : TimelineTimebase.frame(for: currentTime, frameRate: activeComposition?.frameRate ?? project.frameRate)
+    }
 
     private var selectedMotionPathPoints: [EditorMotionPathPoint] {
         guard let composition = activeComposition,
@@ -1217,7 +1227,7 @@ struct EditorWorkspaceView: View {
 
                 VStack(spacing: 18) {
                     HStack(spacing: 28) {
-                        Button { seekTimeline(to: max(currentTime - 1, 0)) } label: {
+                        Button { seekTimeline(to: max(playheadSeconds - 1, 0)) } label: {
                             Image(systemName: "gobackward.10").font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.82))
                         }
                         Button {
@@ -1236,12 +1246,18 @@ struct EditorWorkspaceView: View {
                         }
                     }
                     VStack(spacing: 8) {
-                        Slider(value: $currentTime, in: 0...max(timelineDuration, 0.1), onEditingChanged: { editing in
-                            if !editing { seekTimeline(to: currentTime) }
-                        })
+                        PlaybackScrubber(
+                            currentTime: $currentTime,
+                            playbackState: playbackDriver.state,
+                            frameRate: activeComposition?.frameRate ?? project.frameRate,
+                            duration: timelineDuration,
+                            onEditingChanged: { editing in
+                                if !editing { seekTimeline(to: currentTime) }
+                            }
+                        )
                         .tint(AetherTheme.accent)
                         HStack {
-                            Text(timecode(currentTime))
+                            PlaybackTimecodeView(currentTime: currentTime, playbackState: playbackDriver.state, frameRate: activeComposition?.frameRate ?? project.frameRate)
                             Spacer()
                             Text(timecode(timelineDuration))
                         }
@@ -1610,6 +1626,7 @@ struct EditorWorkspaceView: View {
             waveforms: audioWaveforms,
             cacheRanges: timelineCacheRanges,
             currentTime: $currentTime,
+            playbackState: playbackDriver.state,
             duration: timelineDuration,
             frameRate: activeComposition?.frameRate ?? project.frameRate,
             onSeek: { seekTimeline(to: $0) },
@@ -1983,7 +2000,7 @@ struct EditorWorkspaceView: View {
             Text("\(timelineMedia.count) LAYERS").font(.system(size: 8, weight: .semibold))
                 .foregroundStyle(AetherTheme.subtleText)
             Spacer()
-            Text(timecode(currentTime))
+            PlaybackTimecodeView(currentTime: currentTime, playbackState: playbackDriver.state, frameRate: activeComposition?.frameRate ?? project.frameRate)
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.75))
             Button { withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded.toggle() } } label: {
@@ -2489,7 +2506,9 @@ struct EditorWorkspaceView: View {
 
     private func handlePlaybackFrameChange(_ frame: Int) {
         guard let composition = activeComposition else { return }
-        currentTime = TimelineTimebase.seconds(for: frame, frameRate: composition.frameRate)
+        if !playbackDriver.isPlaying {
+            currentTime = TimelineTimebase.seconds(for: frame, frameRate: composition.frameRate)
+        }
         let activeClip = selectedTimelineClips.first { frame >= $0.startFrame && frame < $0.endFrame }
         if activeClip?.id != playbackClipID {
             seekSelectedMedia(to: frame, resumePlayback: playbackDriver.isPlaying)
@@ -2523,6 +2542,9 @@ struct EditorWorkspaceView: View {
                 player?.pause()
             }
         } else {
+            if let composition = activeComposition {
+                currentTime = TimelineTimebase.seconds(for: playbackDriver.frame, frameRate: composition.frameRate)
+            }
             audioMixPlayer?.pause()
             player?.pause()
             schedulePrecompositionPrefetch(idle: true)
