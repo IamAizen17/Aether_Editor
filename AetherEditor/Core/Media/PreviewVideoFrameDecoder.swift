@@ -128,8 +128,8 @@ actor PreviewVideoFrameDecoder {
             guard reader.startReading() else { reader.cancelReading(); return nil }
             return ReaderSession(reader: reader, output: output, preferredTransform: transform, nextFrame: frame)
         }
-        if let scaled = try? startReader(settings: scaledSettings), let scaled { return scaled }
-        if let native = try? startReader(settings: nativeSettings), let native { return native }
+        if let scaled = try? startReader(settings: scaledSettings) { return scaled }
+        if let native = try? startReader(settings: nativeSettings) { return native }
         throw PreviewVideoDecodeError.readerStartFailed
     }
 }
