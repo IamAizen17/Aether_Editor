@@ -26,7 +26,7 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 5 | Fast Box Blur | Blur & Sharpen | Planned |
 | 6 | Gaussian Blur | Blur & Sharpen | Existing package; parity review required |
 | 7 | Radial Blur | Blur & Sharpen | Existing package; parity review required |
-| 8 | Sharpen | Blur & Sharpen | Planned |
+| 8 | Sharpen | Blur & Sharpen | Aether package added; visual parity review required |
 | 9 | Unsharp Mask | Blur & Sharpen | Planned |
 | 10 | Auto Color | Color Correction | Planned |
 | 11 | Auto Contrast | Color Correction | Planned |
@@ -34,12 +34,12 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 13 | Black & White | Color Correction | Planned |
 | 14 | Brightness & Contrast | Color Correction | Existing package; parameter parity review required |
 | 15 | Channel Mixer | Color Correction | Planned |
-| 16 | Color Balance | Color Correction | Planned |
-| 17 | Curves | Color Correction | Planned |
-| 18 | Exposure | Color Correction | Planned |
+| 16 | Color Balance | Color Correction | Aether package added; tonal-weighting parity review required |
+| 17 | Curves | Color Correction | Aether package added; curve interpolation parity review required |
+| 18 | Exposure | Color Correction | Aether package added; Bypass Linear Light Conversion is still missing |
 | 19 | Hue/Saturation | Color Correction | Partial related controls exist; not parity |
 | 20 | Levels | Color Correction | Existing package; parameter parity review required |
-| 21 | Tint | Color Correction | Implemented in Aether; visual parity review required |
+| 21 | Tint | Color Correction | Aether package added; Swap Colors is still missing |
 | 22 | Bezier Warp | Distort | Planned |
 | 23 | Bulge | Distort | Planned |
 | 24 | Corner Pin | Distort | Planned |
@@ -85,7 +85,7 @@ This matrix records exact labels published by Adobe Help where available. Adobe 
 | 5 | Fast Box Blur | Current Help does not enumerate the full control list |
 | 6 | Gaussian Blur | Repeat Edge Pixels is explicitly described; current Help does not enumerate the full control list |
 | 7 | Radial Blur | Type; Amount; Center; Antialiasing |
-| 8 | Sharpen | Current Help describes behavior but does not enumerate control labels |
+| 8 | Sharpen | Sharpen Amount (legacy effect-control label; current-version default/range still requires capture) |
 | 9 | Unsharp Mask | Radius; Threshold |
 | 10 | Auto Color | Temporal Smoothing; Scene Detect; Black Clip; White Clip; Snap Neutral Midtones |
 | 11 | Auto Contrast | Temporal Smoothing; Scene Detect; Black Clip; White Clip |
@@ -98,7 +98,7 @@ This matrix records exact labels published by Adobe Help where available. Adobe 
 | 18 | Exposure | Exposure; Offset; Gamma Correction; Bypass Linear Light Conversion |
 | 19 | Hue/Saturation | Channel Control; Channel Range; Master Hue; Master Saturation; Master Lightness; Colorize; Colorize Hue; Colorize Saturation; Colorize Lightness |
 | 20 | Levels | Channel; Input Black Level; Input White Level; Gamma; Output Black Level; Output White Level; Histogram |
-| 21 | Tint | Map Black To; Map White To; Amount To Tint; Swap Colors |
+| 21 | Tint | Map Black To; Map White To; Amount to Tint; Swap Colors |
 | 22 | Bezier Warp | Editable warp boundaries and distortion mesh; full panel labels require reference capture |
 | 23 | Bulge | Horizontal Radius; Vertical Radius; Bulge Height; Taper Radius; Antialiasing; Pin All Edges |
 | 24 | Corner Pin | Upper Left; Upper Right; Lower Left; Lower Right |
@@ -131,6 +131,20 @@ This matrix records exact labels published by Adobe Help where available. Adobe 
 
 The published labels are the source of truth for Aether's UI naming. A row marked as requiring reference capture is not yet safe to call an exact parameter match.
 
+
+## Aether package additions from Aether New Effects.zip
+
+The archive contributed these independent Metal packages: Sharpen, Exposure, Tint, Tritone and Color Balance. Tint was already present on the branch; Sharpen, Exposure, Tritone and Color Balance were added in this pass. Aether's built-in Curves package was also authored to exercise the ABI v2 path parameter and the new interactive curve editor.
+
+These are native Aether implementations using documented labels where available, not binary-compatible Adobe effects. Known differences remain:
+- Exposure currently exposes Exposure, Offset and Gamma Correction. Bypass Linear Light Conversion and Individual Channels mode are not implemented.
+- Tint currently exposes Map Black To, Map White To and Amount to Tint. Swap Colors is not implemented.
+- Color Balance uses a smooth luminance-based tonal weighting approximation. Adobe's exact internal weighting curves are not publicly specified.
+- Tritone includes Blend With Original as a practical Aether control; treat that extra control as an extension, not a confirmed Adobe property.
+- Sharpen uses a local unsharp-mask-style kernel. Exact Adobe kernel, range/default and edge handling still need reference capture.
+- Curves supports RGB, Red, Green and Blue channels with a smooth point-based curve. It does not yet reproduce Adobe's Bezier/Pencil tools, Auto adjustment database or .amp/.acv interchange.
+
+Do not mark any of these packages as pixel-exact until reference captures and image-difference fixtures pass for a pinned After Effects version.
 
 ## Implementation notes
 
