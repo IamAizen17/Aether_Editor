@@ -1,3 +1,9 @@
+import AVFoundation
+import CoreImage
+import CoreVideo
+import Foundation
+import UIKit
+
 private final class PreviewDecodedFrameBox: NSObject {
     let pixelBuffer: CVPixelBuffer
     let preferredTransform: CGAffineTransform
@@ -60,12 +66,6 @@ struct PreviewDecodedFrameRing<Value> {
         totalCost = 0
     }
 }
-
-import AVFoundation
-import CoreImage
-import CoreVideo
-import Foundation
-import UIKit
 
 actor PreviewVideoFrameDecoder {
     private final class ReaderSession {
