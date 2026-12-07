@@ -804,10 +804,8 @@ struct TimelineGraphEditorPanel: View {
             if !componentSpeeds.isEmpty { return vectorMagnitude(componentSpeeds) * Double(frameRate) }
             if incoming && index == 0 { return 0 }
             if !incoming && index == points.count - 1 { return 0 }
-            let neighbor = points[incoming ? index - 1 : index + 1]
-            let duration = Double(max(abs(keyframe.frame - neighbor.frame), 1))
-            let delta = zip(keyframe.values, neighbor.values).map { incoming ? $0 - $1 : $1 - $0 }
-            return vectorMagnitude(delta) / duration * Double(frameRate)
+            let sampleFrame = Double(keyframe.frame) + (incoming ? -0.0001 : 0.0001)
+            return speedAtTime(sampleFrame)
         }
 
         let stored = incoming ? keyframe.easeInSpeed : keyframe.easeOutSpeed
@@ -1748,10 +1746,8 @@ struct TimelineGraphEditorPanel: View {
             if !components.isEmpty { return vectorMagnitude(components) * Double(frameRate) }
             let neighborIndex = incoming ? index - 1 : index + 1
             guard points.indices.contains(neighborIndex) else { return speedAtFrame(keyframe.frame) }
-            let neighbor = points[neighborIndex]
-            let duration = Double(max(abs(keyframe.frame - neighbor.frame), 1))
-            let delta = zip(keyframe.values, neighbor.values).map { incoming ? $0 - $1 : $1 - $0 }
-            return vectorMagnitude(delta) / duration * Double(frameRate)
+            let sampleFrame = Double(keyframe.frame) + (incoming ? -0.0001 : 0.0001)
+            return speedAtTime(sampleFrame)
         }
 
         let stored = incoming ? keyframe.easeInSpeed : keyframe.easeOutSpeed
