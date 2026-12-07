@@ -508,6 +508,15 @@ struct EffectComparisonPreview: View {
         model.processedIdentity == sourceIdentity ? (model.processed ?? originalImage) : originalImage
     }
 
+    private var hasAnimatedEffects: Bool {
+        effects.contains { !$0.keyframes.isEmpty }
+            || packageEffects.contains { !($0.keyframes ?? []).isEmpty }
+    }
+
+    private var renderFrame: Int {
+        hasAnimatedEffects ? currentFrame : 0
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
@@ -535,22 +544,22 @@ struct EffectComparisonPreview: View {
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
         }
         .onAppear {
-            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: renderFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
         }
         .onChange(of: effects) {
-            model.render($0, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+            model.render($0, packageEffects: packageEffects, packages: installedPackages, atFrame: renderFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
         }
         .onChange(of: packageEffects) {
-            model.render(effects, packageEffects: $0, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+            model.render(effects, packageEffects: $0, packages: installedPackages, atFrame: renderFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
         }
         .onChange(of: packageRevision) { _ in
-            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: renderFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
         }
-        .onChange(of: currentFrame) { _ in
-            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+        .onChange(of: renderFrame) { _ in
+            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: renderFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
         }
         .onChange(of: sourceIdentity) { _ in
-            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
+            model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: renderFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity)
         }
     }
 
