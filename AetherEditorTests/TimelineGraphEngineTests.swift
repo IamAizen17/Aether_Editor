@@ -204,6 +204,35 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(middle?.easeOutSpeed.first ?? .nan, 1.5, accuracy: 0.0001)
     }
 
+
+    func testOffsetKeyframesMovesGroupTogetherWithoutDroppingMetadata() {
+        var first = TimelineKeyframe(frame: 10, property: "position", values: [5, 10])
+        first.setEase(dimension: 0, outgoingSpeed: 3, outgoingInfluence: 0.4)
+        var second = TimelineKeyframe(frame: 20, property: "position", values: [15, 20])
+        second.temporalBezierMode = .continuous
+        let unrelated = TimelineKeyframe(frame: 30, property: "opacity", values: [75])
+
+        let result = TimelineGraphEngine.offsetKeyframes(
+            [first, second, unrelated],
+            ids: [first.id, second.id],
+            frameDelta: 5,
+            valueDelta: 10,
+            dimension: 0
+        )
+        let movedFirst = result.first(where: { $0.id == first.id })
+        let movedSecond = result.first(where: { $0.id == second.id })
+        let unchanged = result.first(where: { $0.id == unrelated.id })
+
+        XCTAssertEqual(movedFirst?.frame, 15)
+        XCTAssertEqual(movedSecond?.frame, 25)
+        XCTAssertEqual(movedFirst?.values, [15, 10])
+        XCTAssertEqual(movedSecond?.values, [25, 20])
+        XCTAssertEqual(movedFirst?.easeOutSpeed, [3])
+        XCTAssertEqual(movedSecond?.temporalBezierMode, .continuous)
+        XCTAssertEqual(unchanged?.frame, 30)
+        XCTAssertEqual(unchanged?.values, [75])
+    }
+
     func testRovingKeyframesAreReflowedBetweenAnchors() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),

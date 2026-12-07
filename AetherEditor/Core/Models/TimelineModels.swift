@@ -2059,6 +2059,27 @@ enum TimelineGraphEngine {
         }
     }
 
+    static func offsetKeyframes(
+        _ keyframes: [TimelineKeyframe],
+        ids: Set<UUID>,
+        frameDelta: Int,
+        valueDelta: Double,
+        dimension: Int
+    ) -> [TimelineKeyframe] {
+        guard !ids.isEmpty else { return keyframes }
+        var result = keyframes
+        for index in result.indices where ids.contains(result[index].id) {
+            result[index].frame = max(result[index].frame + frameDelta, 0)
+            if valueDelta.isFinite, valueDelta != 0, dimension >= 0 {
+                if result[index].values.count <= dimension {
+                    result[index].values.append(contentsOf: repeatElement(0, count: dimension + 1 - result[index].values.count))
+                }
+                result[index].values[dimension] += valueDelta
+            }
+        }
+        return result.sorted { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
+    }
+
     static func addKeyframe(
         _ keyframes: [TimelineKeyframe],
         property: String,

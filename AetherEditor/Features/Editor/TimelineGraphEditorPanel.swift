@@ -35,8 +35,13 @@ struct TimelineGraphEditorPanel: View {
     @State private var graphZoom = 1.0
     @State private var graphPanFrames = 0.0
     @State private var selectedKeyframeID: UUID?
+    @State private var selectedKeyframeIDs: Set<UUID> = []
+    @State private var isMultiSelectEnabled = false
+    @State private var keyframeDragBaselines: [UUID: TimelineKeyframe] = [:]
+    @State private var keyframeDragAnchorID: UUID?
     @State private var copiedCurve: TimelineKeyframe?
     @State private var copiedKeyframe: TimelineKeyframe?
+    @State private var copiedKeyframes: [TimelineKeyframe] = []
 
     init(
         keyframes: [TimelineKeyframe],
@@ -51,10 +56,13 @@ struct TimelineGraphEditorPanel: View {
         self.onClose = onClose
         self.onSeekFrame = onSeekFrame
         self.currentFrame = max(currentFrame, 0)
-        self.initialKeyframes = keyframes.sorted { $0.frame < $1.frame }
-        _keyframes = State(initialValue: keyframes.sorted { $0.frame < $1.frame })
-        _selectedProperty = State(initialValue: keyframes.first?.property ?? "")
-        _selectedKeyframeID = State(initialValue: keyframes.first?.id)
+        let sortedKeyframes = keyframes.sorted { $0.frame < $1.frame }
+        let firstID = sortedKeyframes.first?.id
+        self.initialKeyframes = sortedKeyframes
+        _keyframes = State(initialValue: sortedKeyframes)
+        _selectedProperty = State(initialValue: sortedKeyframes.first?.property ?? "")
+        _selectedKeyframeID = State(initialValue: firstID)
+        _selectedKeyframeIDs = State(initialValue: firstID.map { Set([$0]) } ?? [])
     }
 
     private var propertyNames: [String] {
@@ -120,6 +128,9 @@ struct TimelineGraphEditorPanel: View {
         .onChange(of: selectedProperty) { _ in
             selectedDimension = 0
             selectedKeyframeID = propertyKeyframes.first?.id
+            selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
+            isMultiSelectEnabled = false
+            finishKeyframeDrag()
         }
         .preferredColorScheme(.dark)
     }
@@ -260,8 +271,18 @@ struct TimelineGraphEditorPanel: View {
             .foregroundStyle(AetherTheme.primaryText)
             graphToolButton("chevron.left", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
             graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
+            graphToolButton(isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square", action: toggleMultiSelect, enabled: !propertyKeyframes.isEmpty)
             graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
             Menu {
+                Button(isMultiSelectEnabled ? "Finish Multi-Select" : "Select Multiple") { toggleMultiSelect() }
+                Button("Select All Keyframes") { selectAllKeyframes() }
+                    .disabled(propertyKeyframes.isEmpty)
+                Divider()
+                Button("Copy Selected Keyframes") { copySelectedKeyframes() }
+                    .disabled(selectedKeyframeIDs.isEmpty)
+                Button("Paste Selected at Playhead") { pasteSelectedKeyframesAtPlayhead() }
+                    .disabled(copiedKeyframes.isEmpty)
+                Divider()
                 Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
                 Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
                 Divider()
@@ -269,7 +290,8 @@ struct TimelineGraphEditorPanel: View {
                 Button("Paste Curve") { pasteCurve(toAll: false) }
                 Button("Paste Curve to All") { pasteCurve(toAll: true) }
                 Divider()
-                Button("Delete Keyframe", role: .destructive) { deleteSelectedKeyframe() }
+                Button("Delete Selected Keyframes", role: .destructive) { deleteSelectedKeyframes() }
+                    .disabled(selectedKeyframeIDs.isEmpty && selectedKeyframeID == nil)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 13, weight: .bold))
@@ -629,9 +651,154 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func deleteSelectedKeyframe() {
-        guard let id = selectedKeyframeID else { return }
-        keyframes.removeAll { $0.id == id }
+        deleteSelectedKeyframes()
+    }
+
+    private func deleteSelectedKeyframes() {
+        let ids = selectedKeyframeIDs.isEmpty
+            ? selectedKeyframeID.map { Set([$0]) } ?? []
+            : selectedKeyframeIDs
+        guard !ids.isEmpty else { return }
+        keyframes.removeAll { ids.contains($0.id) }
         selectedKeyframeID = propertyKeyframes.first?.id
+        selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
+        isMultiSelectEnabled = false
+    }
+
+    private func toggleMultiSelect() {
+        isMultiSelectEnabled.toggle()
+        if !isMultiSelectEnabled {
+            selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
+        } else if selectedKeyframeIDs.isEmpty, let selectedKeyframeID {
+            selectedKeyframeIDs = [selectedKeyframeID]
+        }
+    }
+
+    private func selectAllKeyframes() {
+        isMultiSelectEnabled = true
+        selectedKeyframeIDs = Set(propertyKeyframes.map(\.id))
+        selectedKeyframeID = propertyKeyframes.first?.id
+    }
+
+    private func selectKeyframe(_ id: UUID) {
+        if isMultiSelectEnabled {
+            if selectedKeyframeIDs.contains(id) {
+                if selectedKeyframeIDs.count > 1 { selectedKeyframeIDs.remove(id) }
+            } else {
+                selectedKeyframeIDs.insert(id)
+            }
+            if selectedKeyframeIDs.contains(id) {
+                selectedKeyframeID = id
+            } else {
+                selectedKeyframeID = propertyKeyframes.first(where: { selectedKeyframeIDs.contains($0.id) })?.id
+            }
+        } else {
+            selectedKeyframeID = id
+            selectedKeyframeIDs = [id]
+        }
+    }
+
+    private func copySelectedKeyframes() {
+        copiedKeyframes = propertyKeyframes.filter { selectedKeyframeIDs.contains($0.id) }
+    }
+
+    private func pasteSelectedKeyframesAtPlayhead() {
+        guard !copiedKeyframes.isEmpty else { return }
+        let origin = copiedKeyframes.map(\.frame).min() ?? 0
+        let pasted = copiedKeyframes.map { source -> TimelineKeyframe in
+            var copy = source
+            copy.id = UUID()
+            copy.frame = max(currentFrame + source.frame - origin, 0)
+            copy.property = selectedProperty
+            return copy
+        }
+        let occupiedFrames = Set(pasted.map(\.frame))
+        keyframes.removeAll { $0.property == selectedProperty && occupiedFrames.contains($0.frame) }
+        keyframes.append(contentsOf: pasted)
+        keyframes.sort { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
+        selectedKeyframeIDs = Set(pasted.map(\.id))
+        selectedKeyframeID = pasted.first?.id
+        isMultiSelectEnabled = pasted.count > 1
+    }
+
+    private func finishKeyframeDrag() {
+        keyframeDragBaselines.removeAll()
+        keyframeDragAnchorID = nil
+    }
+
+    private func updateKeyframeSelection(
+        anchorID: UUID,
+        location: CGPoint,
+        rect: CGRect,
+        frames: ClosedRange<Double>,
+        values: ClosedRange<Double>
+    ) {
+        if !isMultiSelectEnabled {
+            selectedKeyframeID = anchorID
+            selectedKeyframeIDs = [anchorID]
+        } else if !selectedKeyframeIDs.contains(anchorID) {
+            selectedKeyframeID = anchorID
+            selectedKeyframeIDs = [anchorID]
+        }
+
+        let ids = isMultiSelectEnabled ? selectedKeyframeIDs : Set([anchorID])
+        if keyframeDragAnchorID != anchorID || keyframeDragBaselines.isEmpty {
+            keyframeDragAnchorID = anchorID
+            keyframeDragBaselines = Dictionary(uniqueKeysWithValues: keyframes.filter { ids.contains($0.id) }.map { ($0.id, $0) })
+        }
+        guard let anchor = keyframeDragBaselines[anchorID] else { return }
+
+        let mapped = coordinates(for: location, in: rect, frames: frames, values: values)
+        let desiredFrame = max(Int(mapped.time.rounded()), 0)
+        let minimumFrame = keyframeDragBaselines.values.map(\.frame).min() ?? 0
+        var frameDelta = max(desiredFrame - anchor.frame, -minimumFrame)
+        let movedIDs = Set(keyframeDragBaselines.keys)
+        let occupied = Set(keyframes.filter {
+            !movedIDs.contains($0.id) && $0.property == anchor.property
+        }.map(\.frame))
+        let moving = keyframeDragBaselines.values.filter { $0.property == anchor.property }
+        var direction = frameDelta >= 0 ? 1 : -1
+        func collides(_ delta: Int) -> Bool {
+            moving.contains { occupied.contains(max($0.frame + delta, 0)) }
+        }
+        while collides(frameDelta) {
+            let candidate = frameDelta + direction
+            if candidate < -minimumFrame {
+                frameDelta = -minimumFrame
+                direction = 1
+            } else {
+                frameDelta = candidate
+            }
+        }
+
+        let valueDelta = graphMode == .value && anchor.values.indices.contains(selectedDimension)
+            ? mapped.value - anchor.values[selectedDimension] : 0
+        var baselineKeyframes = keyframes
+        for baseline in keyframeDragBaselines.values {
+            if let index = baselineKeyframes.firstIndex(where: { $0.id == baseline.id }) {
+                baselineKeyframes[index] = baseline
+            }
+        }
+        keyframes = TimelineGraphEngine.offsetKeyframes(
+            baselineKeyframes,
+            ids: movedIDs,
+            frameDelta: frameDelta,
+            valueDelta: valueDelta,
+            dimension: selectedDimension
+        )
+        for mode in [TimelineTemporalBezierMode.continuous, .auto] {
+            let affectedIDs = Set(keyframes.filter {
+                movedIDs.contains($0.id) && $0.temporalBezierMode == mode
+            }.map(\.id))
+            if !affectedIDs.isEmpty {
+                keyframes = TimelineGraphEngine.applyTemporalBezierMode(
+                    mode,
+                    to: keyframes,
+                    property: selectedProperty,
+                    keyframeIDs: affectedIDs
+                )
+            }
+        }
     }
 
     private var graph: some View {
@@ -754,12 +921,13 @@ struct TimelineGraphEditorPanel: View {
                         .gesture(
                             DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineGraph"))
                                 .onChanged { gesture in
-                                    updateKeyframe(id: keyframe.id, location: gesture.location, rect: rect, frames: frames, values: range)
+                                    updateKeyframeSelection(anchorID: keyframe.id, location: gesture.location, rect: rect, frames: frames, values: range)
                                 }
+                                .onEnded { _ in finishKeyframeDrag() }
                         )
                         .accessibilityLabel("Keyframe at frame \(keyframe.frame)")
-                        .overlay(Circle().stroke(selectedKeyframeID == keyframe.id ? Color.white : Color.clear, lineWidth: 2))
-                        .simultaneousGesture(TapGesture().onEnded { selectedKeyframeID = keyframe.id })
+                        .overlay(Circle().stroke(selectedKeyframeIDs.contains(keyframe.id) ? Color.white : Color.clear, lineWidth: 2))
+                        .simultaneousGesture(TapGesture().onEnded { selectKeyframe(keyframe.id) })
                 }
                 }
 
