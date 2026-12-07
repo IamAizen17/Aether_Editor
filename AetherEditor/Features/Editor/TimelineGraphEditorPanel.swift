@@ -367,9 +367,10 @@ struct TimelineGraphEditorPanel: View {
                 case .elastic: y = t == 0 || t == 1 ? t : 1 - pow(2, -8 * t) * cos(t * .pi * 6)
                 case .steps: y = floor(t * 5) / 5
                 case .cyclic: y = 0.5 - cos(t * .pi * 2) * 0.5
-                case .random: y = t
+                case .random: y = t + sin(t * 31.4159265359) * sin(t * 7.13) * 0.04
                 case .spring: y = 1 - exp(-7 * t) * cos(10 * t)
-                case .hold, .custom: y = t
+                case .hold: y = t >= 1 ? 1 : 0
+                case .custom: y = t
                 }
                 let point = CGPoint(x: size.width * t, y: size.height * (1 - y))
                 if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
