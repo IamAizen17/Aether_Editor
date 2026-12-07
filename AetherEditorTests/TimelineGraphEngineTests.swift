@@ -147,7 +147,7 @@ final class TimelineGraphEngineTests: XCTestCase {
 
     func testUpdatingExistingKeyframePreservesItsTemporalHandlesAndMode() {
         var existing = TimelineKeyframe(frame: 10, property: "opacity", values: [50])
-        existing.setEase(dimension: 0, incomingSpeed: 1.5, outgoingSpeed: 2.5, incomingInfluence: 0.2, outgoingInfluence: 0.4)
+        existing.setEase(dimension: 0, incomingSpeed: 1.5, incomingInfluence: 0.2, outgoingSpeed: 2.5, outgoingInfluence: 0.4)
         existing.temporalBezierMode = .continuous
         let updated = TimelineGraphEngine.addKeyframe(
             [existing],
