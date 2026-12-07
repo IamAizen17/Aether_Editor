@@ -1323,7 +1323,9 @@ struct EffectsPanel: View {
             HStack {
                 Text("APPLIED EFFECTS").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1).foregroundStyle(AetherTheme.secondaryText)
                 Spacer()
-                Text("\(stack.count + packageStack.count) EFFECTS").font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundStyle(AetherTheme.subtleText)
+                Text("\(stack.filter(\.isEnabled).count + packageStack.filter(\.isEnabled).count) ACTIVE · \(stack.count + packageStack.count) TOTAL")
+                    .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(AetherTheme.subtleText)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
@@ -1358,6 +1360,12 @@ struct EffectsPanel: View {
                                         Text(effect.kind.category.uppercased()).font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
                                     }
                                     Spacer()
+                                    Text(effect.isEnabled ? "ON" : "OFF")
+                                        .font(.system(size: 7, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(effect.isEnabled ? AetherTheme.accent : AetherTheme.subtleText)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 4)
+                                        .background(effect.isEnabled ? AetherTheme.accent.opacity(0.10) : AetherTheme.elevated, in: Capsule())
                                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.subtleText)
                                 }
                                 .contentShape(Rectangle())
@@ -1365,7 +1373,11 @@ struct EffectsPanel: View {
                             .buttonStyle(.plain)
                         }
                         .listRowBackground(AetherTheme.surface)
-                        .listRowSeparatorTint(AetherTheme.separator)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(AetherTheme.separator).frame(height: 0.5).padding(.leading, 48)
+                        }
                     }
                     .onMove { source, destination in stack.move(fromOffsets: source, toOffset: destination); commit() }
                     .onDelete { offsets in
@@ -1396,6 +1408,12 @@ struct EffectsPanel: View {
                                             Text("PACKAGE · \(effect.packageVersion)").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
                                         }
                                         Spacer()
+                                        Text(effect.isEnabled ? "ON" : "OFF")
+                                            .font(.system(size: 7, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(effect.isEnabled ? AetherTheme.accent : AetherTheme.subtleText)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 4)
+                                            .background(effect.isEnabled ? AetherTheme.accent.opacity(0.10) : AetherTheme.elevated, in: Capsule())
                                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.subtleText)
                                     }
                                     .contentShape(Rectangle())
@@ -1403,7 +1421,11 @@ struct EffectsPanel: View {
                                 .buttonStyle(.plain)
                             }
                             .listRowBackground(AetherTheme.surface)
-                            .listRowSeparatorTint(AetherTheme.separator)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
+                            .overlay(alignment: .bottom) {
+                                Rectangle().fill(AetherTheme.separator).frame(height: 0.5).padding(.leading, 48)
+                            }
                         }
                         .onMove { source, destination in packageStack.move(fromOffsets: source, toOffset: destination); commitPackages() }
                         .onDelete { offsets in
@@ -1491,8 +1513,7 @@ struct EffectsPanel: View {
                     set: { enabled in updatePackage(effect.id) { $0.isEnabled = enabled } }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(AetherTheme.accent)
+                .toggleStyle(AetherEffectToggleStyle())
                 .accessibilityLabel("Enable effect")
                 Menu {
                     Button {
@@ -2592,7 +2613,7 @@ private final class EffectPreviewModel: ObservableObject {
             }
         }
         pendingRender = work
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.10, execute: work)
+        DispatchQueue.global(qos: .userInitiated).async(execute: work)
     }
 
     deinit {
