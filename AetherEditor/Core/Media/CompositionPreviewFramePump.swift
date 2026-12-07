@@ -17,10 +17,16 @@ final class CompositionPreviewFramePump {
     private var pendingRequest: Request?
     private var generation = UUID()
     private var nextSequence: UInt64 = 0
+    private(set) var maximumConcurrentRequests = Self.maxInFlight
     private(set) var droppedFrameCount = 0
     private(set) var peakInFlightCount = 0
 
     var inFlightCount: Int { tasks.count }
+
+    func setMaximumConcurrentRequests(_ requestedCount: Int) {
+        maximumConcurrentRequests = min(max(requestedCount, 1), Self.maxInFlight)
+        drain()
+    }
 
     func submit(
         frame: Int,
@@ -60,7 +66,7 @@ final class CompositionPreviewFramePump {
     }
 
     private func drain() {
-        while tasks.count < Self.maxInFlight, let request = pendingRequest {
+        while tasks.count < maximumConcurrentRequests, let request = pendingRequest {
             pendingRequest = nil
             let taskID = UUID()
             let activeKey = frameKey(request.frame, generation: request.generation)
