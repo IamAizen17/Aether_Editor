@@ -1081,6 +1081,7 @@ struct EffectsPanel: View {
     @State private var showingPackageImporter = false
     @State private var shouldPresentPackageImporter = false
     @State private var packageLoadError: String?
+    @State private var packageLoadDiagnostics: [String] = []
     @State private var selectedEffectID: UUID?
     @State private var showingLibrary = false
     @State private var showingSavedEffects = false
@@ -1321,6 +1322,41 @@ struct EffectsPanel: View {
                 .frame(height: 156)
                 .padding(.horizontal, 14)
                 .padding(.bottom, 14)
+
+            if !packageLoadDiagnostics.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text("Some effect packages were skipped")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                        Spacer()
+                        Text("\(packageLoadDiagnostics.count)")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.orange)
+                    }
+                    Text("Other effects remain available. These packages failed validation or compilation:")
+                        .font(.system(size: 9))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                    ForEach(0..<min(packageLoadDiagnostics.count, 3), id: \.self) { index in
+                        Text(packageLoadDiagnostics[index])
+                            .font(.system(size: 8, design: .monospaced))
+                            .foregroundStyle(AetherTheme.subtleText)
+                            .lineLimit(2)
+                    }
+                    if packageLoadDiagnostics.count > 3 {
+                        Text("+\(packageLoadDiagnostics.count - 3) more diagnostics")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .padding(11)
+                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(AetherTheme.separator, lineWidth: 0.7))
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
+            }
 
             HStack {
                 Text("APPLIED EFFECTS").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1).foregroundStyle(AetherTheme.secondaryText)
@@ -2070,16 +2106,12 @@ struct EffectsPanel: View {
                     if previousLibrary != nextLibrary {
                         onPackageLibraryChanged()
                     }
-                    if loaded.1.isEmpty {
-                        packageLoadError = nil
-                    } else {
-                        let remaining = max(loaded.1.count - 3, 0)
-                        let details = loaded.1.prefix(3).joined(separator: "\n")
-                        packageLoadError = "Loaded \(loaded.0.count) effects. Skipped \(loaded.1.count) invalid package(s).\n\(details)\(remaining > 0 ? "\n+\(remaining) more" : "")"
-                    }
+                    packageLoadDiagnostics = loaded.1
+                    packageLoadError = nil
                     migrateLegacyEffectsToPackages()
                 case .failure(let error):
                     installedPackages = []
+                    packageLoadDiagnostics = []
                     packageLoadError = error.localizedDescription
                 }
                 packageRevision += 1
