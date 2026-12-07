@@ -790,7 +790,6 @@ struct TimelineGraphEditorPanel: View {
             keyframes[index].legacyInterpolation = copiedCurve.legacyInterpolation
             keyframes[index].temporalBezierMode = copiedCurve.temporalBezierMode
         }
-        refreshTemporalModes(for: selectedProperty)
     }
 
     private func vectorMagnitude(_ values: [Double]) -> Double {
@@ -900,7 +899,7 @@ struct TimelineGraphEditorPanel: View {
             guard let index = keyframes.firstIndex(where: { $0.id == id }) else { continue }
             keyframes[index].isRoving = keyframes[index].isRoving == true ? nil : true
         }
-        keyframes = TimelineGraphEngine.reflowRovingKeyframes(keyframes, property: selectedProperty)
+        refreshTemporalModes(for: selectedProperty)
     }
 
     private func deleteSelectedKeyframe() {
@@ -1045,6 +1044,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func refreshTemporalModes(for property: String) {
+        keyframes = TimelineGraphEngine.reflowRovingKeyframes(keyframes, property: property)
         for mode in [TimelineTemporalBezierMode.continuous, .auto] {
             let affectedIDs = Set(keyframes.filter {
                 $0.property == property && $0.temporalBezierMode == mode
