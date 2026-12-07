@@ -1721,8 +1721,7 @@ struct EffectsPanel: View {
                         set: { setTypedPackageParameter(effect.id, parameter: parameter, value: .boolean($0), atFrame: currentFrame) }
                     ))
                     .font(.system(size: 11, weight: .semibold))
-                    .toggleStyle(.switch)
-                    .tint(AetherTheme.accent)
+                    .toggleStyle(AetherEffectToggleStyle())
                     .padding(12)
                     .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                 case .enumeration:
@@ -1754,16 +1753,24 @@ struct EffectsPanel: View {
                     }
                 case .color:
                     let components = current?.components ?? [1, 1, 1, 1]
-                    ColorPicker(parameter.title, selection: Binding(
-                        get: { Color(.sRGB, red: components[0], green: components[1], blue: components[2], opacity: components[3]) },
-                        set: { color in
-                            let uiColor = UIColor(color)
-                            var red: CGFloat = 1, green: CGFloat = 1, blue: CGFloat = 1, alpha: CGFloat = 1
-                            uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-                            setTypedPackageParameter(effect.id, parameter: parameter, value: .color(Double(red), Double(green), Double(blue), Double(alpha)), atFrame: currentFrame)
-                        }
-                    ))
-                    .font(.system(size: 11, weight: .semibold))
+                    let selectedColor = Color(
+                        .sRGB,
+                        red: components[0],
+                        green: components[1],
+                        blue: components[2],
+                        opacity: components[3]
+                    )
+                    AetherEffectColorWheel(title: parameter.title, color: selectedColor) { color in
+                        let uiColor = UIColor(color)
+                        var red: CGFloat = 1, green: CGFloat = 1, blue: CGFloat = 1, alpha: CGFloat = 1
+                        uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                        setTypedPackageParameter(
+                            effect.id,
+                            parameter: parameter,
+                            value: .color(Double(red), Double(green), Double(blue), Double(alpha)),
+                            atFrame: currentFrame
+                        )
+                    }
                     .padding(12)
                     .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                 case .point, .point3D:
@@ -1788,45 +1795,16 @@ struct EffectsPanel: View {
                     .padding(10)
                     .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                 case .path:
-                    let points = current?.points ?? []
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(parameter.title).font(.system(size: 10, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
-                        ForEach(points.indices, id: \.self) { index in
-                            HStack(spacing: 8) {
-                                Text("#\(index + 1)").font(.system(size: 9, design: .monospaced)).foregroundStyle(AetherTheme.secondaryText)
-                                TextField("X", value: Binding(
-                                    get: { points[index][0] },
-                                    set: { value in var next = current?.points ?? points; next[index][0] = value; setTypedPackageParameter(effect.id, parameter: parameter, value: .path(next), atFrame: currentFrame) }
-                                ), format: .number.precision(.fractionLength(0...3)))
-                                .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                                TextField("Y", value: Binding(
-                                    get: { points[index][1] },
-                                    set: { value in var next = current?.points ?? points; next[index][1] = value; setTypedPackageParameter(effect.id, parameter: parameter, value: .path(next), atFrame: currentFrame) }
-                                ), format: .number.precision(.fractionLength(0...3)))
-                                .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                            }
-                        }
-                        HStack {
-                            Button("Add Point") {
-                                guard points.count < EffectShaderABIV2.maximumPathPoints else { return }
-                                var next = points
-                                next.append(next.last ?? [0, 0])
-                                setTypedPackageParameter(effect.id, parameter: parameter, value: .path(next), atFrame: currentFrame)
-                            }
-                            .disabled(points.count >= EffectShaderABIV2.maximumPathPoints)
-                            Button("Remove Last") {
-                                guard !points.isEmpty else { return }
-                                var next = points
-                                next.removeLast()
-                                setTypedPackageParameter(effect.id, parameter: parameter, value: .path(next), atFrame: currentFrame)
-                            }
-                            .disabled(points.isEmpty)
-                        }
-                        .font(.system(size: 9, weight: .semibold))
-                        .tint(AetherTheme.accent)
+                    AetherCurveEditor(title: parameter.title, points: current?.points ?? []) { next in
+                        setTypedPackageParameter(
+                            effect.id,
+                            parameter: parameter,
+                            value: .path(next),
+                            atFrame: currentFrame
+                        )
                     }
                     .padding(12)
-                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                 case .layer:
                     Picker(parameter.title, selection: Binding(
                         get: { current?.string ?? "" },
@@ -2292,6 +2270,7 @@ private struct EffectParameterControl: View {
     @State private var editingValue: Double = 0
     @State private var dragStartValue: Double = 0
     @State private var isDragging = false
+    @State private var lastHapticStep: Int?
 
     private var rangeSpan: Double { max(parameter.range.upperBound - parameter.range.lowerBound, 0.0001) }
 
@@ -2336,12 +2315,20 @@ private struct EffectParameterControl: View {
                         .onChanged { gesture in
                             if !isDragging {
                                 dragStartValue = editingValue
+                                lastHapticStep = nil
                                 isDragging = true
                             }
                             let sensitivity = rangeSpan * 0.42 / width
                             let raw = dragStartValue + Double(gesture.translation.width) * sensitivity
                             let snapped = (raw / parameter.step).rounded() * parameter.step
-                            editingValue = min(max(snapped, parameter.range.lowerBound), parameter.range.upperBound)
+                            let bounded = min(max(snapped, parameter.range.lowerBound), parameter.range.upperBound)
+                            let stepIndex = Int(((bounded - parameter.range.lowerBound) / parameter.step).rounded())
+                            if lastHapticStep != stepIndex {
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                lastHapticStep = stepIndex
+                            }
+                            editingValue = bounded
+                            onChange(bounded)
                         }
                         .onEnded { _ in
                             isDragging = false
@@ -2364,6 +2351,213 @@ private struct EffectParameterControl: View {
         let snapped = (editingValue / parameter.step).rounded() * parameter.step
         editingValue = min(max(snapped, parameter.range.lowerBound), parameter.range.upperBound)
         onChange(editingValue)
+    }
+}
+
+
+private struct AetherEffectToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        } label: {
+            HStack(spacing: 12) {
+                configuration.label
+                    .foregroundStyle(AetherTheme.primaryText)
+                Spacer()
+                Capsule()
+                    .fill(configuration.isOn ? AetherTheme.accent : AetherTheme.separator)
+                    .frame(width: 42, height: 24)
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 18, height: 18)
+                            .padding(3)
+                    }
+                    .animation(.snappy(duration: 0.16), value: configuration.isOn)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+
+private struct AetherEffectColorWheel: View {
+    let title: String
+    let color: Color
+    let onChange: (Color) -> Void
+
+    private var hsb: (hue: CGFloat, saturation: CGFloat, brightness: CGFloat) {
+        var hue: CGFloat = 0
+        var saturation: CGFloat = 0
+        var brightness: CGFloat = 1
+        var alpha: CGFloat = 1
+        UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+        return (hue, saturation, brightness)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text(title.uppercased())
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(0.7)
+                    .foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Circle().fill(color).frame(width: 18, height: 18)
+                    .overlay(Circle().stroke(AetherTheme.separator, lineWidth: 1))
+            }
+            GeometryReader { geometry in
+                let diameter = min(geometry.size.width, geometry.size.height)
+                let radius = max(diameter / 2 - 8, 1)
+                let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                let markerAngle = hsb.hue * 2 * .pi
+                let markerDistance = radius * hsb.saturation
+                ZStack {
+                    Circle().fill(
+                        AngularGradient(
+                            gradient: Gradient(colors: [
+                                .red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink, .red
+                            ]),
+                            center: .center
+                        )
+                    )
+                    Circle().fill(
+                        RadialGradient(
+                            gradient: Gradient(colors: [.white.opacity(0.98), .clear]),
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: radius
+                        )
+                    )
+                    Circle().stroke(Color.white.opacity(0.22), lineWidth: 1)
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 13, height: 13)
+                        .overlay(Circle().stroke(Color.black.opacity(0.8), lineWidth: 2))
+                        .position(
+                            x: center.x + cos(markerAngle) * markerDistance,
+                            y: center.y + sin(markerAngle) * markerDistance
+                        )
+                }
+                .frame(width: diameter, height: diameter)
+                .position(center)
+                .contentShape(Circle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { gesture in
+                            let dx = gesture.location.x - center.x
+                            let dy = gesture.location.y - center.y
+                            let distance = min(hypot(dx, dy), radius)
+                            let hue = (atan2(dy, dx) / (2 * .pi) + 1).truncatingRemainder(dividingBy: 1)
+                            let saturation = distance / radius
+                            onChange(Color(
+                                hue: Double(hue),
+                                saturation: Double(saturation),
+                                brightness: Double(hsb.brightness),
+                                opacity: 1
+                            ))
+                        }
+                )
+            }
+            .frame(height: 142)
+        }
+    }
+}
+
+private struct AetherCurveEditor: View {
+    let title: String
+    let points: [[Double]]
+    let onChange: ([[Double]]) -> Void
+    @State private var activePoint: Int?
+
+    private var editablePoints: [[Double]] {
+        guard points.count >= 2, points.allSatisfy({ $0.count >= 2 }) else {
+            return [[0, 0], [1, 1]]
+        }
+        return points
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text(title.uppercased())
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(0.7)
+                    .foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Text("CURVE")
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundStyle(AetherTheme.accent)
+            }
+            GeometryReader { geometry in
+                let size = geometry.size
+                Canvas { context, canvasSize in
+                    for index in 0...4 {
+                        let fraction = CGFloat(index) / 4
+                        var grid = Path()
+                        grid.move(to: CGPoint(x: fraction * canvasSize.width, y: 0))
+                        grid.addLine(to: CGPoint(x: fraction * canvasSize.width, y: canvasSize.height))
+                        grid.move(to: CGPoint(x: 0, y: fraction * canvasSize.height))
+                        grid.addLine(to: CGPoint(x: canvasSize.width, y: fraction * canvasSize.height))
+                        context.stroke(grid, with: .color(AetherTheme.separator), lineWidth: 0.7)
+                    }
+                    var curve = Path()
+                    for (index, point) in editablePoints.enumerated() {
+                        let location = CGPoint(
+                            x: CGFloat(min(max(point[0], 0), 1)) * canvasSize.width,
+                            y: (1 - CGFloat(min(max(point[1], 0), 1))) * canvasSize.height
+                        )
+                        if index == 0 { curve.move(to: location) } else { curve.addLine(to: location) }
+                    }
+                    context.stroke(curve, with: .color(AetherTheme.accent), lineWidth: 2)
+                    for point in editablePoints {
+                        let location = CGPoint(
+                            x: CGFloat(min(max(point[0], 0), 1)) * canvasSize.width,
+                            y: (1 - CGFloat(min(max(point[1], 0), 1))) * canvasSize.height
+                        )
+                        let marker = CGRect(x: location.x - 5, y: location.y - 5, width: 10, height: 10)
+                        context.fill(Path(ellipseIn: marker), with: .color(AetherTheme.primaryText))
+                        context.stroke(Path(ellipseIn: marker), with: .color(AetherTheme.accent), lineWidth: 1.5)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { gesture in
+                            let current = editablePoints
+                            if activePoint == nil {
+                                activePoint = current.indices.min { lhs, rhs in
+                                    let left = CGPoint(
+                                        x: CGFloat(current[lhs][0]) * size.width,
+                                        y: (1 - CGFloat(current[lhs][1])) * size.height
+                                    )
+                                    let right = CGPoint(
+                                        x: CGFloat(current[rhs][0]) * size.width,
+                                        y: (1 - CGFloat(current[rhs][1])) * size.height
+                                    )
+                                    return hypot(left.x - gesture.location.x, left.y - gesture.location.y)
+                                        < hypot(right.x - gesture.location.x, right.y - gesture.location.y)
+                                }
+                            }
+                            guard let index = activePoint, current.indices.contains(index) else { return }
+                            var next = current
+                            let x = min(max(Double(gesture.location.x / max(size.width, 1)), 0), 1)
+                            let y = min(max(1 - Double(gesture.location.y / max(size.height, 1)), 0), 1)
+                            next[index][0] = x
+                            next[index][1] = y
+                            onChange(next)
+                        }
+                        .onEnded { _ in activePoint = nil }
+                )
+            }
+            .frame(height: 132)
+            .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+            Text("Drag a control point to reshape the curve. Changes apply while dragging.")
+                .font(.system(size: 8))
+                .foregroundStyle(AetherTheme.subtleText)
+        }
     }
 }
 
