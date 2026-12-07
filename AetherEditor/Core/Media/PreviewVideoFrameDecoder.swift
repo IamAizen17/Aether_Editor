@@ -134,7 +134,10 @@ actor PreviewVideoFrameDecoder {
         var sampleResult: CMSampleBuffer?
         var decodedFrame = session.nextFrame
         while decodedFrame <= frame {
-            guard !Task.isCancelled, session.reader.status == .reading,
+            // A superseded preview request should stop consuming samples but keep a
+            // healthy reader alive for the next nearby frame request.
+            guard !Task.isCancelled else { return nil }
+            guard session.reader.status == .reading,
                   let sample = session.output.copyNextSampleBuffer() else {
                 session.reader.cancelReading()
                 sessions.removeValue(forKey: key)
