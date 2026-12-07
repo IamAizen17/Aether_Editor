@@ -92,78 +92,17 @@ struct TimelineGraphEditorPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button("Cancel") {
-                    onPreviewChange(initialKeyframes)
-                    closePanel()
-                }
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AetherTheme.secondaryText)
-                Spacer()
-                Text("Graph Editor")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(AetherTheme.primaryText)
-                Spacer()
-                Button("Done") {
-                    onApply(keyframes)
-                    dismiss()
-                }
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(AetherTheme.accent)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            header
             Rectangle().fill(AetherTheme.separator).frame(height: 1)
-
-            AetherPropertyPanel(
-                title: "Keyframe Graph",
-                readouts: panelReadouts,
-                tabs: [
-                    AetherPropertyPanelTab(id: "value", title: "Value", symbol: "waveform.path"),
-                    AetherPropertyPanelTab(id: "speed", title: "Speed", symbol: "speedometer")
-                ],
-                selectedTab: graphTabBinding,
-                actions: panelActions
-            ) {
-                if propertyNames.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                            .font(.system(size: 30, weight: .light))
-                            .foregroundStyle(AetherTheme.accent)
-                        Text("No Animation Curves")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(AetherTheme.primaryText)
-                        Text("Add property keyframes in the timeline or transform controls to edit their curves here.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(AetherTheme.secondaryText)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 12)
-                    }
+            if propertyNames.isEmpty {
+                emptyState
+            } else {
+                propertyToolbar
+                graphToolbar
+                graph
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    VStack(spacing: 10) {
-                        controls
-                        graphActions
-                        graph
-                        if graphMode == .value {
-                            HStack(spacing: 12) {
-                                legend(color: AetherTheme.accent, title: "Value")
-                                legend(color: .orange, title: "Outgoing")
-                                legend(color: .cyan, title: "Incoming")
-                                Spacer(minLength: 0)
-                            }
-                            .font(.system(size: 9, weight: .medium))
-                        } else {
-                            Text("Speed is measured in property units per frame.")
-                                .font(.system(size: 9))
-                                .foregroundStyle(AetherTheme.secondaryText)
-                        }
-                        Text("Drag diamonds and easing handles. Changes update the composition preview while dragging.")
-                            .font(.system(size: 9))
-                            .foregroundStyle(AetherTheme.secondaryText)
-                            .multilineTextAlignment(.center)
-                    }
-                }
+                    .layoutPriority(1)
+                graphFooter
             }
         }
         .background(AetherTheme.background.ignoresSafeArea())
@@ -173,6 +112,253 @@ struct TimelineGraphEditorPanel: View {
             selectedKeyframeID = propertyKeyframes.first?.id
         }
         .preferredColorScheme(.dark)
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Button {
+                onPreviewChange(initialKeyframes)
+                closePanel()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 34, height: 34)
+                    .background(AetherTheme.elevated, in: Circle())
+            }
+            .accessibilityLabel("Cancel graph edits")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("GRAPH EDITOR")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .tracking(1.1)
+                    .foregroundStyle(AetherTheme.primaryText)
+                Text(selectedProperty.isEmpty ? "Animation curves" : propertyDisplayName(selectedProperty))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(AetherTheme.secondaryText)
+            }
+            Spacer()
+            Button {
+                onApply(keyframes)
+                dismiss()
+            } label: {
+                Text("Done")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(AetherTheme.background)
+                    .padding(.horizontal, 18)
+                    .frame(height: 34)
+                    .background(AetherTheme.accent, in: Capsule())
+            }
+        }
+        .foregroundStyle(AetherTheme.primaryText)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
+                .font(.system(size: 34, weight: .light))
+                .foregroundStyle(AetherTheme.accent)
+            Text("No animated properties")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(AetherTheme.primaryText)
+            Text("Enable keyframing on a property, then add at least two keys to shape its animation.")
+                .font(.system(size: 12))
+                .foregroundStyle(AetherTheme.secondaryText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 260)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var propertyToolbar: some View {
+        HStack(spacing: 10) {
+            Menu {
+                ForEach(propertyNames, id: \.self) { property in
+                    Button(propertyDisplayName(property)) { selectedProperty = property }
+                }
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "slider.horizontal.3")
+                        .foregroundStyle(AetherTheme.accent)
+                    Text(propertyDisplayName(selectedProperty))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(AetherTheme.primaryText)
+                .padding(.horizontal, 11)
+                .frame(height: 34)
+                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+            }
+            if dimensionCount > 1 {
+                HStack(spacing: 3) {
+                    ForEach(0..<dimensionCount, id: \.self) { index in
+                        Button(dimensionName(index)) { selectedDimension = index }
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(selectedDimension == index ? AetherTheme.background : AetherTheme.secondaryText)
+                            .frame(width: 30, height: 28)
+                            .background(selectedDimension == index ? AetherTheme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+                .padding(3)
+                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+            }
+            Spacer(minLength: 0)
+            Text(selectedKeyframe.map { "F\\($0.frame)" } ?? "—")
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(AetherTheme.accent)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var graphToolbar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 2) {
+                graphModeButton(.value, symbol: "waveform.path")
+                graphModeButton(.speed, symbol: "speedometer")
+            }
+            .padding(3)
+            .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+            Spacer()
+            graphToolButton("chevron.left", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
+            graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
+            graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
+            Menu {
+                Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
+                Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
+                Divider()
+                Button("Copy Curve") { copiedCurve = selectedKeyframe }
+                Button("Paste Curve") { pasteCurve(toAll: false) }
+                Button("Paste Curve to All") { pasteCurve(toAll: true) }
+                Divider()
+                Button("Delete Keyframe", role: .destructive) { deleteSelectedKeyframe() }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13, weight: .bold))
+                    .frame(width: 32, height: 32)
+                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .foregroundStyle(AetherTheme.primaryText)
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private func graphModeButton(_ mode: TimelineGraphMode, symbol: String) -> some View {
+        Button {
+            graphMode = mode
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                Text(mode.title)
+            }
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(graphMode == mode ? AetherTheme.primaryText : AetherTheme.secondaryText)
+            .padding(.horizontal, 10)
+            .frame(height: 27)
+            .background(graphMode == mode ? AetherTheme.background : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+        }
+    }
+
+    private func graphToolButton(_ symbol: String, action: @escaping () -> Void, enabled: Bool) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 32, height: 32)
+                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .foregroundStyle(AetherTheme.primaryText)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+    }
+
+    private var graphFooter: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("EASING PRESETS")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .tracking(0.9)
+                    .foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                if selectedProperty == "position" {
+                    Menu {
+                        ForEach(TimelineSpatialBezierMode.allCases) { mode in
+                            Button(mode.rawValue.capitalized) { applySpatialMode(mode) }
+                        }
+                        Button(selectedKeyframe?.isRoving == true ? "Disable Roving" : "Enable Roving") { toggleRoving() }
+                    } label: {
+                        Label("Spatial", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(AetherTheme.accent)
+                    }
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(TimelineEasingPreset.allCases.filter { $0 != .custom }) { preset in
+                        Button { applyPreset(preset) } label: {
+                            VStack(spacing: 5) {
+                                presetGlyph(preset)
+                                    .frame(width: 38, height: 24)
+                                Text(preset.title)
+                                    .font(.system(size: 9, weight: .medium))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(selectedKeyframe?.easingPreset == preset || (preset == .hold && selectedKeyframe?.isHold == true) ? AetherTheme.accent : AetherTheme.secondaryText)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 7)
+                            .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                Text(selectedKeyframe.map { "FRAME \\($0.frame)" } ?? "NO KEY SELECTED")
+                Spacer()
+                Text(selectedKeyframe?.values.indices.contains(selectedDimension) == true
+                     ? selectedKeyframe!.values[selectedDimension].formatted(.number.precision(.fractionLength(0...2)))
+                     : "—")
+                Text(graphMode == .speed ? "UNITS / FRAME" : "VALUE")
+            }
+            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+            .foregroundStyle(AetherTheme.secondaryText)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 9)
+        .padding(.bottom, 10)
+        .background(AetherTheme.background)
+        .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+    }
+
+    private func presetGlyph(_ preset: TimelineEasingPreset) -> some View {
+        Canvas { context, size in
+            var path = Path()
+            for index in 0...20 {
+                let t = Double(index) / 20
+                let y: Double
+                switch preset {
+                case .linear: y = t
+                case .easeIn: y = t * t
+                case .easeOut: y = 1 - (1 - t) * (1 - t)
+                case .easeInOut: y = t * t * (3 - 2 * t)
+                case .back: y = t * t * (2.7 * t - 1.7)
+                case .bounce: y = abs(sin(t * .pi * 2.5)) * (1 - t) + t
+                case .elastic: y = t == 0 || t == 1 ? t : 1 - pow(2, -8 * t) * cos(t * .pi * 6)
+                case .steps: y = floor(t * 5) / 5
+                case .cyclic: y = 0.5 - cos(t * .pi * 2) * 0.5
+                case .random: y = t
+                case .spring: y = 1 - exp(-7 * t) * cos(10 * t)
+                case .hold, .custom: y = t
+                }
+                let point = CGPoint(x: size.width * t, y: size.height * (1 - y))
+                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            context.stroke(path, with: .color(AetherTheme.accent), lineWidth: 1.7)
+        }
+        .accessibilityHidden(true)
     }
 
     private func closePanel() {
@@ -473,10 +659,11 @@ struct TimelineGraphEditorPanel: View {
             }
             .coordinateSpace(name: "timelineGraph")
         }
-        .frame(height: 300)
-        .padding(.horizontal, 10)
-        .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 14))
-        .padding(.horizontal, 12)
+        .frame(minHeight: 280)
+        .padding(.horizontal, 8)
+        .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 8)
+        .padding(.bottom, 8)
     }
 
     private func graphGrid(in rect: CGRect) -> some View {
@@ -597,8 +784,8 @@ struct TimelineGraphEditorPanel: View {
 
     private var frameRange: ClosedRange<Double> {
         let frames = propertyKeyframes.map { Double($0.frame) }
-        let lower = max((frames.min() ?? 0) - 1, 0)
-        let upper = max((frames.max() ?? 1) + 1, lower + 1)
+        let lower = max((frames.min() ?? 0) - 8, 0)
+        let upper = max((frames.max() ?? 1) + 8, lower + 16)
         return lower...upper
     }
 
