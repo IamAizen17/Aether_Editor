@@ -518,7 +518,7 @@ final class PreviewFrameCache: ObservableObject {
             for task in pendingWrites {
                 _ = await task.value
             }
-            await Task.yield()
+            try? await Task.sleep(nanoseconds: 1_000_000)
         }
     }
 
@@ -528,7 +528,7 @@ final class PreviewFrameCache: ObservableObject {
             for task in pending {
                 _ = await task.value
             }
-            await Task.yield()
+            try? await Task.sleep(nanoseconds: 1_000_000)
         }
     }
 
