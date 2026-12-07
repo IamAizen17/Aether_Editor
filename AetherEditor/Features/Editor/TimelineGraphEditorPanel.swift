@@ -466,12 +466,12 @@ struct TimelineGraphEditorPanel: View {
         if keyframe.isHold { return .hold }
         if let preset = keyframe.easingPreset { return preset }
         switch keyframe.legacyInterpolation {
-        case .linear: return .linear
-        case .easeIn: return .easeIn
-        case .easeOut: return .easeOut
-        case .easeInOut: return .easeInOut
-        case .hold: return .hold
-        case nil: return .custom
+        case .some(.linear): return .linear
+        case .some(.easeIn): return .easeIn
+        case .some(.easeOut): return .easeOut
+        case .some(.easeInOut): return .easeInOut
+        case .some(.hold): return .hold
+        case .none: return .custom
         }
     }
 
