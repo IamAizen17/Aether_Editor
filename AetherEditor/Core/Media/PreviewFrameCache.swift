@@ -79,7 +79,7 @@ final class PreviewFrameCache: ObservableObject {
 
     func configure(projectID: UUID, diskCacheEnabled: Bool = true) {
         activeProjectID = projectID
-        isDiskCacheEnabled = diskCacheEnabled
+        setDiskCacheEnabled(diskCacheEnabled)
     }
 
     func setDiskCacheEnabled(_ enabled: Bool) {
