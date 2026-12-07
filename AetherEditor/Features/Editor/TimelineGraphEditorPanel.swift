@@ -709,11 +709,19 @@ struct TimelineGraphEditorPanel: View {
                 )
             }
             for step in 0...4 {
-                let x = rect.minX + rect.width * CGFloat(step) / 4
+                let fraction = CGFloat(step) / 4
+                let x = rect.minX + rect.width * fraction
                 var line = Path()
                 line.move(to: CGPoint(x: x, y: rect.minY))
                 line.addLine(to: CGPoint(x: x, y: rect.maxY))
                 context.stroke(line, with: .color(AetherTheme.separator.opacity(0.45)), lineWidth: 0.7)
+                let frame = frameRange.lowerBound + (frameRange.upperBound - frameRange.lowerBound) * Double(step) / 4
+                context.draw(
+                    Text("F\\(Int(frame.rounded()))")
+                        .font(.system(size: 8, weight: .medium, design: .monospaced))
+                        .foregroundColor(AetherTheme.secondaryText),
+                    at: CGPoint(x: x, y: rect.maxY + 12)
+                )
             }
         }
     }
