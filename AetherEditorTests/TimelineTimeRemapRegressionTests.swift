@@ -195,6 +195,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
             clips: [clip],
             keyframes: curve("opacity", from: 0, to: 100),
             timeRemapKeyframes: curve("timeRemap", from: 8, to: 38),
+            startFrame: 10, durationFrames: 30,
             effects: [
                 TimelineEffect(
                     kind: .brightnessContrast,
@@ -202,7 +203,6 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
                     keyframes: curve("brightness", from: 0.1, to: 0.8)
                 )
             ],
-            startFrame: 10, durationFrames: 30,
             audioSettings: TimelineAudioSettings(
                 volumeKeyframes: curve("audioVolume", from: 0, to: 1),
                 effects: [AudioEffectPackage(kind: .delay, parameters: ["delayTime": 0.3, "feedback": 20])]
@@ -248,6 +248,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
                     easeInSpeed: [0], easeInInfluence: [0.35])
             ],
             timeRemapInterpolation: .frameBlend,
+            startFrame: 40, durationFrames: 24,
             effects: [
                 TimelineEffect(
                     kind: .brightnessContrast,
@@ -258,7 +259,6 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
                     ]
                 )
             ],
-            startFrame: 40, durationFrames: 24,
             audioSettings: TimelineAudioSettings(
                 volumeKeyframes: [
                     TimelineKeyframe(frame: 0, property: "audioVolume", values: [1]),
