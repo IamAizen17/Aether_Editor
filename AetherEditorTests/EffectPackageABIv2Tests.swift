@@ -44,13 +44,31 @@ final class EffectPackageABIv2Tests: XCTestCase {
         try Data("{ invalid json".utf8).write(to: brokenPackage.appendingPathComponent("effects.json"))
         try Data("kernel void aether_main() {}".utf8).write(to: brokenPackage.appendingPathComponent("shader.metal"))
 
+        let brokenShaderPackage = temporaryDirectory.appendingPathComponent("broken-shader.aethereffect", isDirectory: true)
+        try FileManager.default.copyItem(at: healthyPackage, to: brokenShaderPackage)
+        let brokenManifestURL = brokenShaderPackage.appendingPathComponent("effects.json")
+        var brokenManifest = try String(contentsOf: brokenManifestURL, encoding: .utf8)
+        brokenManifest = brokenManifest
+            .replacingOccurrences(of: "com.aether.builtin.gaussian-blur", with: "com.aether.test.broken-shader")
+            .replacingOccurrences(of: "Gaussian Blur", with: "Broken Shader")
+        try brokenManifest.write(to: brokenManifestURL, atomically: true, encoding: .utf8)
+        let brokenShaderURL = brokenShaderPackage.appendingPathComponent("shader.metal")
+        let validShader = try String(contentsOf: brokenShaderURL, encoding: .utf8)
+        try (validShader + "\nthis is deliberately invalid Metal syntax;\n").write(
+            to: brokenShaderURL,
+            atomically: true,
+            encoding: .utf8
+        )
+
         let service = try EffectPackageService(rootDirectory: installDirectory)
         let packages = try service.bundledPackages(from: temporaryDirectory)
         let packageIDs = Set(packages.map { $0.manifest.id })
 
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.gaussian-blur"))
         XCTAssertFalse(packageIDs.contains("broken"))
+        XCTAssertFalse(packageIDs.contains("com.aether.test.broken-shader"))
         XCTAssertTrue(service.lastLoadDiagnostics.contains { $0.contains("broken.aethereffect") })
+        XCTAssertTrue(service.lastLoadDiagnostics.contains { $0.contains("broken-shader.aethereffect") })
 
         let brokenInstalledPackage = installDirectory.appendingPathComponent("broken-installed.aethereffect", isDirectory: true)
         try FileManager.default.createDirectory(at: brokenInstalledPackage, withIntermediateDirectories: true)
