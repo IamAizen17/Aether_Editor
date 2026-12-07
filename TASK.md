@@ -8,6 +8,7 @@
 - [x] Base Auto quality changes on sustained foreground frame cost; exclude background pre-render timing from interactive quality feedback.
 - [x] Preserve project-scoped disk preview frames when closing an editor and allow atomic writes already in progress to finish.
 - [x] Add regression tests for overlapping layer order, independent source-frame mapping across video layers, clip-gap handling, cache persistence and playback pump concurrency.
+- [ ] Reconcile PR #4 with `main` without changing its head branch; GitHub currently reports merge conflicts because `Preview-Patch` starts from `test-flight` and `main` does not contain that full baseline. The preview-only delta is 13 files relative to `test-flight` commit `6e69210b`.
 - [ ] Run the complete iOS Simulator build/test workflow on this branch and fix all failures.
 - [ ] Profile playback, cache hit rate, dropped frames, render latency and thermal behavior on iPhone 11 and an iPhone XS-class device.
 - [ ] Continue GPU-first composition-target work only after the above correctness and CI gates are green.
