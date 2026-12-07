@@ -4,7 +4,7 @@
   "id": "com.aether.builtin.sharpen",
   "name": "Sharpen",
   "category": "Blur & Sharpen",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Increases contrast at edges using an unsharp-mask style technique, modeled after After Effects' simple single-control Sharpen effect: Sharpen Amount is the only control. Built from the long-standing, widely documented single-parameter structure of this effect rather than a freshly verified current source.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
@@ -45,5 +45,7 @@
     "temporalFrameOffsets": [],
     "layerInputs": []
   },
-  "compatibleVersions": []
+  "compatibleVersions": [
+    "1.0.0"
+  ]
 }
