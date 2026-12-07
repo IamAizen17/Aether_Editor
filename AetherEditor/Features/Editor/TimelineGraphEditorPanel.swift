@@ -32,6 +32,7 @@ struct TimelineGraphEditorPanel: View {
     @State private var selectedDimension = 0
     @State private var graphMode: TimelineGraphMode = .value
     @State private var allowCurveOvershoot = true
+    @State private var showingVelocityEditor = false
     @State private var graphZoom = 1.0
     @State private var graphPanFrames = 0.0
     @State private var selectedKeyframeID: UUID?
@@ -133,6 +134,26 @@ struct TimelineGraphEditorPanel: View {
             finishKeyframeDrag()
         }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showingVelocityEditor) {
+            if let target = graphTargetKeyframe {
+                TimelineKeyframeVelocityEditor(
+                    keyframe: target,
+                    dimension: selectedDimension,
+                    incomingSpeed: temporalSpeed(for: target, incoming: true),
+                    incomingInfluence: temporalInfluence(for: target, incoming: true),
+                    outgoingSpeed: temporalSpeed(for: target, incoming: false),
+                    outgoingInfluence: temporalInfluence(for: target, incoming: false)
+                ) { incomingSpeed, incomingInfluence, outgoingSpeed, outgoingInfluence in
+                    applyVelocityEditor(
+                        to: target.id,
+                        incomingSpeed: incomingSpeed,
+                        incomingInfluence: incomingInfluence,
+                        outgoingSpeed: outgoingSpeed,
+                        outgoingInfluence: outgoingInfluence
+                    )
+                }
+            }
+        }
     }
 
     private var header: some View {
@@ -282,6 +303,9 @@ struct TimelineGraphEditorPanel: View {
                     .disabled(selectedKeyframeIDs.isEmpty)
                 Button("Paste Selected at Playhead") { pasteSelectedKeyframesAtPlayhead() }
                     .disabled(copiedKeyframes.isEmpty)
+                Divider()
+                Button("Keyframe Velocity…") { showingVelocityEditor = true }
+                    .disabled(graphTargetKeyframe == nil)
                 Divider()
                 Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
                 Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
@@ -634,6 +658,52 @@ struct TimelineGraphEditorPanel: View {
             keyframes[index].temporalBezierMode = copiedCurve.temporalBezierMode
         }
         refreshTemporalModes(for: selectedProperty)
+    }
+
+    private func temporalSpeed(for keyframe: TimelineKeyframe, incoming: Bool) -> Double {
+        let stored = incoming ? keyframe.easeInSpeed : keyframe.easeOutSpeed
+        if stored.indices.contains(selectedDimension) { return stored[selectedDimension] }
+        let points = propertyKeyframes
+        guard let index = points.firstIndex(where: { $0.id == keyframe.id }) else { return 0 }
+        if incoming && index == 0 { return 0 }
+        if !incoming && index == points.count - 1 { return 0 }
+        let sampleFrame = Double(keyframe.frame) + (incoming ? 0 : 0.0001)
+        return TimelineGraphEngine.velocity(
+            keyframes: keyframes,
+            property: selectedProperty,
+            at: sampleFrame,
+            dimension: selectedDimension
+        )
+    }
+
+    private func temporalInfluence(for keyframe: TimelineKeyframe, incoming: Bool) -> Double {
+        let stored = incoming ? keyframe.easeInInfluence : keyframe.easeOutInfluence
+        return stored.indices.contains(selectedDimension) ? stored[selectedDimension] : 1.0 / 3.0
+    }
+
+    private func applyVelocityEditor(
+        to id: UUID,
+        incomingSpeed: Double,
+        incomingInfluence: Double,
+        outgoingSpeed: Double,
+        outgoingInfluence: Double
+    ) {
+        guard let index = keyframes.firstIndex(where: { $0.id == id }) else { return }
+        var updated = keyframes[index]
+        let wasContinuous = updated.temporalBezierMode == .continuous
+        updated.setEase(
+            dimension: selectedDimension,
+            incomingSpeed: incomingSpeed,
+            incomingInfluence: incomingInfluence,
+            outgoingSpeed: outgoingSpeed,
+            outgoingInfluence: outgoingInfluence
+        )
+        if wasContinuous,
+           abs(incomingSpeed - outgoingSpeed) < 0.000001,
+           abs(incomingInfluence - outgoingInfluence) < 0.000001 {
+            updated.temporalBezierMode = .continuous
+        }
+        keyframes[index] = updated
     }
 
     private func applyTemporalMode(_ mode: TimelineTemporalBezierMode) {
@@ -1428,6 +1498,98 @@ struct TimelineGraphEditorPanel: View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 7, height: 7)
             Text(title).foregroundStyle(AetherTheme.secondaryText)
+        }
+    }
+}
+
+private struct TimelineKeyframeVelocityEditor: View {
+    let keyframe: TimelineKeyframe
+    let dimension: Int
+    let onSave: (Double, Double, Double, Double) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var incomingSpeedText: String
+    @State private var incomingInfluenceText: String
+    @State private var outgoingSpeedText: String
+    @State private var outgoingInfluenceText: String
+
+    init(
+        keyframe: TimelineKeyframe,
+        dimension: Int,
+        incomingSpeed: Double,
+        incomingInfluence: Double,
+        outgoingSpeed: Double,
+        outgoingInfluence: Double,
+        onSave: @escaping (Double, Double, Double, Double) -> Void
+    ) {
+        self.keyframe = keyframe
+        self.dimension = dimension
+        self.onSave = onSave
+        _incomingSpeedText = State(initialValue: String(incomingSpeed))
+        _incomingInfluenceText = State(initialValue: String(incomingInfluence * 100))
+        _outgoingSpeedText = State(initialValue: String(outgoingSpeed))
+        _outgoingInfluenceText = State(initialValue: String(outgoingInfluence * 100))
+    }
+
+    private var parsedValues: (Double, Double, Double, Double)? {
+        guard let incomingSpeed = Double(incomingSpeedText),
+              let incomingInfluence = Double(incomingInfluenceText),
+              let outgoingSpeed = Double(outgoingSpeedText),
+              let outgoingInfluence = Double(outgoingInfluenceText),
+              incomingSpeed.isFinite, outgoingSpeed.isFinite,
+              incomingInfluence.isFinite, outgoingInfluence.isFinite,
+              (0...100).contains(incomingInfluence),
+              (0...100).contains(outgoingInfluence) else { return nil }
+        return (incomingSpeed, incomingInfluence / 100, outgoingSpeed, outgoingInfluence / 100)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Incoming") {
+                    velocityField("Speed", text: $incomingSpeedText, suffix: "value/frame")
+                    velocityField("Influence", text: $incomingInfluenceText, suffix: "%")
+                }
+                Section("Outgoing") {
+                    velocityField("Speed", text: $outgoingSpeedText, suffix: "value/frame")
+                    velocityField("Influence", text: $outgoingInfluenceText, suffix: "%")
+                }
+                Section {
+                    Text("Keyframe at frame \(keyframe.frame) · \(["X", "Y", "Z", "W"][min(dimension, 3)])")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Keyframe Velocity")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Apply") {
+                        guard let values = parsedValues else { return }
+                        onSave(values.0, values.1, values.2, values.3)
+                        dismiss()
+                    }
+                    .disabled(parsedValues == nil)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func velocityField(_ title: String, text: Binding<String>, suffix: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            TextField("0", text: text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 110)
+            Text(suffix)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }
