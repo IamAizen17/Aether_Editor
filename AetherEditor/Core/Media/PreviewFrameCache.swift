@@ -273,7 +273,8 @@ final class PreviewFrameCache: ObservableObject {
             touchMemoryKey(key)
             return image
         }
-        guard let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return nil }
+        guard isDiskCacheEnabled,
+              let directory = precompositionDirectory(projectID: projectID, compositionID: compositionID, revision: revision, cacheVariant: variant) else { return nil }
         let url = directory.appendingPathComponent("\(normalizedFrame).jpg")
         let image = await Self.decodeImage(at: url, priority: .userInitiated)
         guard let image else { return nil }

@@ -6,6 +6,7 @@
 - [x] Correct both cache-variant builders so 1/16 output dimensions use the 67.5-pixel quality target and cannot collide with 540p cache identities.
 - [x] Make persistent disk-cache enablement a real shared setting: disable disk reads/writes while preserving in-memory frames; re-enable reuse of previously persisted frames.
 - [x] Stop cancelling sequential look-ahead caching on every foreground playback frame; run look-ahead work at utility priority and honor the idle-cache toggle.
+- [x] Isolate playback frame publication from the editor root view: the preview canvas observes a dedicated frame store, the timeline/timecode/scrubber observe playback state locally, and root currentTime is no longer mutated on every playback tick.
 - [ ] Continue playback scheduling and compositor profiling; confirm actual presented FPS and dropped-frame behavior on iPhone 11 hardware. Foreground renders no longer cancel the look-ahead task every frame; look-ahead now runs at utility priority.
 - [ ] Validate persistent disk-cache toggle, cache coverage indicators and cache restoration on device; Simulator tests are still running for the new cache read/write gating.
 - [x] Add the shared AetherPropertyPanel shell with fixed left utility rail, central control surface, right vertical mode rail and persistent numeric readout strip.

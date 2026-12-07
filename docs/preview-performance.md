@@ -67,3 +67,10 @@ The 1/16 preview scale was already calculated as 67.5 pixels on the long edge, b
 Persistent disk caching is now a real setting. When disabled, disk reads and writes are gated while memory frames remain available. When re-enabled, previously persisted frames can be restored. The idle-frame cache preference now gates background pre-render work. Foreground playback no longer cancels the current look-ahead task on every displayed frame; background look-ahead runs at utility priority. This is a scheduling correction, not a measured FPS guarantee.
 
 The cache model follows the practical distinction documented by Adobe: RAM frames are the fast path for real-time playback, while disk frames are persistent reuse and non-real-time preview material. A disk cache setting alone cannot make a frame render faster than its source decode and composition work.
+
+
+## Playback UI invalidation isolation
+
+The display-link frame observer is now a dedicated zero-size child view rather than an observed-object modifier on the full editor root. It requests the next composition frame without forcing the entire workspace body to refresh. Rendered composition images and their frame identity/sequence live in `CompositionPreviewFrameStore`; only `EditorPreviewCanvas` observes those updates. `TimelinePanel`, the playback timecode and the scrubber observe `CompositionPlaybackState` directly, while the workspace's root `currentTime` is synchronized only when playback pauses. This reduces per-frame SwiftUI invalidation across unrelated panels and timeline controls.
+
+The persistent disk-cache switch gates both media-frame and composition-frame disk reads/writes. Memory-resident frames remain available while disk caching is disabled. Timeline cache coverage excludes disk ranges while the switch is off. This is a structural optimization; device-level smoothness and dropped-frame measurements remain pending.

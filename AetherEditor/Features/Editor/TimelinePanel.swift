@@ -352,7 +352,7 @@ struct TimelinePanel: View {
                     var marker = Path()
                     marker.move(to: CGPoint(x: playheadX, y: 1))
                     marker.addLine(to: CGPoint(x: playheadX, y: 10))
-                    context.stroke(marker, with: .color(AetherTheme.primaryText), lineWidth: 1)
+                    context.stroke(marker, with: .color(AetherTheme.accent), lineWidth: 1.5)
                 }
             }
             .frame(width: layout.laneWidth, height: 12)
