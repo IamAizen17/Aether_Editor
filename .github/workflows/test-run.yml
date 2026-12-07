@@ -36,7 +36,7 @@ jobs:
 
   ios-simulator:
     name: iOS Simulator build and tests
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +49,7 @@ jobs:
           test -d AetherEditor.xcodeproj
       - name: Build and test
         run: |
+          xcodebuild -version
           DEVICE_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')"
           test -n "$DEVICE_ID"
           xcodebuild test -project AetherEditor.xcodeproj -scheme AetherEditor -destination "platform=iOS Simulator,id=$DEVICE_ID" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
