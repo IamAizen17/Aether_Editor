@@ -26,29 +26,35 @@ inline float evaluateCurve(
 
     const uint offset = curveRecord->payloadOffset;
     const float x = clamp(input, 0.0, 1.0);
-    float2 previous = pathPoints[offset];
+    uint lower = 1;
+    uint upper = count - 1;
 
-    for (uint index = 1; index < count; ++index) {
-        const float2 current = pathPoints[offset + index];
-        if (x <= current.x || index == count - 1) {
-            const float dx = max(current.x - previous.x, 0.00001);
-            const float t = clamp((x - previous.x) / dx, 0.0, 1.0);
-            const float2 before = index > 1 ? pathPoints[offset + index - 2] : previous;
-            const float2 after = index + 1 < count ? pathPoints[offset + index + 1] : current;
-            const float tangentStart = (current.y - before.y) / max(current.x - before.x, 0.00001);
-            const float tangentEnd = (after.y - previous.y) / max(after.x - previous.x, 0.00001);
-            const float t2 = t * t;
-            const float t3 = t2 * t;
-            const float value =
-                (2.0 * t3 - 3.0 * t2 + 1.0) * previous.y +
-                (t3 - 2.0 * t2 + t) * dx * tangentStart +
-                (-2.0 * t3 + 3.0 * t2) * current.y +
-                (t3 - t2) * dx * tangentEnd;
-            return clamp(value, 0.0, 1.0);
+    while (lower < upper) {
+        const uint middle = lower + (upper - lower) / 2;
+        if (x <= pathPoints[offset + middle].x) {
+            upper = middle;
+        } else {
+            lower = middle + 1;
         }
-        previous = current;
     }
-    return previous.y;
+
+    const uint index = lower;
+    const float2 previous = pathPoints[offset + index - 1];
+    const float2 current = pathPoints[offset + index];
+    const float dx = max(current.x - previous.x, 0.00001);
+    const float t = clamp((x - previous.x) / dx, 0.0, 1.0);
+    const float2 before = index > 1 ? pathPoints[offset + index - 2] : previous;
+    const float2 after = index + 1 < count ? pathPoints[offset + index + 1] : current;
+    const float tangentStart = (current.y - before.y) / max(current.x - before.x, 0.00001);
+    const float tangentEnd = (after.y - previous.y) / max(after.x - previous.x, 0.00001);
+    const float t2 = t * t;
+    const float t3 = t2 * t;
+    const float value =
+        (2.0 * t3 - 3.0 * t2 + 1.0) * previous.y +
+        (t3 - 2.0 * t2 + t) * dx * tangentStart +
+        (-2.0 * t3 + 3.0 * t2) * current.y +
+        (t3 - t2) * dx * tangentEnd;
+    return clamp(value, 0.0, 1.0);
 }
 
 kernel void aether_main(
