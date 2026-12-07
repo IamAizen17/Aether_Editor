@@ -52,11 +52,13 @@ final class CompositionPreviewFramePumpTests: XCTestCase {
         let pump = CompositionPreviewFramePump()
         pump.setMaximumConcurrentRequests(1)
         var startedFrames: [Int] = []
+        let firstFrameStarted = expectation(description: "first frame starts")
         pump.submit(frame: 30) { frame, _, _ in
             startedFrames.append(frame)
+            firstFrameStarted.fulfill()
             try? await Task.sleep(nanoseconds: 40_000_000)
         }
-        while startedFrames.isEmpty { await Task.yield() }
+        await fulfillment(of: [firstFrameStarted], timeout: 1.0)
 
         pump.submit(frame: 31) { frame, _, _ in
             startedFrames.append(frame)

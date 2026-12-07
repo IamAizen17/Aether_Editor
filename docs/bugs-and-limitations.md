@@ -206,3 +206,8 @@ The next Simulator build exposed an existing integration mismatch: EditorWorkspa
 ### Final-head regression test fixture correction: 2026-12-07
 
 The final-head Simulator run compiled the app and generated the Xcode project, then failed while compiling the newly added visual-source classification test: its TimelineLayer fixture omitted the required trackIndex argument. The test fixture now supplies trackIndex 0. This is a test-only compile fix; rerun the full Simulator suite on the new head.
+
+
+### Bounded synchronization in preview pump regression test: 2026-12-07
+
+The active-frame coalescing test originally waited for its first operation with an unbounded Task.yield loop. Replace it with a one-second XCTest expectation so a scheduling regression fails deterministically instead of hanging the entire Simulator suite.

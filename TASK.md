@@ -754,7 +754,7 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Add push-triggered Simulator validation for Preview-Patch; isolate each commit's run and do not cancel an in-progress Simulator suite when a newer commit is pushed.
 - [x] Add Preview-Patch to the unsigned IPA workflow's push allowlist.
 - [x] Document playback/scrub concurrency, newest-frame coalescing, target display timestamp scheduling, cache retention and Auto quality hysteresis.
-- [ ] Complete the active Simulator build and test run; inspect job logs and fix failures. Final-head run 1473 found a missing required `trackIndex` in the new visual-source test fixture; fixed in the next commit.
+- [ ] Complete the active Simulator build and test run; inspect job logs and fix failures. Run 1473 found a missing required `trackIndex` in the visual-source test fixture; fixed. The active-frame pump regression now uses a bounded XCTest expectation instead of an unbounded actor-yield loop.
 - [ ] Complete the unsigned IPA archive, package integrity check and artifact upload.
 - [ ] Re-run both workflows on the final combined commit after all code/documentation changes.
 - [ ] Inspect the final PR diff and ensure PR #4 head remains Preview-Patch.
