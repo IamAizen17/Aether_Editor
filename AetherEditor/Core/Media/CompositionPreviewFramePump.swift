@@ -37,8 +37,14 @@ final class CompositionPreviewFramePump {
     ) {
         let normalizedFrame = max(frame, 0)
         let activeKey = frameKey(normalizedFrame, generation: generation)
-        guard !activeFrames.contains(activeKey),
-              pendingRequest?.frame != normalizedFrame else { return }
+        if activeFrames.contains(activeKey) {
+            if pendingRequest != nil {
+                pendingRequest = nil
+                droppedFrameCount += 1
+            }
+            return
+        }
+        guard pendingRequest?.frame != normalizedFrame else { return }
         if pendingRequest != nil {
             droppedFrameCount += 1
         }

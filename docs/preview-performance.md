@@ -9,7 +9,7 @@ Keep the composition preview responsive while preserving frame-accurate multi-la
 - Playback permits one in-flight composition render. This prevents stale expensive frames from occupying the render budget while the playhead advances.
 - Paused preview and scrubbing permit up to two in-flight renders.
 - The pump retains one pending request and replaces it with the newest playhead frame. Intermediate pending frames are intentionally dropped.
-- Each request carries a generation and sequence. Seek, composition changes, backgrounding and explicit invalidation advance the generation; stale work must not publish.
+- Each request carries a generation and sequence. Seek, composition changes, backgrounding and explicit invalidation advance the generation; stale work must not publish. Re-requesting a frame already in flight clears a different queued frame, because the active request will satisfy the latest playhead position.
 - The playback clock derives the requested frame from CADisplayLink.targetTimestamp. Display refresh remains system-scheduled and best-effort.
 
 ## Composition correctness
