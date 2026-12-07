@@ -1,5 +1,11 @@
 import SwiftUI
 
+private func isSpatialTimelineProperty(_ property: String) -> Bool {
+    let normalized = property.lowercased().replacingOccurrences(of: "_", with: "")
+    return normalized == "position" || normalized == "anchor"
+        || normalized.hasSuffix("position") || normalized.contains("point")
+}
+
 private enum TimelineGraphMode: String, CaseIterable, Identifiable {
     case value
     case speed
@@ -65,7 +71,7 @@ struct TimelineGraphEditorPanel: View {
         self.initialKeyframes = sortedKeyframes
         _keyframes = State(initialValue: sortedKeyframes)
         _selectedProperty = State(initialValue: sortedKeyframes.first?.property ?? "")
-        _graphMode = State(initialValue: sortedKeyframes.first?.property == "position" ? .speed : .value)
+        _graphMode = State(initialValue: isSpatialTimelineProperty(sortedKeyframes.first?.property ?? "") ? .speed : .value)
         _selectedKeyframeID = State(initialValue: firstID)
         _selectedKeyframeIDs = State(initialValue: firstID.map { Set([$0]) } ?? [])
     }
@@ -132,7 +138,7 @@ struct TimelineGraphEditorPanel: View {
         .onChange(of: keyframes, perform: onPreviewChange)
         .onChange(of: selectedProperty) { _ in
             selectedDimension = 0
-            graphMode = selectedProperty == "position" ? .speed : .value
+            graphMode = isSpatialTimelineProperty(selectedProperty) ? .speed : .value
             selectedKeyframeID = propertyKeyframes.first?.id
             selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
             isMultiSelectEnabled = false
@@ -239,7 +245,7 @@ struct TimelineGraphEditorPanel: View {
                 .frame(height: 34)
                 .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
             }
-            if dimensionCount > 1 && !(selectedProperty == "position" && graphMode == .speed) {
+            if dimensionCount > 1 && !(isSpatialTimelineProperty(selectedProperty) && graphMode == .speed) {
                 HStack(spacing: 3) {
                     ForEach(0..<dimensionCount, id: \.self) { index in
                         Button(dimensionName(index)) { selectedDimension = index }
@@ -384,7 +390,7 @@ struct TimelineGraphEditorPanel: View {
                         .foregroundStyle(AetherTheme.accent)
                 }
                 .disabled(graphTargetKeyframe == nil)
-                if selectedProperty == "position" {
+                if isSpatialTimelineProperty(selectedProperty) {
                     Menu {
                         ForEach(TimelineSpatialBezierMode.allCases) { mode in
                             Button(mode.title) { applySpatialMode(mode) }
@@ -495,7 +501,7 @@ struct TimelineGraphEditorPanel: View {
         let preset = activePreset(for: segment.start)
         if preset != .custom { return preset.title }
         let span = Double(max(segment.end.frame - segment.start.frame, 1))
-        let usesSpatialPath = selectedProperty == "position"
+        let usesSpatialPath = isSpatialTimelineProperty(selectedProperty)
             && TimelineGraphEngine.usesSpatialPath(from: segment.start, to: segment.end)
         let bezier = usesSpatialPath
             ? TimelineGraphEngine.spatialProgressSegment(from: segment.start, to: segment.end)
@@ -620,7 +626,7 @@ struct TimelineGraphEditorPanel: View {
                 Label("Ease", systemImage: "waveform.path")
             }
             .disabled(selectedKeyframeID == nil)
-            if selectedProperty == "position" {
+            if isSpatialTimelineProperty(selectedProperty) {
                 Menu {
                     ForEach(TimelineSpatialBezierMode.allCases) { mode in
                         Button(mode.title) { applySpatialMode(mode) }
@@ -647,7 +653,7 @@ struct TimelineGraphEditorPanel: View {
                 Image(systemName: "square.on.square")
             }
             .disabled(copiedCurve == nil || propertyKeyframes.isEmpty)
-            if selectedProperty == "position" {
+            if isSpatialTimelineProperty(selectedProperty) {
                 Button { toggleRoving() } label: {
                     Image(systemName: selectedKeyframe?.isRoving == true ? "point.3.connected.trianglepath.dotted" : "point.3.filled.connected.trianglepath.dotted")
                 }
@@ -791,7 +797,7 @@ struct TimelineGraphEditorPanel: View {
     private func temporalSpeed(for keyframe: TimelineKeyframe, incoming: Bool) -> Double {
         let points = propertyKeyframes
         guard let index = points.firstIndex(where: { $0.id == keyframe.id }) else { return 0 }
-        if selectedProperty == "position" {
+        if isSpatialTimelineProperty(selectedProperty) {
             let scalarSpeed = incoming ? keyframe.spatialEaseInSpeed : keyframe.spatialEaseOutSpeed
             if let scalarSpeed { return abs(scalarSpeed) * Double(frameRate) }
             let componentSpeeds = incoming ? keyframe.easeInSpeed : keyframe.easeOutSpeed
@@ -818,7 +824,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func temporalInfluence(for keyframe: TimelineKeyframe, incoming: Bool) -> Double {
-        if selectedProperty == "position" {
+        if isSpatialTimelineProperty(selectedProperty) {
             let spatialInfluence = incoming ? keyframe.spatialEaseInInfluence : keyframe.spatialEaseOutInfluence
             if let spatialInfluence { return min(max(spatialInfluence, 0.001), 1) }
             let values = incoming ? keyframe.easeInInfluence : keyframe.easeOutInfluence
@@ -839,7 +845,7 @@ struct TimelineGraphEditorPanel: View {
         guard let index = keyframes.firstIndex(where: { $0.id == id }) else { return }
         var updated = keyframes[index]
         let wasContinuous = updated.temporalBezierMode == .continuous
-        if selectedProperty == "position" {
+        if isSpatialTimelineProperty(selectedProperty) {
             updated.setSpatialEase(
                 incomingSpeed: max(incomingSpeed, 0) / Double(frameRate),
                 incomingInfluence: incomingInfluence,
@@ -1117,7 +1123,7 @@ struct TimelineGraphEditorPanel: View {
     
                         if !start.isHold && start.interpolation != .hold
                             && activePreset(for: start) == .custom
-                            && !(selectedProperty == "position" && TimelineGraphEngine.usesSpatialPath(from: start, to: end)) {
+                            && !(isSpatialTimelineProperty(selectedProperty) && TimelineGraphEngine.usesSpatialPath(from: start, to: end)) {
                             Path { path in
                                 path.move(to: p0)
                                 path.addLine(to: p1)
@@ -1339,7 +1345,7 @@ struct TimelineGraphEditorPanel: View {
             guard let index = keyframes.firstIndex(where: { $0.id == start.id }) else { return }
             let dt = min(max(mapped.time - Double(start.frame), span * 0.001), span)
             var updated = keyframes[index]
-            if graphMode == .speed && selectedProperty == "position" {
+            if graphMode == .speed && isSpatialTimelineProperty(selectedProperty) {
                 let speed = max(mapped.value, 0) / Double(frameRate)
                 let wasContinuous = updated.temporalBezierMode == .continuous
                 if wasContinuous {
@@ -1377,7 +1383,7 @@ struct TimelineGraphEditorPanel: View {
             guard let index = keyframes.firstIndex(where: { $0.id == end.id }) else { return }
             let dt = min(max(Double(end.frame) - mapped.time, span * 0.001), span)
             var updated = keyframes[index]
-            if graphMode == .speed && selectedProperty == "position" {
+            if graphMode == .speed && isSpatialTimelineProperty(selectedProperty) {
                 let speed = max(mapped.value, 0) / Double(frameRate)
                 let wasContinuous = updated.temporalBezierMode == .continuous
                 if wasContinuous {
@@ -1456,7 +1462,7 @@ struct TimelineGraphEditorPanel: View {
             .stroke(AetherTheme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
 
             if !segment.start.isHold && segment.start.interpolation != .hold && activePreset(for: segment.start) == .custom {
-                let usesSpatialPath = selectedProperty == "position"
+                let usesSpatialPath = isSpatialTimelineProperty(selectedProperty)
                     && TimelineGraphEngine.usesSpatialPath(from: segment.start, to: segment.end)
                 let bezier = usesSpatialPath
                     ? TimelineGraphEngine.spatialProgressSegment(from: segment.start, to: segment.end)
@@ -1516,7 +1522,7 @@ struct TimelineGraphEditorPanel: View {
     ) -> [CGPoint] {
         let span = Double(max(end.frame - start.frame, 1))
         let delta = endValue - startValue
-        let usesSpatialPath = selectedProperty == "position"
+        let usesSpatialPath = isSpatialTimelineProperty(selectedProperty)
             && TimelineGraphEngine.usesSpatialPath(from: start, to: end)
         return (0...96).map { sampleIndex in
             let timeProgress = Double(sampleIndex) / 96
@@ -1559,7 +1565,7 @@ struct TimelineGraphEditorPanel: View {
         let end = points[segmentIndex + 1]
         let mapped = curveCoordinates(for: location, in: rect, values: values)
         let span = Double(max(end.frame - start.frame, 1))
-        let usesSpatialPath = selectedProperty == "position"
+        let usesSpatialPath = isSpatialTimelineProperty(selectedProperty)
             && TimelineGraphEngine.usesSpatialPath(from: start, to: end)
         let startValue = start.values.indices.contains(selectedDimension) ? start.values[selectedDimension] : 0
         let endValue = end.values.indices.contains(selectedDimension) ? end.values[selectedDimension] : startValue
@@ -1716,7 +1722,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func speedAtTime(_ frame: Double) -> Double {
-        if selectedProperty == "position" {
+        if isSpatialTimelineProperty(selectedProperty) {
             return TimelineGraphEngine.spatialSpeedMagnitude(
                 keyframes: keyframes,
                 property: selectedProperty,
@@ -1735,7 +1741,7 @@ struct TimelineGraphEditorPanel: View {
         let points = propertyKeyframes
         guard points.indices.contains(index) else { return 0 }
         let keyframe = points[index]
-        if selectedProperty == "position" {
+        if isSpatialTimelineProperty(selectedProperty) {
             let scalarSpeed = incoming ? keyframe.spatialEaseInSpeed : keyframe.spatialEaseOutSpeed
             if let scalarSpeed { return abs(scalarSpeed) * Double(frameRate) }
             let components = incoming ? keyframe.easeInSpeed : keyframe.easeOutSpeed
@@ -1761,7 +1767,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func temporalHandleInfluence(for keyframe: TimelineKeyframe, incoming: Bool) -> Double {
-        if selectedProperty == "position" {
+        if isSpatialTimelineProperty(selectedProperty) {
             let spatialInfluence = incoming ? keyframe.spatialEaseInInfluence : keyframe.spatialEaseOutInfluence
             if let spatialInfluence { return min(max(spatialInfluence, 0.001), 1) }
             let values = incoming ? keyframe.easeInInfluence : keyframe.easeOutInfluence
@@ -1826,7 +1832,7 @@ private struct TimelineKeyframeVelocityEditor: View {
     @State private var outgoingSpeedText: String
     @State private var outgoingInfluenceText: String
 
-    private var isSpatialSpeed: Bool { keyframe.property == "position" }
+    private var isSpatialSpeed: Bool { isSpatialTimelineProperty(keyframe.property) }
 
     init(
         keyframe: TimelineKeyframe,

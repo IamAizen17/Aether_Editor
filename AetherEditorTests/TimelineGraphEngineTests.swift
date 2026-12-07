@@ -133,6 +133,26 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(decoded.spatialEaseOutInfluence, 0.45)
     }
 
+    func testSpatialPathEvaluationSupportsAnchorPointProperties() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "anchor", values: [0, 0], spatialBezierMode: .linear),
+            TimelineKeyframe(frame: 10, property: "anchor", values: [10, 0], spatialBezierMode: .linear)
+        ]
+        let value = TimelineGraphEngine.evaluate(
+            keyframes: keyframes,
+            property: "anchor",
+            at: 5,
+            fallback: [0, 0]
+        )
+        XCTAssertEqual(value[0], 5, accuracy: 0.0001)
+        XCTAssertEqual(value[1], 0, accuracy: 0.0001)
+        XCTAssertEqual(
+            TimelineGraphEngine.spatialSpeedMagnitude(keyframes: keyframes, property: "anchor", at: 5),
+            1,
+            accuracy: 0.0001
+        )
+    }
+
     func testSpatialSpeedMagnitudeUsesVectorDerivative() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "position", values: [0, 0], spatialBezierMode: .linear),

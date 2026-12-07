@@ -1583,7 +1583,7 @@ enum TimelineGraphEngine {
             let start = points[index]
             let end = points[index + 1]
             if start.isHold || start.interpolation == .hold { return start.values }
-            if start.property == "position", TimelineGraphEngine.usesSpatialPath(from: start, to: end) {
+            if TimelineGraphEngine.usesSpatialPath(from: start, to: end) {
                 return TimelineGraphEngine.spatialValue(from: start, to: end, at: frame)
             }
             let localTime = frame - Double(start.frame)
@@ -1631,7 +1631,7 @@ enum TimelineGraphEngine {
         let end = points[segmentIndex + 1]
         guard !start.isHold, start.interpolation != .hold else { return 0 }
         guard start.values.indices.contains(dimension), end.values.indices.contains(dimension) else { return 0 }
-        if property == "position", usesSpatialPath(from: start, to: end) {
+        if usesSpatialPath(from: start, to: end) {
             let components = spatialVelocityVector(from: start, to: end, at: frame)
             return components.indices.contains(dimension) ? components[dimension] : 0
         }
