@@ -623,9 +623,20 @@ final class EffectPackageService {
             .filter { $0.pathExtension == "aethereffect" && !$0.lastPathComponent.hasPrefix(".") }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         var compiled: [CompiledEffectPackage] = []
+        var identifiers = Set<String>()
         for url in urls {
             do {
-                compiled.append(try compile(at: url))
+                let package = try compile(at: url)
+                guard identifiers.insert(package.manifest.id).inserted else {
+                    recordLoadIssue(
+                        packageURL: url,
+                        error: EffectPackageError.invalidPackage(
+                            "Duplicate installed package identifier: \(package.manifest.id)"
+                        )
+                    )
+                    continue
+                }
+                compiled.append(package)
             } catch {
                 recordLoadIssue(packageURL: url, error: error)
             }
