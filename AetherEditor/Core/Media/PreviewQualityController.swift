@@ -4,14 +4,18 @@ final class PreviewQualityController {
     private let lock = NSLock()
     private let baseDimension: CGFloat
     private var currentDimension: CGFloat
-    private var averageRenderDuration: Double?
-    private var consecutiveFastFrames = 0
-    private var consecutiveSlowFrames = 0
+    private var renderDurations: [Double] = []
+    private var framesSinceAdjustment = Int.max
+    private let sampleWindowCapacity = 24
+    private let minimumSamplesForReduction = 8
+    private let minimumSamplesForRecovery = 20
+    private let minimumAdjustmentInterval = 12
 
     init() {
         let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
         baseDimension = lowMemoryDevice ? 420 : 540
         currentDimension = baseDimension
+        renderDurations.reserveCapacity(sampleWindowCapacity)
     }
 
     func dimension() -> CGFloat {
@@ -30,43 +34,44 @@ final class PreviewQualityController {
 
     func record(renderDuration: Double, frameRate: Int) {
         guard renderDuration.isFinite, renderDuration > 0 else { return }
-        let targetFrameDuration = 1 / Double(max(frameRate, 24))
+        let targetFrameDuration = 1 / Double(max(frameRate, 1))
         lock.lock()
         defer { lock.unlock() }
 
-        if let averageRenderDuration {
-            self.averageRenderDuration = averageRenderDuration * 0.82 + renderDuration * 0.18
-        } else {
-            averageRenderDuration = renderDuration
+        renderDurations.append(renderDuration)
+        if renderDurations.count > sampleWindowCapacity {
+            renderDurations.removeFirst(renderDurations.count - sampleWindowCapacity)
+        }
+        if framesSinceAdjustment < Int.max {
+            framesSinceAdjustment += 1
         }
 
-        guard let averageRenderDuration = self.averageRenderDuration else { return }
-        if averageRenderDuration > targetFrameDuration * 1.12 {
-            consecutiveSlowFrames += 1
-            consecutiveFastFrames = 0
-            if consecutiveSlowFrames >= 30 {
-                currentDimension = max(currentDimension * 0.82, 270)
-                consecutiveSlowFrames = 0
-            }
-        } else if averageRenderDuration < targetFrameDuration * 0.58 {
-            consecutiveFastFrames += 1
-            consecutiveSlowFrames = 0
-            if consecutiveFastFrames >= 120 {
-                currentDimension = min(currentDimension * 1.08, baseDimension)
-                consecutiveFastFrames = 0
-            }
-        } else {
-            consecutiveSlowFrames = 0
-            consecutiveFastFrames = 0
+        guard renderDurations.count >= minimumSamplesForReduction else { return }
+        let average = renderDurations.reduce(0, +) / Double(renderDurations.count)
+        guard average.isFinite else { return }
+
+        if framesSinceAdjustment >= minimumAdjustmentInterval,
+           average > targetFrameDuration * 1.08 {
+            currentDimension = max(currentDimension * 0.82, 270)
+            framesSinceAdjustment = 0
+            renderDurations.removeAll(keepingCapacity: true)
+            return
         }
+
+        guard renderDurations.count >= minimumSamplesForRecovery,
+              framesSinceAdjustment >= minimumAdjustmentInterval * 2,
+              average < targetFrameDuration * 0.62 else { return }
+
+        currentDimension = min(currentDimension * 1.08, baseDimension)
+        framesSinceAdjustment = 0
+        renderDurations.removeAll(keepingCapacity: true)
     }
 
     func reduceForMemoryPressure() {
         lock.lock()
         currentDimension = min(currentDimension, 360)
-        averageRenderDuration = nil
-        consecutiveFastFrames = 0
-        consecutiveSlowFrames = 0
+        renderDurations.removeAll(keepingCapacity: true)
+        framesSinceAdjustment = 0
         lock.unlock()
     }
 }

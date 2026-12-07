@@ -1286,8 +1286,21 @@ final class TimelineFrameCompositor {
             let size = CGSize(width: width, height: height)
             let animators = (layer.textAnimators ?? []).filter(\.isEnabled)
             if !animators.isEmpty {
+                let hasAnimatedAnimators = animators.contains { $0.keyframes?.isEmpty == false }
+                let frameIdentity = hasAnimatedAnimators ? "-frame-\(localFrame)" : ""
+                let descriptor = AnimatedTextRasterDescriptor(
+                    text: text,
+                    style: style,
+                    animators: animators,
+                    width: width,
+                    height: height
+                )
+                let key = "animated-text-\(Self.cacheFingerprint(descriptor))\(frameIdentity)"
+                if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
                 let layout = textGlyphLayout(text, style: style, size: size)
-                return renderAnimatedText(layout, animators: animators, frame: localFrame, scale: renderScale, size: size)
+                let rendered = renderAnimatedText(layout, animators: animators, frame: localFrame, scale: renderScale, size: size)
+                rasterLayerCache.setObject(rendered, forKey: key as NSString, cost: Self.imageCost(rendered))
+                return rendered
             }
             let key = "text-\(Self.cacheFingerprint(TextRasterDescriptor(text: text, style: style, width: width, height: height)))"
             if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
@@ -2093,6 +2106,14 @@ final class TimelineFrameCompositor {
     private struct TextRasterDescriptor: Codable {
         let text: String
         let style: TimelineTextStyle
+        let width: Int
+        let height: Int
+    }
+
+    private struct AnimatedTextRasterDescriptor: Codable {
+        let text: String
+        let style: TimelineTextStyle
+        let animators: [TimelineTextAnimator]
         let width: Int
         let height: Int
     }

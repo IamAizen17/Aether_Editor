@@ -43,15 +43,25 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertNotNil(restored)
     }
 
-    func testAutoPreviewQualityWaitsForSustainedSlowFramesBeforeDroppingResolution() {
+    func testAutoPreviewQualityDropsAfterShortOverloadWindow() {
         let controller = PreviewQualityController()
         let initial = controller.dimension()
-        for _ in 0..<29 {
+        for _ in 0..<12 {
             controller.record(renderDuration: 0.05, frameRate: 60)
         }
-        XCTAssertEqual(controller.dimension(), initial)
+        if initial > 270 {
+            XCTAssertLessThan(controller.dimension(), initial)
+        } else {
+            XCTAssertEqual(controller.dimension(), initial)
+        }
+    }
 
-        controller.record(renderDuration: 0.05, frameRate: 60)
+    func testAutoPreviewQualityDoesNotLoseOverloadSignalToOccasionalFastFrames() {
+        let controller = PreviewQualityController()
+        let initial = controller.dimension()
+        for index in 0..<32 {
+            controller.record(renderDuration: index.isMultiple(of: 4) ? 0.002 : 0.05, frameRate: 30)
+        }
         if initial > 270 {
             XCTAssertLessThan(controller.dimension(), initial)
         } else {
