@@ -63,7 +63,7 @@ struct TimelinePanel: View {
     var keyframes: [TimelineKeyframe] = []
     var layerKeyframes: [UUID: [TimelineKeyframe]] = [:]
     var waveforms: [UUID: AudioWaveformData] = [:]
-    var cacheRanges: [PreviewFrameCacheRange] = []
+    @ObservedObject var cacheCoverageStore: TimelineCacheCoverageStore
     @Binding var currentTime: Double
     @ObservedObject var playbackState: CompositionPlaybackState
     var duration: Double
@@ -304,15 +304,15 @@ struct TimelinePanel: View {
     }
 
     private func cacheStatusStrip(layout: TimelineCoordinateSpace) -> some View {
-        let memoryFrames = cacheRanges.filter { $0.level == .memory }
+        let memoryFrames = cacheCoverageStore.ranges.filter { $0.level == .memory }
             .reduce(0) { $0 + max($1.endFrame - $1.startFrame, 0) }
-        let diskFrames = cacheRanges.filter { $0.level == .disk }
+        let diskFrames = cacheCoverageStore.ranges.filter { $0.level == .disk }
             .reduce(0) { $0 + max($1.endFrame - $1.startFrame, 0) }
         let playheadFrame = TimelineTimebase.frame(for: playheadTime, frameRate: frameRate)
-        let memoryAtPlayhead = cacheRanges.contains {
+        let memoryAtPlayhead = cacheCoverageStore.ranges.contains {
             $0.level == .memory && playheadFrame >= $0.startFrame && playheadFrame < $0.endFrame
         }
-        let diskAtPlayhead = cacheRanges.contains {
+        let diskAtPlayhead = cacheCoverageStore.ranges.contains {
             $0.level == .disk && playheadFrame >= $0.startFrame && playheadFrame < $0.endFrame
         }
 
@@ -336,7 +336,7 @@ struct TimelinePanel: View {
 
             Canvas { context, size in
                 let width = max(size.width, 1)
-                for range in cacheRanges {
+                for range in cacheCoverageStore.ranges {
                     let startX = layout.x(forFrame: range.startFrame, frameRate: frameRate)
                     let endX = layout.x(forFrame: range.endFrame, frameRate: frameRate)
                     let left = max(min(startX, endX), 0)

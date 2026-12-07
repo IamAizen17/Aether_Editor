@@ -166,7 +166,7 @@ struct EditorWorkspaceView: View {
     @State private var previewProxyQueue: [MediaAsset] = []
     @State private var generatingPreviewProxyIDs: Set<UUID> = []
     private let previewProxyService = PreviewProxyService()
-    @State private var timelineCacheRanges: [PreviewFrameCacheRange] = []
+    @State private var timelineCacheCoverageStore = TimelineCacheCoverageStore()
     @State private var memoryPressureRegistration: UUID?
 
     private let repository = ProjectRepository()
@@ -1637,7 +1637,7 @@ struct EditorWorkspaceView: View {
                 uniqueKeysWithValues: (activeComposition?.layers ?? []).map { ($0.id, $0.displayKeyframes) }
             ),
             waveforms: audioWaveforms,
-            cacheRanges: timelineCacheRanges,
+            cacheCoverageStore: timelineCacheCoverageStore,
             currentTime: $currentTime,
             playbackState: playbackDriver.state,
             duration: timelineDuration,
@@ -3058,7 +3058,7 @@ struct EditorWorkspaceView: View {
 
     private func refreshTimelineCacheCoverage() {
         guard let composition = activeComposition else {
-            timelineCacheRanges = []
+            timelineCacheCoverageStore.ranges = []
             return
         }
         let projectID = project.id
@@ -3094,7 +3094,7 @@ struct EditorWorkspaceView: View {
                     soloLayerID: soloLayerID,
                     hiddenLayerID: hiddenLayerID
                   ) == variant else { return }
-            timelineCacheRanges = ranges
+            timelineCacheCoverageStore.ranges = ranges
         }
     }
 
