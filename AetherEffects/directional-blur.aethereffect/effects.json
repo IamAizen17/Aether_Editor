@@ -15,9 +15,14 @@
       "key": "blurLength",
       "title": "Blur Length",
       "type": "float",
-      "defaultValue": { "type": "float", "components": [0] },
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
       "minimum": 0,
-      "maximum": 100,
+      "maximum": 1000,
       "step": 0.1,
       "unit": "px",
       "animatable": true,
@@ -27,7 +32,12 @@
       "key": "direction",
       "title": "Direction",
       "type": "angle",
-      "defaultValue": { "type": "angle", "components": [0] },
+      "defaultValue": {
+        "type": "angle",
+        "components": [
+          0
+        ]
+      },
       "minimum": 0,
       "maximum": 360,
       "step": 1,
