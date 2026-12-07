@@ -215,7 +215,8 @@ final class EffectPackageABIv2Tests: XCTestCase {
         ])
 
         for name in ["Sharpen", "Exposure", "Tint", "Tritone", "Color Balance"] {
-            XCTAssertTrue(try XCTUnwrap(byName[name]).manifest.supportsVersion("1.0.0"))
+            let package = try XCTUnwrap(byName[name])
+            XCTAssertTrue(package.manifest.supportsVersion("1.0.0"))
         }
 
         let colorBalance = try XCTUnwrap(byName["Color Balance"])
