@@ -349,6 +349,15 @@ final class TimelineGraphEngineTests: XCTestCase {
         )
     }
 
+    func testCurveProgressClampsUnlessOvershootIsExplicitlyEnabled() {
+        XCTAssertEqual(TimelineGraphEngine.curveProgress(-0.25, allowsOvershoot: false), 0)
+        XCTAssertEqual(TimelineGraphEngine.curveProgress(1.25, allowsOvershoot: false), 1)
+        XCTAssertEqual(TimelineGraphEngine.curveProgress(-0.25, allowsOvershoot: true), -0.25)
+        XCTAssertEqual(TimelineGraphEngine.curveProgress(1.25, allowsOvershoot: true), 1.25)
+        XCTAssertEqual(TimelineGraphEngine.curveProgress(.nan, allowsOvershoot: true), 0)
+        XCTAssertEqual(TimelineGraphEngine.curveProgress(.infinity, allowsOvershoot: false), 0)
+    }
+
     func testBezierEvaluatorPreservesIntentionalValueOvershoot() {
         var first = TimelineKeyframe(frame: 0, property: "opacity", values: [0])
         first.setEase(dimension: 0, outgoingSpeed: 2, outgoingInfluence: 0.4)

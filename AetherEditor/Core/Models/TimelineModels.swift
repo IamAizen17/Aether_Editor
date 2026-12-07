@@ -2043,6 +2043,11 @@ enum TimelineGraphEngine {
         return samples.sorted()
     }
 
+    static func curveProgress(_ progress: Double, allowsOvershoot: Bool) -> Double {
+        guard progress.isFinite else { return 0 }
+        return allowsOvershoot ? progress : min(max(progress, 0), 1)
+    }
+
     static func easingValue(_ preset: TimelineEasingPreset, progress: Double) -> Double {
         let t = min(max(progress.isFinite ? progress : 0, 0), 1)
         guard t > 0, t < 1 else { return t }

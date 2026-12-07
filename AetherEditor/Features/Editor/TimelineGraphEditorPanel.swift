@@ -1549,7 +1549,8 @@ struct TimelineGraphEditorPanel: View {
             let timeProgress = Double(sampleIndex) / 96
             let frame = Double(start.frame) + span * timeProgress
             if usesSpatialPath {
-                let progress = TimelineGraphEngine.spatialProgress(from: start, to: end, at: frame)
+                let rawProgress = TimelineGraphEngine.spatialProgress(from: start, to: end, at: frame)
+                let progress = TimelineGraphEngine.curveProgress(rawProgress, allowsOvershoot: curveCanOvershoot)
                 return point(time: timeProgress, value: progress, in: rect, frames: 0...1, values: values)
             }
             let evaluated = TimelineGraphEngine.evaluate(
@@ -1559,8 +1560,9 @@ struct TimelineGraphEditorPanel: View {
                 fallback: start.values
             )
             let value = evaluated.indices.contains(selectedDimension) ? evaluated[selectedDimension] : startValue
-            let normalized = abs(delta) > 0.0000001 ? (value - startValue) / delta : timeProgress
-            return point(time: timeProgress, value: normalized, in: rect, frames: 0...1, values: values)
+            let rawProgress = abs(delta) > 0.0000001 ? (value - startValue) / delta : timeProgress
+            let progress = TimelineGraphEngine.curveProgress(rawProgress, allowsOvershoot: curveCanOvershoot)
+            return point(time: timeProgress, value: progress, in: rect, frames: 0...1, values: values)
         }
     }
 
@@ -1573,10 +1575,8 @@ struct TimelineGraphEditorPanel: View {
         let time = min(max(rawTime, 0.001), 0.999)
         let rawProgress = Double((rect.maxY - location.y) / max(rect.height, 1))
         let mappedProgress = values.lowerBound + rawProgress * (values.upperBound - values.lowerBound)
-        let progress = curveCanOvershoot
-            ? min(max(mappedProgress, values.lowerBound), values.upperBound)
-            : min(max(mappedProgress, 0), 1)
-        return (time, progress)
+        let progress = TimelineGraphEngine.curveProgress(mappedProgress, allowsOvershoot: curveCanOvershoot)
+        return (time, min(max(progress, values.lowerBound), values.upperBound))
     }
 
     private func updateEasingHandle(segmentIndex: Int, kind: HandleKind, location: CGPoint, rect: CGRect, values: ClosedRange<Double>) {
@@ -1809,13 +1809,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var curveCanOvershoot: Bool {
-        if allowCurveOvershoot { return true }
-        switch selectedCurveSegment?.start.easingPreset {
-        case .back, .bounce, .elastic, .spring, .cyclic, .random:
-            return true
-        default:
-            return false
-        }
+        allowCurveOvershoot
     }
 
     private var graphValueRange: ClosedRange<Double> {
