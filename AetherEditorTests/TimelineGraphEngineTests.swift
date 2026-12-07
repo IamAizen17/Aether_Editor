@@ -215,6 +215,27 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(decoded.spatialEaseOutInfluence, 0.45)
     }
 
+    func testNewSpatialTracksDefaultToAutoBezierAndGenerateTangents() {
+        let first = TimelineGraphEngine.addKeyframe(
+            [],
+            property: "position",
+            frame: 0,
+            values: [0, 0]
+        )
+        XCTAssertEqual(first.first?.spatialBezierMode, .auto)
+
+        let second = TimelineGraphEngine.addKeyframe(
+            first,
+            property: "position",
+            frame: 10,
+            values: [10, 10]
+        )
+        XCTAssertEqual(second.count, 2)
+        XCTAssertTrue(second.allSatisfy { $0.spatialBezierMode == .auto })
+        XCTAssertNotNil(second.first?.spatialOutTangent)
+        XCTAssertNotNil(second.last?.spatialInTangent)
+    }
+
     func testRovingKeyframesUseSpatialArcLengthInsteadOfChordDistance() {
         let keyframes = [
             TimelineKeyframe(

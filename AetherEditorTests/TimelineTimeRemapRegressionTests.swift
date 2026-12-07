@@ -194,6 +194,13 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
             name: "Animated", trackIndex: 0, source: .media, sourceMediaID: mediaID,
             clips: [clip],
             keyframes: curve("opacity", from: 0, to: 100),
+            effects: [
+                TimelineEffect(
+                    kind: .brightnessContrast,
+                    parameters: ["brightness": 0.1, "contrast": 1],
+                    keyframes: curve("brightness", from: 0.1, to: 0.8)
+                )
+            ],
             timeRemapKeyframes: curve("timeRemap", from: 8, to: 38),
             startFrame: 10, durationFrames: 30,
             audioSettings: TimelineAudioSettings(
@@ -210,6 +217,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(right.audioSettings?.effects, source.audioSettings?.effects)
         let tracks: [(String, [TimelineKeyframe], [TimelineKeyframe])] = [
             ("opacity", source.keyframes, right.keyframes),
+            ("brightness", source.effects?.first?.keyframes ?? [], right.effects?.first?.keyframes ?? []),
             ("timeRemap", source.timeRemapKeyframes ?? [], right.timeRemapKeyframes ?? []),
             ("audioVolume", source.audioSettings?.volumeKeyframes ?? [], right.audioSettings?.volumeKeyframes ?? [])
         ]
@@ -234,6 +242,16 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
                 mediaID: mediaID, trackIndex: 0, startFrame: 40, sourceStartFrame: 3,
                 durationFrames: 24, sourceDurationFrames: 80
             )],
+            effects: [
+                TimelineEffect(
+                    kind: .brightnessContrast,
+                    parameters: ["brightness": 0.2, "contrast": 1],
+                    keyframes: [
+                        TimelineKeyframe(frame: 0, property: "brightness", values: [0.2]),
+                        TimelineKeyframe(frame: 24, property: "brightness", values: [0.9])
+                    ]
+                )
+            ],
             timeRemapKeyframes: [
                 TimelineKeyframe(frame: 0, property: "timeRemap", values: [3]),
                 TimelineKeyframe(frame: 24, property: "timeRemap", values: [30],
@@ -260,6 +278,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(nestedMedia.startFrame, 0)
         XCTAssertEqual(nestedMedia.clips.first?.startFrame, 0)
         XCTAssertEqual(nestedMedia.timeRemapKeyframes?.map(\.frame), [0, 24])
+        XCTAssertEqual(nestedMedia.effects?.first?.keyframes?.map(\.frame), [0, 24])
         XCTAssertEqual(nestedMedia.audioSettings?.effects, mediaLayer.audioSettings?.effects)
         XCTAssertEqual(nestedMedia.audioSettings?.volumeKeyframes?.map(\.frame), [0, 24])
 

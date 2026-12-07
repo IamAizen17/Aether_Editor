@@ -1248,6 +1248,13 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     }
 
     var displayKeyframes: [TimelineKeyframe] {
+        let builtInEffectKeyframes = (effects ?? []).flatMap { effect in
+            (effect.keyframes ?? []).map { keyframe in
+                var displayKeyframe = keyframe
+                displayKeyframe.property = "effect:\(effect.id.uuidString):\(effect.kind.rawValue):\(keyframe.property)"
+                return displayKeyframe
+            }
+        }
         let effectKeyframes = (packageEffects ?? []).flatMap { effect in
             (effect.keyframes ?? []).map { keyframe in
                 var displayKeyframe = keyframe
@@ -1255,7 +1262,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
                 return displayKeyframe
             }
         }
-        return (keyframes + effectKeyframes).sorted {
+        return (keyframes + builtInEffectKeyframes + effectKeyframes).sorted {
             if $0.frame == $1.frame { return $0.property < $1.property }
             return $0.frame < $1.frame
         }
@@ -1510,7 +1517,13 @@ enum TimelineEngine {
             parentLayerID: sourceLayer.parentLayerID,
             matteSourceLayerID: sourceLayer.matteSourceLayerID,
             matteMode: sourceLayer.matteMode,
-            effects: sourceLayer.effects,
+            effects: sourceLayer.effects?.map { effect in
+                var updated = effect
+                updated.keyframes = effect.keyframes.map {
+                    TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                }
+                return updated
+            },
             packageEffects: sourceLayer.packageEffects?.map { effect in
                 var updated = effect
                 updated.keyframes = effect.keyframes.map {
@@ -2076,6 +2089,13 @@ enum TimelineGraphEngine {
         }
     }
 
+    static func isSpatialProperty(_ property: String) -> Bool {
+        let normalized = property.lowercased()
+        return normalized.contains("position")
+            || normalized.contains("anchor")
+            || normalized.contains("point")
+    }
+
     static func usesSpatialPath(from start: TimelineKeyframe, to end: TimelineKeyframe) -> Bool {
         start.spatialBezierMode != nil || end.spatialBezierMode != nil
             || start.spatialOutTangent != nil || end.spatialInTangent != nil
@@ -2531,10 +2551,40 @@ enum TimelineGraphEngine {
         interpolation: TimelineInterpolation = .linear
     ) -> [TimelineKeyframe] {
         var result = keyframes
+        let spatialTrack = isSpatialProperty(property)
+        let inheritedSpatialMode = result
+            .filter { $0.property == property && $0.spatialBezierMode != nil }
+            .min { abs($0.frame - frame) < abs($1.frame - frame) }?
+            .spatialBezierMode
+        let defaultSpatialMode = spatialTrack ? (inheritedSpatialMode ?? .auto) : nil
+        let initializeSpatialTrack = spatialTrack && inheritedSpatialMode == nil
         if let existingIndex = result.firstIndex(where: { $0.property == property && $0.frame == frame }) {
             result[existingIndex].values = values
+            if result[existingIndex].spatialBezierMode == nil {
+                result[existingIndex].spatialBezierMode = defaultSpatialMode
+            }
         } else {
-            result.append(TimelineKeyframe(frame: frame, property: property, values: values, interpolation: interpolation))
+            result.append(TimelineKeyframe(
+                frame: frame,
+                property: property,
+                values: values,
+                interpolation: interpolation,
+                spatialBezierMode: defaultSpatialMode
+            ))
+        }
+        if initializeSpatialTrack {
+            for index in result.indices where result[index].property == property {
+                result[index].spatialBezierMode = .auto
+            }
+        }
+        // Recompute spatial handles before roving so time is distributed along the actual path.
+        for mode in [TimelineSpatialBezierMode.continuous, .auto] {
+            let affectedIDs = Set(result.filter {
+                $0.property == property && $0.spatialBezierMode == mode
+            }.map(\.id))
+            if !affectedIDs.isEmpty {
+                result = applySpatialBezierMode(mode, to: result, property: property, keyframeIDs: affectedIDs)
+            }
         }
         result = reflowRovingKeyframes(result, property: property)
         for mode in [TimelineTemporalBezierMode.continuous, .auto] {
@@ -2543,14 +2593,6 @@ enum TimelineGraphEngine {
             }.map(\.id))
             if !affectedIDs.isEmpty {
                 result = applyTemporalBezierMode(mode, to: result, property: property, keyframeIDs: affectedIDs)
-            }
-        }
-        for mode in [TimelineSpatialBezierMode.continuous, .auto] {
-            let affectedIDs = Set(result.filter {
-                $0.property == property && $0.spatialBezierMode == mode
-            }.map(\.id))
-            if !affectedIDs.isEmpty {
-                result = applySpatialBezierMode(mode, to: result, property: property, keyframeIDs: affectedIDs)
             }
         }
         return result.sorted { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
