@@ -75,7 +75,7 @@ final class MetalEffectRenderer {
         requestedOutputBounds: CGRect? = nil
     ) async throws -> CIImage {
         let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
-        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context)
+        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context, atFrame: atFrame)
         return try await renderEngine.renderImageThrowing(
             input: image,
             graph: graph,
