@@ -178,6 +178,32 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(updated.last?.interpolation, .easeInOut)
     }
 
+
+    func testAutoTemporalTangentsRecomputeWhenAnAdjacentKeyframeChanges() {
+        let source = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0]),
+            TimelineKeyframe(frame: 10, property: "position", values: [10]),
+            TimelineKeyframe(frame: 20, property: "position", values: [20])
+        ]
+        let middleID = source[1].id
+        let auto = TimelineGraphEngine.applyTemporalBezierMode(
+            .auto,
+            to: source,
+            property: "position",
+            keyframeIDs: [middleID]
+        )
+        let updated = TimelineGraphEngine.addKeyframe(
+            auto,
+            property: "position",
+            frame: 20,
+            values: [40],
+            interpolation: .linear
+        )
+        let middle = updated.first(where: { $0.id == middleID })
+        XCTAssertEqual(middle?.easeInSpeed.first ?? .nan, 1.5, accuracy: 0.0001)
+        XCTAssertEqual(middle?.easeOutSpeed.first ?? .nan, 1.5, accuracy: 0.0001)
+    }
+
     func testRovingKeyframesAreReflowedBetweenAnchors() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),

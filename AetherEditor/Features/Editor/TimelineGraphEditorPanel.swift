@@ -323,7 +323,7 @@ struct TimelineGraphEditorPanel: View {
                         Button(mode.title) { applyTemporalMode(mode) }
                     }
                 } label: {
-                    Label(graphTargetKeyframe?.temporalBezierMode?.title ?? "Temporal", systemImage: "point.3.connected.trianglepath.dotted")
+                    Label((graphTargetKeyframe?.temporalBezierMode ?? .independent).title, systemImage: "point.3.connected.trianglepath.dotted")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(AetherTheme.accent)
                 }
@@ -1047,21 +1047,45 @@ struct TimelineGraphEditorPanel: View {
             guard let index = keyframes.firstIndex(where: { $0.id == start.id }) else { return }
             let dt = min(max(mapped.time * span, span * 0.001), span)
             var updated = keyframes[index]
-            updated.setEase(
-                dimension: selectedDimension,
-                outgoingSpeed: (controlValue - startValue) / dt,
-                outgoingInfluence: dt / span
-            )
+            let speed = (controlValue - startValue) / dt
+            if updated.temporalBezierMode == .continuous {
+                updated.setEase(
+                    dimension: selectedDimension,
+                    incomingSpeed: speed,
+                    incomingInfluence: dt / span,
+                    outgoingSpeed: speed,
+                    outgoingInfluence: dt / span
+                )
+                updated.temporalBezierMode = .continuous
+            } else {
+                updated.setEase(
+                    dimension: selectedDimension,
+                    outgoingSpeed: speed,
+                    outgoingInfluence: dt / span
+                )
+            }
             keyframes[index] = updated
         case .incoming:
             guard let index = keyframes.firstIndex(where: { $0.id == end.id }) else { return }
             let dt = min(max((1 - mapped.time) * span, span * 0.001), span)
             var updated = keyframes[index]
-            updated.setEase(
-                dimension: selectedDimension,
-                incomingSpeed: (endValue - controlValue) / dt,
-                incomingInfluence: dt / span
-            )
+            let speed = (endValue - controlValue) / dt
+            if updated.temporalBezierMode == .continuous {
+                updated.setEase(
+                    dimension: selectedDimension,
+                    incomingSpeed: speed,
+                    incomingInfluence: dt / span,
+                    outgoingSpeed: speed,
+                    outgoingInfluence: dt / span
+                )
+                updated.temporalBezierMode = .continuous
+            } else {
+                updated.setEase(
+                    dimension: selectedDimension,
+                    incomingSpeed: speed,
+                    incomingInfluence: dt / span
+                )
+            }
             keyframes[index] = updated
         }
     }

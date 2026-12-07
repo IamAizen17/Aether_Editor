@@ -2068,6 +2068,14 @@ enum TimelineGraphEngine {
         } else {
             result.append(TimelineKeyframe(frame: frame, property: property, values: values, interpolation: interpolation))
         }
+        for mode in [TimelineTemporalBezierMode.continuous, .auto] {
+            let affectedIDs = Set(result.filter {
+                $0.property == property && $0.temporalBezierMode == mode
+            }.map(\.id))
+            if !affectedIDs.isEmpty {
+                result = applyTemporalBezierMode(mode, to: result, property: property, keyframeIDs: affectedIDs)
+            }
+        }
         return result.sorted { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
     }
 
