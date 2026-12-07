@@ -359,7 +359,7 @@ struct TimelineGraphEditorPanel: View {
     private var graphFooter: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("EASING PRESETS")
+                Text(graphMode == .curve ? "CURVE EDITOR" : (graphMode == .speed ? "SPEED GRAPH" : "EASING PRESETS"))
                     .font(.system(size: 9, weight: .bold, design: .rounded))
                     .tracking(0.9)
                     .foregroundStyle(AetherTheme.secondaryText)
@@ -379,7 +379,7 @@ struct TimelineGraphEditorPanel: View {
                         ForEach(TimelineSpatialBezierMode.allCases) { mode in
                             Button(mode.rawValue.capitalized) { applySpatialMode(mode) }
                         }
-                        Button(selectedKeyframe?.isRoving == true ? "Disable Roving" : "Enable Roving") { toggleRoving() }
+                        Button(graphTargetKeyframe?.isRoving == true ? "Disable Roving" : "Enable Roving") { toggleRoving() }
                     } label: {
                         Label("Spatial", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
                             .font(.system(size: 10, weight: .semibold))
@@ -387,41 +387,140 @@ struct TimelineGraphEditorPanel: View {
                     }
                 }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(TimelineEasingPreset.allCases) { preset in
-                        Button { applyPreset(preset) } label: {
-                            VStack(spacing: 5) {
-                                presetGlyph(preset)
-                                    .frame(width: 38, height: 24)
-                                Text(preset.title)
-                                    .font(.system(size: 9, weight: .medium))
-                                    .lineLimit(1)
+
+            if graphMode == .value {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(TimelineEasingPreset.allCases) { preset in
+                            Button { applyPreset(preset) } label: {
+                                VStack(spacing: 5) {
+                                    presetGlyph(preset)
+                                        .frame(width: 38, height: 24)
+                                    Text(preset.title)
+                                        .font(.system(size: 9, weight: .medium))
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(isPresetSelected(preset) ? AetherTheme.accent : AetherTheme.secondaryText)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 7)
+                                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
                             }
-                            .foregroundStyle(graphTargetKeyframe?.easingPreset == preset || (preset == .hold && graphTargetKeyframe?.isHold == true) ? AetherTheme.accent : AetherTheme.secondaryText)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 7)
-                            .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
                         }
                     }
                 }
+            } else if graphMode == .curve {
+                HStack(spacing: 12) {
+                    Button { cycleCurvePreset(-1) } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .accessibilityLabel("Previous easing preset")
+                    Spacer(minLength: 4)
+                    Text(curveBezierDescription)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 4)
+                    Button { cycleCurvePreset(1) } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .accessibilityLabel("Next easing preset")
+                }
+                .foregroundStyle(AetherTheme.primaryText)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+            } else {
+                HStack(spacing: 10) {
+                    Text(graphTargetKeyframe.map { "FRAME \($0.frame)" } ?? "NO KEY SELECTED")
+                    Spacer()
+                    if let target = graphTargetKeyframe {
+                        Text(String(format: "%.4f → %.4f", temporalSpeed(for: target, incoming: true), temporalSpeed(for: target, incoming: false)))
+                    } else {
+                        Text("—")
+                    }
+                    Text("UNITS / FRAME")
+                }
+                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .foregroundStyle(AetherTheme.secondaryText)
             }
-            HStack(spacing: 10) {
-                Text(selectedKeyframe.map { "FRAME \($0.frame)" } ?? "NO KEY SELECTED")
-                Spacer()
-                Text(selectedKeyframe?.values.indices.contains(selectedDimension) == true
-                     ? selectedKeyframe!.values[selectedDimension].formatted(.number.precision(.fractionLength(0...2)))
-                     : "—")
-                Text(graphMode == .speed ? "UNITS / FRAME" : "VALUE")
+
+            if graphMode == .value {
+                HStack(spacing: 10) {
+                    Text(graphTargetKeyframe.map { "FRAME \($0.frame)" } ?? "NO KEY SELECTED")
+                    Spacer()
+                    Text(graphTargetKeyframe?.values.indices.contains(selectedDimension) == true
+                         ? graphTargetKeyframe!.values[selectedDimension].formatted(.number.precision(.fractionLength(0...2)))
+                         : "—")
+                    Text("VALUE")
+                }
+                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .foregroundStyle(AetherTheme.secondaryText)
             }
-            .font(.system(size: 9, weight: .semibold, design: .monospaced))
-            .foregroundStyle(AetherTheme.secondaryText)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 9)
-        .padding(.bottom, 10)
-        .background(AetherTheme.background)
-        .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+    }
+
+    private func isPresetSelected(_ preset: TimelineEasingPreset) -> Bool {
+        guard let target = graphTargetKeyframe else { return false }
+        if preset == .custom { return target.easingPreset == nil && !target.isHold }
+        return target.easingPreset == preset || (preset == .hold && target.isHold)
+    }
+
+    private var curveBezierDescription: String {
+        guard let segment = selectedCurveSegment else { return "Select two keyframes" }
+        if segment.start.isHold { return "Hold" }
+        if let preset = segment.start.easingPreset, preset != .custom { return preset.title }
+        let startValue = segment.start.values.indices.contains(selectedDimension) ? segment.start.values[selectedDimension] : 0
+        let endValue = segment.end.values.indices.contains(selectedDimension) ? segment.end.values[selectedDimension] : startValue
+        let delta = endValue - startValue
+        let span = Double(max(segment.end.frame - segment.start.frame, 1))
+        let bezier = TimelineGraphEngine.bezierSegment(from: segment.start, to: segment.end, dimension: selectedDimension, includeSpatialTangents: false)
+        let x1 = (bezier.control1.time - Double(segment.start.frame)) / span
+        let x2 = (bezier.control2.time - Double(segment.start.frame)) / span
+        let y1 = abs(delta) > 0.0000001 ? (bezier.control1.value - startValue) / delta : 1.0 / 3.0
+        let y2 = abs(delta) > 0.0000001 ? (bezier.control2.value - startValue) / delta : 2.0 / 3.0
+        return String(format: "cubic-bezier(%.2f, %.2f, %.2f, %.2f)", x1, y1, x2, y2)
+    }
+
+    private func cycleCurvePreset(_ direction: Int) {
+        let presets = TimelineEasingPreset.allCases
+        guard !presets.isEmpty else { return }
+        let current: TimelineEasingPreset
+        if let target = graphTargetKeyframe, target.isHold {
+            current = .hold
+        } else {
+            current = graphTargetKeyframe?.easingPreset ?? .custom
+        }
+        let index = presets.firstIndex(of: current) ?? 0
+        applyPreset(presets[(index + direction + presets.count) % presets.count])
+    }
+
+    private var curvePresetPanel: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVGrid(columns: [GridItem(.fixed(34)), GridItem(.fixed(34))], spacing: 10) {
+                ForEach(TimelineEasingPreset.allCases) { preset in
+                    Button { applyPreset(preset) } label: {
+                        presetGlyph(preset)
+                            .frame(width: 26, height: 22)
+                            .frame(width: 34, height: 34)
+                            .background(isPresetSelected(preset) ? AetherTheme.accent.opacity(0.18) : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(isPresetSelected(preset) ? AetherTheme.accent : AetherTheme.separator, lineWidth: isPresetSelected(preset) ? 1.2 : 0.6)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(preset.title)
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        .frame(width: 82)
+        .padding(5)
+        .background(AetherTheme.panel.opacity(0.96), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 0.7))
     }
 
     private func presetGlyph(_ preset: TimelineEasingPreset) -> some View {
@@ -625,27 +724,30 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func applyPreset(_ preset: TimelineEasingPreset) {
-        let targetID = graphMode == .curve ? selectedCurveSegment?.start.id : selectedKeyframeID
-        guard let id = targetID,
-              let index = keyframes.firstIndex(where: { $0.id == id }) else { return }
-        var updated = keyframes[index]
-        updated.easingPreset = preset == .custom || preset == .hold ? nil : preset
-        updated.easeInSpeed = []
-        updated.easeInInfluence = []
-        updated.easeOutSpeed = []
-        updated.easeOutInfluence = []
-        updated.isHold = preset == .hold
-        updated.legacyInterpolation = preset == .hold ? .hold : nil
-        updated.temporalBezierMode = .independent
-        keyframes[index] = updated
+        let targetIDs = selectedInterpolationIDs
+        for id in targetIDs {
+            guard let index = keyframes.firstIndex(where: { $0.id == id }) else { continue }
+            var updated = keyframes[index]
+            updated.easingPreset = preset == .custom || preset == .hold ? nil : preset
+            updated.easeInSpeed = []
+            updated.easeInInfluence = []
+            updated.easeOutSpeed = []
+            updated.easeOutInfluence = []
+            updated.isHold = preset == .hold
+            updated.legacyInterpolation = preset == .hold ? .hold : nil
+            updated.temporalBezierMode = .independent
+            keyframes[index] = updated
+        }
     }
 
     private func pasteCurve(toAll: Bool) {
         guard let copiedCurve else { return }
-        let selectedID = graphMode == .curve ? selectedCurveSegment?.start.id : selectedKeyframeID
-        let targets = toAll
-            ? propertyKeyframes.map(\.id)
-            : selectedID.map { [$0] } ?? []
+        let targets: [UUID]
+        if toAll {
+            targets = propertyKeyframes.map(\.id)
+        } else {
+            targets = Array(selectedInterpolationIDs)
+        }
         for id in targets {
             guard let index = keyframes.firstIndex(where: { $0.id == id }) else { continue }
             keyframes[index].easingPreset = copiedCurve.easingPreset
@@ -706,24 +808,39 @@ struct TimelineGraphEditorPanel: View {
         keyframes[index] = updated
     }
 
+    private var selectedInterpolationIDs: Set<UUID> {
+        if graphMode == .curve {
+            return selectedCurveSegment.map { Set([$0.start.id]) } ?? []
+        }
+        return selectedKeyframeIDs.isEmpty
+            ? selectedKeyframeID.map { Set([$0]) } ?? []
+            : selectedKeyframeIDs
+    }
+
     private func applyTemporalMode(_ mode: TimelineTemporalBezierMode) {
-        let targetID = graphMode == .curve ? selectedCurveSegment?.start.id : selectedKeyframeID
         keyframes = TimelineGraphEngine.applyTemporalBezierMode(
             mode,
             to: keyframes,
             property: selectedProperty,
-            keyframeIDs: targetID.map { Set([$0]) }
+            keyframeIDs: selectedInterpolationIDs
         )
     }
 
     private func applySpatialMode(_ mode: TimelineSpatialBezierMode) {
-        keyframes = TimelineGraphEngine.applySpatialBezierMode(mode, to: keyframes, property: selectedProperty)
+        keyframes = TimelineGraphEngine.applySpatialBezierMode(
+            mode,
+            to: keyframes,
+            property: selectedProperty,
+            keyframeIDs: selectedInterpolationIDs
+        )
     }
 
     private func toggleRoving() {
-        guard let id = selectedKeyframeID,
-              let index = keyframes.firstIndex(where: { $0.id == id }) else { return }
-        keyframes[index].isRoving = keyframes[index].isRoving == true ? nil : true
+        guard !selectedInterpolationIDs.isEmpty else { return }
+        for id in selectedInterpolationIDs {
+            guard let index = keyframes.firstIndex(where: { $0.id == id }) else { continue }
+            keyframes[index].isRoving = keyframes[index].isRoving == true ? nil : true
+        }
         keyframes = TimelineGraphEngine.reflowRovingKeyframes(keyframes, property: selectedProperty)
     }
 
@@ -903,7 +1020,12 @@ struct TimelineGraphEditorPanel: View {
 
     private var graph: some View {
         GeometryReader { geometry in
-            let rect = CGRect(x: 38, y: 12, width: max(geometry.size.width - 52, 1), height: max(geometry.size.height - 38, 1))
+            let availableWidth = max(geometry.size.width - (graphMode == .curve ? 140 : 52), 1)
+            let availableHeight = max(geometry.size.height - 38, 1)
+            let plotSide = min(availableWidth, availableHeight)
+            let rect = graphMode == .curve
+                ? CGRect(x: 38 + (availableWidth - plotSide) / 2, y: 12, width: plotSide, height: plotSide)
+                : CGRect(x: 38, y: 12, width: availableWidth, height: availableHeight)
             let range = graphValueRange
             let frames = frameRange
             ZStack(alignment: .topLeading) {
@@ -947,10 +1069,10 @@ struct TimelineGraphEditorPanel: View {
                             }
                             .stroke(AetherTheme.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
 
-                            handle(at: p1, color: .orange) { location in
+                            handle(at: p1, color: .white) { location in
                                 updateHandle(segmentIndex: index, kind: .outgoing, location: location, rect: rect, frames: frames, values: range)
                             }
-                            handle(at: p2, color: .cyan) { location in
+                            handle(at: p2, color: .white) { location in
                                 updateHandle(segmentIndex: index, kind: .incoming, location: location, rect: rect, frames: frames, values: range)
                             }
                         }
@@ -1040,6 +1162,11 @@ struct TimelineGraphEditorPanel: View {
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundStyle(AetherTheme.secondaryText)
                     .position(x: rect.midX, y: geometry.size.height - 7)
+                if graphMode == .curve {
+                    curvePresetPanel
+                        .frame(height: max(geometry.size.height - 24, 1))
+                        .position(x: geometry.size.width - 52, y: geometry.size.height / 2)
+                }
             }
             .coordinateSpace(name: "timelineGraph")
         }

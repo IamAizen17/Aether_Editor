@@ -912,3 +912,11 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Add incoming/outgoing speed and influence fields for the selected keyframe dimension.
 - [x] Validate finite speeds and 0–100% influence before applying.
 - [x] Preserve Continuous mode only when the edited incoming/outgoing values remain linked.
+
+### Supplied Alight Motion graph references
+
+- [x] Rework Curve mode around a square normalized plot with editable white handles.
+- [x] Move easing presets into a compact right-side two-column icon grid.
+- [x] Show the active cubic-bezier tuple in the footer with previous/next preset navigation.
+- [x] Keep Speed Graph as a full-width velocity plot with editable incoming/outgoing handles.
+- [ ] Compare the final rendered iPhone and iPad layouts against docs/References/IMG_6314.jpeg and IMG_6315.jpeg.

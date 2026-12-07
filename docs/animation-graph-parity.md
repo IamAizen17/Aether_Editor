@@ -35,7 +35,8 @@ Aether uses one versioned animation model and one deterministic evaluator across
 
 - Existing model has per-dimension temporal handles, spatial tangents, roving, custom Bezier evaluation, preset easing, and legacy decoding.
 - Graph Editor exposes Value, Speed, and normalized Curve modes, plus multi-keyframe selection, group move/scale-by-offset, copy/paste, and delete operations. Speed mode exposes editable incoming/outgoing velocity handles and uses the exact cubic derivative for custom Bezier tracks.
-- Curve mode edits one adjacent keyframe interval in normalized time/progress space, matching Alight Motion's interval easing model, with optional overshoot and direct cubic handles.
+- Curve mode edits one adjacent keyframe interval in normalized time/progress space, matching Alight Motion's interval easing model, with optional overshoot, direct cubic handles, a square plot, a right-side preset grid and a cubic-bezier footer. This layout follows the supplied IMG_6315 reference.
+- Speed mode uses a full-width velocity plot and editable temporal handles, following the supplied IMG_6314 reference.
 - A numeric Keyframe Velocity editor exposes incoming/outgoing speed and influence for the selected dimension, with finite-value and 0–100% influence validation.
 - Temporal modes persist as Independent, Continuous, or Auto Bezier. Continuous mode links incoming/outgoing velocity; Auto uses monotone tangent generation to reduce overshoot.
 - Spatial motion paths expose draggable keyframes and tangent handles. Linear, independent Bezier, Continuous Bezier, and Auto Bezier are supported; continuous handle drags preserve collinearity and auto tangents refresh when adjacent position keys change.
