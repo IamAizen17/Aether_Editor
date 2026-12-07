@@ -194,6 +194,8 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertEqual(exposure.manifest.typedParameters?.first?.options?.map(\.title), [
             "Master", "Individual Channels"
         ])
+        XCTAssertEqual(exposure.manifest.typedParameters?.first?.defaultValue?.string, "Master")
+        XCTAssertEqual(exposure.manifest.typedParameters?.last?.defaultValue?.boolean, false)
         XCTAssertEqual(
             exposure.manifest.typedParameters?.first(where: { $0.key == "redExposure" })?.visibleWhen?.equals,
             "Individual Channels"
