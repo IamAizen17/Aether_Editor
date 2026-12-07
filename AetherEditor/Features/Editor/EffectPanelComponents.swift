@@ -396,6 +396,11 @@ private final class EffectPreviewModel: ObservableObject {
 
         pendingRender?.cancel()
         let original = sourceImage ?? EffectPreviewModel.sample
+        guard !effects.isEmpty || !packageEffects.isEmpty else {
+            processed = original
+            processedIdentity = sourceIdentity
+            return
+        }
         let source = max(original.size.width, original.size.height) > 480
             ? (original.preparingThumbnail(of: CGSize(width: 480, height: 480)) ?? original)
             : original
