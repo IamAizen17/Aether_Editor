@@ -17,6 +17,7 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.tint"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.sharpen"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.exposure"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.mirror"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.tritone"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.color-balance"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.curves"))
