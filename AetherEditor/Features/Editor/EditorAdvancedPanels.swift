@@ -1666,8 +1666,29 @@ struct EffectsPanel: View {
                     }
                     .buttonStyle(.plain)
                     if !collapsedTypedGroups.contains(group) {
-                        ForEach(groups[group] ?? []) { parameter in
-                            typedPackageParameterControl(parameter, effect: effect, package: package)
+                        let groupParameters = groups[group] ?? []
+                        if groupParameters.count == 3,
+                           groupParameters.allSatisfy({ $0.type == .float }),
+                           ["Shadows", "Midtones", "Highlights"].contains(group) {
+                            let red = currentValues[groupParameters[0].key]?.components?.first ?? 0
+                            let green = currentValues[groupParameters[1].key]?.components?.first ?? 0
+                            let blue = currentValues[groupParameters[2].key]?.components?.first ?? 0
+                            AetherColorBalanceWheel(title: group, red: red, green: green, blue: blue) { nextRed, nextGreen, nextBlue in
+                                setTypedPackageParameters(
+                                    effect.id,
+                                    parameters: groupParameters,
+                                    values: [
+                                        groupParameters[0].key: .float(nextRed),
+                                        groupParameters[1].key: .float(nextGreen),
+                                        groupParameters[2].key: .float(nextBlue)
+                                    ],
+                                    atFrame: currentFrame
+                                )
+                            }
+                        } else {
+                            ForEach(groupParameters) { parameter in
+                                typedPackageParameterControl(parameter, effect: effect, package: package)
+                            }
                         }
                     }
                 }
@@ -1902,6 +1923,39 @@ struct EffectsPanel: View {
                 values[parameter.key] = value
                 effect.typedParameters = values
             }
+        }
+    }
+
+    private func setTypedPackageParameters(
+        _ id: UUID,
+        parameters: [EffectPackageTypedParameter],
+        values: [String: EffectParameterValue],
+        atFrame frame: Int
+    ) {
+        let definitions = Dictionary(uniqueKeysWithValues: parameters.map { ($0.key, $0) })
+        updatePackage(id) { effect in
+            var baseValues = effect.typedParameters ?? [:]
+            var keyframes = effect.keyframes ?? []
+            for (key, value) in values {
+                guard let definition = definitions[key] else { continue }
+                if definition.supportsAnimation,
+                   keyframes.contains(where: { $0.property == key }) {
+                    let components = typedKeyframeComponents(value, parameter: definition)
+                    guard !components.isEmpty else { continue }
+                    let discrete = definition.type == .boolean || definition.type == .enumeration
+                    keyframes = TimelineGraphEngine.addKeyframe(
+                        keyframes,
+                        property: key,
+                        frame: frame,
+                        values: components,
+                        interpolation: definition.interpolation ?? (discrete ? .hold : .linear)
+                    )
+                } else {
+                    baseValues[key] = value
+                }
+            }
+            effect.typedParameters = baseValues
+            effect.keyframes = keyframes
         }
     }
 
@@ -2483,6 +2537,47 @@ private struct AetherEffectColorWheel: View {
                 )
             }
             .frame(height: 142)
+        }
+    }
+}
+
+private struct AetherColorBalanceWheel: View {
+    let title: String
+    let red: Double
+    let green: Double
+    let blue: Double
+    let onChange: (Double, Double, Double) -> Void
+
+    var body: some View {
+        let initialColor = Color(
+            .sRGB,
+            red: min(max(0.5 + red / 200, 0), 1),
+            green: min(max(0.5 + green / 200, 0), 1),
+            blue: min(max(0.5 + blue / 200, 0), 1),
+            opacity: 1
+        )
+        VStack(alignment: .leading, spacing: 8) {
+            AetherEffectColorWheel(title: title, color: initialColor) { color in
+                var hue: CGFloat = 0
+                var saturation: CGFloat = 0
+                var brightness: CGFloat = 1
+                var alpha: CGFloat = 1
+                UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+                let angle = Double(hue) * 2 * Double.pi
+                let strength = Double(saturation) * 100
+                onChange(
+                    cos(angle) * strength,
+                    cos(angle - 2 * Double.pi / 3) * strength,
+                    cos(angle + 2 * Double.pi / 3) * strength
+                )
+            }
+            HStack(spacing: 12) {
+                Text("R \(Int(red.rounded()))")
+                Text("G \(Int(green.rounded()))")
+                Text("B \(Int(blue.rounded()))")
+            }
+            .font(.system(size: 8, weight: .semibold, design: .monospaced))
+            .foregroundStyle(AetherTheme.secondaryText)
         }
     }
 }
