@@ -69,11 +69,11 @@ kernel void aether_main(
 
     float3 rgb = clamp(float3(source.rgb) / alpha, 0.0, 1.0);
     const uint channel = uint(max(parameters->records[0].value.x, 0.0));
-    const AetherEffectParameterRecordV2 curveRecord = parameters->records[1];
+    constant AetherEffectParameterRecordV2 *curveRecord = &parameters->records[1];
 
-    if (channel == 0 || channel == 1) rgb.r = evaluateCurve(rgb.r, &curveRecord, pathPoints);
-    if (channel == 0 || channel == 2) rgb.g = evaluateCurve(rgb.g, &curveRecord, pathPoints);
-    if (channel == 0 || channel == 3) rgb.b = evaluateCurve(rgb.b, &curveRecord, pathPoints);
+    if (channel == 0 || channel == 1) rgb.r = evaluateCurve(rgb.r, curveRecord, pathPoints);
+    if (channel == 0 || channel == 2) rgb.g = evaluateCurve(rgb.g, curveRecord, pathPoints);
+    if (channel == 0 || channel == 3) rgb.b = evaluateCurve(rgb.b, curveRecord, pathPoints);
 
     outputTexture.write(half4(half3(clamp(rgb, 0.0, 1.0) * alpha), half(alpha)), position);
 }
