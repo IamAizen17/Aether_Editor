@@ -5,7 +5,7 @@
   "name": "Tritone",
   "category": "Color Correction",
   "version": "1.0.0",
-  "description": "Maps shadow, midtone, and highlight luminance to three chosen colors, matching After Effects' Tritone effect (like Tint, but with a dedicated midtone control). Blend With Original is a practical addition beyond Tritone's confirmed three-color core, named generically rather than asserting an exact AE parameter name for it.",
+  "description": "Maps dark, midtone, and bright pixels to separate colors, with Blend With Original controlling how much of the source image is retained.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
   "previewFile": null,
