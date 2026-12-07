@@ -2462,6 +2462,13 @@ private struct EffectParameterControl: View {
     @State private var lastHapticStep: Int?
 
     private var rangeSpan: Double { max(parameter.range.upperBound - parameter.range.lowerBound, 0.0001) }
+    private var valuePrecision: Int {
+        if parameter.step >= 1 { return 0 }
+        if parameter.step >= 0.1 { return 1 }
+        if parameter.step >= 0.01 { return 2 }
+        if parameter.step >= 0.001 { return 3 }
+        return 4
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -2471,7 +2478,7 @@ private struct EffectParameterControl: View {
                     .tracking(0.7)
                     .foregroundStyle(AetherTheme.secondaryText)
                 Spacer()
-                TextField("0", value: $editingValue, format: .number.precision(.fractionLength(0...2)))
+                TextField("0", value: $editingValue, format: .number.precision(.fractionLength(0...valuePrecision)))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
@@ -2527,7 +2534,7 @@ private struct EffectParameterControl: View {
                 )
             }
             .frame(height: 26)
-            Text("\(parameter.range.lowerBound, specifier: "%.0f")\(parameter.suffix)  ·  Drag to adjust  ·  \(parameter.range.upperBound, specifier: "%.0f")\(parameter.suffix)")
+            Text("\(String(format: "%.(valuePrecision)f", parameter.range.lowerBound))\(parameter.suffix)  ·  Drag to adjust  ·  \(String(format: "%.(valuePrecision)f", parameter.range.upperBound))\(parameter.suffix)")
                 .font(.system(size: 8, design: .monospaced))
                 .foregroundStyle(AetherTheme.subtleText)
         }
@@ -2538,8 +2545,9 @@ private struct EffectParameterControl: View {
     }
 
     private func commitValue() {
-        let snapped = (editingValue / parameter.step).rounded() * parameter.step
-        editingValue = min(max(snapped, parameter.range.lowerBound), parameter.range.upperBound)
+        let lowerBound = parameter.range.lowerBound
+        let snapped = lowerBound + ((editingValue - lowerBound) / parameter.step).rounded() * parameter.step
+        editingValue = min(max(snapped, lowerBound), parameter.range.upperBound)
         onChange(editingValue)
     }
 }
