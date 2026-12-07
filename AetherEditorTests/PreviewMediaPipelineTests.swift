@@ -70,7 +70,10 @@ final class PreviewMediaPipelineTests: XCTestCase {
         let eighth = TimelineFrameCompositor.cacheVariant(for: composition, project: project)
 
         XCTAssertNotEqual(sixteenth, eighth)
-        XCTAssertTrue(sixteenth.contains("w"), "Cache identity must include output dimensions.")
+        let longestEdge = max(CGFloat(composition.width), CGFloat(composition.height))
+        let expectedWidth = max(Int(CGFloat(composition.width) * min(1, 67.5 / longestEdge)), 1)
+        let expectedHeight = max(Int(CGFloat(composition.height) * min(1, 67.5 / longestEdge)), 1)
+        XCTAssertTrue(sixteenth.hasPrefix("w\(expectedWidth)-h\(expectedHeight)"))
     }
 
     @MainActor
@@ -91,8 +94,9 @@ final class PreviewMediaPipelineTests: XCTestCase {
 
         cache.close(projectID: projectID)
         cache.configure(projectID: projectID, diskCacheEnabled: false)
-        XCTAssertNil(await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
-            revision: 1, frame: 3, cacheVariant: "disk-toggle-test"))
+        let disabledDiskRead = await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 3, cacheVariant: "disk-toggle-test")
+        XCTAssertNil(disabledDiskRead)
 
         cache.setDiskCacheEnabled(true)
         await cache.cachePrecompositionFrame(image, projectID: projectID, compositionID: compositionID,
@@ -100,8 +104,9 @@ final class PreviewMediaPipelineTests: XCTestCase {
         await cache.waitForPendingDiskWrites(projectID: projectID)
         cache.close(projectID: projectID)
         cache.configure(projectID: projectID, diskCacheEnabled: true)
-        XCTAssertNotNil(await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
-            revision: 1, frame: 3, cacheVariant: "disk-toggle-test"))
+        let restoredDiskFrame = await cache.precompositionFrame(projectID: projectID, compositionID: compositionID,
+            revision: 1, frame: 3, cacheVariant: "disk-toggle-test")
+        XCTAssertNotNil(restoredDiskFrame)
     }
 
     func testPreviewQualityMapsSixteenthToTheRequestedResolution() {

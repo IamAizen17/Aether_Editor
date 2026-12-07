@@ -751,7 +751,7 @@ struct EditorWorkspaceView: View {
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification), perform: handleAudioSessionInterruption)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification), perform: handleAudioRouteChange)
         .onChange(of: cacheFramesWhenIdle, perform: handleCacheSettingChange)
-        .onChange(of: diskCacheEnabled) { previewCache.setDiskCacheEnabled($0) }
+        .onChange(of: diskCacheEnabled, perform: handleDiskCacheSettingChange)
         .photosPicker(isPresented: $showingPhotosPicker, selection: $selectedPhotoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
         .confirmationDialog("Import Media From", isPresented: $showingImportSourceDialog, titleVisibility: .visible) {
             Button("Photos") { showingPhotosPicker = true }
@@ -1150,7 +1150,7 @@ struct EditorWorkspaceView: View {
                     }
                     Spacer()
                     Menu {
-                        ForEach(["Auto", "Full", "Half", "Quarter", "Eighth"], id: \.self) { quality in
+                        ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "1/16"], id: \.self) { quality in
                             Button(quality) {
                                 previewQuality = quality
                                 project.previewSettings.quality = quality

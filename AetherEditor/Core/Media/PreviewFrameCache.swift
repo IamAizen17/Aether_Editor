@@ -304,7 +304,9 @@ final class PreviewFrameCache: ObservableObject {
             revision: revision,
             cacheVariant: variant
         )
-        if precompositionFrameIndex[indexKey]?.isEmpty != false,
+        guard isDiskCacheEnabled || precompositionFrameIndex[indexKey]?.isEmpty == false else { return nil }
+        if isDiskCacheEnabled,
+           precompositionFrameIndex[indexKey]?.isEmpty != false,
            let directory = precompositionDirectory(
                 projectID: projectID,
                 compositionID: compositionID,
