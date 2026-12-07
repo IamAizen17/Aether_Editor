@@ -72,23 +72,65 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 
 Aether also has effects outside this selected set, including Invert, Saturation, Hue Shift and Vignette. Their presence does not imply that they are exact replacements for an Adobe effect.
 
-## Publicly documented parameter names
+## Per-effect control-name matrix
 
-The following labels are explicitly stated in Adobe's effect-specific documentation. These are the names Aether should use when implementing the corresponding controls. Adobe's current Help pages do not enumerate every control for every effect; those gaps are marked in the per-effect research matrix below rather than filled with guessed labels.
+This matrix records exact labels published by Adobe Help where available. Adobe does not enumerate every property for every effect in the public Help pages. Those gaps are marked explicitly instead of being filled with guessed labels.
 
-| Effect | Documented parameter labels |
-|---|---|
-| Bilateral Blur | Threshold, Radius, Colorize |
-| Directional Blur | Direction, Blur Length |
-| Emboss | Direction, Relief, Contrast, Blend With Original |
-| Find Edges | Invert, Blend With Original |
-| Glow | Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Colors, Color Looping, Color Loops, Color Phase, A & B Midpoint, Color A, Color B, Glow Dimensions |
-| Mosaic | Horizontal Blocks, Vertical Blocks, Sharp Colors |
-| Posterize | Level |
-| Unsharp Mask | Radius, Threshold |
-| Camera Lens Blur | Shape, Roundness, Aspect Ratio, Rotation, Diffraction Fringe, Layer, Channel, Blur Focal Distance, Highlight, Gain, Threshold, Saturation, Edge Behavior, Use Linear Working Space |
+| # | Effect | Publicly documented parameter/control labels |
+|---:|---|---|
+| 1 | Bilateral Blur | Threshold; Radius; Colorize |
+| 2 | Camera Lens Blur | Shape; Roundness; Aspect Ratio; Rotation; Diffraction Fringe; Layer; Channel; Blur Focal Distance; Highlight; Gain; Threshold; Saturation; Edge Behavior; Use Linear Working Space |
+| 3 | CC Radial Blur | Third-party Cycore effect; exact list requires the matching Cycore manual/reference capture |
+| 4 | Directional Blur | Direction; Blur Length is present in historical After Effects control references and needs target-version range/default verification |
+| 5 | Fast Box Blur | Current Help does not enumerate the full control list |
+| 6 | Gaussian Blur | Repeat Edge Pixels is explicitly described; current Help does not enumerate the full control list |
+| 7 | Radial Blur | Type; Amount; Center; Antialiasing |
+| 8 | Sharpen | Current Help describes behavior but does not enumerate control labels |
+| 9 | Unsharp Mask | Radius; Threshold |
+| 10 | Auto Color | Temporal Smoothing; Scene Detect; Black Clip; White Clip; Snap Neutral Midtones |
+| 11 | Auto Contrast | Temporal Smoothing; Scene Detect; Black Clip; White Clip |
+| 12 | Auto Levels | Uses many Auto Color/Auto Contrast controls; exact target-version list requires reference capture |
+| 13 | Black & White | Per-color channel contribution and tint controls are described; exact labels require reference capture |
+| 14 | Brightness & Contrast | Brightness; Contrast |
+| 15 | Channel Mixer | Red-Red; Red-Green; Red-Blue; Red-Const; Green-Red; Green-Green; Green-Blue; Green-Const; Blue-Red; Blue-Green; Blue-Blue; Blue-Const; Monochrome |
+| 16 | Color Balance | Shadow Red/Green/Blue; Midtone Red/Green/Blue; Highlight Red/Green/Blue; Preserve Luminosity |
+| 17 | Curves | Channel; curve graph controls (individual graph handles are not named as separate properties) |
+| 18 | Exposure | Exposure; Offset; Gamma Correction; Bypass Linear Light Conversion |
+| 19 | Hue/Saturation | Channel Control; Channel Range; Master Hue; Master Saturation; Master Lightness; Colorize; Colorize Hue; Colorize Saturation; Colorize Lightness |
+| 20 | Levels | Channel; Input Black Level; Input White Level; Gamma; Output Black Level; Output White Level; Histogram |
+| 21 | Tint | Map Black To; Map White To; Amount To Tint; Swap Colors |
+| 22 | Bezier Warp | Editable warp boundaries and distortion mesh; full panel labels require reference capture |
+| 23 | Bulge | Horizontal Radius; Vertical Radius; Bulge Height; Taper Radius; Antialiasing; Pin All Edges |
+| 24 | Corner Pin | Upper Left; Upper Right; Lower Left; Lower Right |
+| 25 | Displacement Map | Displacement Map Layer; Displacement Map Behavior; Expand Output; Wrap Pixels Around; full horizontal/vertical channel controls require target-version capture |
+| 26 | Magnify | Shape; Center; Magnification; Link; Size; Feather; Opacity; Scaling; Blending Mode |
+| 27 | Mirror | Reflection Center; Reflection Angle |
+| 28 | Offset | Shift Center To; Blend With Original |
+| 29 | Polar Coordinates | Interpolation; Type of Conversion |
+| 30 | Spherize | Help describes spherical distortion and quality behavior; full control list requires reference capture |
+| 31 | 4-Color Gradient | Positions & Colors; Blend; Jitter; Opacity; Blending Mode |
+| 32 | Audio Spectrum | Audio Layer; Start Point; End Point; Path; Use Polar Path; Start Frequency; End Frequency; Frequency Bands; Maximum Height; Audio Duration; Audio Offset; Thickness; Softness; Inside Color; Outside Color; Blend Overlapping Colors; Hue Interpolation; Dynamic Hue Phase; Color Symmetry; Display Options; Side Options; Duration Averaging; Composite On Original |
+| 33 | Audio Waveform | Audio Layer; Start Point; End Point; Path; Displayed Samples; Maximum Height; Audio Duration; Audio Offset; Thickness; Softness; Inside Color; Outside Color; Waveform Options; Display Options; Composite On Original |
+| 34 | Beam | Length; Time; 3D Perspective; remaining control list requires reference capture |
+| 35 | Gradient Ramp | Start Of Ramp; End Of Ramp; Ramp Scatter; color and ramp-shape controls require target-version capture |
+| 36 | Cartoon | Current Help does not enumerate the full control list |
+| 37 | Emboss | Direction; Relief; Contrast; Blend With Original |
+| 38 | Find Edges | Invert; Blend With Original |
+| 39 | Glow | Glow Based On; Glow Threshold; Glow Radius; Glow Intensity; Composite Original; Glow Colors; Color Looping; Color Loops; Color Phase; A & B Midpoint; Color A; Color B; Glow Dimensions |
+| 40 | Mosaic | Horizontal Blocks; Vertical Blocks; Sharp Colors |
+| 41 | Posterize | Level |
+| 42 | Color Range | Color Space; Key Color; Fuzziness; Min; Max; component controls for L/a/b, Y/U/V, or R/G/B |
+| 43 | Extract | Channel; White Point; Black Point; White Softness; Black Softness |
+| 44 | Keylight (1.2) | General Adobe Help points to the plug-in's installed documentation; use the matching Keylight manual for exact labels |
+| 45 | Echo | Echo Time (seconds); Number of Echoes; Starting Intensity; Decay; Echo Operator |
+| 46 | Posterize Time | Frame Rate |
+| 47 | Timewarp | Method; Adjust Time By; Speed; Source Frame; Shutter Angle; Shutter Samples; additional Pixel Motion controls require the plug-in reference |
+| 48 | Block Dissolve | Transition Completion; block width; block height; verify exact capitalization and other controls in the target version |
+| 49 | Linear Wipe | Transition Completion; Wipe Angle |
+| 50 | Radial Wipe | Transition Completion; Start Angle; Wipe |
 
-Adobe's catalogue and help pages describe other effects, but the list above is limited to property labels directly verified in the sources opened for this research. Parameter labels are not sufficient to establish exact ranges or default values. Directional Blur's current Aether package uses Blur Length 0–100 px and Direction 0–360°; Posterize uses Level 2–255 with a default of 6. Treat these as Aether implementation values until verified against a pinned After Effects build. The current Adobe Help page explicitly documents Direction; the exact Blur Length label is corroborated by archived Adobe user-guide material and legacy effect-control captures.
+The published labels are the source of truth for Aether's UI naming. A row marked as requiring reference capture is not yet safe to call an exact parameter match.
+
 
 ## Implementation notes
 
@@ -119,5 +161,11 @@ Do not use the label "1:1" for a package until these checks pass.
 - [Effect list](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/effects-and-animation-presets/effect-list.html)
 - [Effects and animation presets overview](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/effects-and-animation-presets/effects-animation-presets-overview.html)
 - [Blur and Sharpen effects](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/blur-sharpen-effects.html)
+- [Color Correction effects](https://helpx.adobe.com/after-effects/desktop/adjust-colors/work-with-color-correction-effects/color-correction-effects.html)
+- [Distort effects](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/distort-effects.html)
+- [Generate effects](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/generate-effects.html)
+- [Keying effects](https://helpx.adobe.com/after-effects/desktop/animate-in-after-effects/work-with-keying-effects/keying-effects.html)
+- [Time effects](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/time-effects.html)
+- [Transition effects](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/transition-effects.html)
 - [Stylize effects](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html)
 - [Simulation effects](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/simulation-effects.html)
