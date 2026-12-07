@@ -1117,6 +1117,7 @@ struct EffectsPanel: View {
         }
     }
 
+    @ViewBuilder
     private var packageDiagnosticsBanner: some View {
             if !packageLoadDiagnostics.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
