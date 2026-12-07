@@ -1541,6 +1541,51 @@ enum TimelineGraphEngine {
         makeEvaluator(keyframes: keyframes, property: property, fallback: fallback).value(at: frame)
     }
 
+    /// Returns the signed property velocity in value-units per frame.
+    /// Custom Bezier tracks use the exact dy/dx derivative of the evaluated cubic segment.
+    static func velocity(keyframes: [TimelineKeyframe], property: String, at frame: Double, dimension: Int) -> Double {
+        let points = keyframes.filter { $0.property == property }.sorted { $0.frame < $1.frame }
+        guard dimension >= 0, points.count > 1,
+              let first = points.first, let last = points.last,
+              frame >= Double(first.frame), frame <= Double(last.frame) else { return 0 }
+
+        var segmentIndex = points.count - 2
+        for index in 0..<(points.count - 1) where frame <= Double(points[index + 1].frame) {
+            segmentIndex = index
+            break
+        }
+        let start = points[segmentIndex]
+        let end = points[segmentIndex + 1]
+        guard !start.isHold, start.interpolation != .hold else { return 0 }
+        guard start.values.indices.contains(dimension), end.values.indices.contains(dimension) else { return 0 }
+
+        if let preset = start.easingPreset, preset != .custom {
+            let span = Double(max(end.frame - start.frame, 1))
+            let progress = min(max((frame - Double(start.frame)) / span, 0), 1)
+            let epsilon = 0.0001
+            let lower = max(progress - epsilon, 0)
+            let upper = min(progress + epsilon, 1)
+            guard upper > lower else { return 0 }
+            let easedDelta = easingValue(preset, progress: upper) - easingValue(preset, progress: lower)
+            return (end.values[dimension] - start.values[dimension]) * easedDelta / (span * (upper - lower))
+        }
+
+        let segment = bezierSegment(from: start, to: end, dimension: dimension)
+        let parameter = solveBezierTime(frame, segment: segment)
+        let dx = cubicDerivative(segment.start.time, segment.control1.time, segment.control2.time, segment.end.time, parameter)
+        let dy = cubicDerivative(segment.start.value, segment.control1.value, segment.control2.value, segment.end.value, parameter)
+        guard dx.isFinite, dy.isFinite, abs(dx) > 0.000000001 else { return 0 }
+        let result = dy / dx
+        return result.isFinite ? result : 0
+    }
+
+    private static func cubicDerivative(_ p0: Double, _ p1: Double, _ p2: Double, _ p3: Double, _ t: Double) -> Double {
+        let inverse = 1 - t
+        return 3 * inverse * inverse * (p1 - p0)
+            + 6 * inverse * t * (p2 - p1)
+            + 3 * t * t * (p3 - p2)
+    }
+
     static func applySpatialBezierMode(
         _ mode: TimelineSpatialBezierMode,
         to keyframes: [TimelineKeyframe],

@@ -51,6 +51,43 @@ final class TimelineGraphEngineTests: XCTestCase {
         }
     }
 
+
+    func testBezierVelocityMatchesIncomingAndOutgoingTemporalHandles() {
+        var first = TimelineKeyframe(frame: 0, property: "opacity", values: [0])
+        first.setEase(dimension: 0, outgoingSpeed: 2, outgoingInfluence: 0.2)
+        var last = TimelineKeyframe(frame: 40, property: "opacity", values: [100])
+        last.setEase(dimension: 0, incomingSpeed: 1, incomingInfluence: 0.4)
+        let keyframes = [first, last]
+
+        XCTAssertEqual(
+            TimelineGraphEngine.velocity(keyframes: keyframes, property: "opacity", at: 0, dimension: 0),
+            2,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            TimelineGraphEngine.velocity(keyframes: keyframes, property: "opacity", at: 40, dimension: 0),
+            1,
+            accuracy: 0.0001
+        )
+        for frame in stride(from: 0.0, through: 40.0, by: 0.25) {
+            XCTAssertTrue(
+                TimelineGraphEngine.velocity(keyframes: keyframes, property: "opacity", at: frame, dimension: 0).isFinite
+            )
+        }
+    }
+
+    func testHoldSegmentHasZeroVelocityUntilNextKeyframe() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "opacity", values: [25], interpolation: .hold),
+            TimelineKeyframe(frame: 20, property: "opacity", values: [100])
+        ]
+        XCTAssertEqual(
+            TimelineGraphEngine.velocity(keyframes: keyframes, property: "opacity", at: 10, dimension: 0),
+            0,
+            accuracy: 0.0001
+        )
+    }
+
     func testRovingKeyframesAreReflowedBetweenAnchors() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),

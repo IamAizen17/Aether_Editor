@@ -889,14 +889,12 @@ struct TimelineGraphEditorPanel: View {
         let lower = max(frame - 1, first.frame)
         let upper = min(frame + 1, last.frame)
         guard upper > lower else { return 0 }
-        let before = TimelineGraphEngine.evaluate(
-            keyframes: keyframes, property: selectedProperty, at: lower, fallback: []
+        return TimelineGraphEngine.velocity(
+            keyframes: keyframes,
+            property: selectedProperty,
+            at: Double(frame),
+            dimension: selectedDimension
         )
-        let after = TimelineGraphEngine.evaluate(
-            keyframes: keyframes, property: selectedProperty, at: upper, fallback: []
-        )
-        guard before.indices.contains(selectedDimension), after.indices.contains(selectedDimension) else { return 0 }
-        return (after[selectedDimension] - before[selectedDimension]) / Double(upper - lower)
     }
 
     private func temporalHandleSpeed(at index: Int, incoming: Bool) -> Double {
