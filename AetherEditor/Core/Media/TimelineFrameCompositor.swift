@@ -239,7 +239,6 @@ final class TimelineFrameCompositor {
             if cachedFrame != nil { continue }
             guard requestCoordinator.isCurrent(requestID) else { return }
 
-            let renderStartedAt = ProcessInfo.processInfo.systemUptime
             guard let image = await render(
                 composition: composition,
                 project: project,
@@ -254,10 +253,6 @@ final class TimelineFrameCompositor {
                 hiddenLayerID: hiddenLayerID,
                 isRealTimePlayback: isRealTimePlayback
             ) else { continue }
-            previewQualityController.record(
-                renderDuration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
-                frameRate: composition.frameRate
-            )
             guard requestCoordinator.isCurrent(requestID) else { return }
 
             await cache.cachePrecompositionFrame(
