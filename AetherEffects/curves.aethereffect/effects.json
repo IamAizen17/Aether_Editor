@@ -80,7 +80,5 @@
     "temporalFrameOffsets": [],
     "layerInputs": []
   },
-  "compatibleVersions": [
-    "1.0.0"
-  ]
+  "compatibleVersions": []
 }
