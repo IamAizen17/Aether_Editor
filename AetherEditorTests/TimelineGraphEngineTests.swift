@@ -52,6 +52,48 @@ final class TimelineGraphEngineTests: XCTestCase {
     }
 
 
+    func testAnalyticEasingDerivativesMatchFiniteDifferenceForSmoothPresets() {
+        let presets: [TimelineEasingPreset] = [
+            .linear, .easeIn, .easeOut, .easeInOut, .back, .bounce,
+            .elastic, .cyclic, .random, .spring
+        ]
+        let samplePoints = [0.17, 0.37, 0.63, 0.83]
+        let step = 0.000001
+        for preset in presets {
+            for progress in samplePoints {
+                let lower = progress - step
+                let upper = progress + step
+                let finiteDifference = (
+                    TimelineGraphEngine.easingValue(preset, progress: upper)
+                    - TimelineGraphEngine.easingValue(preset, progress: lower)
+                ) / (upper - lower)
+                XCTAssertEqual(
+                    TimelineGraphEngine.easingDerivative(preset, progress: progress),
+                    finiteDifference,
+                    accuracy: 0.002,
+                    "\(preset) derivative at \(progress)"
+                )
+            }
+        }
+    }
+
+    func testHoldAndStepEasingHaveZeroDerivativeBetweenDiscontinuities() {
+        XCTAssertEqual(TimelineGraphEngine.easingDerivative(.hold, progress: 0.4), 0)
+        XCTAssertEqual(TimelineGraphEngine.easingDerivative(.steps, progress: 0.4), 0)
+    }
+
+    func testPresetVelocityUsesAnalyticDerivativeInValuePerFrame() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "opacity", values: [0], easingPreset: .easeIn),
+            TimelineKeyframe(frame: 10, property: "opacity", values: [100])
+        ]
+        XCTAssertEqual(
+            TimelineGraphEngine.velocity(keyframes: keyframes, property: "opacity", at: 5, dimension: 0),
+            7.5,
+            accuracy: 0.0001
+        )
+    }
+
     func testBezierVelocityMatchesIncomingAndOutgoingTemporalHandles() {
         var first = TimelineKeyframe(frame: 0, property: "opacity", values: [0])
         first.setEase(dimension: 0, outgoingSpeed: 2, outgoingInfluence: 0.2)

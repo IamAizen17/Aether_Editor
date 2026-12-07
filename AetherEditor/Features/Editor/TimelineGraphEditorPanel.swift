@@ -25,6 +25,7 @@ struct TimelineGraphEditorPanel: View {
     private let onClose: (() -> Void)?
     private let onSeekFrame: ((Int) -> Void)?
     private let currentFrame: Int
+    private let frameRate: Int
     private let initialKeyframes: [TimelineKeyframe]
     @Environment(\.dismiss) private var dismiss
     @State private var keyframes: [TimelineKeyframe]
@@ -47,6 +48,7 @@ struct TimelineGraphEditorPanel: View {
     init(
         keyframes: [TimelineKeyframe],
         currentFrame: Int = 0,
+        frameRate: Int = 30,
         onSeekFrame: ((Int) -> Void)? = nil,
         onPreviewChange: @escaping ([TimelineKeyframe]) -> Void = { _ in },
         onClose: (() -> Void)? = nil,
@@ -57,6 +59,7 @@ struct TimelineGraphEditorPanel: View {
         self.onClose = onClose
         self.onSeekFrame = onSeekFrame
         self.currentFrame = max(currentFrame, 0)
+        self.frameRate = min(max(frameRate, 1), 240)
         let sortedKeyframes = keyframes.sorted { $0.frame < $1.frame }
         let firstID = sortedKeyframes.first?.id
         self.initialKeyframes = sortedKeyframes
@@ -441,7 +444,7 @@ struct TimelineGraphEditorPanel: View {
                     } else {
                         Text("—")
                     }
-                    Text("UNITS / FRAME")
+                    Text("UNITS / SEC")
                 }
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundStyle(AetherTheme.secondaryText)
@@ -751,7 +754,7 @@ struct TimelineGraphEditorPanel: View {
         guard let copiedCurve else { return }
         let targets: [UUID]
         if toAll {
-            targets = propertyKeyframes.map(\.id)
+            targets = propertyKeyframes.dropLast().map(\.id)
         } else {
             targets = Array(selectedInterpolationIDs)
         }
@@ -771,7 +774,7 @@ struct TimelineGraphEditorPanel: View {
 
     private func temporalSpeed(for keyframe: TimelineKeyframe, incoming: Bool) -> Double {
         let stored = incoming ? keyframe.easeInSpeed : keyframe.easeOutSpeed
-        if stored.indices.contains(selectedDimension) { return stored[selectedDimension] }
+        if stored.indices.contains(selectedDimension) { return stored[selectedDimension] * Double(frameRate) }
         let points = propertyKeyframes
         guard let index = points.firstIndex(where: { $0.id == keyframe.id }) else { return 0 }
         if incoming && index == 0 { return 0 }
@@ -802,14 +805,12 @@ struct TimelineGraphEditorPanel: View {
         let wasContinuous = updated.temporalBezierMode == .continuous
         updated.setEase(
             dimension: selectedDimension,
-            incomingSpeed: incomingSpeed,
+            incomingSpeed: incomingSpeed / Double(frameRate),
             incomingInfluence: incomingInfluence,
-            outgoingSpeed: outgoingSpeed,
+            outgoingSpeed: outgoingSpeed / Double(frameRate),
             outgoingInfluence: outgoingInfluence
         )
-        if wasContinuous,
-           abs(incomingSpeed - outgoingSpeed) < 0.000001,
-           abs(incomingInfluence - outgoingInfluence) < 0.000001 {
+        if wasContinuous, abs(incomingSpeed - outgoingSpeed) < 0.000001 {
             updated.temporalBezierMode = .continuous
         }
         keyframes[index] = updated
@@ -1201,6 +1202,13 @@ struct TimelineGraphEditorPanel: View {
                     at: CGPoint(x: 18, y: y)
                 )
             }
+            if graphMode == .speed, graphValueRange.contains(0) {
+                let zeroY = rect.maxY - CGFloat((0 - graphValueRange.lowerBound) / max(graphValueRange.upperBound - graphValueRange.lowerBound, 0.0001)) * rect.height
+                var baseline = Path()
+                baseline.move(to: CGPoint(x: rect.minX, y: zeroY))
+                baseline.addLine(to: CGPoint(x: rect.maxX, y: zeroY))
+                context.stroke(baseline, with: .color(AetherTheme.accent.opacity(0.8)), lineWidth: 1.4)
+            }
             for step in 0...4 {
                 let fraction = CGFloat(step) / 4
                 let x = rect.minX + rect.width * fraction
@@ -1286,12 +1294,14 @@ struct TimelineGraphEditorPanel: View {
             let dt = min(max(mapped.time - Double(start.frame), span * 0.001), span)
             var updated = keyframes[index]
             let base = start.values.indices.contains(selectedDimension) ? start.values[selectedDimension] : 0
-            let speed = graphMode == .speed ? mapped.value : (mapped.value - base) / dt
+            let speed = graphMode == .speed ? mapped.value / Double(frameRate) : (mapped.value - base) / dt
             if updated.temporalBezierMode == .continuous {
+                let incomingInfluence = updated.easeInInfluence.indices.contains(selectedDimension)
+                    ? updated.easeInInfluence[selectedDimension] : 1.0 / 3.0
                 updated.setEase(
                     dimension: selectedDimension,
                     incomingSpeed: speed,
-                    incomingInfluence: dt / span,
+                    incomingInfluence: incomingInfluence,
                     outgoingSpeed: speed,
                     outgoingInfluence: dt / span
                 )
@@ -1305,14 +1315,16 @@ struct TimelineGraphEditorPanel: View {
             let dt = min(max(Double(end.frame) - mapped.time, span * 0.001), span)
             var updated = keyframes[index]
             let base = end.values.indices.contains(selectedDimension) ? end.values[selectedDimension] : 0
-            let speed = graphMode == .speed ? mapped.value : (base - mapped.value) / dt
+            let speed = graphMode == .speed ? mapped.value / Double(frameRate) : (base - mapped.value) / dt
             if updated.temporalBezierMode == .continuous {
+                let outgoingInfluence = updated.easeOutInfluence.indices.contains(selectedDimension)
+                    ? updated.easeOutInfluence[selectedDimension] : 1.0 / 3.0
                 updated.setEase(
                     dimension: selectedDimension,
                     incomingSpeed: speed,
                     incomingInfluence: dt / span,
                     outgoingSpeed: speed,
-                    outgoingInfluence: dt / span
+                    outgoingInfluence: outgoingInfluence
                 )
                 updated.temporalBezierMode = .continuous
             } else {
@@ -1325,12 +1337,12 @@ struct TimelineGraphEditorPanel: View {
     private var selectedCurveSegment: (index: Int, start: TimelineKeyframe, end: TimelineKeyframe)? {
         let points = propertyKeyframes
         guard points.count > 1 else { return nil }
+        let playheadIndex = (0..<(points.count - 1)).first {
+            currentFrame > points[$0].frame && currentFrame < points[$0 + 1].frame
+        }
         let selectedIndex = points.firstIndex(where: { $0.id == selectedKeyframeID })
         let selectedSegmentIndex = selectedIndex.map { $0 < points.count - 1 ? $0 : $0 - 1 }
-        let playheadIndex = (0..<(points.count - 1)).first {
-            currentFrame >= points[$0].frame && currentFrame <= points[$0 + 1].frame
-        }
-        guard let index = selectedSegmentIndex ?? playheadIndex,
+        guard let index = playheadIndex ?? selectedSegmentIndex,
               points.indices.contains(index), points.indices.contains(index + 1) else { return nil }
         return (index, points[index], points[index + 1])
     }
@@ -1435,12 +1447,27 @@ struct TimelineGraphEditorPanel: View {
         }
     }
 
+    private func curveCoordinates(
+        for location: CGPoint,
+        in rect: CGRect,
+        values: ClosedRange<Double>
+    ) -> (time: Double, value: Double) {
+        let rawTime = Double((location.x - rect.minX) / max(rect.width, 1))
+        let time = min(max(rawTime, 0.001), 0.999)
+        let rawProgress = Double((rect.maxY - location.y) / max(rect.height, 1))
+        let mappedProgress = values.lowerBound + rawProgress * (values.upperBound - values.lowerBound)
+        let progress = allowCurveOvershoot
+            ? min(max(mappedProgress, values.lowerBound), values.upperBound)
+            : min(max(mappedProgress, 0), 1)
+        return (time, progress)
+    }
+
     private func updateEasingHandle(segmentIndex: Int, kind: HandleKind, location: CGPoint, rect: CGRect, values: ClosedRange<Double>) {
         let points = propertyKeyframes
         guard points.indices.contains(segmentIndex), points.indices.contains(segmentIndex + 1) else { return }
         let start = points[segmentIndex]
         let end = points[segmentIndex + 1]
-        let mapped = coordinates(for: location, in: rect, frames: 0...1, values: values)
+        let mapped = curveCoordinates(for: location, in: rect, values: values)
         let span = Double(max(end.frame - start.frame, 1))
         let startValue = start.values.indices.contains(selectedDimension) ? start.values[selectedDimension] : 0
         let endValue = end.values.indices.contains(selectedDimension) ? end.values[selectedDimension] : startValue
@@ -1572,7 +1599,7 @@ struct TimelineGraphEditorPanel: View {
             property: selectedProperty,
             at: frame,
             dimension: selectedDimension
-        )
+        ) * Double(frameRate)
     }
 
     private func temporalHandleSpeed(at index: Int, incoming: Bool) -> Double {
@@ -1580,14 +1607,15 @@ struct TimelineGraphEditorPanel: View {
         guard points.indices.contains(index) else { return 0 }
         let keyframe = points[index]
         let stored = incoming ? keyframe.easeInSpeed : keyframe.easeOutSpeed
-        if stored.indices.contains(selectedDimension) { return stored[selectedDimension] }
+        if stored.indices.contains(selectedDimension) { return stored[selectedDimension] * Double(frameRate) }
         let neighborIndex = incoming ? index - 1 : index + 1
         guard points.indices.contains(neighborIndex) else { return speedAtFrame(keyframe.frame) }
         let neighbor = points[neighborIndex]
         let duration = Double(max(abs(keyframe.frame - neighbor.frame), 1))
         let current = keyframe.values.indices.contains(selectedDimension) ? keyframe.values[selectedDimension] : 0
         let adjacent = neighbor.values.indices.contains(selectedDimension) ? neighbor.values[selectedDimension] : current
-        return incoming ? (current - adjacent) / duration : (adjacent - current) / duration
+        let perFrame = incoming ? (current - adjacent) / duration : (adjacent - current) / duration
+        return perFrame * Double(frameRate)
     }
 
     private func temporalHandleInfluence(for keyframe: TimelineKeyframe, incoming: Bool) -> Double {
@@ -1604,7 +1632,7 @@ struct TimelineGraphEditorPanel: View {
         let minimum = values.min() ?? -1
         let maximum = values.max() ?? 1
         let padding = max((maximum - minimum) * 0.15, 0.1)
-        return (minimum - padding)...(maximum + padding)
+        return min(minimum - padding, -padding * 0.25)...max(maximum + padding, padding * 0.25)
     }
 
     private var graphValueRange: ClosedRange<Double> {
@@ -1695,11 +1723,11 @@ private struct TimelineKeyframeVelocityEditor: View {
         NavigationStack {
             Form {
                 Section("Incoming") {
-                    velocityField("Speed", text: $incomingSpeedText, suffix: "value/frame")
+                    velocityField("Speed", text: $incomingSpeedText, suffix: "value/s")
                     velocityField("Influence", text: $incomingInfluenceText, suffix: "%")
                 }
                 Section("Outgoing") {
-                    velocityField("Speed", text: $outgoingSpeedText, suffix: "value/frame")
+                    velocityField("Speed", text: $outgoingSpeedText, suffix: "value/s")
                     velocityField("Influence", text: $outgoingInfluenceText, suffix: "%")
                 }
                 Section {

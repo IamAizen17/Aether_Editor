@@ -1584,12 +1584,8 @@ enum TimelineGraphEngine {
         if let preset = start.easingPreset, preset != .custom {
             let span = Double(max(end.frame - start.frame, 1))
             let progress = min(max((frame - Double(start.frame)) / span, 0), 1)
-            let epsilon = 0.0001
-            let lower = max(progress - epsilon, 0)
-            let upper = min(progress + epsilon, 1)
-            guard upper > lower else { return 0 }
-            let easedDelta = easingValue(preset, progress: upper) - easingValue(preset, progress: lower)
-            return (end.values[dimension] - start.values[dimension]) * easedDelta / (span * (upper - lower))
+            let derivative = easingDerivative(preset, progress: progress)
+            return (end.values[dimension] - start.values[dimension]) * derivative / span
         }
 
         let segment = bezierSegment(from: start, to: end, dimension: dimension)
@@ -1884,6 +1880,49 @@ enum TimelineGraphEngine {
             return t + sin(t * 31.4159265359) * sin(t * 7.13) * 0.04
         case .spring:
             return 1 - exp(-7 * t) * cos(12 * t)
+        }
+    }
+
+    /// Analytic derivative of normalized easing progress with respect to normalized time.
+    /// Hold and Steps report zero between their discontinuities.
+    static func easingDerivative(_ preset: TimelineEasingPreset, progress: Double) -> Double {
+        guard progress.isFinite else { return 0 }
+        let t = min(max(progress, 0), 1)
+        switch preset {
+        case .custom, .linear:
+            return 1
+        case .hold, .steps:
+            return 0
+        case .easeIn:
+            return 3 * t * t
+        case .easeOut:
+            return 3 * (1 - t) * (1 - t)
+        case .easeInOut:
+            return t < 0.5 ? 12 * t * t : 12 * (1 - t) * (1 - t)
+        case .bounce:
+            let n1 = 7.5625
+            let d1 = 2.75
+            if t < 1 / d1 { return 2 * n1 * t }
+            if t < 2 / d1 { return 2 * n1 * (t - 1.5 / d1) }
+            if t < 2.5 / d1 { return 2 * n1 * (t - 2.25 / d1) }
+            return 2 * n1 * (t - 2.625 / d1)
+        case .elastic:
+            let decayRate = 10 * log(2)
+            let angularRate = 20 * Double.pi / 3
+            let phase = (t * 10 - 0.75) * (2 * Double.pi / 3)
+            return exp(-decayRate * t) * (angularRate * cos(phase) - decayRate * sin(phase))
+        case .back:
+            let c1 = 1.70158
+            let c3 = c1 + 1
+            return 3 * c3 * (t - 1) * (t - 1) + 2 * c1 * (t - 1)
+        case .cyclic:
+            return Double.pi * sin(2 * Double.pi * t)
+        case .random:
+            let a = 31.4159265359
+            let b = 7.13
+            return 1 + 0.04 * (a * cos(a * t) * sin(b * t) + b * sin(a * t) * cos(b * t))
+        case .spring:
+            return exp(-7 * t) * (7 * cos(12 * t) + 12 * sin(12 * t))
         }
     }
 
