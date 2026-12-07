@@ -28,6 +28,38 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(active.map(\.id), [back.id, front.id])
     }
 
+    func testOverlappingMediaLayersResolveIndependentSourceFrames() throws {
+        let lowerMediaID = UUID()
+        let upperMediaID = UUID()
+        let lowerClip = TimelineClip(
+            mediaID: lowerMediaID, trackIndex: 0, startFrame: 0,
+            sourceStartFrame: 10, durationFrames: 20, sourceDurationFrames: 100
+        )
+        let upperClip = TimelineClip(
+            mediaID: upperMediaID, trackIndex: 1, startFrame: 4,
+            sourceStartFrame: 80, durationFrames: 10, sourceDurationFrames: 100
+        )
+        let lowerLayer = TimelineLayer(
+            name: "Lower video", trackIndex: 0, source: .media,
+            sourceMediaID: lowerMediaID, clips: [lowerClip],
+            startFrame: 0, durationFrames: 20
+        )
+        let upperLayer = TimelineLayer(
+            name: "Upper video", trackIndex: 1, source: .media,
+            sourceMediaID: upperMediaID, clips: [upperClip],
+            startFrame: 4, durationFrames: 10
+        )
+        let composition = TimelineComposition(
+            name: "Independent source clocks", width: 100, height: 100, frameRate: 30,
+            durationFrames: 20, layers: [upperLayer, lowerLayer]
+        )
+
+        let active = TimelineFrameScheduler.activeLayers(in: composition, at: 6)
+        XCTAssertEqual(active.map(\\.id), [lowerLayer.id, upperLayer.id])
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: lowerLayer, at: 6), 16)
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: upperLayer, at: 6), 82)
+    }
+
     func testLayerWithMultipleClipsIsInactiveInsideTimelineGaps() throws {
         let mediaID = UUID()
         let firstClip = TimelineClip(
