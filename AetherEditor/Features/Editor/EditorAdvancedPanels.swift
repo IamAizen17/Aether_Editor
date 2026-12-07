@@ -228,10 +228,21 @@ struct AudioLayerSettingsPanel: View {
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingGainGraph) {
-            TimelineGraphEditorPanel(keyframes: volumeKeyframes, currentFrame: currentFrame, frameRate: frameRate, onSeekFrame: onSeekFrame) { updated in
-                volumeKeyframes = updated
-                commit()
-            }
+            TimelineGraphEditorPanel(
+                keyframes: volumeKeyframes,
+                currentFrame: currentFrame,
+                frameRate: frameRate,
+                initialProperty: "audioVolume",
+                onSeekFrame: onSeekFrame,
+                onPreviewChange: { updated in
+                    volumeKeyframes = updated
+                    commit()
+                },
+                onApply: { updated in
+                    volumeKeyframes = updated
+                    commit()
+                }
+            )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
@@ -1358,12 +1369,18 @@ struct EffectsPanel: View {
                     currentFrame: localFrame,
                     frameRate: frameRate,
                     initialProperty: property,
-                    onSeekFrame: onSeekFrame
-                ) { updated in
-                    update(effectID) { effect in
-                        effect.keyframes = updated.isEmpty ? nil : updated
+                    onSeekFrame: onSeekFrame,
+                    onPreviewChange: { updated in
+                        update(effectID) { effect in
+                            effect.keyframes = updated.isEmpty ? nil : updated
+                        }
+                    },
+                    onApply: { updated in
+                        update(effectID) { effect in
+                            effect.keyframes = updated.isEmpty ? nil : updated
+                        }
                     }
-                }
+                )
             }
         }
         .sheet(isPresented: $showingPackageGraphEditor) {
@@ -1374,12 +1391,18 @@ struct EffectsPanel: View {
                     currentFrame: localFrame,
                     frameRate: frameRate,
                     initialProperty: property,
-                    onSeekFrame: onSeekFrame
-                ) { updated in
-                    updatePackage(effectID) { effect in
-                        effect.keyframes = updated.isEmpty ? nil : updated
+                    onSeekFrame: onSeekFrame,
+                    onPreviewChange: { updated in
+                        updatePackage(effectID) { effect in
+                            effect.keyframes = updated.isEmpty ? nil : updated
+                        }
+                    },
+                    onApply: { updated in
+                        updatePackage(effectID) { effect in
+                            effect.keyframes = updated.isEmpty ? nil : updated
+                        }
                     }
-                }
+                )
             }
         }
         .alert("Effect Details", isPresented: $showingEffectDetails) {

@@ -126,9 +126,15 @@ struct ShapeSettingsPanel: View {
         .onChange(of: trimKeyframes) { _ in emitPreview() }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingTrimGraph) {
-            TimelineGraphEditorPanel(keyframes: trimKeyframes, currentFrame: currentFrame, frameRate: frameRate, onSeekFrame: onSeekFrame) { updated in
-                trimKeyframes = updated
-            }
+            TimelineGraphEditorPanel(
+                keyframes: trimKeyframes,
+                currentFrame: currentFrame,
+                frameRate: frameRate,
+                initialProperty: "trimStart",
+                onSeekFrame: onSeekFrame,
+                onPreviewChange: { updated in trimKeyframes = updated },
+                onApply: { updated in trimKeyframes = updated }
+            )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }

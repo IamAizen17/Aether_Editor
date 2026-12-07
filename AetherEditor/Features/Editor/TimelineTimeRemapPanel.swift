@@ -101,7 +101,7 @@ struct TimelineTimeRemapPanel: View {
                 }
             }
             .sheet(isPresented: $showingGraphEditor) {
-                TimelineGraphEditorPanel(keyframes: keyframes, currentFrame: currentOutputFrame, frameRate: frameRate, onSeekFrame: onSeekFrame) { updated in
+                TimelineGraphEditorPanel(keyframes: keyframes, currentFrame: currentOutputFrame, frameRate: frameRate, initialProperty: "timeRemap", onSeekFrame: onSeekFrame) { updated in
                     keyframes = updated
                 }
                 .presentationDetents([.medium, .large])

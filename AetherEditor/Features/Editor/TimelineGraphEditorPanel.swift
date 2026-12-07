@@ -1,9 +1,7 @@
 import SwiftUI
 
 private func isSpatialTimelineProperty(_ property: String) -> Bool {
-    let normalized = property.lowercased().replacingOccurrences(of: "_", with: "")
-    return normalized == "position" || normalized == "anchor"
-        || normalized.hasSuffix("position") || normalized.contains("point")
+    TimelineGraphEngine.isSpatialProperty(property)
 }
 
 private enum TimelineGraphMode: String, CaseIterable, Identifiable {
@@ -38,7 +36,7 @@ struct TimelineGraphEditorPanel: View {
     @State private var selectedProperty: String
     @State private var selectedDimension = 0
     @State private var graphMode: TimelineGraphMode = .value
-    @State private var allowCurveOvershoot = true
+    @State private var allowCurveOvershoot = false
     @State private var showingVelocityEditor = false
     @State private var graphZoom = 1.0
     @State private var graphPanFrames = 0.0
@@ -301,7 +299,8 @@ struct TimelineGraphEditorPanel: View {
                 graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
                 graphToolButton(isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square", action: toggleMultiSelect, enabled: !propertyKeyframes.isEmpty && graphMode != .curve)
                 graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
-                Menu {
+                if graphMode != .curve {
+                    Menu {
                     Button("Pan Earlier") { graphPanFrames -= max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
                         .disabled(graphMode == .curve)
                     Button("Pan Later") { graphPanFrames += max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
@@ -341,6 +340,7 @@ struct TimelineGraphEditorPanel: View {
                         .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .foregroundStyle(AetherTheme.primaryText)
+                }
             }
             .padding(.horizontal, 12)
         }
@@ -446,6 +446,25 @@ struct TimelineGraphEditorPanel: View {
                             .font(.system(size: 11, weight: .bold))
                     }
                     .accessibilityLabel("Next easing preset")
+                    Menu {
+                        Button("Copy Curve") { copiedCurve = selectedCurveSegment?.start }
+                            .disabled(selectedCurveSegment == nil)
+                        Button("Paste Curve") { pasteCurve(toAll: false) }
+                            .disabled(copiedCurve == nil || selectedCurveSegment == nil)
+                        Button("Paste Curve to All Keyframes") { pasteCurve(toAll: true) }
+                            .disabled(copiedCurve == nil || propertyKeyframes.count < 2)
+                        Divider()
+                        Button(allowCurveOvershoot ? "Clamp Curve to 0–100%" : "Allow Overshoot") {
+                            allowCurveOvershoot.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 30, height: 30)
+                            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Curve editor options")
                 }
                 .foregroundStyle(AetherTheme.primaryText)
                 .padding(.horizontal, 8)
@@ -1044,6 +1063,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func refreshTemporalModes(for property: String) {
+        refreshSpatialModes(for: property)
         keyframes = TimelineGraphEngine.reflowRovingKeyframes(keyframes, property: property)
         for mode in [TimelineTemporalBezierMode.continuous, .auto] {
             let affectedIDs = Set(keyframes.filter {
@@ -1058,7 +1078,6 @@ struct TimelineGraphEditorPanel: View {
                 )
             }
         }
-        refreshSpatialModes(for: property)
     }
 
     private func refreshSpatialModes(for property: String) {
@@ -1553,7 +1572,7 @@ struct TimelineGraphEditorPanel: View {
         let time = min(max(rawTime, 0.001), 0.999)
         let rawProgress = Double((rect.maxY - location.y) / max(rect.height, 1))
         let mappedProgress = values.lowerBound + rawProgress * (values.upperBound - values.lowerBound)
-        let progress = allowCurveOvershoot
+        let progress = curveCanOvershoot
             ? min(max(mappedProgress, values.lowerBound), values.upperBound)
             : min(max(mappedProgress, 0), 1)
         return (time, progress)
@@ -1788,11 +1807,21 @@ struct TimelineGraphEditorPanel: View {
         return min(minimum - padding, -padding * 0.25)...max(maximum + padding, padding * 0.25)
     }
 
+    private var curveCanOvershoot: Bool {
+        if allowCurveOvershoot { return true }
+        switch selectedCurveSegment?.start.easingPreset {
+        case .back, .bounce, .elastic, .spring, .cyclic, .random:
+            return true
+        default:
+            return false
+        }
+    }
+
     private var graphValueRange: ClosedRange<Double> {
         switch graphMode {
         case .value: return valueRange
         case .speed: return speedRange
-        case .curve: return allowCurveOvershoot ? -0.5...1.5 : 0...1
+        case .curve: return curveCanOvershoot ? -0.5...1.5 : 0...1
         }
     }
 

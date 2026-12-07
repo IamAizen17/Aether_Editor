@@ -180,6 +180,9 @@ struct TextLayerSettingsPanel: View {
                 TimelineGraphEditorPanel(
                     keyframes: animator.keyframes ?? [],
                     currentFrame: currentFrame,
+                    frameRate: frameRate,
+                    initialProperty: animator.keyframes?.first?.property ?? "position",
+                    onSeekFrame: onSeekFrame,
                     onPreviewChange: { updated in
                         updateSelectedAnimator { $0.keyframes = updated.isEmpty ? nil : updated }
                     },
