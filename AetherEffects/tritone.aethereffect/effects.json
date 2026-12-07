@@ -11,14 +11,87 @@
   "previewFile": null,
   "parameters": [
     {
-      "key": "blendWithOriginal", "title": "Blend With Original", "defaultValue": 100, "minimum": 0, "maximum": 100, "step": 1, "unit": "%" }
+      "key": "blendWithOriginal",
+      "title": "Blend With Original",
+      "defaultValue": 100,
+      "minimum": 0,
+      "maximum": 100,
+      "step": 1,
+      "unit": "%"
+    }
   ],
   "typedParameters": [
-    { "key": "shadows", "title": "Shadows", "type": "color", "defaultValue": { "type": "color", "components": [0, 0, 0, 1] }, "animatable": true, "group": "Tritone" },
-    { "key": "midtones", "title": "Midtones", "type": "color", "defaultValue": { "type": "color", "components": [0.5, 0.5, 0.5, 1] }, "animatable": true, "group": "Tritone" },
-    { "key": "highlights", "title": "Highlights", "type": "color", "defaultValue": { "type": "color", "components": [1, 1, 1, 1] }, "animatable": true, "group": "Tritone" },
-    { "key": "blendWithOriginal", "title": "Blend With Original", "type": "float", "defaultValue": { "type": "float", "components": [100] }, "minimum": 0, "maximum": 100, "step": 1, "unit": "%", "animatable": true, "group": "Tritone" }
+    {
+      "key": "shadows",
+      "title": "Shadows",
+      "type": "color",
+      "defaultValue": {
+        "type": "color",
+        "components": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "animatable": true,
+      "group": "Tritone"
+    },
+    {
+      "key": "midtones",
+      "title": "Midtones",
+      "type": "color",
+      "defaultValue": {
+        "type": "color",
+        "components": [
+          0.5,
+          0.5,
+          0.5,
+          1
+        ]
+      },
+      "animatable": true,
+      "group": "Tritone"
+    },
+    {
+      "key": "highlights",
+      "title": "Highlights",
+      "type": "color",
+      "defaultValue": {
+        "type": "color",
+        "components": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "animatable": true,
+      "group": "Tritone"
+    },
+    {
+      "key": "blendWithOriginal",
+      "title": "Blend With Original",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          100
+        ]
+      },
+      "minimum": 0,
+      "maximum": 100,
+      "step": 1,
+      "unit": "%",
+      "animatable": true,
+      "group": "Tritone"
+    }
   ],
-  "rendering": { "inputPadding": 0, "outputExpansion": 0, "temporalFrameOffsets": [], "layerInputs": [] },
-  "compatibleVersions": ["1.0.0"]
+  "rendering": {
+    "inputPadding": 0,
+    "outputExpansion": 0,
+    "temporalFrameOffsets": [],
+    "layerInputs": []
+  },
+  "compatibleVersions": []
 }
