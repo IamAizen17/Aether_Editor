@@ -297,9 +297,9 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         self.spatialOutTangent = spatialOutTangent.map(Self.finiteValues)
         self.spatialBezierMode = spatialBezierMode
         self.temporalBezierMode = temporalBezierMode
-        self.spatialEaseInSpeed = spatialEaseInSpeed.flatMap { $0.isFinite ? max($0, 0) : nil }
+        self.spatialEaseInSpeed = spatialEaseInSpeed.flatMap { $0.isFinite ? $0 : nil }
         self.spatialEaseInInfluence = spatialEaseInInfluence.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
-        self.spatialEaseOutSpeed = spatialEaseOutSpeed.flatMap { $0.isFinite ? max($0, 0) : nil }
+        self.spatialEaseOutSpeed = spatialEaseOutSpeed.flatMap { $0.isFinite ? $0 : nil }
         self.spatialEaseOutInfluence = spatialEaseOutInfluence.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
         if !easeInSpeed.isEmpty || !easeInInfluence.isEmpty || !easeOutSpeed.isEmpty || !easeOutInfluence.isEmpty
             || spatialEaseInSpeed != nil || spatialEaseInInfluence != nil
@@ -333,13 +333,19 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         spatialOutTangent = Self.finiteValues(try container.decodeIfPresent([Double].self, forKey: .spatialOutTangent) ?? [])
         spatialBezierMode = try container.decodeIfPresent(TimelineSpatialBezierMode.self, forKey: .spatialBezierMode)
         temporalBezierMode = try container.decodeIfPresent(TimelineTemporalBezierMode.self, forKey: .temporalBezierMode)
-        spatialEaseInSpeed = try container.decodeIfPresent(Double.self, forKey: .spatialEaseInSpeed).flatMap { $0.isFinite ? max($0, 0) : nil }
+        spatialEaseInSpeed = try container.decodeIfPresent(Double.self, forKey: .spatialEaseInSpeed).flatMap { $0.isFinite ? $0 : nil }
         spatialEaseInInfluence = try container.decodeIfPresent(Double.self, forKey: .spatialEaseInInfluence).flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
-        spatialEaseOutSpeed = try container.decodeIfPresent(Double.self, forKey: .spatialEaseOutSpeed).flatMap { $0.isFinite ? max($0, 0) : nil }
+        spatialEaseOutSpeed = try container.decodeIfPresent(Double.self, forKey: .spatialEaseOutSpeed).flatMap { $0.isFinite ? $0 : nil }
         spatialEaseOutInfluence = try container.decodeIfPresent(Double.self, forKey: .spatialEaseOutInfluence).flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
         if spatialInTangent?.isEmpty == true { spatialInTangent = nil }
         if spatialOutTangent?.isEmpty == true { spatialOutTangent = nil }
-        if legacyInterpolation == .hold { isHold = true }
+        if legacyInterpolation == .hold {
+            isHold = true
+        } else if !easeInSpeed.isEmpty || !easeInInfluence.isEmpty || !easeOutSpeed.isEmpty || !easeOutInfluence.isEmpty
+            || spatialEaseInSpeed != nil || spatialEaseInInfluence != nil
+            || spatialEaseOutSpeed != nil || spatialEaseOutInfluence != nil {
+            legacyInterpolation = nil
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -1795,7 +1801,7 @@ enum TimelineGraphEngine {
                 )
                 keyframe.temporalBezierMode = mode
             }
-            if property == "position" {
+            if keyframe.spatialBezierMode != nil || keyframe.spatialInTangent != nil || keyframe.spatialOutTangent != nil {
                 keyframe.spatialEaseInSpeed = nil
                 keyframe.spatialEaseInInfluence = nil
                 keyframe.spatialEaseOutSpeed = nil
