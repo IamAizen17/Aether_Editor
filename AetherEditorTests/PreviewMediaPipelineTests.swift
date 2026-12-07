@@ -109,6 +109,21 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertNotNil(restoredDiskFrame)
     }
 
+    @MainActor
+    func testCompositionPreviewFrameStoreRejectsOutOfOrderFrames() {
+        let store = CompositionPreviewFrameStore()
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4))
+        let first = renderer.image { UIColor.red.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+        let second = renderer.image { UIColor.blue.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+
+        store.publish(second, frameIndex: 2, identityKey: "composition-a", sequence: 2)
+        store.publish(first, frameIndex: 1, identityKey: "composition-a", sequence: 1)
+
+        XCTAssertEqual(store.frame?.frameIndex, 2)
+        XCTAssertEqual(store.frame?.sequence, 2)
+        XCTAssertEqual(store.frame?.identityKey, "composition-a")
+    }
+
     func testPreviewQualityMapsSixteenthToTheRequestedResolution() {
         XCTAssertEqual(TimelineFrameCompositor.previewDimension(for: "1/16", autoDimension: 540), 67.5)
         XCTAssertEqual(TimelineFrameCompositor.previewDimension(for: "Eighth", autoDimension: 540), 135)

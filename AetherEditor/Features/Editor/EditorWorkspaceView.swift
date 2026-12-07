@@ -158,16 +158,13 @@ struct EditorWorkspaceView: View {
     @State private var compositionPrefetchTask: Task<Void, Never>?
     @State private var compositionPrefetchGeneration = UUID()
     @State private var pendingCompositionPrefetchFrame: Int?
-    @State private var activeCompositionPreviewImage: UIImage?
-    @State private var activeCompositionPreviewFrameIndex: Int?
-    @State private var activeCompositionPreviewIdentity: String?
+    @State private var previewFrameStore = CompositionPreviewFrameStore()
     @State private var compositionPreviewPump = CompositionPreviewFramePump()
     @State private var previewProxyTask: Task<Void, Never>?
     @State private var previewProxyTaskID: UUID?
     @State private var previewProxyQueue: [MediaAsset] = []
     @State private var generatingPreviewProxyIDs: Set<UUID> = []
     private let previewProxyService = PreviewProxyService()
-    @State private var activeCompositionPreviewSequence: UInt64 = 0
     @State private var timelineCacheRanges: [PreviewFrameCacheRange] = []
     @State private var memoryPressureRegistration: UUID?
 
@@ -1198,7 +1195,8 @@ struct EditorWorkspaceView: View {
                     mediaURL: selectedURL,
                     player: player,
                     cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
-                    compositionFrame: activeCompositionFrame,
+                    previewFrameStore: previewFrameStore,
+                    compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey,
                     textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
                     isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
                     isolatedLayerName: selectedAsset?.originalName,
@@ -1634,8 +1632,8 @@ struct EditorWorkspaceView: View {
     }
 
     private var activeCompositionFrame: UIImage? {
-        guard activeCompositionPreviewIdentity == activeCompositionPreviewIdentityKey else { return nil }
-        return activeCompositionPreviewImage
+        guard previewFrameStore.frame?.identityKey == activeCompositionPreviewIdentityKey else { return nil }
+        return previewFrameStore.frame?.image
     }
 
     private func scheduleActiveCompositionPreviewFrameLoad() {
@@ -1643,12 +1641,12 @@ struct EditorWorkspaceView: View {
             playbackDriver.isPlaying ? 1 : CompositionPreviewFramePump.maxInFlight
         )
         guard let initialComposition = activeComposition else {
-            activeCompositionPreviewImage = nil
+            previewFrameStore.clear()
             compositionPreviewPump.cancelAll()
             return
         }
-        let displayedFrame = activeCompositionPreviewIdentity == activeCompositionPreviewIdentityKey
-            ? (activeCompositionPreviewFrameIndex ?? -1)
+        let displayedFrame = previewFrameStore.frame?.identityKey == activeCompositionPreviewIdentityKey
+            ? (previewFrameStore.frame?.frameIndex ?? -1)
             : -1
         let isolatedSourceVisible = soloLayerID != nil
             && activeCompositionFrame == nil
@@ -1785,16 +1783,18 @@ struct EditorWorkspaceView: View {
               activeComposition?.revision == revision,
               identityKey == activeCompositionPreviewIdentityKey else { return }
         if let result,
-           requestSequence >= activeCompositionPreviewSequence,
+           requestSequence >= previewFrameStore.sequence,
            TimelineEngine.isPreviewFrameFresh(
             renderedFrame: result.frame,
             playheadFrame: currentFrame,
             frameRate: activeComposition?.frameRate ?? project.frameRate
            ) {
-            activeCompositionPreviewSequence = requestSequence
-            activeCompositionPreviewImage = result.image
-            activeCompositionPreviewFrameIndex = result.frame
-            activeCompositionPreviewIdentity = identityKey
+            previewFrameStore.publish(
+                result.image,
+                frameIndex: result.frame,
+                identityKey: identityKey,
+                sequence: requestSequence
+            )
             os_signpost(
                 .event,
                 log: Self.previewDisplayLog,

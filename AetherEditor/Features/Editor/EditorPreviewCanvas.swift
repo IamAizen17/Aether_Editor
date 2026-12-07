@@ -41,6 +41,8 @@ struct EditorPreviewCanvas: View {
     let selectedAsset: MediaAsset?
     let mediaURL: URL?
     let player: AVPlayer?
+    @ObservedObject var previewFrameStore: CompositionPreviewFrameStore
+    var compositionPreviewIdentityKey: String
     var cachedFrame: CVPixelBuffer? = nil
     var cachedImage: UIImage? = nil
     var compositionFrame: UIImage? = nil
@@ -60,9 +62,14 @@ struct EditorPreviewCanvas: View {
     @State private var selectedMotionPathPointID: UUID?
     @State private var pinchStartScale: Double?
 
+    private var displayedCompositionFrame: UIImage? {
+        guard previewFrameStore.frame?.identityKey == compositionPreviewIdentityKey else { return compositionFrame }
+        return previewFrameStore.frame?.image
+    }
+
     private var contentMode: EditorPreviewContentMode {
         EditorPreviewContentMode.resolve(
-            hasComposite: compositionFrame != nil,
+            hasComposite: displayedCompositionFrame != nil,
             isIsolatedLayerMode: isIsolatedLayerMode,
             hasIsolatedSource: selectedAsset != nil && (mediaURL != nil || cachedImage != nil),
             isCompositionRendering: isCompositionRendering
@@ -83,7 +90,7 @@ struct EditorPreviewCanvas: View {
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.13), lineWidth: 1))
                     switch contentMode {
                     case .composite:
-                        if let compositionFrame {
+                        if let compositionFrame = displayedCompositionFrame {
                             Image(uiImage: compositionFrame).resizable().scaledToFit()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
@@ -105,7 +112,7 @@ struct EditorPreviewCanvas: View {
                         motionPathOverlay
                     }
                     if showGrid { CompositionGridOverlay() }
-                    if isIsolatedLayerMode {
+                    if isIsolatedLayerMode && displayedCompositionFrame == nil {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .stroke(Color.orange.opacity(0.95), lineWidth: 1.5)
                             .allowsHitTesting(false)
