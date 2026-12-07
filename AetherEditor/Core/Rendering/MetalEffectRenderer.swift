@@ -132,7 +132,15 @@ final class MetalEffectRenderer {
         }
         let loaded = try packageService.bundledPackages()
             .filter { $0.manifest.id.hasPrefix("com.aether.builtin.") }
-        let packages = Dictionary(uniqueKeysWithValues: loaded.map { ($0.manifest.id, $0) })
+        var packages: [String: CompiledEffectPackage] = [:]
+        for package in loaded {
+            let identifier = package.manifest.id
+            guard packages[identifier] == nil else {
+                NSLog("Aether ignored duplicate bundled effect identifier %@", identifier)
+                continue
+            }
+            packages[identifier] = package
+        }
 
         packageCacheLock.lock()
         if bundledEffectPackages == nil {
