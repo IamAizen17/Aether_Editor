@@ -1188,12 +1188,12 @@ struct TimelineGraphEditorPanel: View {
     private var selectedCurveSegment: (index: Int, start: TimelineKeyframe, end: TimelineKeyframe)? {
         let points = propertyKeyframes
         guard points.count > 1 else { return nil }
+        let selectedIndex = points.firstIndex(where: { $0.id == selectedKeyframeID })
+        let selectedSegmentIndex = selectedIndex.map { $0 < points.count - 1 ? $0 : $0 - 1 }
         let playheadIndex = (0..<(points.count - 1)).first {
             currentFrame >= points[$0].frame && currentFrame <= points[$0 + 1].frame
         }
-        let selectedIndex = points.firstIndex(where: { $0.id == selectedKeyframeID })
-        let fallbackIndex = selectedIndex.map { $0 < points.count - 1 ? $0 : $0 - 1 }
-        guard let index = playheadIndex ?? fallbackIndex,
+        guard let index = selectedSegmentIndex ?? playheadIndex,
               points.indices.contains(index), points.indices.contains(index + 1) else { return nil }
         return (index, points[index], points[index + 1])
     }
