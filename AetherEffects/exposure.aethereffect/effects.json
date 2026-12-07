@@ -55,7 +55,7 @@
           "title": "Master"
         },
         {
-          "id": "Individual Channels",
+          "id": "individualChannels",
           "title": "Individual Channels"
         }
       ]
@@ -141,7 +141,7 @@
       "group": "Red",
       "visibleWhen": {
         "parameter": "channels",
-        "equals": "Individual Channels"
+        "equals": "individualChannels"
       }
     },
     {
@@ -162,7 +162,7 @@
       "group": "Red",
       "visibleWhen": {
         "parameter": "channels",
-        "equals": "Individual Channels"
+        "equals": "individualChannels"
       }
     },
     {
@@ -183,7 +183,7 @@
       "group": "Red",
       "visibleWhen": {
         "parameter": "channels",
-        "equals": "Individual Channels"
+        "equals": "individualChannels"
       }
     },
     {
@@ -204,7 +204,7 @@
       "group": "Green",
       "visibleWhen": {
         "parameter": "channels",
-        "equals": "Individual Channels"
+        "equals": "individualChannels"
       }
     },
     {
@@ -225,7 +225,7 @@
       "group": "Green",
       "visibleWhen": {
         "parameter": "channels",
-        "equals": "Individual Channels"
+        "equals": "individualChannels"
       }
     },
     {
@@ -246,7 +246,7 @@
       "group": "Green",
       "visibleWhen": {
         "parameter": "channels",
-        "equals": "Individual Channels"
+        "equals": "individualChannels"
       }
     },
     {
@@ -267,7 +267,7 @@
       "group": "Blue",
       "visibleWhen": {
         "parameter": "channels",
-        "equals": "Individual Channels"
+        "equals": "individualChannels"
       }
     },
     {
@@ -288,7 +288,7 @@
       "group": "Blue",
       "visibleWhen": {
         "parameter": "channels",
-        "equals": "Individual Channels"
+        "equals": "individualChannels"
       }
     },
     {
@@ -309,7 +309,7 @@
       "group": "Blue",
       "visibleWhen": {
         "parameter": "channels",
-        "equals": "Individual Channels"
+        "equals": "individualChannels"
       }
     },
     {
