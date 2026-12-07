@@ -1537,6 +1537,7 @@ struct EditorWorkspaceView: View {
                 transform: layer.transform,
                 keyframes: layer.keyframes,
                 currentFrame: max(currentFrame - layer.startFrame, 0),
+                frameRate: composition.frameRate,
                 compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
                 onPreviewChange: previewSelectedLayerTransform,
                 onCancel: { previewSelectedLayerTransform(layer.transform) },

@@ -49,12 +49,16 @@ struct AetherPropertyPanel<Content: View>: View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(AetherTheme.separator).frame(height: 1)
+            if !tabs.isEmpty {
+                tabBar
+                Rectangle().fill(AetherTheme.separator).frame(height: 1)
+            }
             HStack(spacing: 0) {
-                utilityRail
-                Rectangle().fill(AetherTheme.separator).frame(width: 1)
                 centerSurface
-                Rectangle().fill(AetherTheme.separator).frame(width: 1)
-                modeRail
+                if !actions.isEmpty {
+                    Rectangle().fill(AetherTheme.separator).frame(width: 1)
+                    utilityRail
+                }
             }
         }
         .background(AetherTheme.background)
@@ -98,7 +102,7 @@ struct AetherPropertyPanel<Content: View>: View {
         }
         .padding(.horizontal, 3)
         .padding(.top, 12)
-        .frame(width: 54)
+        .frame(width: 56)
         .background(AetherTheme.surface)
     }
 
@@ -129,39 +133,40 @@ struct AetherPropertyPanel<Content: View>: View {
             .padding(.vertical, 12)
     }
 
-    private var modeRail: some View {
-        VStack(spacing: 13) {
-            ForEach(tabs) { tab in
-                modeButton(tab)
+    private var tabBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ForEach(tabs) { tab in
+                    Button {
+                        selectedTab = tab.id
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: tab.symbol)
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(tab.title)
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundStyle(selectedTab == tab.id ? AetherTheme.accent : AetherTheme.secondaryText)
+                        .padding(.horizontal, 11)
+                        .frame(height: 32)
+                        .background(
+                            selectedTab == tab.id ? AetherTheme.accent.opacity(0.12) : AetherTheme.elevated,
+                            in: RoundedRectangle(cornerRadius: 8)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(selectedTab == tab.id ? AetherTheme.accent.opacity(0.55) : AetherTheme.separator, lineWidth: 0.7)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
         }
-        .padding(.horizontal, 3)
-        .padding(.top, 12)
-        .frame(width: 54)
         .background(AetherTheme.surface)
     }
 
-    private func modeButton(_ tab: AetherPropertyPanelTab) -> some View {
-        Button {
-            selectedTab = tab.id
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: tab.symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(height: 19)
-                Text(tab.title)
-                    .font(.system(size: 7, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .foregroundStyle(selectedTab == tab.id ? AetherTheme.accent : AetherTheme.secondaryText)
-            .frame(width: 48, height: 39)
-            .background(selectedTab == tab.id ? AetherTheme.accent.opacity(0.10) : .clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
 
 }
 

@@ -1554,12 +1554,16 @@ final class TimelineFrameCompositor {
         let positionX = CGFloat(transform.positionX) * renderScale
         let positionY = CGFloat(transform.positionY) * renderScale
         let radians = CGFloat(transform.rotation * .pi / 180)
+        let skewX = tan(CGFloat(transform.skewX * .pi / 180))
+        let skewY = tan(CGFloat(transform.skewY * .pi / 180))
         let scaleX = CGFloat(transform.scaleX / 100)
         let scaleY = CGFloat(transform.scaleY / 100)
-        let a = cos(radians) * scaleX
-        let b = sin(radians) * scaleX
-        let c = -sin(radians) * scaleY
-        let d = cos(radians) * scaleY
+        let cosine = cos(radians)
+        let sine = sin(radians)
+        let a = scaleX * (cosine - sine * skewY)
+        let b = scaleX * (sine + cosine * skewY)
+        let c = scaleY * (cosine * skewX - sine)
+        let d = scaleY * (sine * skewX + cosine)
         let tx = anchorX + positionX - a * anchorX - c * anchorY
         let ty = anchorY + positionY - b * anchorX - d * anchorY
         let ciTransform = CGAffineTransform(
@@ -1637,11 +1641,13 @@ final class TimelineFrameCompositor {
         let scale = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "scale", at: frame, fallback: [transform.scaleX, transform.scaleY])
         let rotation = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "rotation", at: frame, fallback: [transform.rotation])
         let opacity = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "opacity", at: frame, fallback: [transform.opacity])
+        let skew = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "skew", at: frame, fallback: [transform.skewX, transform.skewY])
         if anchor.count > 1 { transform.anchorX = anchor[0]; transform.anchorY = anchor[1] }
         if position.count > 1 { transform.positionX = position[0]; transform.positionY = position[1] }
         if scale.count > 1 { transform.scaleX = scale[0]; transform.scaleY = scale[1] }
         if let value = rotation.first { transform.rotation = value }
         if let value = opacity.first { transform.opacity = value }
+        if skew.count > 1 { transform.skewX = skew[0]; transform.skewY = skew[1] }
         return transform
     }
 
@@ -1660,6 +1666,8 @@ final class TimelineFrameCompositor {
             result.scaleX *= parentTransform.scaleX / 100
             result.scaleY *= parentTransform.scaleY / 100
             result.rotation += parentTransform.rotation
+            result.skewX += parentTransform.skewX
+            result.skewY += parentTransform.skewY
             result.opacity = result.opacity * parentTransform.opacity / 100
             parentID = parent.parentLayerID
         }

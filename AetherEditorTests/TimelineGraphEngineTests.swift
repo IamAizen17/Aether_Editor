@@ -132,6 +132,42 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(result[1].temporalBezierMode, .continuous)
     }
 
+
+    func testTimelineTransformDecodesLegacyDataWithoutSkew() throws {
+        let data = Data("""
+        {
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "positionX": 12,
+          "positionY": -8,
+          "scaleX": 125,
+          "scaleY": 90,
+          "rotation": 24,
+          "opacity": 80
+        }
+        """.utf8)
+        let decoded = try JSONDecoder().decode(TimelineTransform.self, from: data)
+        XCTAssertEqual(decoded.skewX, 0)
+        XCTAssertEqual(decoded.skewY, 0)
+        XCTAssertEqual(decoded.positionX, 12)
+        XCTAssertEqual(decoded.rotation, 24)
+    }
+
+    func testSkewKeyframesEvaluateBothAxes() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "skew", values: [0, 0]),
+            TimelineKeyframe(frame: 10, property: "skew", values: [30, -20])
+        ]
+        let values = TimelineGraphEngine.evaluate(
+            keyframes: keyframes,
+            property: "skew",
+            at: 5,
+            fallback: [0, 0]
+        )
+        XCTAssertEqual(values[0], 15, accuracy: 0.0001)
+        XCTAssertEqual(values[1], -10, accuracy: 0.0001)
+    }
+
     func testSpatialTemporalVelocityFieldsRoundTrip() throws {
         let source = TimelineKeyframe(
             frame: 12,

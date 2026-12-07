@@ -436,6 +436,68 @@ struct TimelineTransform: Codable, Equatable {
     var scaleY: Double = 100
     var rotation: Double = 0
     var opacity: Double = 100
+    var skewX: Double = 0
+    var skewY: Double = 0
+
+    private enum CodingKeys: String, CodingKey {
+        case anchorX, anchorY, positionX, positionY, scaleX, scaleY, rotation, opacity, skewX, skewY
+    }
+
+    init(
+        anchorX: Double = 0.5,
+        anchorY: Double = 0.5,
+        positionX: Double = 0,
+        positionY: Double = 0,
+        scaleX: Double = 100,
+        scaleY: Double = 100,
+        rotation: Double = 0,
+        opacity: Double = 100,
+        skewX: Double = 0,
+        skewY: Double = 0
+    ) {
+        self.anchorX = anchorX
+        self.anchorY = anchorY
+        self.positionX = positionX
+        self.positionY = positionY
+        self.scaleX = scaleX
+        self.scaleY = scaleY
+        self.rotation = rotation
+        self.opacity = opacity
+        self.skewX = skewX
+        self.skewY = skewY
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func value(_ key: CodingKeys, fallback: Double) throws -> Double {
+            let decoded = try container.decodeIfPresent(Double.self, forKey: key) ?? fallback
+            return decoded.isFinite ? decoded : fallback
+        }
+        anchorX = try value(.anchorX, fallback: 0.5)
+        anchorY = try value(.anchorY, fallback: 0.5)
+        positionX = try value(.positionX, fallback: 0)
+        positionY = try value(.positionY, fallback: 0)
+        scaleX = try value(.scaleX, fallback: 100)
+        scaleY = try value(.scaleY, fallback: 100)
+        rotation = try value(.rotation, fallback: 0)
+        opacity = try value(.opacity, fallback: 100)
+        skewX = try value(.skewX, fallback: 0)
+        skewY = try value(.skewY, fallback: 0)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(anchorX, forKey: .anchorX)
+        try container.encode(anchorY, forKey: .anchorY)
+        try container.encode(positionX, forKey: .positionX)
+        try container.encode(positionY, forKey: .positionY)
+        try container.encode(scaleX, forKey: .scaleX)
+        try container.encode(scaleY, forKey: .scaleY)
+        try container.encode(rotation, forKey: .rotation)
+        try container.encode(opacity, forKey: .opacity)
+        try container.encode(skewX, forKey: .skewX)
+        try container.encode(skewY, forKey: .skewY)
+    }
 
     static let identity = TimelineTransform()
 }
