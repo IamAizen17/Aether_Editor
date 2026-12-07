@@ -37,6 +37,19 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertFalse(ProjectPackageService.requiresLegacyPassword(currentHeader))
     }
 
+    func testEffectPreviewSourceSettingRoundTripsAndDefaultsForLegacyProjects() throws {
+        let settings = EditorPreviewSettings(effectPreviewSource: "Current Frame")
+        let encoded = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(EditorPreviewSettings.self, from: encoded)
+        XCTAssertEqual(decoded.effectPreviewSource, "Current Frame")
+
+        let legacy = """
+        {"quality":"Auto","motionBlurEnabled":false}
+        """
+        let legacySettings = try JSONDecoder().decode(EditorPreviewSettings.self, from: Data(legacy.utf8))
+        XCTAssertEqual(legacySettings.effectPreviewSource, "Project Thumbnail")
+    }
+
     func testPreviewContentModeNeverUsesRawSourceForNormalCompositionPlayback() {
         XCTAssertEqual(
             EditorPreviewContentMode.resolve(
