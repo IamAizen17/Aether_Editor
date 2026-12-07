@@ -187,6 +187,34 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(decoded.spatialEaseOutInfluence, 0.45)
     }
 
+    func testRovingKeyframesUseSpatialArcLengthInsteadOfChordDistance() {
+        let keyframes = [
+            TimelineKeyframe(
+                frame: 0,
+                property: "position",
+                values: [0, 0],
+                spatialOutTangent: [0, 10],
+                spatialBezierMode: .independent
+            ),
+            TimelineKeyframe(
+                frame: 50,
+                property: "position",
+                values: [5, 0],
+                isRoving: true,
+                spatialInTangent: [0, -10],
+                spatialBezierMode: .independent
+            ),
+            TimelineKeyframe(
+                frame: 100,
+                property: "position",
+                values: [10, 0],
+                spatialBezierMode: .linear
+            )
+        ]
+        let result = TimelineGraphEngine.reflowRovingKeyframes(keyframes, property: "position")
+        XCTAssertGreaterThan(result[1].frame, 50)
+    }
+
     func testSpatialPathEvaluationSupportsAnchorPointProperties() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "anchor", values: [0, 0], spatialBezierMode: .linear),

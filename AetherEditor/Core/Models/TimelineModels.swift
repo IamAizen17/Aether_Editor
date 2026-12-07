@@ -1882,6 +1882,31 @@ enum TimelineGraphEngine {
         return result
     }
 
+    private static func spatialArcLength(from start: TimelineKeyframe, to end: TimelineKeyframe) -> Double {
+        let controls = spatialPathControls(from: start, to: end)
+        let dimensions = min(start.values.count, end.values.count)
+        guard dimensions > 0 else { return 0 }
+        var previous = start.values
+        var length = 0.0
+        for sample in 1...64 {
+            let progress = Double(sample) / 64
+            let current = (0..<dimensions).map { dimension in
+                let from = start.values[dimension]
+                let to = end.values[dimension]
+                return cubic(
+                    from,
+                    from + controls.outgoing[dimension],
+                    to + controls.incoming[dimension],
+                    to,
+                    progress
+                )
+            }
+            length += vectorMagnitude(zip(previous, current).map { $1 - $0 })
+            previous = current
+        }
+        return length.isFinite ? length : 0
+    }
+
     static func reflowRovingKeyframes(_ keyframes: [TimelineKeyframe], property: String) -> [TimelineKeyframe] {
         var result = keyframes
         let indices = result.indices.filter { result[$0].property == property }.sorted {
@@ -1903,13 +1928,11 @@ enum TimelineGraphEngine {
             let segmentIndices = [startIndex] + movingIndices + [endIndex]
             var distances: [Double] = []
             for segment in zip(segmentIndices, segmentIndices.dropFirst()) {
-                let first = result[segment.0].values
-                let second = result[segment.1].values
-                let dimensions = min(first.count, second.count)
-                let distance = sqrt((0..<dimensions).reduce(0.0) { total, dimension in
-                    let delta = second[dimension] - first[dimension]
-                    return total + delta * delta
-                })
+                let first = result[segment.0]
+                let second = result[segment.1]
+                let distance = usesSpatialPath(from: first, to: second)
+                    ? spatialArcLength(from: first, to: second)
+                    : vectorMagnitude(zip(first.values, second.values).map { $1 - $0 })
                 distances.append(distance.isFinite ? distance : 0)
             }
             let totalDistance = distances.reduce(0, +)
@@ -2485,6 +2508,7 @@ enum TimelineGraphEngine {
         } else {
             result.append(TimelineKeyframe(frame: frame, property: property, values: values, interpolation: interpolation))
         }
+        result = reflowRovingKeyframes(result, property: property)
         for mode in [TimelineTemporalBezierMode.continuous, .auto] {
             let affectedIDs = Set(result.filter {
                 $0.property == property && $0.temporalBezierMode == mode
