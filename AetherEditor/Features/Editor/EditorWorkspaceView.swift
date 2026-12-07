@@ -1263,7 +1263,8 @@ struct EditorWorkspaceView: View {
                     project: project,
                     previewFrameStore: previewFrameStore,
                     onChange: updateSelectedLayerEffects,
-                    onPackageChange: updateSelectedLayerPackageEffects
+                    onPackageChange: updateSelectedLayerPackageEffects,
+                    onPackageLibraryChanged: { frameCompositor.reloadInstalledEffectPackages() }
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
