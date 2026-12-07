@@ -548,6 +548,7 @@ struct TimelineGraphEditorPanel: View {
         let nextIndex = min(max(currentIndex + direction, 0), points.count - 1)
         let next = points[nextIndex]
         selectedKeyframeID = next.id
+        if !isMultiSelectEnabled { selectedKeyframeIDs = [next.id] }
         onSeekFrame?(next.frame)
     }
 
@@ -567,6 +568,8 @@ struct TimelineGraphEditorPanel: View {
             interpolation: .easeInOut
         )
         selectedKeyframeID = propertyKeyframes.first(where: { $0.frame == currentFrame })?.id
+        selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
+        isMultiSelectEnabled = false
     }
 
     private func pasteKeyframeAtPlayhead() {
