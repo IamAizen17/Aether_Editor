@@ -102,7 +102,8 @@ ABI v1 rules:
 - Pixels are linear-sRGB, premultiplied-alpha RGBA.
 - Every shader must bounds-check before accessing textures.
 - Do not assume in-place input/output aliasing.
-- A compile or dispatch failure fails the render request. Never publish a partially written frame.
+- Package discovery isolates malformed metadata and shader compilation failures to the affected package. The package is logged and skipped while healthy packages continue loading.
+- If a package fails during rendering, Aether retries the stack per effect, skips only the failing package instance, and continues with subsequent effects. Never publish a partially written output from a failed kernel.
 
 For alpha-safe colour work, unpremultiply only when alpha is non-zero, operate on straight RGB, then premultiply again before writing. Spatial effects must define edge sampling behavior and must not read outside the valid input extent.
 
@@ -118,7 +119,7 @@ The Effects panel provides:
 - A point-curve editor for path parameters. Curve edits are sent to the effect instance during dragging, not on release.
 - A 50/50 original/effected preview using the selected source: Current Frame, Project Thumbnail or Aether Default.
 
-A malformed package, failed Metal compilation or duplicate package identifier must be isolated to that package. Discovery records a diagnostic and continues with healthy packages. Never construct a dictionary with uniqueKeysWithValues from untrusted package identifiers; validate uniqueness first.
+A malformed package, failed Metal compilation or duplicate package identifier is isolated to that package. Discovery records a diagnostic, exposes the skipped-package summary in the Effects library and continues with healthy packages. At runtime, a failing package instance is skipped without preventing later effects from rendering. The Effects panel invalidates the compositor's compiled-package caches when the installed package library actually changes; parameter drags do not trigger package recompilation. Never construct a dictionary with uniqueKeysWithValues from untrusted package identifiers; validate uniqueness first.
 
 ## 4. Parameter naming and host behavior
 
