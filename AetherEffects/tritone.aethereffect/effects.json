@@ -4,7 +4,7 @@
   "id": "com.aether.builtin.tritone",
   "name": "Tritone",
   "category": "Color Correction",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Maps dark, midtone, and bright pixels to separate colors, with Blend With Original controlling how much of the source image is retained.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
@@ -93,5 +93,7 @@
     "temporalFrameOffsets": [],
     "layerInputs": []
   },
-  "compatibleVersions": []
+  "compatibleVersions": [
+    "1.0.0"
+  ]
 }
