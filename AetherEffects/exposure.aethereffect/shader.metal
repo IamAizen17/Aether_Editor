@@ -25,7 +25,7 @@ struct AetherEffectParameterBufferV2 {
 // pow(2.2)/pow(1/2.2) approximation rather than a precise sRGB EOTF. Treat
 // the visual result as a close approximation, not a pixel-exact match.
 kernel void aether_main(
-    texture2d<half, access:read> inputTexture [[texture(0)]],
+    texture2d<half, access::read> inputTexture [[texture(0)]],
     texture2d<half, access::write> outputTexture [[texture(1)]],
     constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
     device const float2 *pathPoints [[buffer(1)]],
