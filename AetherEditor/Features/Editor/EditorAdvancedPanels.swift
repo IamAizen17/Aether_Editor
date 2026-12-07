@@ -1117,6 +1117,22 @@ struct EffectsPanel: View {
         }
     }
 
+    private var effectComparisonPreview: some View {
+        EffectComparisonPreview(
+            effects: stack.filter(\.isEnabled),
+            packageEffects: packageStack.filter(\.isEnabled),
+            installedPackages: installedPackages,
+            packageRevision: packageRevision,
+            currentFrame: currentFrame,
+            sourceImage: effectPreviewImage,
+            sourceIdentity: effectPreviewIdentity
+        )
+        .frame(height: 156)
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 12)
+    }
+
     private var selectedEffect: TimelineEffect? {
         stack.first { $0.id == selectedEffectID }
     }
@@ -1177,6 +1193,7 @@ struct EffectsPanel: View {
             Rectangle().fill(AetherTheme.separator).frame(width: 1)
 
             VStack(spacing: 0) {
+                effectComparisonPreview
                 if let effect = selectedEffect {
                     effectDetails(effect)
                 } else if let packageEffect = selectedPackageEffect {
@@ -1329,11 +1346,6 @@ struct EffectsPanel: View {
             .padding(.horizontal, 16)
             .padding(.top, 18)
             .padding(.bottom, 12)
-
-            EffectComparisonPreview(effects: stack.filter(\.isEnabled), packageEffects: packageStack.filter(\.isEnabled), installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
-                .frame(height: 156)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
 
             if !packageLoadDiagnostics.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
