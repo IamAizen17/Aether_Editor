@@ -7,6 +7,36 @@ import XCTest
 @testable import AetherEditor
 
 final class PreviewMediaPipelineTests: XCTestCase {
+    @MainActor
+    func testClosingProjectPreservesDiskBackedMediaFrames() async throws {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let mediaID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        }
+
+        await cache.cacheMediaFrame(
+            image,
+            projectID: projectID,
+            mediaID: mediaID,
+            frame: 7,
+            renderSize: CGSize(width: 24, height: 24),
+            persistToDisk: true
+        )
+        await cache.waitForPendingDiskWrites(projectID: projectID)
+        cache.close(projectID: projectID)
+
+        let restored = await cache.image(
+            projectID: projectID,
+            mediaID: mediaID,
+            sourceFrame: 7,
+            renderSize: CGSize(width: 24, height: 24)
+        )
+        XCTAssertNotNil(restored)
+    }
+
     func testProxyEligibilityIncludes1080pAndHighBitrateSources() {
         XCTAssertTrue(PreviewProxyService.shouldGenerate(width: 1920, height: 1080, estimatedBitrate: 8_000_000))
         XCTAssertTrue(PreviewProxyService.shouldGenerate(width: 1080, height: 1920, estimatedBitrate: 8_000_000))
