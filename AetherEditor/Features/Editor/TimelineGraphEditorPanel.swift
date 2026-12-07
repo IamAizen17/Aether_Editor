@@ -299,8 +299,7 @@ struct TimelineGraphEditorPanel: View {
                 graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
                 graphToolButton(isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square", action: toggleMultiSelect, enabled: !propertyKeyframes.isEmpty && graphMode != .curve)
                 graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
-                if graphMode != .curve {
-                    Menu {
+                Menu {
                     Button("Pan Earlier") { graphPanFrames -= max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
                         .disabled(graphMode == .curve)
                     Button("Pan Later") { graphPanFrames += max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
@@ -340,7 +339,6 @@ struct TimelineGraphEditorPanel: View {
                         .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .foregroundStyle(AetherTheme.primaryText)
-                }
             }
             .padding(.horizontal, 12)
         }
