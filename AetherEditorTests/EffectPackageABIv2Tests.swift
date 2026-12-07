@@ -2,6 +2,15 @@ import XCTest
 @testable import AetherEditor
 
 final class EffectPackageABIv2Tests: XCTestCase {
+    func testBundledEffectsFromEditorEffectSetAreAvailable() throws {
+        let packages = try EffectPackageService().bundledPackages()
+        let packageIDs = Set(packages.map { $0.manifest.id })
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.brightness-contrast"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.mosaic"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.find-edges"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.levels"))
+    }
+
     func testTypedParameterBufferUsesAlignedStableRecordsAndSeparatePathPayload() throws {
         XCTAssertEqual(MemoryLayout<EffectParameterBufferHeaderV2>.size, 16)
         XCTAssertEqual(MemoryLayout<EffectParameterRecordV2>.size, 32)
