@@ -36,7 +36,7 @@ Auto starts with a device-memory-tiered render dimension and applies thermal cap
 
 ## Verification
 
-Simulator tests cover scheduler selection, overlapping-layer ordering, independent source-frame mapping, clip gaps, playback pump bounds, cache persistence and quality hysteresis. The CI workflow runs XcodeGen and xcodebuild test on an iOS Simulator.
+Simulator tests cover scheduler selection, overlapping-layer ordering, independent source-frame mapping, clip gaps, playback pump bounds, cache persistence and quality hysteresis. The CI workflow runs XcodeGen and xcodebuild test on an iOS Simulator. The first Preview-Patch run passed project validation and XcodeGen but failed Swift compilation because a stored-property initializer referenced covariant `Self`; this was corrected by using the concrete type and requires a fresh full run.
 
 On physical devices, record:
 - Presented FPS and dropped-frame ratio.

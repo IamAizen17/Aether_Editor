@@ -17,7 +17,7 @@ final class CompositionPreviewFramePump {
     private var pendingRequest: Request?
     private var generation = UUID()
     private var nextSequence: UInt64 = 0
-    private(set) var maximumConcurrentRequests = Self.maxInFlight
+    private(set) var maximumConcurrentRequests = CompositionPreviewFramePump.maxInFlight
     private(set) var droppedFrameCount = 0
     private(set) var peakInFlightCount = 0
 

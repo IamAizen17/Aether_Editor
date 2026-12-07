@@ -191,3 +191,8 @@ Validation state at this audit:
 - An unsigned IPA workflow has been enabled for Preview-Patch and is queued.
 - No physical iPhone XS/iPhone 11 profiling has been performed in this environment. Smoothness, dropped-frame rate, thermal behavior and 60 FPS are not device-verified.
 - PR #4 remains based on main as required by AGENTS.md. Its branch history includes the test-flight baseline and GitHub reports a dirty merge state; do not merge or rewrite branch history as part of this preview patch.
+
+
+### CI compile failure and correction: 2026-12-07
+
+The first Preview-Patch Simulator run completed XcodeGen successfully and reached Swift compilation, then failed with exit code 65. The compiler identified a single source diagnostic in `CompositionPreviewFramePump.swift`: a stored-property initializer referenced the covariant `Self` type. The initializer now uses the concrete enclosing type. The next full Simulator run must verify this correction and reveal any subsequent compiler or test failures.
