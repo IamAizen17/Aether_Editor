@@ -16,6 +16,7 @@ struct LayerTransformPanel: View {
     @State private var transform: TimelineTransform
     @State private var selectedTab = "move"
     @State private var scaleLinked = true
+    @State private var skewLinked = false
     @State private var anchorLinked = false
     @State private var showingGraphEditor = false
     @State private var showingMoreOptions = false
@@ -239,6 +240,7 @@ struct LayerTransformPanel: View {
                 range: -80...80,
                 step: 0.1,
                 suffix: "°",
+                isLinked: $skewLinked,
                 onEditingChanged: { editing in
                     if !editing { commitKeyframe(property: "skew", values: [transform.skewX, transform.skewY]) }
                 }
