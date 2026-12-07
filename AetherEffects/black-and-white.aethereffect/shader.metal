@@ -91,10 +91,8 @@ kernel void aether_main(
 
     bool tintEnabled = parameters->records[6].value.x >= 0.5;
     float4 tintColor = parameters->records[7].value;
-    float tintAmount = clamp(parameters->records[8].value.x / 100.0, 0.0, 1.0);
     if (tintEnabled) {
-        float3 tinted = monochrome * max(tintColor.rgb, float3(0.0));
-        monochrome = mix(monochrome, tinted, tintAmount);
+        monochrome *= max(tintColor.rgb, float3(0.0));
     }
 
     outputTexture.write(half4(half3(clamp(monochrome, 0.0, 1.0) * alpha), half(alpha)), position);

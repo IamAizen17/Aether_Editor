@@ -209,7 +209,7 @@ final class EffectPackageABIv2Tests: XCTestCase {
 
         let blackAndWhite = try XCTUnwrap(byName["Black & White"])
         XCTAssertEqual(blackAndWhite.manifest.typedParameters?.map(\.title), [
-            "Reds", "Yellows", "Greens", "Cyans", "Blues", "Magentas", "Tint", "Tint Color", "Tint Amount"
+            "Reds", "Yellows", "Greens", "Cyans", "Blues", "Magentas", "Tint", "Tint Color"
         ])
         let channelMixer = try XCTUnwrap(byName["Channel Mixer"])
         XCTAssertEqual(channelMixer.manifest.typedParameters?.map(\.title), [
