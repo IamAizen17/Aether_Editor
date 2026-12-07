@@ -230,6 +230,13 @@ final class EffectPackageABIv2Tests: XCTestCase {
 
     }
 
+    func testCurvePathParametersRequireNormalizedIncreasingCoordinates() {
+        XCTAssertTrue(EffectParameterValue.path([[0, 0], [0.5, 0.7], [1, 1]]).validated(for: .path))
+        XCTAssertFalse(EffectParameterValue.path([[0, 0], [0.7, 0.7], [0.5, 0.8], [1, 1]]).validated(for: .path))
+        XCTAssertFalse(EffectParameterValue.path([[0, 0], [0.5, 0.7], [0.5, 0.8], [1, 1]]).validated(for: .path))
+        XCTAssertFalse(EffectParameterValue.path([[0, 0], [1, 1.2]]).validated(for: .path))
+    }
+
     func testTypedParameterBufferUsesAlignedStableRecordsAndSeparatePathPayload() throws {
         XCTAssertEqual(MemoryLayout<EffectParameterBufferHeaderV2>.size, 16)
         XCTAssertEqual(MemoryLayout<EffectParameterRecordV2>.size, 32)
