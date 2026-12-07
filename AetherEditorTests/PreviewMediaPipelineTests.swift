@@ -206,6 +206,78 @@ final class PreviewMediaPipelineTests: XCTestCase {
         ))
     }
 
+    func testDecoderReusesRecentDecodedFramesForBackwardScrubbing() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherBackwardScrub-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let videoURL = root.appendingPathComponent("sequential-source.mp4")
+        let writer = try AVAssetWriter(outputURL: videoURL, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: 32,
+            AVVideoHeightKey: 32,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 500_000]
+        ])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: 32,
+                kCVPixelBufferHeightKey as String: 32,
+                kCVPixelBufferCGImageCompatibilityKey as String: true,
+                kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+            ]
+        )
+        XCTAssertTrue(writer.canAdd(input))
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting(), writer.error?.localizedDescription ?? "Writer failed to start.")
+        writer.startSession(atSourceTime: .zero)
+        let pool = try XCTUnwrap(adaptor.pixelBufferPool)
+
+        for frame in 0..<4 {
+            let color = [UIColor.red, .green, .blue, .yellow][frame]
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { context in
+                color.setFill()
+                context.cgContext.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+            }
+            var optionalBuffer: CVPixelBuffer?
+            XCTAssertEqual(CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &optionalBuffer), kCVReturnSuccess)
+            let buffer = try XCTUnwrap(optionalBuffer)
+            try CompositionPixelBufferConverter.draw(try XCTUnwrap(image.cgImage), into: buffer)
+            XCTAssertTrue(adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(frame), timescale: 1)))
+        }
+
+        input.markAsFinished()
+        await withCheckedContinuation { continuation in writer.finishWriting { continuation.resume() } }
+        XCTAssertEqual(writer.status, .completed, writer.error?.localizedDescription ?? "Writer failed.")
+
+        let decoder = PreviewVideoFrameDecoder()
+        for frame in 0..<3 {
+            let image = await decoder.image(
+                at: videoURL,
+                frame: frame,
+                frameRate: 1,
+                maximumSize: CGSize(width: 32, height: 32)
+            )
+            XCTAssertNotNil(image, "Expected decoded frame \(frame)")
+        }
+
+        let hitsBeforeBackwardSeek = await decoder.decodedFrameCacheHitCount
+        let backwardFrame = await decoder.image(
+            at: videoURL,
+            frame: 1,
+            frameRate: 1,
+            maximumSize: CGSize(width: 32, height: 32)
+        )
+        let hitsAfterBackwardSeek = await decoder.decodedFrameCacheHitCount
+
+        XCTAssertNotNil(backwardFrame)
+        XCTAssertEqual(hitsAfterBackwardSeek, hitsBeforeBackwardSeek + 1)
+    }
+
     func testNV12DecoderMatchesPreferredTransformImageGenerator() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AetherSourceOrientation-\\(UUID().uuidString)", isDirectory: true)

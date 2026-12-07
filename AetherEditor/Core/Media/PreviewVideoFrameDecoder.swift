@@ -41,6 +41,7 @@ actor PreviewVideoFrameDecoder {
     }()
     private let maximumSequentialFrameGap = 75
     private let maximumSessionCount: Int
+    private(set) var decodedFrameCacheHitCount = 0
     private let frameCache: NSCache<NSString, DecodedFrameBox> = {
         let cache = NSCache<NSString, DecodedFrameBox>()
         let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
@@ -67,6 +68,7 @@ actor PreviewVideoFrameDecoder {
             return cachedImage
         }
         if let cached = frameCache.object(forKey: cachedFrameKey) {
+            decodedFrameCacheHitCount += 1
             return image(from: cached, maximumSize: maximumSize)
         }
 
