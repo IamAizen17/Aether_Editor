@@ -18,7 +18,7 @@ Keep the composition preview responsive while preserving frame-accurate multi-la
 - Segmented layers are inactive between clip intervals.
 - Active layers are sorted by trackIndex, with a stable UUID tie-breaker.
 - Each layer resolves its own clip source frame, playback rate, reverse/hold state and optional time-remap sample.
-- The compositor blends all active visual layers, including effects, mattes, adjustment layers and nested compositions.
+- The compositor blends all active visual layers, including effects, mattes, adjustment layers and nested compositions. Failed shape/text/precomposition/camera sources and missing or non-audio media sources invalidate the requested composite; audio-only, null and group lanes do not.
 - A missing required visual source fails the composition render. Never replace a failed composition with an unlabelled raw source frame.
 
 ## Cache policy

@@ -388,8 +388,7 @@ final class TimelineFrameCompositor {
                 textureQuality: textureQuality,
                 usePreviewProxies: usePreviewProxies
             ) else {
-                let requiredVisualSource = layer.source == .precomposition || (layer.source == .media && project.media.first(where: { $0.id == layer.sourceMediaID })?.kind == .video) || (layer.source == .media && project.media.first(where: { $0.id == layer.sourceMediaID })?.kind == .image)
-                if requiredVisualSource { return nil }
+                if Self.requiresVisualSource(for: layer, media: project.media) { return nil }
                 continue
             }
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
@@ -894,6 +893,21 @@ final class TimelineFrameCompositor {
         rasterLayerCache.removeAllObjects()
         effectRenderer.releaseResources()
         previewQualityController.reduceForMemoryPressure()
+    }
+
+    static func requiresVisualSource(for layer: TimelineLayer, media: [MediaAsset]) -> Bool {
+        switch layer.source {
+        case .media:
+            guard let mediaID = layer.sourceMediaID,
+                  let asset = media.first(where: { $0.id == mediaID }) else {
+                return true
+            }
+            return asset.kind != .audio
+        case .shape, .text, .precomposition, .camera:
+            return true
+        case .null, .adjustment, .group:
+            return false
+        }
     }
 
     private func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> UUID {

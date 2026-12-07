@@ -9,6 +9,7 @@
 - [x] Preserve project-scoped disk preview frames when closing an editor and allow atomic writes already in progress to finish; verify memory is cleared before the persisted disk frame is reloaded.
 - [x] Add regression tests for overlapping layer order, independent source-frame mapping across video layers, clip-gap handling, cache persistence and playback pump concurrency.
 - [x] Prevent a playhead return to an already-rendering frame from leaving a stale queued frame to render afterward; add pump regression coverage.
+- [x] Treat failed required visual layers and missing media references as failed composition frames instead of silently publishing a partial composite; preserve audio-only/null/group lanes as non-visual.
 - [ ] Resolve the PR #4 base-history conflict through an owner-approved repository-history plan. Keep the PR head branch `Preview-Patch`; do not retarget, force-push or merge under the current repository contract.
 - [ ] Run the complete iOS Simulator build/test workflow on this branch and fix all failures. The first Simulator run (1464) exposed a Swift compile error in the pump's stored-property initializer. The next run exposed an existing LayerTransformPanel call-site/API mismatch; the panel now exposes live-preview and cancel callbacks expected by the workspace.
 - [ ] Profile playback, cache hit rate, dropped frames, render latency and thermal behavior on iPhone 11 and an iPhone XS-class device.
