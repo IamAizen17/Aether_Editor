@@ -207,6 +207,17 @@ final class EffectPackageABIv2Tests: XCTestCase {
         ])
         XCTAssertEqual(tritone.manifest.typedParameters?.last?.defaultValue?.components?.first, 0)
 
+        let blackAndWhite = try XCTUnwrap(byName["Black & White"])
+        XCTAssertEqual(blackAndWhite.manifest.typedParameters?.map(\.title), [
+            "Reds", "Yellows", "Greens", "Cyans", "Blues", "Magentas", "Tint", "Tint Color", "Tint Amount"
+        ])
+        let channelMixer = try XCTUnwrap(byName["Channel Mixer"])
+        XCTAssertEqual(channelMixer.manifest.typedParameters?.map(\.title), [
+            "Red-Red", "Red-Green", "Red-Blue", "Red-Const",
+            "Green-Red", "Green-Green", "Green-Blue", "Green-Const",
+            "Blue-Red", "Blue-Green", "Blue-Blue", "Blue-Const", "Monochrome"
+        ])
+
         let curves = try XCTUnwrap(byName["Curves"])
         XCTAssertEqual(curves.manifest.typedParameters?.map(\.title), ["Channel", "Curve"])
         XCTAssertEqual(curves.manifest.typedParameters?.first?.options?.map(\.title), ["RGB", "Red", "Green", "Blue"])

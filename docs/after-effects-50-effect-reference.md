@@ -31,9 +31,9 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 10 | Auto Color | Color Correction | Planned |
 | 11 | Auto Contrast | Color Correction | Planned |
 | 12 | Auto Levels | Color Correction | Planned |
-| 13 | Black & White | Color Correction | Planned |
+| 13 | Black & White | Color Correction | Aether package added; control-label and pixel-parity review required |
 | 14 | Brightness & Contrast | Color Correction | Existing package; parameter parity review required |
-| 15 | Channel Mixer | Color Correction | Planned |
+| 15 | Channel Mixer | Color Correction | Aether package added; parameter-range and pixel-parity review required |
 | 16 | Color Balance | Color Correction | Aether package added; tonal-weighting parity review required |
 | 17 | Curves | Color Correction | Aether package added with Bezier/Pencil/Smooth/Reset; Auto and visual parity review remain |
 | 18 | Exposure | Color Correction | Aether package added with Master/Individual Channels and Bypass Linear Light Conversion; range parity review required |

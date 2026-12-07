@@ -80,10 +80,13 @@ kernel void aether_main(
     float totalWeight = 0.0;
     for (uint index = 0; index < 6; ++index) {
         float weight = rangeWeight(hue, hueCenters[index]);
-        contribution += rgb[index % 3] * 0.0 + dot(rgb, float3(0.2126, 0.7152, 0.0722)) * weight * weights[index];
+        contribution += weight * (weights[index] - 50.0);
         totalWeight += weight;
     }
-    float luminance = totalWeight > 0.00001 ? contribution / totalWeight / 100.0 : dot(rgb, float3(0.2126, 0.7152, 0.0722));
+    float baseLuminance = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+    float saturation = maximum - minimum;
+    float hueAdjustment = totalWeight > 0.00001 ? contribution / totalWeight / 100.0 : 0.0;
+    float luminance = baseLuminance + hueAdjustment * saturation;
     float3 monochrome = float3(clamp(luminance, 0.0, 1.0));
 
     bool tintEnabled = parameters->records[6].value.x >= 0.5;
