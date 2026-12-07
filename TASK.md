@@ -5,6 +5,7 @@
 - Branch: `Preview-Patch`; draft PR #4 targets `main`. Keep all follow-up commits on this branch and do not retarget the PR.
 - [x] Exclude segmented timeline layers while the playhead is in a clip gap so one empty lane cannot invalidate the full multi-layer composite.
 - [x] Use single-flight, newest-pending-frame-wins scheduling during playback; retain two-request capacity for paused scrubbing.
+- [x] Base Auto quality changes on sustained foreground frame cost; exclude background pre-render timing from interactive quality feedback.
 - [x] Preserve project-scoped disk preview frames when closing an editor and allow atomic writes already in progress to finish.
 - [x] Add regression tests for overlapping layer order, independent source-frame mapping across video layers, clip-gap handling, cache persistence and playback pump concurrency.
 - [ ] Run the complete iOS Simulator build/test workflow on this branch and fix all failures.
