@@ -225,9 +225,22 @@ struct TimelineGraphEditorPanel: View {
             .padding(3)
             .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
             Spacer()
-            graphToolButton("minus.magnifyingglass", action: { graphZoom = max(graphZoom / 1.25, 0.5) }, enabled: graphZoom > 0.5)
-            graphToolButton("plus.magnifyingglass", action: { graphZoom = min(graphZoom * 1.25, 8) }, enabled: graphZoom < 8)
-            graphToolButton("arrow.up.left.and.arrow.down.right", action: { graphZoom = 1; graphPanFrames = 0 }, enabled: graphZoom != 1 || graphPanFrames != 0)
+            Menu {
+                Button("Zoom In") { graphZoom = min(graphZoom * 1.25, 8) }
+                    .disabled(graphZoom >= 8)
+                Button("Zoom Out") { graphZoom = max(graphZoom / 1.25, 0.5) }
+                    .disabled(graphZoom <= 0.5)
+                Button("Pan Earlier") { graphPanFrames -= max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
+                Button("Pan Later") { graphPanFrames += max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
+                Divider()
+                Button("Fit Graph") { graphZoom = 1; graphPanFrames = 0 }
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 32, height: 32)
+                    .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .foregroundStyle(AetherTheme.primaryText)
             graphToolButton("chevron.left", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
             graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
             graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
