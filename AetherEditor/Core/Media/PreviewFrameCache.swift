@@ -510,7 +510,7 @@ final class PreviewFrameCache: ObservableObject {
     }
 
     func waitForPendingDiskWrites(projectID: UUID) async {
-        while true {
+        for _ in 0..<100 {
             let pendingWrites = diskWriteTasks.values
                 .filter { $0.projectID == projectID }
                 .map { $0.task }
@@ -518,17 +518,18 @@ final class PreviewFrameCache: ObservableObject {
             for task in pendingWrites {
                 _ = await task.value
             }
-            try? await Task.sleep(nanoseconds: 1_000_000)
+            try? await Task.sleep(nanoseconds: 10_000_000)
         }
     }
 
     func waitForPendingWrites() async {
-        while !diskWriteTasks.isEmpty {
+        for _ in 0..<100 {
             let pending = diskWriteTasks.values.map { $0.task }
+            guard !pending.isEmpty else { return }
             for task in pending {
                 _ = await task.value
             }
-            try? await Task.sleep(nanoseconds: 1_000_000)
+            try? await Task.sleep(nanoseconds: 10_000_000)
         }
     }
 
