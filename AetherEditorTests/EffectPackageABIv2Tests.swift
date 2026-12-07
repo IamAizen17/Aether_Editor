@@ -43,6 +43,14 @@ final class EffectPackageABIv2Tests: XCTestCase {
 
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.gaussian-blur"))
         XCTAssertFalse(packageIDs.contains("broken"))
+
+        let brokenInstalledPackage = installDirectory.appendingPathComponent("broken-installed.aethereffect", isDirectory: true)
+        try FileManager.default.createDirectory(at: brokenInstalledPackage, withIntermediateDirectories: true)
+        try Data("{ invalid json".utf8).write(to: brokenInstalledPackage.appendingPathComponent("effects.json"))
+        try Data("kernel void aether_main() {}".utf8).write(to: brokenInstalledPackage.appendingPathComponent("shader.metal"))
+
+        let installedPackages = try service.installedPackages()
+        XCTAssertTrue(installedPackages.contains { $0.manifest.id == "com.aether.builtin.gaussian-blur" })
     }
 
     func testNewEffectPackagesExposeDocumentedAdobeControlLabels() throws {

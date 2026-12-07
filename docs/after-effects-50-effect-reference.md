@@ -22,7 +22,7 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 1 | Bilateral Blur | Blur & Sharpen | Planned |
 | 2 | Camera Lens Blur | Blur & Sharpen | Planned |
 | 3 | CC Radial Blur | Blur & Sharpen | Planned |
-| 4 | Directional Blur | Blur & Sharpen | Planned |
+| 4 | Directional Blur | Blur & Sharpen | Implemented in Aether; visual parity review required |
 | 5 | Fast Box Blur | Blur & Sharpen | Planned |
 | 6 | Gaussian Blur | Blur & Sharpen | Existing package; parity review required |
 | 7 | Radial Blur | Blur & Sharpen | Existing package; parity review required |
@@ -59,7 +59,7 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 38 | Find Edges | Stylize | Existing package; parameter parity review required |
 | 39 | Glow | Stylize | Existing package; parameter parity review required |
 | 40 | Mosaic | Stylize | Existing package; parameter parity review required |
-| 41 | Posterize | Stylize | Planned |
+| 41 | Posterize | Stylize | Implemented in Aether; visual parity review required |
 | 42 | Color Range | Keying | Planned |
 | 43 | Extract | Keying | Planned |
 | 44 | Keylight (1.2) | Keying | Planned |
@@ -79,7 +79,7 @@ The following labels are explicitly stated in Adobe's effect-specific documentat
 | Effect | Documented parameter labels |
 |---|---|
 | Bilateral Blur | Threshold, Radius, Colorize |
-| Directional Blur | Direction |
+| Directional Blur | Direction, Blur Length |
 | Emboss | Direction, Relief, Contrast, Blend With Original |
 | Find Edges | Invert, Blend With Original |
 | Glow | Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Colors, Color Looping, Color Loops, Color Phase, A & B Midpoint, Color A, Color B, Glow Dimensions |
@@ -88,7 +88,7 @@ The following labels are explicitly stated in Adobe's effect-specific documentat
 | Unsharp Mask | Radius, Threshold |
 | Camera Lens Blur | Shape, Roundness, Aspect Ratio, Rotation, Diffraction Fringe, Layer, Channel, Blur Focal Distance, Highlight, Gain, Threshold, Saturation, Edge Behavior, Use Linear Working Space |
 
-Adobe's catalogue and help pages describe other effects, but the list above is limited to property labels directly verified in the sources opened for this research. Parameter labels are not sufficient to establish exact ranges or default values.
+Adobe's catalogue and help pages describe other effects, but the list above is limited to property labels directly verified in the sources opened for this research. Parameter labels are not sufficient to establish exact ranges or default values. Directional Blur's current Aether package uses Blur Length 0–100 px and Direction 0–360°; Posterize uses Level 2–255 with a default of 6. Treat these as Aether implementation values until verified against a pinned After Effects build. The current Adobe Help page explicitly documents Direction; the exact Blur Length label is corroborated by archived Adobe user-guide material and legacy effect-control captures.
 
 ## Implementation notes
 
