@@ -4,7 +4,7 @@
   "id": "com.aether.builtin.tint",
   "name": "Tint",
   "category": "Color Correction",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Maps luminance to two colors and blends the result with the source image.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
@@ -67,5 +67,7 @@
     "temporalFrameOffsets": [],
     "layerInputs": []
   },
-  "compatibleVersions": []
+  "compatibleVersions": [
+    "1.0.0"
+  ]
 }
