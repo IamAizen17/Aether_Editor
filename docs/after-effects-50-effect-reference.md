@@ -1,0 +1,123 @@
+# After Effects 50-effect reference for Aether
+
+Research baseline: Adobe's official After Effects effect catalogue and effect-specific Help pages, checked 7 December 2026. Names below are copied as catalogue labels, not claims of implementation parity.
+
+## Scope and parity policy
+
+Aether implements effects as independent .aethereffect packages. Each package owns its manifest, parameters, shader, version and tests. The Adobe catalogue documents effect availability and broad capabilities, but it does not publish every control's exact default, range, precision, interpolation policy or pixel algorithm. Where those details are not documented, Aether must not invent them and call the result 1:1.
+
+The implementation target is:
+- Preserve the official effect display name.
+- Use Adobe's documented parameter labels verbatim when available.
+- Match documented units, options, semantics and defaults only when the source actually publishes them.
+- Independently implement the visual behavior in Metal. No Adobe binaries, source, private SDK internals or proprietary assets are copied.
+- Record unknown defaults/ranges as requiring controlled reference capture from the corresponding After Effects version before declaring parity.
+
+## 50 effect names
+
+These are 50 selected built-in effects from Adobe's current catalogue, grouped by the catalogue category. They are a curated Aether target set, not the full After Effects catalogue.
+
+| # | Adobe effect name | Category | Aether status |
+|---:|---|---|---|
+| 1 | Bilateral Blur | Blur & Sharpen | Planned |
+| 2 | Camera Lens Blur | Blur & Sharpen | Planned |
+| 3 | CC Radial Blur | Blur & Sharpen | Planned |
+| 4 | Directional Blur | Blur & Sharpen | Planned |
+| 5 | Fast Box Blur | Blur & Sharpen | Planned |
+| 6 | Gaussian Blur | Blur & Sharpen | Existing package; parity review required |
+| 7 | Radial Blur | Blur & Sharpen | Existing package; parity review required |
+| 8 | Sharpen | Blur & Sharpen | Planned |
+| 9 | Unsharp Mask | Blur & Sharpen | Planned |
+| 10 | Auto Color | Color Correction | Planned |
+| 11 | Auto Contrast | Color Correction | Planned |
+| 12 | Auto Levels | Color Correction | Planned |
+| 13 | Black & White | Color Correction | Planned |
+| 14 | Brightness & Contrast | Color Correction | Existing package; parameter parity review required |
+| 15 | Channel Mixer | Color Correction | Planned |
+| 16 | Color Balance | Color Correction | Planned |
+| 17 | Curves | Color Correction | Planned |
+| 18 | Exposure | Color Correction | Planned |
+| 19 | Hue/Saturation | Color Correction | Partial related controls exist; not parity |
+| 20 | Levels | Color Correction | Existing package; parameter parity review required |
+| 21 | Tint | Color Correction | Planned |
+| 22 | Bezier Warp | Distort | Planned |
+| 23 | Bulge | Distort | Planned |
+| 24 | Corner Pin | Distort | Planned |
+| 25 | Displacement Map | Distort | Planned |
+| 26 | Magnify | Distort | Planned |
+| 27 | Mirror | Distort | Planned |
+| 28 | Offset | Distort | Planned |
+| 29 | Polar Coordinates | Distort | Planned |
+| 30 | Spherize | Distort | Planned |
+| 31 | 4-Color Gradient | Generate | Planned |
+| 32 | Audio Spectrum | Generate | Planned |
+| 33 | Audio Waveform | Generate | Planned |
+| 34 | Beam | Generate | Planned |
+| 35 | Gradient Ramp | Generate | Planned |
+| 36 | Cartoon | Stylize | Planned |
+| 37 | Emboss | Stylize | Planned |
+| 38 | Find Edges | Stylize | Existing package; parameter parity review required |
+| 39 | Glow | Stylize | Existing package; parameter parity review required |
+| 40 | Mosaic | Stylize | Existing package; parameter parity review required |
+| 41 | Posterize | Stylize | Planned |
+| 42 | Color Range | Keying | Planned |
+| 43 | Extract | Keying | Planned |
+| 44 | Keylight (1.2) | Keying | Planned |
+| 45 | Echo | Time | Planned |
+| 46 | Posterize Time | Time | Planned |
+| 47 | Timewarp | Time | Planned |
+| 48 | Block Dissolve | Transition | Planned |
+| 49 | Linear Wipe | Transition | Planned |
+| 50 | Radial Wipe | Transition | Planned |
+
+Aether also has effects outside this selected set, including Invert, Saturation, Hue Shift and Vignette. Their presence does not imply that they are exact replacements for an Adobe effect.
+
+## Publicly documented parameter names
+
+The following labels are explicitly stated in Adobe's effect-specific documentation. These are the names Aether should use when implementing the corresponding controls.
+
+| Effect | Documented parameter labels |
+|---|---|
+| Bilateral Blur | Threshold, Radius, Colorize |
+| Directional Blur | Direction |
+| Emboss | Direction, Relief, Contrast, Blend With Original |
+| Find Edges | Invert, Blend With Original |
+| Glow | Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Colors, Color Looping, Color Loops, Color Phase, A & B Midpoint, Color A, Color B, Glow Dimensions |
+| Mosaic | Horizontal Blocks, Vertical Blocks, Sharp Colors |
+| Posterize | Level |
+| Unsharp Mask | Radius, Threshold |
+| Camera Lens Blur | Shape, Roundness, Aspect Ratio, Rotation, Diffraction Fringe, Layer, Channel, Blur Focal Distance, Highlight, Gain, Threshold, Saturation, Edge Behavior, Use Linear Working Space |
+
+Adobe's catalogue and help pages describe other effects, but the list above is limited to property labels directly verified in the sources opened for this research. Parameter labels are not sufficient to establish exact ranges or default values.
+
+## Implementation notes
+
+### Effects that need non-single-frame contracts
+
+- Echo, Timewarp and temporal blur variants need explicit frame dependencies or source-frame sampling; they must not be faked as single-image kernels.
+- Camera Lens Blur, Bilateral Blur and Unsharp Mask need deliberate sampling, edge handling and alpha tests.
+- Audio Spectrum and Audio Waveform need access to audio analysis data, not only an image texture.
+- Displacement Map and Corner Pin need layer/point inputs and correct output-region planning.
+- Color Range, Extract and Keylight (1.2) need matte/alpha correctness tests and soft-edge controls.
+- Bezier Warp, Bulge, Magnify, Polar Coordinates and Spherize need inverse coordinate mapping and edge behavior defined.
+- Auto Color, Auto Contrast and Auto Levels need a deterministic frame-analysis pass and stable histogram semantics.
+
+### Required parity evidence per effect
+
+Before a package is marked parity-verified, store:
+1. The exact After Effects version used for reference capture.
+2. Effect UI screenshot or a manually transcribed property panel.
+3. Every control's exact name, default, minimum, maximum, step/precision, units and enum options.
+4. Reference stills for default, minimum, maximum, alpha-edge and representative intermediate values.
+5. Aether output fixtures and image-difference tolerance rationale.
+6. Preview and export agreement tests, plus animated-parameter/keyframe tests.
+
+Do not use the label "1:1" for a package until these checks pass.
+
+## Official Adobe sources
+
+- [Effect list](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/effects-and-animation-presets/effect-list.html)
+- [Effects and animation presets overview](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/effects-and-animation-presets/effects-animation-presets-overview.html)
+- [Blur and Sharpen effects](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/blur-sharpen-effects.html)
+- [Stylize effects](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html)
+- [Simulation effects](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/simulation-effects.html)

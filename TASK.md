@@ -35,6 +35,18 @@
 - [ ] Profile playback, cache hit rate, dropped frames, render latency and thermal behavior on iPhone 11 and an iPhone XS-class device.
 - [ ] Continue GPU-first composition-target work only after the above correctness and CI gates are green.
 
+## After Effects effect recreation
+
+- [x] Research and document a curated 50-effect set using Adobe's official effect catalogue.
+- [x] Make package discovery resilient: a malformed or uncompileable bundled/installed effect is logged and skipped without blocking healthy packages.
+- [x] Isolate runtime package failures so one bad effect is retried/skipped independently while later effects continue.
+- [x] Skip missing built-in and installed effect references individually instead of aborting the entire layer effect stack.
+- [ ] Capture exact control defaults, ranges, precision, units and enum options for all 50 effects against a pinned After Effects version.
+- [ ] Implement and parity-test all 50 effects as independent .aethereffect packages. Do not label an effect 1:1 until visual fixtures and parameter evidence pass.
+- [ ] Add failure-isolation regression coverage for malformed package metadata, Metal compile failure, parameter-pack failure, and runtime command-buffer failure.
+
+Reference: docs/after-effects-50-effect-reference.md.
+
 ## Product constraints
 - Minimum deployment target: iOS/iPadOS 16.0; support iPhone X and newer hardware that can run iOS 16, plus iPad.
 - Use one SwiftUI codebase with adaptive layouts. Gate iOS 26+ visual enhancements behind availability checks; keep a complete iOS 16 fallback.

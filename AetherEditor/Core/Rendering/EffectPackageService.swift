@@ -523,9 +523,13 @@ final class EffectPackageService {
         .filter { $0.pathExtension == "aethereffect" }
         .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
 
+        var installedIdentifiers = Set<String>()
         for packageURL in packageURLs {
             do {
                 let manifest = try validate(at: packageURL)
+                guard !installedIdentifiers.contains(manifest.id) else {
+                    throw EffectPackageError.invalidPackage("Bundled packages contain duplicate ID: \(manifest.id)")
+                }
                 let shaderURL = packageURL.appendingPathComponent(manifest.shaderFile)
                 let shaderData = try Data(contentsOf: shaderURL, options: [.mappedIfSafe])
                 let bundledDigest = SHA256.hash(data: shaderData).map { String(format: "%02x", $0) }.joined()
@@ -549,10 +553,12 @@ final class EffectPackageService {
                     if installedManifest == manifest &&
                         installedDigest == bundledDigest &&
                         installedPreviewDigest == bundledPreviewDigest {
+                        installedIdentifiers.insert(manifest.id)
                         continue
                     }
                 }
                 _ = try install(at: packageURL, replacingExisting: destinationExists)
+                installedIdentifiers.insert(manifest.id)
             } catch {
                 NSLog("Aether skipped bundled effect package %@: %@", packageURL.lastPathComponent, error.localizedDescription)
             }
@@ -575,11 +581,13 @@ final class EffectPackageService {
         for packageURL in packageURLs {
             do {
                 let manifest = try validate(at: packageURL)
-                guard identifiers.insert(manifest.id).inserted else {
+                guard !identifiers.contains(manifest.id) else {
                     throw EffectPackageError.invalidPackage("Bundled packages contain duplicate ID: \(manifest.id)")
                 }
                 let installedURL = rootDirectory.appendingPathComponent(manifest.id + ".aethereffect", isDirectory: true)
-                compiled.append(try compile(at: installedURL))
+                let package = try compile(at: installedURL)
+                identifiers.insert(manifest.id)
+                compiled.append(package)
             } catch {
                 NSLog("Aether skipped bundled effect %@: %@", packageURL.lastPathComponent, error.localizedDescription)
             }

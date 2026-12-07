@@ -13,6 +13,36 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.levels"))
     }
 
+    func testBrokenBundledPackageDoesNotBlockHealthyPackageDiscovery() throws {
+        let resourceBundle = Bundle(for: EffectPackageService.self)
+        let sourceDirectory = try XCTUnwrap(
+            resourceBundle.resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
+        )
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherEffectIsolation-\(UUID().uuidString)", isDirectory: true)
+        let installDirectory = temporaryDirectory.appendingPathComponent("Installed", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+        try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+        let healthyPackage = sourceDirectory.appendingPathComponent("gaussian-blur.aethereffect", isDirectory: true)
+        try FileManager.default.copyItem(
+            at: healthyPackage,
+            to: temporaryDirectory.appendingPathComponent("gaussian-blur.aethereffect", isDirectory: true)
+        )
+
+        let brokenPackage = temporaryDirectory.appendingPathComponent("broken.aethereffect", isDirectory: true)
+        try FileManager.default.createDirectory(at: brokenPackage, withIntermediateDirectories: true)
+        try Data("{ invalid json".utf8).write(to: brokenPackage.appendingPathComponent("effects.json"))
+        try Data("kernel void aether_main() {}".utf8).write(to: brokenPackage.appendingPathComponent("shader.metal"))
+
+        let service = try EffectPackageService(rootDirectory: installDirectory)
+        let packages = try service.bundledPackages(from: temporaryDirectory)
+        let packageIDs = Set(packages.map { $0.manifest.id })
+
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.gaussian-blur"))
+        XCTAssertFalse(packageIDs.contains("broken"))
+    }
+
     func testTypedParameterBufferUsesAlignedStableRecordsAndSeparatePathPayload() throws {
         XCTAssertEqual(MemoryLayout<EffectParameterBufferHeaderV2>.size, 16)
         XCTAssertEqual(MemoryLayout<EffectParameterRecordV2>.size, 32)
