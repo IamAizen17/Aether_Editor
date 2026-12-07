@@ -454,22 +454,6 @@ struct EditorWorkspaceView: View {
         .sheet(isPresented: $showingEffectsPanel) {
             effectsSheet
         }
-        .sheet(isPresented: $showingGraphEditor) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                TimelineGraphEditorPanel(
-                    keyframes: layer.keyframes,
-                    currentFrame: max(currentFrame - layer.startFrame, 0),
-                    onSeekFrame: { frame in
-                        let frameRate = activeComposition?.frameRate ?? project.frameRate
-                        seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + frame, frameRate: frameRate))
-                    },
-                    onPreviewChange: previewSelectedKeyframes,
-                    onApply: updateSelectedKeyframes
-                )
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-            }
-        }
         .sheet(isPresented: $showingTimeRemapEditor) {
             if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
                 let orderedClips = layer.clips.sorted { $0.startFrame < $1.startFrame }
@@ -526,100 +510,14 @@ struct EditorWorkspaceView: View {
                 .presentationDragIndicator(.visible)
             }
         }
-        .sheet(isPresented: $showingAppearanceSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                LayerAppearancePanel(
-                    border: layer.border,
-                    shadow: layer.shadow,
-                    blendMode: layer.blendMode ?? .normal,
-                    opacity: layer.transform.opacity,
-                    onPreviewChange: previewSelectedLayerAppearance,
-                    onCancel: {
-                        previewSelectedLayerAppearance(layer.border, layer.shadow, layer.blendMode ?? .normal, layer.transform.opacity)
-                    },
-                    onApply: updateSelectedLayerAppearance
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
         }
-        .sheet(isPresented: $showingShapeSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
-               let shape = layer.shape {
-                ShapeSettingsPanel(
-                    shape: shape,
-                    currentFrame: max(currentFrame - layer.startFrame, 0),
-                    onPreviewChange: previewSelectedShape,
-                    onCancel: { previewSelectedShape(shape) },
-                    onApply: { updateSelectedShape($0, baseline: shape) }
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingTransformSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
-            let composition = activeComposition {
-                LayerTransformPanel(
-                transform: layer.transform,
-                keyframes: layer.keyframes,
-                currentFrame: max(currentFrame - layer.startFrame, 0),
-                compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
-                onPreviewChange: previewSelectedLayerTransform,
-                onCancel: { previewSelectedLayerTransform(layer.transform) },
-                onApply: { updatedTransform, editedKeyframes in
-                    updateSelectedLayerTransform(updatedTransform, editedKeyframes, baseline: layer.transform)
-                }
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
-    }
 
     private var workspaceSheetGroupThree: some View {
         workspaceSheetGroupTwo
-        .sheet(isPresented: $showingTextSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                TextLayerSettingsPanel(
-                    text: layer.text ?? layer.name,
-                    style: layer.textStyle ?? TimelineTextStyle(),
-                    animators: layer.textAnimators ?? [],
-                    currentFrame: max(currentFrame - layer.startFrame, 0),
-                    onPreviewChange: previewSelectedTextSettings,
-                    onCancel: {
-                        previewSelectedTextSettings(layer.text ?? layer.name, layer.textStyle ?? TimelineTextStyle(), layer.textAnimators ?? [])
-                    },
-                    onApply: { updatedText, updatedStyle, updatedAnimators in
-                        updateSelectedTextSettings(updatedText, updatedStyle, updatedAnimators, baselineAnimators: layer.textAnimators ?? [])
-                    }
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
         .sheet(isPresented: $showingSpeedSettings) {
             if let clip = selectedTimelineClips.first(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
             ?? selectedTimelineClips.first {
                 TimelineClipSpeedPanel(initialRate: clip.playbackRate, onChange: updateSelectedClipSpeed)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingBlendSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                LayerAppearancePanel(
-                    border: layer.border,
-                    shadow: layer.shadow,
-                    blendMode: layer.blendMode ?? .normal,
-                    opacity: layer.transform.opacity,
-                    initialSelectedTab: "blend",
-                    onPreviewChange: previewSelectedLayerAppearance,
-                    onCancel: {
-                        previewSelectedLayerAppearance(layer.border, layer.shadow, layer.blendMode ?? .normal, layer.transform.opacity)
-                    },
-                    onApply: updateSelectedLayerAppearance
-                )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
@@ -716,11 +614,23 @@ struct EditorWorkspaceView: View {
             }
             .padding(.bottom, 8)
 
-            bottomDock
-                .padding(.horizontal, 10)
-                .padding(.bottom, 10)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .zIndex(5)
+            if !isPropertyPanelPresented {
+                bottomDock
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(5)
+            }
+
+            if isPropertyPanelPresented {
+                propertyPanelOverlay
+                    .frame(maxWidth: .infinity)
+                    .frame(height: min(max(geometry.size.height * 0.44, 320), 470))
+                    .background(AetherTheme.background)
+                    .ignoresSafeArea(edges: .bottom)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(20)
+            }
         }
         .background(AetherTheme.background)
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedAssetIDs)
@@ -1591,6 +1501,91 @@ struct EditorWorkspaceView: View {
     }
 
     @ViewBuilder
+    private var isPropertyPanelPresented: Bool {
+        showingTransformSettings || showingShapeSettings || showingTextSettings ||
+        showingAppearanceSettings || showingBlendSettings || showingGraphEditor
+    }
+
+    @ViewBuilder
+    private var propertyPanelOverlay: some View {
+        if showingTransformSettings,
+           let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
+           let composition = activeComposition {
+            LayerTransformPanel(
+                transform: layer.transform,
+                keyframes: layer.keyframes,
+                currentFrame: max(currentFrame - layer.startFrame, 0),
+                compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
+                onPreviewChange: previewSelectedLayerTransform,
+                onCancel: { previewSelectedLayerTransform(layer.transform) },
+                onClose: { showingTransformSettings = false },
+                onApply: { updatedTransform, editedKeyframes in
+                    updateSelectedLayerTransform(updatedTransform, editedKeyframes, baseline: layer.transform)
+                }
+            )
+        } else if showingShapeSettings,
+                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
+                  let shape = layer.shape {
+            ShapeSettingsPanel(
+                shape: shape,
+                currentFrame: max(currentFrame - layer.startFrame, 0),
+                onPreviewChange: previewSelectedShape,
+                onCancel: { previewSelectedShape(shape) },
+                onClose: { showingShapeSettings = false },
+                onApply: { updateSelectedShape($0, baseline: shape) }
+            )
+        } else if showingTextSettings,
+                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+            TextLayerSettingsPanel(
+                text: layer.text ?? layer.name,
+                style: layer.textStyle ?? TimelineTextStyle(),
+                animators: layer.textAnimators ?? [],
+                currentFrame: max(currentFrame - layer.startFrame, 0),
+                onPreviewChange: previewSelectedTextSettings,
+                onCancel: {
+                    previewSelectedTextSettings(layer.text ?? layer.name, layer.textStyle ?? TimelineTextStyle(), layer.textAnimators ?? [])
+                },
+                onClose: { showingTextSettings = false },
+                onApply: { updatedText, updatedStyle, updatedAnimators in
+                    updateSelectedTextSettings(updatedText, updatedStyle, updatedAnimators, baselineAnimators: layer.textAnimators ?? [])
+                }
+            )
+        } else if (showingAppearanceSettings || showingBlendSettings),
+                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+            LayerAppearancePanel(
+                border: layer.border,
+                shadow: layer.shadow,
+                blendMode: layer.blendMode ?? .normal,
+                opacity: layer.transform.opacity,
+                initialSelectedTab: showingBlendSettings ? "blend" : "border",
+                onPreviewChange: previewSelectedLayerAppearance,
+                onCancel: {
+                    previewSelectedLayerAppearance(layer.border, layer.shadow, layer.blendMode ?? .normal, layer.transform.opacity)
+                },
+                onClose: {
+                    showingAppearanceSettings = false
+                    showingBlendSettings = false
+                },
+                onApply: updateSelectedLayerAppearance
+            )
+        } else if showingGraphEditor,
+                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+            TimelineGraphEditorPanel(
+                keyframes: layer.keyframes,
+                currentFrame: max(currentFrame - layer.startFrame, 0),
+                onSeekFrame: { frame in
+                    let frameRate = activeComposition?.frameRate ?? project.frameRate
+                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + frame, frameRate: frameRate))
+                },
+                onPreviewChange: previewSelectedKeyframes,
+                onClose: { showingGraphEditor = false },
+                onApply: updateSelectedKeyframes
+            )
+        } else {
+            EmptyView()
+        }
+    }
+
     private var bottomDock: some View {
         if selectedAssetIDs.count > 1 || isSelectionMode {
             MultiSelectionDock(
