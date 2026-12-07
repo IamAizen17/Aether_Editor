@@ -163,6 +163,7 @@ final class EffectPackageABIv2Tests: XCTestCase {
 
         let directionalBlur = try XCTUnwrap(byName["Directional Blur"])
         XCTAssertEqual(directionalBlur.manifest.typedParameters?.map(\.title), ["Blur Length", "Direction"])
+        XCTAssertEqual(directionalBlur.manifest.typedParameters?.first?.maximum, 1000)
 
         let posterize = try XCTUnwrap(byName["Posterize"])
         XCTAssertEqual(posterize.manifest.typedParameters?.map(\.title), ["Level"])
