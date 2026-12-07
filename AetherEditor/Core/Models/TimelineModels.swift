@@ -2256,10 +2256,12 @@ enum TimelineGraphEngine {
             if t < 2.5 / d1 { return 2 * n1 * (t - 2.25 / d1) }
             return 2 * n1 * (t - 2.625 / d1)
         case .elastic:
-            let decayRate = 10 * log(2)
-            let angularRate = 20 * Double.pi / 3
-            let phase = (t * 10 - 0.75) * (2 * Double.pi / 3)
-            return exp(-decayRate * t) * (angularRate * cos(phase) - decayRate * sin(phase))
+            let decayRate = 10.0 * Foundation.log(2.0)
+            let angularRate = 20.0 * Double.pi / 3.0
+            let phase = (t * 10.0 - 0.75) * (2.0 * Double.pi / 3.0)
+            let decay = Foundation.exp(-decayRate * t)
+            let oscillation = angularRate * Foundation.cos(phase) - decayRate * Foundation.sin(phase)
+            return decay * oscillation
         case .back:
             let c1 = 1.70158
             let c3 = c1 + 1

@@ -553,7 +553,7 @@ struct TimelineGraphEditorPanel: View {
         }
         .frame(width: 82)
         .padding(5)
-        .background(AetherTheme.panel.opacity(0.96), in: RoundedRectangle(cornerRadius: 12))
+        .background(AetherTheme.surface.opacity(0.96), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 0.7))
     }
 
