@@ -80,7 +80,14 @@ final class PreviewFrameCache: ObservableObject {
     }
 
     func setDiskCacheEnabled(_ enabled: Bool) {
+        guard isDiskCacheEnabled != enabled else { return }
         isDiskCacheEnabled = enabled
+        guard !enabled else { return }
+
+        for pendingWrite in diskWriteTasks.values {
+            pendingWrite.task.cancel()
+        }
+        diskWriteTasks.removeAll()
     }
 
     func image(projectID: UUID, mediaID: UUID, sourceFrame: Int, renderSize: CGSize = CGSize(width: 540, height: 540)) async -> UIImage? {
