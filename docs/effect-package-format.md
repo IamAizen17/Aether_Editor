@@ -146,7 +146,7 @@ The temporal texture array is bound at texture index 10. Its indices correspond 
 
 ### Layer references
 
-Every `.layer` typed parameter must have exactly one matching `rendering.layerInputs` declaration. Its value is a layer UUID. The host resolves the referenced layer and renders its source plus its own built-in and package effects before dispatching the consumer. Layer dependencies are traversed in dependency order; missing IDs, unavailable layer images and cycles fail the render. They never substitute the consumer's input or an unprocessed fallback.
+Every `.layer` typed parameter must have exactly one matching `rendering.layerInputs` declaration. Its value is a layer UUID. The host resolves the referenced layer and renders its source plus its own built-in and package effects before dispatching the consumer. Layer dependencies are traversed in dependency order; missing IDs, unavailable layer images and cycles invalidate only the consuming effect instance. The renderer logs and skips that effect, then continues with independent effect instances. It never substitutes the consumer's input or an unprocessed fallback as if the dependency had succeeded.
 
 Layer textures are bound at texture index 2 in manifest declaration order. The layer parameter record's `value.x` contains that texture-array slot, or -1 when an optional parameter is unset. A set reference that cannot be resolved is an error, even when the declaration is optional.
 
