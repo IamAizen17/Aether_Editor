@@ -37,6 +37,22 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertNotNil(restored)
     }
 
+    func testAutoPreviewQualityWaitsForSustainedSlowFramesBeforeDroppingResolution() {
+        let controller = PreviewQualityController()
+        let initial = controller.dimension()
+        for _ in 0..<29 {
+            controller.record(renderDuration: 0.05, frameRate: 60)
+        }
+        XCTAssertEqual(controller.dimension(), initial)
+
+        controller.record(renderDuration: 0.05, frameRate: 60)
+        if initial > 270 {
+            XCTAssertLessThan(controller.dimension(), initial)
+        } else {
+            XCTAssertEqual(controller.dimension(), initial)
+        }
+    }
+
     func testProxyEligibilityIncludes1080pAndHighBitrateSources() {
         XCTAssertTrue(PreviewProxyService.shouldGenerate(width: 1920, height: 1080, estimatedBitrate: 8_000_000))
         XCTAssertTrue(PreviewProxyService.shouldGenerate(width: 1080, height: 1920, estimatedBitrate: 8_000_000))
