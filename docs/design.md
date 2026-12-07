@@ -310,3 +310,21 @@ The main editor design is ready for implementation when:
 - Timeline resize, zoom, scroll, selection, and keyframe gestures are defined.
 - Gesture conflicts and accessibility alternatives are addressed.
 - All controls map to a defined application capability or are explicitly marked as future work.
+
+
+## 16. Shared property-panel shell
+
+All selected-layer property surfaces use the shared `AetherPropertyPanel` layout: persistent numeric readouts across the top, a utility rail on the left, the active gesture/graph surface in the center, and vertical mode tabs on the right. The right rail changes the active mode only. The left rail holds property keyframe toggles, reset, anchor access, and panel utilities.
+
+Rulers keep the center pointer fixed while the tick scale scrolls underneath. The 2D transform trackpad and paired rulers publish bound values during `.onChanged`; drag end is reserved for keyframe insertion/finalization. Graph keyframe and easing-handle drags also publish live preview updates.
+
+Panel mode inventory:
+- Transform: Move, Rotate, Scale, Skew; Anchor Point is a left-rail utility. Skew is disabled until the underlying transform model supports persistent skew values.
+- Appearance: Border, Shadow, Blend. Blend mode and opacity are in the shared panel. Filter/Adjust modes are not currently represented by the existing appearance model.
+- Shape: Geometry, Fill, Stroke, Trim.
+- Text: Text, Style, Animate.
+- Graph: Value, Speed.
+
+The selected-layer action grid uses five columns across three rows, flat dark cells, hairline separators, and no card shadow. Accent is reserved for active states.
+
+Colour selection currently uses the platform colour picker and HEX entry. A dedicated HSL/RGB ruler set, eyedropper, and saved palette are not implemented and remain open design work. These panels currently use the existing sheet presentation with full-bleed content; moving them into an in-place dock overlay remains outstanding.

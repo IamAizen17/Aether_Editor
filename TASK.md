@@ -6,9 +6,19 @@
 - [x] Correct both cache-variant builders so 1/16 output dimensions use the 67.5-pixel quality target and cannot collide with 540p cache identities.
 - [x] Make persistent disk-cache enablement a real shared setting: disable disk reads/writes while preserving in-memory frames; re-enable reuse of previously persisted frames.
 - [x] Stop cancelling sequential look-ahead caching on every foreground playback frame; run look-ahead work at utility priority and honor the idle-cache toggle.
-- [ ] Continue playback scheduling and compositor profiling; confirm actual presented FPS and dropped-frame behavior on iPhone 11 hardware.
-- [ ] Complete all per-layer panels on the shared AetherPropertyPanel shell and validate live drag-to-preview behavior.
-- [ ] Integrate and validate every effect package supplied in Aether New Effects.zip.
+- [ ] Continue playback scheduling and compositor profiling; confirm actual presented FPS and dropped-frame behavior on iPhone 11 hardware. Foreground renders no longer cancel the look-ahead task every frame; look-ahead now runs at utility priority.
+- [ ] Validate persistent disk-cache toggle, cache coverage indicators and cache restoration on device; Simulator tests are still running for the new cache read/write gating.
+- [x] Add the shared AetherPropertyPanel shell with fixed left utility rail, central control surface, right vertical mode rail and persistent numeric readout strip.
+- [x] Rebuild Transform around Move trackpad, Rotate ruler, linked Scale rulers, Anchor utility and live keyframe insertion. Skew remains unavailable because TimelineTransform has no persistent skew fields and the task explicitly excludes changing that model.
+- [x] Rebuild Appearance around Border, Shadow and Blend modes; blend mode and opacity now share the panel and preview updates are live.
+- [x] Rebuild Shape around Geometry, Fill, Stroke and Trim modes with live preview callbacks.
+- [x] Rebuild Text around Text, Style and Animate modes with live preview callbacks.
+- [x] Rebuild Graph Editor around the shared shell; keyframe and easing-handle edits publish live preview updates.
+- [x] Reskin the selected-layer action surface as a flat three-row, hairline-divided grid.
+- [ ] Replace the current sheet presentation with an in-place dock overlay so property panels truly replace EditorToolDock without sheet chrome.
+- [ ] Add a dedicated HSL/RGB colour wheel/rulers, eyedropper and saved palettes. Current implementation is system ColorPicker plus HEX entry.
+- [ ] Validate all panel gestures and preview updates on physical iPhone/iPad hardware.
+- [x] Add the four effect packages whose manifests and shader sources were inspected from Aether New Effects.zip: Brightness & Contrast v3, Mosaic, Find Edges and Levels. A complete archive inventory could not be rechecked after the data-analysis limit was reached; confirm no additional package folders remain in the archive before marking archive ingestion fully complete.
 
 - Branch: `Preview-Patch`; PR #4 targets `main` and its head branch must remain unchanged. Keep all follow-up commits on this branch; AGENTS.md prohibits retargeting the PR.
 - [x] Exclude segmented timeline layers while the playhead is in a clip gap so one empty lane cannot invalidate the full multi-layer composite.

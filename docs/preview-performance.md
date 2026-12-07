@@ -58,3 +58,12 @@ Test the minimum supported device class and iPhone 11 at 1080p with multiple ove
 ## Cache controls and playback scheduling follow-up
 
 The persistent disk-cache switch gates disk frame reads and writes without disabling the in-memory frame cache. The idle-frame caching switch gates background pre-rendering. Foreground playback requests no longer cancel the current look-ahead task on every frame; look-ahead work runs at utility priority so foreground rendering can take precedence. A 1/16 preview uses a distinct cache identity matching its 67.5-pixel render target. Disk cache is intended for frame restoration and non-real-time preview, while playback consumes memory-resident frames.
+
+
+## Latest follow-up: persistent cache controls and prefetch priority
+
+The 1/16 preview scale was already calculated as 67.5 pixels on the long edge, but the two cache-variant builders did not include the 1/16 quality case. That caused the cache identity to use the default 540-pixel target even though the renderer requested 1/16 output. Both cache-variant paths now include the correct dimension, and 1/16 is exposed in the quality menu.
+
+Persistent disk caching is now a real setting. When disabled, disk reads and writes are gated while memory frames remain available. When re-enabled, previously persisted frames can be restored. The idle-frame cache preference now gates background pre-render work. Foreground playback no longer cancels the current look-ahead task on every displayed frame; background look-ahead runs at utility priority. This is a scheduling correction, not a measured FPS guarantee.
+
+The cache model follows the practical distinction documented by Adobe: RAM frames are the fast path for real-time playback, while disk frames are persistent reuse and non-real-time preview material. A disk cache setting alone cannot make a frame render faster than its source decode and composition work.

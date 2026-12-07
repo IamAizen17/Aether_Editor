@@ -128,3 +128,20 @@ Older frames outside the retained window are removed from the disk cache and mem
 - Alight Motion, [Quick Start Guide](https://support.alightmotion.com/hc/en-us/articles/10536777320337-Alight-Motion-Quick-Start-Guide): add, adjust and animate workflow.
 - Alight Motion, [Motion Blur](https://support.alightmotion.com/hc/en-us/articles/10537118778129-Motion-Blur): motion blur tied to position, scale, rotation and easing.
 - Alight Motion, [Camera Objects Guide](https://support.alightmotion.com/hc/en-us/articles/10536993608977-Camera-Objects-Guide): camera layers, keyframed camera transforms and parenting behavior.
+
+
+## Approved shared property-panel interaction model
+
+The selected-layer property surface uses one full-bleed AetherPropertyPanel shell inside the editor's contextual property presentation. The shell has a fixed left utility rail, a central control surface, a right vertical mode rail, and a persistent top numeric readout strip. The right rail is reserved for mode navigation; the left rail is reserved for property keyframes, reset, anchor-point access, and panel utilities. These roles must not be mixed.
+
+Numeric rulers use a fixed center indicator while tick marks move beneath it. Ruler, trackpad, colour, and graph edits update their bound state during every drag change. A drag-end callback may insert or finalize a keyframe, but preview updates must not wait for release. Paired rulers expose an explicit link state.
+
+Transform uses Move, Rotate, Scale, and Skew modes. Move uses a continuous 2D trackpad with a Fine sensitivity mode. Scale uses linked/unlinked paired rulers. Anchor Point is accessed from the utility rail. Skew is visibly unavailable until the persistent TimelineTransform model supports it; a visual-only skew value is not permitted.
+
+Appearance uses the capabilities that exist in the current layer model: Border, Shadow, and Blend. Blend mode and opacity share the same panel. Filter and Adjust are not separate existing Appearance modes and must not be presented as implemented without effect-model support.
+
+Shape uses Geometry, Fill, Stroke, and Trim modes. Text uses Text, Style, and Animate modes. The Graph Editor uses the same shell with Value and Speed modes; keyframe diamonds and easing handles update the preview continuously while dragged.
+
+The selected-layer action surface is a flat three-row grid with hairline cell dividers. It has no floating-card shadow or rounded-card treatment. Accent colour is reserved for active or toggled states.
+
+The current colour control is the system colour picker plus HEX entry. A dedicated HSL/RGB ruler set, eyedropper, and saved palette row remain explicit design gaps rather than assumed capabilities. The property panels currently retain their existing SwiftUI sheet presentation; replacing those sheets with an in-place dock overlay remains a separate integration requirement.
