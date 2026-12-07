@@ -117,8 +117,12 @@ actor PreviewVideoFrameDecoder {
             }
             transformedGenerators[key] = generator
             touchTransformedGenerator(key)
+            let presentationTime = CMTime(value: Int64(frame), timescale: Int32(frameRate))
             guard !Task.isCancelled,
-                  let generated = try? await generator.image(at: CMTime(value: Int64(frame), timescale: Int32(frameRate))) else {
+                  let generated = try? await withTaskCancellationHandler(
+                    operation: { try await generator.image(at: presentationTime) },
+                    onCancel: { generator.cancelAllCGImageGeneration() }
+                  ) else {
                 return nil
             }
             let image = UIImage(cgImage: generated.image)
@@ -208,11 +212,15 @@ actor PreviewVideoFrameDecoder {
     private func makeSession(url: URL, frame: Int, frameRate: Int, maximumSize: CGSize) async throws -> ReaderSession {
         let asset = AVURLAsset(url: url)
         let tracks = try await asset.loadTracks(withMediaType: .video)
+        guard !Task.isCancelled else { throw CancellationError() }
         guard let track = tracks.first else { throw PreviewVideoDecodeError.videoTrackMissing }
         let duration = try await asset.load(.duration)
+        guard !Task.isCancelled else { throw CancellationError() }
         guard duration.isNumeric else { throw PreviewVideoDecodeError.invalidDuration }
         let transform = try await track.load(.preferredTransform)
+        guard !Task.isCancelled else { throw CancellationError() }
         let naturalSize = try await track.load(.naturalSize)
+        guard !Task.isCancelled else { throw CancellationError() }
         guard naturalSize.width > 0, naturalSize.height > 0 else { throw PreviewVideoDecodeError.invalidDimensions }
 
         let start = CMTime(value: Int64(frame), timescale: Int32(frameRate))

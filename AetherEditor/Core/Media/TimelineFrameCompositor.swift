@@ -883,11 +883,14 @@ final class TimelineFrameCompositor {
         let activeGenerators = Array(generators.values)
         generatorLock.unlock()
         activeGenerators.forEach { $0.cancelAllCGImageGeneration() }
-        Task { await videoFrameDecoder.cancelAll() }
+        // Keep the decoder's recent-frame ring and reader sessions across ordinary seeks.
+        // The cancelled render task stops its own decode loop; memory-pressure and purge
+        // paths explicitly release the decoder cache.
     }
 
     func releaseResources() {
         cancelActiveRender()
+        Task { await videoFrameDecoder.cancelAll() }
         generatorLock.lock()
         generators.removeAll()
         generatorAccessOrder.removeAll()
