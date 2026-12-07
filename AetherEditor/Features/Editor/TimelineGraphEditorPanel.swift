@@ -206,7 +206,7 @@ struct TimelineGraphEditorPanel: View {
                 .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
             }
             Spacer(minLength: 0)
-            Text(selectedKeyframe.map { "F\\($0.frame)" } ?? "—")
+            Text(selectedKeyframe.map { "F\($0.frame)" } ?? "—")
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(AetherTheme.accent)
         }
@@ -316,7 +316,7 @@ struct TimelineGraphEditorPanel: View {
                 }
             }
             HStack(spacing: 10) {
-                Text(selectedKeyframe.map { "FRAME \\($0.frame)" } ?? "NO KEY SELECTED")
+                Text(selectedKeyframe.map { "FRAME \($0.frame)" } ?? "NO KEY SELECTED")
                 Spacer()
                 Text(selectedKeyframe?.values.indices.contains(selectedDimension) == true
                      ? selectedKeyframe!.values[selectedDimension].formatted(.number.precision(.fractionLength(0...2)))
