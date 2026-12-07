@@ -39,7 +39,7 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 18 | Exposure | Color Correction | Aether package added with Master/Individual Channels and Bypass Linear Light Conversion; range parity review required |
 | 19 | Hue/Saturation | Color Correction | Partial related controls exist; not parity |
 | 20 | Levels | Color Correction | Existing package; parameter parity review required |
-| 21 | Tint | Color Correction | Aether package added with Map Black To, Map White To, Amount to Tint and Swap Colors |
+| 21 | Tint | Color Correction | Aether package added with Map Black To, Map White To, Amount To Tint and Swap Colors |
 | 22 | Bezier Warp | Distort | Planned |
 | 23 | Bulge | Distort | Planned |
 | 24 | Corner Pin | Distort | Planned |
