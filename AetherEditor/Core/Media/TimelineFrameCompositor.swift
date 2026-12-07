@@ -1171,14 +1171,19 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func previewDimension(for quality: String) -> CGFloat {
+    static func previewDimension(for quality: String, autoDimension: CGFloat) -> CGFloat {
         switch quality {
         case "Full": return 1080
         case "Half": return 540
         case "Quarter": return 270
         case "Eighth": return 135
-        default: return previewQualityController.dimension()
+        case "1/16": return 67.5
+        default: return autoDimension
         }
+    }
+
+    private func previewDimension(for quality: String) -> CGFloat {
+        Self.previewDimension(for: quality, autoDimension: previewQualityController.dimension())
     }
 
     private func image(

@@ -59,6 +59,12 @@ final class PreviewMediaPipelineTests: XCTestCase {
         }
     }
 
+    func testPreviewQualityMapsSixteenthToTheRequestedResolution() {
+        XCTAssertEqual(TimelineFrameCompositor.previewDimension(for: "1/16", autoDimension: 540), 67.5)
+        XCTAssertEqual(TimelineFrameCompositor.previewDimension(for: "Eighth", autoDimension: 540), 135)
+        XCTAssertEqual(TimelineFrameCompositor.previewDimension(for: "Auto", autoDimension: 540), 540)
+    }
+
     func testProxyEligibilityIncludes1080pAndHighBitrateSources() {
         XCTAssertTrue(PreviewProxyService.shouldGenerate(width: 1920, height: 1080, estimatedBitrate: 8_000_000))
         XCTAssertTrue(PreviewProxyService.shouldGenerate(width: 1080, height: 1920, estimatedBitrate: 8_000_000))
@@ -197,6 +203,9 @@ final class PreviewMediaPipelineTests: XCTestCase {
             maximumSize: CGSize(width: 64, height: 64)
         )
         let decoded = try XCTUnwrap(decodedImage)
+        let scaledImage = try XCTUnwrap(await decoder.image(at: videoURL, frame: 0, frameRate: 1, maximumSize: CGSize(width: 16, height: 16)))
+        XCTAssertLessThanOrEqual(scaledImage.cgImage?.width ?? Int.max, 16)
+        XCTAssertLessThanOrEqual(scaledImage.cgImage?.height ?? Int.max, 16)
         let referenceImage = UIImage(cgImage: generated.image)
         XCTAssertEqual(decoded.cgImage?.width, referenceImage.cgImage?.width)
         XCTAssertEqual(decoded.cgImage?.height, referenceImage.cgImage?.height)

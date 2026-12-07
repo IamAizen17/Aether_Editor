@@ -182,6 +182,7 @@ struct ProjectSettingsPanel: View {
                 previewQualityOption("Half", subtitle: "50% width and height. A balanced choice for most projects.", symbol: "square.resize")
                 previewQualityOption("Quarter", subtitle: "25% width and height. Faster interaction on demanding compositions.", symbol: "square")
                 previewQualityOption("Eighth", subtitle: "12.5% width and height. Lowest preview workload for heavy scenes.", symbol: "square.dashed")
+                previewQualityOption("1/16", subtitle: "6.25% width and height. Lowest preview workload for demanding scenes.", symbol: "square.dashed.inset.filled")
             }
             .padding(10)
             .background(AetherTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
