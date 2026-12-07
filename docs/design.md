@@ -314,7 +314,7 @@ The main editor design is ready for implementation when:
 
 ## 17. Effects panel and comparison preview
 
-The Effects panel presents the same image in two equal-width regions: Original on the left and Effect on the right. Its image source is persisted per project and can be Current Frame, Project Thumbnail or Aether Default. Current Frame observes the live composition frame store; Project Thumbnail uses the media-derived project thumbnail service.
+The Effects panel presents the same image in two equal-width regions: Original on the left and Effect on the right. Its image source is persisted per project and can be Current Frame, Project Thumbnail or Aether Default, which uses the bundled generated studio still-life test image. Current Frame observes the live composition frame store; Project Thumbnail uses the media-derived project thumbnail service.
 
 All effect controls are live. Custom ruler sliders snap to declared parameter steps, publish values during drag changes and emit a selection haptic when crossing a step. Custom toggles are used for effect enablement and boolean typed parameters. Typed colour parameters use a hue/saturation wheel. Color Balance groups use dedicated Shadows, Midtones and Highlights wheels while preserving the underlying RGB adjustment parameters. ABI v2 path parameters use an interactive curve graph with draggable points, reset, add and remove actions.
 
