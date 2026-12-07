@@ -35,8 +35,16 @@ struct EffectParameterValue: Codable, Equatable {
         case .point3D: return components?.count == 3 && components!.allSatisfy(\.isFinite)
         case .enumeration: return string?.isEmpty == false
         case .path:
-            guard let points, points.count <= 256 else { return false }
-            return points.allSatisfy { $0.count == 2 && $0.allSatisfy(\.isFinite) }
+            guard let points, points.count <= 256,
+                  points.allSatisfy({
+                      $0.count == 2
+                          && $0.allSatisfy(\.isFinite)
+                          && (0.0...1.0).contains($0[0])
+                          && (0.0...1.0).contains($0[1])
+                  }) else { return false }
+            return zip(points, points.dropFirst()).allSatisfy { pair in
+                pair.0[0] < pair.1[0]
+            }
         case .layer: return true
         case .group, .button: return false
         }
