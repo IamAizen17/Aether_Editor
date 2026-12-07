@@ -1994,7 +1994,6 @@ struct EffectsPanel: View {
         showingPackageGraphEditor = true
     }
 
-    @ViewBuilder
     private func typedPackageParameterControl(
         _ parameter: EffectPackageTypedParameter,
         effect: TimelinePackageEffect,
