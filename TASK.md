@@ -850,4 +850,5 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Add Mirror as an independent ABI v2 package with animatable Reflection Center and Reflection Angle; parity verification remains open
 - [x] Add Black & White with six color-range contribution controls and optional tint; parity verification remains open
 - [x] Add Channel Mixer with 3×3 channel matrix, per-output constants and Monochrome; parity verification remains open
+- [x] Add Unsharp Mask with Amount, Radius and Threshold using a bounded 5×5 Gaussian detail kernel; parity verification remains open
 - [ ] Continue implementing the remaining effects from `docs/after-effects-50-effect-reference.md`

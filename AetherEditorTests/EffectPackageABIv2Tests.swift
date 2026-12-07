@@ -207,6 +207,10 @@ final class EffectPackageABIv2Tests: XCTestCase {
         ])
         XCTAssertEqual(tritone.manifest.typedParameters?.last?.defaultValue?.components?.first, 0)
 
+        let unsharpMask = try XCTUnwrap(byName["Unsharp Mask"])
+        XCTAssertEqual(unsharpMask.manifest.typedParameters?.map(\.title), ["Amount", "Radius", "Threshold"])
+        XCTAssertEqual(unsharpMask.manifest.rendering?.inputPadding, 8)
+
         let blackAndWhite = try XCTUnwrap(byName["Black & White"])
         XCTAssertEqual(blackAndWhite.manifest.typedParameters?.map(\.title), [
             "Reds", "Yellows", "Greens", "Cyans", "Blues", "Magentas", "Tint", "Tint Color"

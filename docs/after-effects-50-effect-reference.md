@@ -27,7 +27,7 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 6 | Gaussian Blur | Blur & Sharpen | Existing package; parity review required |
 | 7 | Radial Blur | Blur & Sharpen | Existing package; parity review required |
 | 8 | Sharpen | Blur & Sharpen | Aether package added; visual parity review required |
-| 9 | Unsharp Mask | Blur & Sharpen | Planned |
+| 9 | Unsharp Mask | Blur & Sharpen | Aether package added; radius/threshold range and pixel-parity review required |
 | 10 | Auto Color | Color Correction | Planned |
 | 11 | Auto Contrast | Color Correction | Planned |
 | 12 | Auto Levels | Color Correction | Planned |
