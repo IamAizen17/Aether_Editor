@@ -18,13 +18,13 @@ struct AetherEffectParameterBufferV2 {
 
 inline float evaluateCurve(
     float input,
-    constant AetherEffectParameterRecordV2 &curveRecord,
+    constant AetherEffectParameterRecordV2 *curveRecord,
     device const float2 *pathPoints
 ) {
-    const uint count = uint(max(curveRecord.value.x, 0.0));
+    const uint count = uint(max(curveRecord->value.x, 0.0));
     if (count < 2) return input;
 
-    const uint offset = curveRecord.payloadOffset;
+    const uint offset = curveRecord->payloadOffset;
     const float x = clamp(input, 0.0, 1.0);
     float2 previous = pathPoints[offset];
 
@@ -71,9 +71,9 @@ kernel void aether_main(
     const uint channel = uint(max(parameters->records[0].value.x, 0.0));
     const AetherEffectParameterRecordV2 curveRecord = parameters->records[1];
 
-    if (channel == 0 || channel == 1) rgb.r = evaluateCurve(rgb.r, curveRecord, pathPoints);
-    if (channel == 0 || channel == 2) rgb.g = evaluateCurve(rgb.g, curveRecord, pathPoints);
-    if (channel == 0 || channel == 3) rgb.b = evaluateCurve(rgb.b, curveRecord, pathPoints);
+    if (channel == 0 || channel == 1) rgb.r = evaluateCurve(rgb.r, &curveRecord, pathPoints);
+    if (channel == 0 || channel == 2) rgb.g = evaluateCurve(rgb.g, &curveRecord, pathPoints);
+    if (channel == 0 || channel == 3) rgb.b = evaluateCurve(rgb.b, &curveRecord, pathPoints);
 
     outputTexture.write(half4(half3(clamp(rgb, 0.0, 1.0) * alpha), half(alpha)), position);
 }
