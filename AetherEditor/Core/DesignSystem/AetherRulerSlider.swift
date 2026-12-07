@@ -7,61 +7,87 @@ struct AetherRulerSlider: View {
     var step: Double = 1
     var suffix: String = ""
     var tickCount: Int = 21
+    var onEditingChanged: ((Bool) -> Void)? = nil
 
-    private var progress: CGFloat {
-        CGFloat((value - range.lowerBound) / max(range.upperBound - range.lowerBound, 0.0001))
+    @State private var dragStartValue = 0.0
+    @State private var dragTranslation: CGFloat = 0
+    @State private var isDragging = false
+
+    private var rangeSpan: Double {
+        max(range.upperBound - range.lowerBound, 0.0001)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(AetherTheme.primaryText)
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AetherTheme.primaryText)
                 Spacer()
                 Text("\(formattedValue)\(suffix)")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(AetherTheme.accent)
             }
+
             GeometryReader { geometry in
                 let width = max(geometry.size.width, 1)
-                ZStack(alignment: .leading) {
-                    Capsule().fill(AetherTheme.elevated).frame(height: 5).offset(y: 8)
-                    Capsule().fill(AetherTheme.accent.opacity(0.8)).frame(width: width * progress, height: 5).offset(y: 8)
-                    HStack(alignment: .top, spacing: 0) {
-                        ForEach(0..<max(tickCount, 2), id: \.self) { index in
-                            Rectangle()
-                                .fill(index.isMultiple(of: 5) ? AetherTheme.secondaryText : AetherTheme.subtleText)
-                                .frame(width: 1, height: index.isMultiple(of: 5) ? 13 : 7)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                ZStack {
+                    Canvas { context, size in
+                        let spacing = max(size.width / CGFloat(max(tickCount, 2)), 5)
+                        let phase = dragTranslation.truncatingRemainder(dividingBy: spacing)
+                        let center = size.width / 2
+                        for index in -48...48 {
+                            let x = center + CGFloat(index) * spacing - phase
+                            guard x >= -1 && x <= size.width + 1 else { continue }
+                            let major = index.isMultiple(of: 5)
+                            let tickHeight: CGFloat = major ? 17 : 9
+                            var tick = Path()
+                            tick.move(to: CGPoint(x: x, y: size.height - tickHeight))
+                            tick.addLine(to: CGPoint(x: x, y: size.height))
+                            context.stroke(tick, with: .color(major ? AetherTheme.secondaryText : AetherTheme.separator), lineWidth: 1)
                         }
                     }
-                    .frame(height: 16)
-                    Circle().fill(AetherTheme.primaryText)
-                        .frame(width: 17, height: 17)
-                        .overlay(Circle().stroke(AetherTheme.accent, lineWidth: 3))
-                        .shadow(color: AetherTheme.accent.opacity(0.35), radius: 5)
-                        .offset(x: min(max(width * progress - 8.5, 0), width - 17), y: 2)
+                    Rectangle()
+                        .fill(AetherTheme.accent)
+                        .frame(width: 2, height: 29)
+                        .shadow(color: AetherTheme.accent.opacity(0.3), radius: 4)
                 }
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { gesture in
-                    let fraction = min(max(gesture.location.x / width, 0), 1)
-                    let raw = range.lowerBound + Double(fraction) * (range.upperBound - range.lowerBound)
-                    let snapped = (raw / max(step, 0.0001)).rounded() * step
-                    value = min(max(snapped, range.lowerBound), range.upperBound)
-                })
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { gesture in
+                            if !isDragging {
+                                isDragging = true
+                                dragStartValue = value
+                                onEditingChanged?(true)
+                            }
+                            dragTranslation = gesture.translation.width
+                            let raw = dragStartValue + Double(gesture.translation.width / width) * rangeSpan * 0.65
+                            let safeStep = max(step, 0.0001)
+                            let snapped = (raw / safeStep).rounded() * safeStep
+                            value = min(max(snapped, range.lowerBound), range.upperBound)
+                        }
+                        .onEnded { _ in
+                            isDragging = false
+                            dragTranslation = 0
+                            onEditingChanged?(false)
+                        }
+                )
             }
-            .frame(height: 20)
+            .frame(height: 30)
+
             HStack {
                 Text("\(range.lowerBound.formatted())\(suffix)")
                 Spacer()
                 Text("\(range.upperBound.formatted())\(suffix)")
             }
-            .font(.system(size: 9, weight: .medium, design: .monospaced))
+            .font(.system(size: 8, weight: .medium, design: .monospaced))
             .foregroundStyle(AetherTheme.subtleText)
         }
         .padding(.vertical, 2)
     }
 
     private var formattedValue: String {
-        value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value)
+        value.rounded() == value ? String(Int(value)) : String(format: "%.2f", value)
     }
 }
