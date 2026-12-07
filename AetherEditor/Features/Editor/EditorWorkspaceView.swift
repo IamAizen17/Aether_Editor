@@ -1260,6 +1260,8 @@ struct EditorWorkspaceView: View {
                     packageEffects: layer.packageEffects ?? [],
                     currentFrame: currentFrame,
                     availableLayers: activeComposition?.layers ?? [],
+                    project: project,
+                    previewFrameStore: previewFrameStore,
                     onChange: updateSelectedLayerEffects,
                     onPackageChange: updateSelectedLayerPackageEffects
                 )
