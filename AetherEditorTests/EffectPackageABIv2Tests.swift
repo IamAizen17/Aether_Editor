@@ -19,6 +19,7 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.exposure"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.tritone"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.color-balance"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.curves"))
     }
 
     func testBrokenBundledPackageDoesNotBlockHealthyPackageDiscovery() throws {
@@ -130,6 +131,13 @@ final class EffectPackageABIv2Tests: XCTestCase {
         let tritone = try XCTUnwrap(byName["Tritone"])
         XCTAssertEqual(tritone.manifest.typedParameters?.map(\.title), [
             "Shadows", "Midtones", "Highlights", "Blend With Original"
+        ])
+
+        let curves = try XCTUnwrap(byName["Curves"])
+        XCTAssertEqual(curves.manifest.typedParameters?.map(\.title), ["Channel", "Curve"])
+        XCTAssertEqual(curves.manifest.typedParameters?.first?.options?.map(\.title), ["RGB", "Red", "Green", "Blue"])
+        XCTAssertEqual(curves.manifest.typedParameters?.last?.defaultValue?.points, [
+            [0, 0], [0.25, 0.25], [0.5, 0.5], [0.75, 0.75], [1, 1]
         ])
 
         let colorBalance = try XCTUnwrap(byName["Color Balance"])
