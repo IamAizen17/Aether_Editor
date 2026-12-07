@@ -383,6 +383,28 @@ final class EffectPackageService {
     private let fileManager: FileManager
     private let device: MTLDevice?
     private let rootDirectory: URL
+    private let diagnosticsLock = NSLock()
+    private var loadDiagnostics: [String] = []
+
+    var lastLoadDiagnostics: [String] {
+        diagnosticsLock.lock()
+        defer { diagnosticsLock.unlock() }
+        return loadDiagnostics
+    }
+
+    private func resetLoadDiagnostics() {
+        diagnosticsLock.lock()
+        loadDiagnostics.removeAll(keepingCapacity: true)
+        diagnosticsLock.unlock()
+    }
+
+    private func recordLoadIssue(packageURL: URL, error: Error) {
+        let message = "\(packageURL.lastPathComponent): \(error.localizedDescription)"
+        diagnosticsLock.lock()
+        loadDiagnostics.append(message)
+        diagnosticsLock.unlock()
+        NSLog("Aether skipped effect package %@: %@", packageURL.lastPathComponent, error.localizedDescription)
+    }
 
     init(
         rootDirectory: URL? = nil,
@@ -510,6 +532,7 @@ final class EffectPackageService {
     }
 
     func installBundledPackages(from bundledDirectory: URL? = nil) throws {
+        resetLoadDiagnostics()
         Self.bundledInstallLock.lock()
         defer { Self.bundledInstallLock.unlock() }
         let directory = bundledDirectory ?? Bundle.main.resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
@@ -560,7 +583,7 @@ final class EffectPackageService {
                 _ = try install(at: packageURL, replacingExisting: destinationExists)
                 installedIdentifiers.insert(manifest.id)
             } catch {
-                NSLog("Aether skipped bundled effect package %@: %@", packageURL.lastPathComponent, error.localizedDescription)
+                recordLoadIssue(packageURL: packageURL, error: error)
             }
         }
     }
@@ -589,7 +612,7 @@ final class EffectPackageService {
                 identifiers.insert(manifest.id)
                 compiled.append(package)
             } catch {
-                NSLog("Aether skipped bundled effect %@: %@", packageURL.lastPathComponent, error.localizedDescription)
+                recordLoadIssue(packageURL: packageURL, error: error)
             }
         }
         return compiled
@@ -605,7 +628,7 @@ final class EffectPackageService {
             do {
                 compiled.append(try compile(at: url))
             } catch {
-                NSLog("Aether skipped installed effect %@: %@", url.lastPathComponent, error.localizedDescription)
+                recordLoadIssue(packageURL: url, error: error)
             }
         }
         return compiled

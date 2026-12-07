@@ -1972,12 +1972,22 @@ struct EffectsPanel: View {
 
     private func loadInstalledPackages() {
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try EffectPackageService().installedPackages() }
+            let result = Result {
+                let service = try EffectPackageService()
+                let packages = try service.installedPackages()
+                return (packages, service.lastLoadDiagnostics)
+            }
             DispatchQueue.main.async {
                 switch result {
-                case .success(let packages):
-                    installedPackages = packages
-                    packageLoadError = nil
+                case .success(let loaded):
+                    installedPackages = loaded.0
+                    if loaded.1.isEmpty {
+                        packageLoadError = nil
+                    } else {
+                        let remaining = max(loaded.1.count - 3, 0)
+                        let details = loaded.1.prefix(3).joined(separator: "\n")
+                        packageLoadError = "Loaded \(loaded.0.count) effects. Skipped \(loaded.1.count) invalid package(s).\n\(details)\(remaining > 0 ? "\n+\(remaining) more" : "")"
+                    }
                     migrateLegacyEffectsToPackages()
                 case .failure(let error):
                     installedPackages = []
