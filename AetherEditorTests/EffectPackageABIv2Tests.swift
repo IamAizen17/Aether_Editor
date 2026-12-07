@@ -3,7 +3,9 @@ import XCTest
 
 final class EffectPackageABIv2Tests: XCTestCase {
     func testBundledEffectsFromEditorEffectSetAreAvailable() throws {
-        let packages = try EffectPackageService().bundledPackages()
+        let resourceBundle = Bundle(for: EffectPackageService.self)
+        let bundledDirectory = try XCTUnwrap(resourceBundle.resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true))
+        let packages = try EffectPackageService().bundledPackages(from: bundledDirectory)
         let packageIDs = Set(packages.map { $0.manifest.id })
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.brightness-contrast"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.mosaic"))
