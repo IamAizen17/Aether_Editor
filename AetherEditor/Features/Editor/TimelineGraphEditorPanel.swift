@@ -652,6 +652,42 @@ struct TimelineGraphEditorPanel: View {
                         }
                     }
                     .stroke(.cyan, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+
+                    ForEach(propertyKeyframes.indices, id: \.self) { index in
+                        let keyframe = propertyKeyframes[index]
+                        if index > 0 {
+                            let previous = propertyKeyframes[index - 1]
+                            let span = Double(max(keyframe.frame - previous.frame, 1))
+                            let influence = temporalHandleInfluence(for: keyframe, incoming: true)
+                            let speed = temporalHandleSpeed(at: index, incoming: true)
+                            let anchor = point(time: Double(keyframe.frame), value: speed, in: rect, frames: frames, values: range)
+                            let location = point(time: Double(keyframe.frame) - span * influence, value: speed, in: rect, frames: frames, values: range)
+                            Path { path in
+                                path.move(to: anchor)
+                                path.addLine(to: location)
+                            }
+                            .stroke(.cyan.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            handle(at: location, color: .cyan) { dragLocation in
+                                updateHandle(segmentIndex: index - 1, kind: .incoming, location: dragLocation, rect: rect, frames: frames, values: range)
+                            }
+                        }
+                        if index + 1 < propertyKeyframes.count {
+                            let next = propertyKeyframes[index + 1]
+                            let span = Double(max(next.frame - keyframe.frame, 1))
+                            let influence = temporalHandleInfluence(for: keyframe, incoming: false)
+                            let speed = temporalHandleSpeed(at: index, incoming: false)
+                            let anchor = point(time: Double(keyframe.frame), value: speed, in: rect, frames: frames, values: range)
+                            let location = point(time: Double(keyframe.frame) + span * influence, value: speed, in: rect, frames: frames, values: range)
+                            Path { path in
+                                path.move(to: anchor)
+                                path.addLine(to: location)
+                            }
+                            .stroke(.orange.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            handle(at: location, color: .orange) { dragLocation in
+                                updateHandle(segmentIndex: index, kind: .outgoing, location: dragLocation, rect: rect, frames: frames, values: range)
+                            }
+                        }
+                    }
                 }
 
                 ForEach(propertyKeyframes) { keyframe in
@@ -768,14 +804,16 @@ struct TimelineGraphEditorPanel: View {
             let dt = min(max(mapped.time - Double(start.frame), span * 0.001), span)
             var updated = keyframes[index]
             let base = start.values.indices.contains(selectedDimension) ? start.values[selectedDimension] : 0
-            updated.setEase(dimension: selectedDimension, outgoingSpeed: (mapped.value - base) / dt, outgoingInfluence: dt / span)
+            let speed = graphMode == .speed ? mapped.value : (mapped.value - base) / dt
+            updated.setEase(dimension: selectedDimension, outgoingSpeed: speed, outgoingInfluence: dt / span)
             keyframes[index] = updated
         case .incoming:
             guard let index = keyframes.firstIndex(where: { $0.id == end.id }) else { return }
             let dt = min(max(Double(end.frame) - mapped.time, span * 0.001), span)
             var updated = keyframes[index]
             let base = end.values.indices.contains(selectedDimension) ? end.values[selectedDimension] : 0
-            updated.setEase(dimension: selectedDimension, incomingSpeed: (base - mapped.value) / dt, incomingInfluence: dt / span)
+            let speed = graphMode == .speed ? mapped.value : (base - mapped.value) / dt
+            updated.setEase(dimension: selectedDimension, incomingSpeed: speed, incomingInfluence: dt / span)
             keyframes[index] = updated
         }
     }
@@ -861,8 +899,32 @@ struct TimelineGraphEditorPanel: View {
         return (after[selectedDimension] - before[selectedDimension]) / Double(upper - lower)
     }
 
+    private func temporalHandleSpeed(at index: Int, incoming: Bool) -> Double {
+        let points = propertyKeyframes
+        guard points.indices.contains(index) else { return 0 }
+        let keyframe = points[index]
+        let stored = incoming ? keyframe.easeInSpeed : keyframe.easeOutSpeed
+        if stored.indices.contains(selectedDimension) { return stored[selectedDimension] }
+        let neighborIndex = incoming ? index - 1 : index + 1
+        guard points.indices.contains(neighborIndex) else { return speedAtFrame(keyframe.frame) }
+        let neighbor = points[neighborIndex]
+        let duration = Double(max(abs(keyframe.frame - neighbor.frame), 1))
+        let current = keyframe.values.indices.contains(selectedDimension) ? keyframe.values[selectedDimension] : 0
+        let adjacent = neighbor.values.indices.contains(selectedDimension) ? neighbor.values[selectedDimension] : current
+        return incoming ? (current - adjacent) / duration : (adjacent - current) / duration
+    }
+
+    private func temporalHandleInfluence(for keyframe: TimelineKeyframe, incoming: Bool) -> Double {
+        let stored = incoming ? keyframe.easeInInfluence : keyframe.easeOutInfluence
+        guard stored.indices.contains(selectedDimension) else { return 1.0 / 3.0 }
+        return min(max(stored[selectedDimension], 0.001), 1)
+    }
+
     private var speedRange: ClosedRange<Double> {
-        let values = speedSamples.map(\.speed)
+        let handleSpeeds = propertyKeyframes.indices.flatMap { index in
+            [temporalHandleSpeed(at: index, incoming: true), temporalHandleSpeed(at: index, incoming: false)]
+        }
+        let values = speedSamples.map(\.speed) + handleSpeeds
         let minimum = values.min() ?? -1
         let maximum = values.max() ?? 1
         let padding = max((maximum - minimum) * 0.15, 0.1)

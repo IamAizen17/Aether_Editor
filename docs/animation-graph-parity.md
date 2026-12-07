@@ -1,0 +1,52 @@
+# Aether Animation Graph and Keyframe Parity
+
+## Product direction
+
+Aether uses one versioned animation model and one deterministic evaluator across transforms, effect parameters, audio automation, time remapping, masks, and shape/text animation. The UI may expose different graph editors, but it must not implement separate interpolation math.
+
+## After Effects behavior to preserve
+
+- Value Graph: property value versus composition time.
+- Speed Graph: signed derivative of property value with respect to time.
+- Temporal interpolation is independent from spatial interpolation.
+- Temporal modes: Hold, Linear, Bezier, Continuous Bezier, and Auto Bezier.
+- Spatial modes: Linear, Bezier, Continuous Bezier, and Auto Bezier, with editable motion-path tangents.
+- Bezier direction handles control speed and influence. Handles may be linked or split.
+- Roving spatial keyframes redistribute time between fixed temporal anchors.
+- Keyframe Velocity exposes incoming/outgoing speed and influence numerically.
+
+## Alight Motion behavior to preserve
+
+- Each adjacent keyframe pair owns an independent easing curve.
+- The curve X axis is normalized original time in that interval; Y is normalized remapped progress.
+- Cubic Bezier handles are directly draggable.
+- Presets, overshoot, copy curve, paste curve, and paste curve to all keyframe intervals are supported.
+- The curve editor is contextual to the selected property and interval.
+
+## Aether architecture
+
+1. TimelineKeyframe persists frame, value vector, per-dimension incoming/outgoing speed and influence, spatial tangents, roving state, and compatibility data.
+2. TimelineGraphEngine owns interpolation, Bezier time solving, value evaluation, spatial tangent handling, roving reflow, and adaptive sampling.
+3. Transform, effect, audio, and time-remap consumers call the same evaluator. No view owns animation math.
+4. Graph UI is an editor for the model, not an alternate animation runtime.
+5. Cache identity includes all animation data that can affect rendered output.
+
+## Current implementation status
+
+- Existing model has per-dimension temporal handles, spatial tangents, roving, custom Bezier evaluation, preset easing, and legacy decoding.
+- Graph Editor exposes Value and Speed modes. Speed mode now exposes editable incoming/outgoing velocity handles and writes velocity directly.
+- Existing workspace auto-keyframing routes transform/effect/audio/time-remap edits into keyframe tracks.
+- Time-remap and audio automation already have dedicated regression suites.
+- Remaining parity work includes linked/split temporal handles, analytic derivative sampling, robust multi-keyframe editing, spatial motion-path interaction, and final cross-consumer regression coverage.
+
+## Acceptance criteria
+
+- Value Graph and Speed Graph represent the same evaluated Bezier segment and its derivative.
+- Changing a handle changes preview and export identically without moving endpoint keyframe values or times.
+- Each adjacent keyframe interval can have a different easing curve.
+- Copy/paste curve affects only the selected property unless Paste to All is explicitly chosen.
+- Auto-keyframe edits existing animated properties at the current local frame and does not silently animate unrelated properties.
+- Audio gain is sampled at fractional frame positions, not stepped once per video frame.
+- Time-remap boundaries, reverse playback, split, and precompose preserve source-time mapping and keyframe rebasing.
+- Cache toggles take effect immediately; purge operations release the requested cache tiers without deleting project manifests or imported media.
+- iOS 16 deployment target remains supported.

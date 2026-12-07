@@ -199,7 +199,7 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertEqual(exposure.manifest.typedParameters?.last?.defaultValue?.boolean, false)
         XCTAssertEqual(
             exposure.manifest.typedParameters?.first(where: { $0.key == "redExposure" })?.visibleWhen?.equals,
-            "Individual Channels"
+            "individualChannels"
         )
 
         let tritone = try XCTUnwrap(byName["Tritone"])

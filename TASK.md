@@ -852,3 +852,22 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Add Channel Mixer with 3×3 channel matrix, per-output constants and Monochrome; parity verification remains open
 - [x] Add Unsharp Mask with Amount, Radius and Threshold using a bounded 5×5 Gaussian detail kernel; parity verification remains open
 - [ ] Continue implementing the remaining effects from `docs/after-effects-50-effect-reference.md`
+
+## Graph Editor parity and animation-engine implementation (2026-12-07)
+
+- [x] Keep the existing keyframe model backward-compatible while using per-dimension incoming/outgoing temporal speed and influence values.
+- [x] Expose editable incoming and outgoing velocity handles in Speed Graph mode; dragging a speed handle writes velocity directly instead of interpreting its Y coordinate as a property value.
+- [ ] Add linked/split temporal handle state and AE-compatible continuous/independent handle editing.
+- [ ] Add true analytic velocity evaluation and compare Value Graph and Speed Graph samples against the same Bezier segment.
+- [ ] Add graph range selection, multi-keyframe move/scale, snapping, and deterministic copy/paste across properties.
+- [ ] Add spatial motion-path editing for Linear, Auto Bezier, Continuous Bezier and independent Bezier tangents.
+- [ ] Verify automatic keyframing, audio gain, effect parameters, time remap, split and precompose all evaluate through the same graph engine.
+- [ ] Add interpolation, derivative, overshoot, boundary, serialization and undo/redo regression tests.
+- [ ] Audit every cache preference and purge action against the owning cache service; test that purges preserve project files and imported media.
+- [ ] Run the complete Simulator suite on the final combined branch head and inspect all CI failures before acceptance.
+
+### Reference behavior
+
+- After Effects Value Graph plots property values over time; Speed Graph plots the derivative. Temporal and spatial interpolation are separate. Bezier handles can be linked or split; spatial paths support Linear, Auto Bezier, Continuous Bezier and Bezier; roving changes timing between fixed temporal anchors.
+- Alight Motion's easing editor applies an independent cubic Bezier progress remap to each adjacent keyframe pair. Its X axis is original interval time and Y is remapped progress; overshoot and curve copy/paste are first-class operations.
+- Aether must retain both workflows: a per-interval easing editor and a property-wide Value/Speed Graph Editor. They share the same evaluator and persisted keyframe data.
