@@ -71,7 +71,6 @@ final class PreviewFrameCache: ObservableObject {
     deinit {
         if let memoryWarningObserver { NotificationCenter.default.removeObserver(memoryWarningObserver) }
         prefetchTask?.cancel()
-        for entry in diskWriteTasks.values { entry.task.cancel() }
     }
 
     func configure(projectID: UUID) {
@@ -231,7 +230,7 @@ final class PreviewFrameCache: ObservableObject {
             let saved = await writeTask.value
             guard let self, self.diskWriteTasks[key]?.writeID == writeID else { return }
             self.diskWriteTasks.removeValue(forKey: key)
-            if saved { self.cachedFrameCount += 1 }
+            if saved, self.activeProjectID == projectID { self.cachedFrameCount += 1 }
         }
     }
 
@@ -461,11 +460,8 @@ final class PreviewFrameCache: ObservableObject {
     }
 
     func close(projectID: UUID) {
-        let staleWrites = diskWriteTasks.filter { $0.value.projectID == projectID }.map(\.key)
-        for key in staleWrites {
-            diskWriteTasks[key]?.task.cancel()
-            diskWriteTasks.removeValue(forKey: key)
-        }
+        // Project close releases transient state, not the reusable disk cache.
+        // Detached writes already in progress are allowed to finish atomically.
         prefetchTask?.cancel()
         prefetchTask = nil
         clearMemory()
@@ -473,11 +469,6 @@ final class PreviewFrameCache: ObservableObject {
         precompositionFrameKeys.removeAll()
         precompositionFrameIndex.removeAll()
         cachedFrameCount = 0
-        if let root = cacheRoot(projectID: projectID) {
-            Task.detached(priority: .utility) {
-                try? FileManager.default.removeItem(at: root)
-            }
-        }
         activeProjectID = nil
     }
 
