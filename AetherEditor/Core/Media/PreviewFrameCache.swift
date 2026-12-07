@@ -499,7 +499,7 @@ final class PreviewFrameCache: ObservableObject {
         mediaFrameKeys.removeAll()
         precompositionFrameKeys.removeAll()
         precompositionFrameIndex = precompositionFrameIndex.filter { $0.key.projectID != projectID }
-        diskIndexedPrecompositionKeys = Set(diskIndexedPrecompositionKeys.filter { $0.projectID != projectID }
+        diskIndexedPrecompositionKeys = Set(diskIndexedPrecompositionKeys.filter { $0.projectID != projectID })
         cachedFrameCount = 0
         activeProjectID = nil
     }
@@ -513,17 +513,26 @@ final class PreviewFrameCache: ObservableObject {
         let pendingWrites = diskWriteTasks.values
             .filter { $0.projectID == projectID }
             .map { $0.task }
-        for task in pendingWrites {
-            _ = await task.value
-        })
+        while true {
+            let pendingWrites = diskWriteTasks.values
+                .filter { $0.projectID == projectID }
+                .map { $0.task }
+            guard !pendingWrites.isEmpty else { return }
+            for task in pendingWrites {
+                _ = await task.value
+            }
+            await Task.yield()
+        }
     }
 
     func waitForPendingWrites() async {
-        let pending = diskWriteTasks.values.map { $0.task }
-        for task in pending {
-            _ = await task.value
+        while !diskWriteTasks.isEmpty {
+            let pending = diskWriteTasks.values.map { $0.task }
+            for task in pending {
+                _ = await task.value
+            }
+            await Task.yield()
         }
-        await Task.yield()
     }
 
     func clearMemory() {
