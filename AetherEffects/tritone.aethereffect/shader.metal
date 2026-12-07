@@ -19,7 +19,7 @@ struct AetherEffectParameterBufferV2 {
 // Record order matches effects.json "typedParameters": 0 = shadows (color),
 // 1 = midtones (color), 2 = highlights (color), 3 = blendWithOriginal (0..100 %)
 kernel void aether_main(
-    texture2d<half, access:read> inputTexture [[texture(0)]],
+    texture2d<half, access::read> inputTexture [[texture(0)]],
     texture2d<half, access::write> outputTexture [[texture(1)]],
     constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
     device const float2 *pathPoints [[buffer(1)]],
