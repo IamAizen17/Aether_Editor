@@ -5,7 +5,7 @@
   "name": "Exposure",
   "category": "Color Correction",
   "version": "1.0.0",
-  "description": "Simulates adjusting a camera's exposure setting in f-stops, matching After Effects' Exposure effect: Exposure multiplies light intensity in linear space, Offset brightens/darkens shadows and midtones with minimal highlight change, and Gamma Correction reshapes the curve. This version applies Master (all-channel) adjustment only; Individual Channels mode and Bypass Linear Light Conversion are not included.",
+  "description": "Adjusts camera exposure in linear light with Master or Individual Channels mode, per-channel controls, and Bypass Linear Light Conversion.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
   "previewFile": null,
@@ -23,8 +23,8 @@
       "key": "offset",
       "title": "Offset",
       "defaultValue": 0,
-      "minimum": -1,
-      "maximum": 1,
+      "minimum": -2,
+      "maximum": 2,
       "step": 0.001,
       "unit": null
     },
@@ -40,6 +40,27 @@
   ],
   "typedParameters": [
     {
+      "key": "channels",
+      "title": "Channels",
+      "type": "enumeration",
+      "defaultValue": {
+        "type": "enumeration",
+        "string": "Master"
+      },
+      "animatable": false,
+      "group": "Channels",
+      "options": [
+        {
+          "id": "Master",
+          "title": "Master"
+        },
+        {
+          "id": "Individual Channels",
+          "title": "Individual Channels"
+        }
+      ]
+    },
+    {
       "key": "exposure",
       "title": "Exposure",
       "type": "float",
@@ -54,7 +75,11 @@
       "step": 0.01,
       "unit": "stops",
       "animatable": true,
-      "group": "Exposure"
+      "group": "Master",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Master"
+      }
     },
     {
       "key": "offset",
@@ -66,12 +91,16 @@
           0
         ]
       },
-      "minimum": -1,
-      "maximum": 1,
+      "minimum": -2,
+      "maximum": 2,
       "step": 0.001,
       "unit": null,
       "animatable": true,
-      "group": "Exposure"
+      "group": "Master",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Master"
+      }
     },
     {
       "key": "gammaCorrection",
@@ -88,7 +117,211 @@
       "step": 0.01,
       "unit": null,
       "animatable": true,
-      "group": "Exposure"
+      "group": "Master",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Master"
+      }
+    },
+    {
+      "key": "redExposure",
+      "title": "Red Exposure",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -10,
+      "maximum": 10,
+      "step": 0.01,
+      "unit": "stops",
+      "animatable": true,
+      "group": "Red",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Individual Channels"
+      }
+    },
+    {
+      "key": "redOffset",
+      "title": "Red Offset",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -2,
+      "maximum": 2,
+      "step": 0.001,
+      "unit": null,
+      "animatable": true,
+      "group": "Red",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Individual Channels"
+      }
+    },
+    {
+      "key": "redGammaCorrection",
+      "title": "Red Gamma Correction",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          1
+        ]
+      },
+      "minimum": 0.1,
+      "maximum": 10,
+      "step": 0.01,
+      "unit": null,
+      "animatable": true,
+      "group": "Red",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Individual Channels"
+      }
+    },
+    {
+      "key": "greenExposure",
+      "title": "Green Exposure",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -10,
+      "maximum": 10,
+      "step": 0.01,
+      "unit": "stops",
+      "animatable": true,
+      "group": "Green",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Individual Channels"
+      }
+    },
+    {
+      "key": "greenOffset",
+      "title": "Green Offset",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -2,
+      "maximum": 2,
+      "step": 0.001,
+      "unit": null,
+      "animatable": true,
+      "group": "Green",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Individual Channels"
+      }
+    },
+    {
+      "key": "greenGammaCorrection",
+      "title": "Green Gamma Correction",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          1
+        ]
+      },
+      "minimum": 0.1,
+      "maximum": 10,
+      "step": 0.01,
+      "unit": null,
+      "animatable": true,
+      "group": "Green",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Individual Channels"
+      }
+    },
+    {
+      "key": "blueExposure",
+      "title": "Blue Exposure",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -10,
+      "maximum": 10,
+      "step": 0.01,
+      "unit": "stops",
+      "animatable": true,
+      "group": "Blue",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Individual Channels"
+      }
+    },
+    {
+      "key": "blueOffset",
+      "title": "Blue Offset",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": -2,
+      "maximum": 2,
+      "step": 0.001,
+      "unit": null,
+      "animatable": true,
+      "group": "Blue",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Individual Channels"
+      }
+    },
+    {
+      "key": "blueGammaCorrection",
+      "title": "Blue Gamma Correction",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          1
+        ]
+      },
+      "minimum": 0.1,
+      "maximum": 10,
+      "step": 0.01,
+      "unit": null,
+      "animatable": true,
+      "group": "Blue",
+      "visibleWhen": {
+        "parameter": "channels",
+        "equals": "Individual Channels"
+      }
+    },
+    {
+      "key": "bypassLinearLightConversion",
+      "title": "Bypass Linear Light Conversion",
+      "type": "boolean",
+      "defaultValue": {
+        "type": "boolean",
+        "boolean": false
+      },
+      "animatable": false,
+      "group": "Options"
     }
   ],
   "rendering": {
