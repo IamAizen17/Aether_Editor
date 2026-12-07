@@ -16,35 +16,88 @@ struct AetherEffectParameterBufferV2 {
     AetherEffectParameterRecordV2 records[64];
 };
 
-// Record order matches effects.json "typedParameters": 0 = exposure (stops),
-// 1 = offset, 2 = gammaCorrection
-//
-// Note: After Effects documents that Exposure performs its calculations in
-// linear color space. The exact sRGB<->linear transform AE uses internally
-// isn't publicly documented in exact form, so this uses the standard
-// pow(2.2)/pow(1/2.2) approximation rather than a precise sRGB EOTF. Treat
-// the visual result as a close approximation, not a pixel-exact match.
+inline float3 srgbToLinear(float3 value) {
+    const float3 low = value / 12.92;
+    const float3 high = pow((value + 0.055) / 1.055, float3(2.4));
+    return select(high, low, value <= float3(0.04045));
+}
+
+inline float3 linearToSRGB(float3 value) {
+    const float3 safeValue = max(value, float3(0.0));
+    const float3 low = safeValue * 12.92;
+    const float3 high = 1.055 * pow(safeValue, float3(1.0 / 2.4)) - 0.055;
+    return select(high, low, safeValue <= float3(0.0031308));
+}
+
+inline float applyExposureChannel(float value, float exposure, float offset, float gamma) {
+    const float exposed = value * exp2(exposure);
+    const float offsetValue = exposed + offset;
+    const float gammaValue = max(abs(gamma), 0.1);
+    return sign(offsetValue) * pow(abs(offsetValue), 1.0 / gammaValue);
+}
+
 kernel void aether_main(
     texture2d<half, access::read> inputTexture [[texture(0)]],
     texture2d<half, access::write> outputTexture [[texture(1)]],
     constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
-    device const float2 *pathPoints [[buffer(1)]],
     uint2 position [[thread_position_in_grid]]
 ) {
     if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
 
-    const float4 source = float4(inputTexture.read(position));
-    const float alpha = clamp(source.a, 0.0, 1.0);
-    const float3 straight = alpha > 0.0001 ? source.rgb / alpha : float3(0.0);
+    const half4 source = inputTexture.read(position);
+    const float alpha = clamp(float(source.a), 0.0, 1.0);
+    if (alpha <= 0.0001) {
+        outputTexture.write(half4(0.0h), position);
+        return;
+    }
 
-    const float exposureStops = clamp(parameters->records[0].value.x, -10.0, 10.0);
-    const float offsetValue = clamp(parameters->records[1].value.x, -1.0, 1.0);
-    const float gammaCorrection = max(parameters->records[2].value.x, 0.01);
+    float3 rgb = clamp(float3(source.rgb) / alpha, 0.0, 1.0);
+    const uint channelMode = uint(max(parameters->records[0].value.x, 0.0));
+    const bool bypassLinearLight = parameters->records[13].value.x >= 0.5;
 
-    const float3 linear = pow(max(straight, 0.0), float3(2.2));
-    const float3 exposed = linear * pow(2.0, exposureStops) + offsetValue;
-    const float3 gammaApplied = sign(exposed) * pow(abs(max(exposed, 0.0)), float3(1.0 / gammaCorrection));
-    const float3 result = pow(max(gammaApplied, 0.0), float3(1.0 / 2.2));
+    if (!bypassLinearLight) rgb = srgbToLinear(rgb);
 
-    outputTexture.write(half4(half3(clamp(result, 0.0, 1.0) * alpha), half(alpha)), position);
+    if (channelMode == 0) {
+        rgb.r = applyExposureChannel(
+            rgb.r,
+            parameters->records[1].value.x,
+            parameters->records[2].value.x,
+            parameters->records[3].value.x
+        );
+        rgb.g = applyExposureChannel(
+            rgb.g,
+            parameters->records[1].value.x,
+            parameters->records[2].value.x,
+            parameters->records[3].value.x
+        );
+        rgb.b = applyExposureChannel(
+            rgb.b,
+            parameters->records[1].value.x,
+            parameters->records[2].value.x,
+            parameters->records[3].value.x
+        );
+    } else {
+        rgb.r = applyExposureChannel(
+            rgb.r,
+            parameters->records[4].value.x,
+            parameters->records[5].value.x,
+            parameters->records[6].value.x
+        );
+        rgb.g = applyExposureChannel(
+            rgb.g,
+            parameters->records[7].value.x,
+            parameters->records[8].value.x,
+            parameters->records[9].value.x
+        );
+        rgb.b = applyExposureChannel(
+            rgb.b,
+            parameters->records[10].value.x,
+            parameters->records[11].value.x,
+            parameters->records[12].value.x
+        );
+    }
+
+    if (!bypassLinearLight) rgb = linearToSRGB(rgb);
+    rgb = clamp(rgb, 0.0, 1.0);
+    outputTexture.write(half4(half3(rgb * alpha), half(alpha)), position);
 }
