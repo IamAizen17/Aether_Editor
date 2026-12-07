@@ -54,11 +54,11 @@ struct AetherPropertyPanel<Content: View>: View {
                 Rectangle().fill(AetherTheme.separator).frame(height: 1)
             }
             HStack(spacing: 0) {
-                centerSurface
                 if !actions.isEmpty {
-                    Rectangle().fill(AetherTheme.separator).frame(width: 1)
                     utilityRail
+                    Rectangle().fill(AetherTheme.separator).frame(width: 1)
                 }
+                centerSurface
             }
         }
         .background(AetherTheme.background)
@@ -187,7 +187,7 @@ struct AetherTrackpad: View {
             let size = geometry.size
             let normalizedX = min(max((x - xRange.lowerBound) / max(xRange.upperBound - xRange.lowerBound, 0.0001), 0), 1)
             let normalizedY = min(max((y - yRange.lowerBound) / max(yRange.upperBound - yRange.lowerBound, 0.0001), 0), 1)
-            ZStack(alignment: .topTrailing) {
+            ZStack(alignment: .bottomTrailing) {
                 RoundedRectangle(cornerRadius: 7)
                     .fill(AetherTheme.surface)
                     .overlay {
@@ -209,6 +209,12 @@ struct AetherTrackpad: View {
                             axes.addLine(to: CGPoint(x: canvasSize.width, y: canvasSize.height / 2))
                             context.stroke(axes, with: .color(AetherTheme.secondaryText.opacity(0.55)), lineWidth: 1)
                         }
+                    }
+                    .overlay {
+                        Text("Slide here to move the layer")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(AetherTheme.secondaryText.opacity(0.8))
+                            .allowsHitTesting(false)
                     }
                     .overlay {
                         Circle()

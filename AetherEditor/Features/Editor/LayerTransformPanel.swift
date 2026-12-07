@@ -121,12 +121,17 @@ struct LayerTransformPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button("Cancel") {
+                Button {
                     onCancel()
                     closePanel()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AetherTheme.secondaryText)
+                .accessibilityLabel("Back")
                 Spacer()
                 Text("Move & Transform")
                     .font(.system(size: 13, weight: .bold))
