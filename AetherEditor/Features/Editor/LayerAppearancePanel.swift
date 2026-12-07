@@ -28,6 +28,7 @@ struct LayerAppearancePanel: View {
     ) {
         self.onPreviewChange = onPreviewChange
         self.onCancel = onCancel
+        self.onClose = onClose
         _selectedTab = State(initialValue: initialSelectedTab)
         self.onApply = onApply
         _borderEnabled = State(initialValue: (border?.width ?? 0) > 0)
