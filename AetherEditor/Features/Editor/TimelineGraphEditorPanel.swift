@@ -1543,6 +1543,17 @@ private struct TimelineKeyframeVelocityEditor: View {
         return (incomingSpeed, incomingInfluence / 100, outgoingSpeed, outgoingInfluence / 100)
     }
 
+    private var canApply: Bool {
+        guard let incomingSpeed = Double(incomingSpeedText),
+              let incomingInfluence = Double(incomingInfluenceText),
+              let outgoingSpeed = Double(outgoingSpeedText),
+              let outgoingInfluence = Double(outgoingInfluenceText) else { return false }
+        return incomingSpeed.isFinite && outgoingSpeed.isFinite
+            && incomingInfluence.isFinite && outgoingInfluence.isFinite
+            && (0...100).contains(incomingInfluence)
+            && (0...100).contains(outgoingInfluence)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -1572,7 +1583,7 @@ private struct TimelineKeyframeVelocityEditor: View {
                         onSave(values.0, values.1, values.2, values.3)
                         dismiss()
                     }
-                    .disabled(parsedValues == nil)
+                    .disabled(!canApply)
                 }
             }
         }
