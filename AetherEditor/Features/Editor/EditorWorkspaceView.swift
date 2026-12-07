@@ -1554,6 +1554,9 @@ struct EditorWorkspaceView: View {
                 keyframes: layer.keyframes,
                 currentFrame: max(currentFrame - layer.startFrame, 0),
                 frameRate: composition.frameRate,
+                onSeekFrame: { localFrame in
+                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: composition.frameRate))
+                },
                 compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
                 onPreviewChange: previewSelectedLayerTransform,
                 onCancel: { previewSelectedLayerTransform(layer.transform) },

@@ -5,6 +5,7 @@ struct LayerTransformPanel: View {
     let compositionSize: CGSize
     let currentFrame: Int
     let frameRate: Int
+    let onSeekFrame: (Int) -> Void
     let onPreviewChange: (TimelineTransform) -> Void
     let onCancel: () -> Void
     let onClose: (() -> Void)?
@@ -25,6 +26,7 @@ struct LayerTransformPanel: View {
         keyframes: [TimelineKeyframe],
         currentFrame: Int,
         frameRate: Int = 30,
+        onSeekFrame: @escaping (Int) -> Void = { _ in },
         compositionSize: CGSize,
         onPreviewChange: @escaping (TimelineTransform) -> Void = { _ in },
         onCancel: @escaping () -> Void = {},
@@ -35,6 +37,7 @@ struct LayerTransformPanel: View {
         self.compositionSize = compositionSize
         self.currentFrame = max(currentFrame, 0)
         self.frameRate = min(max(frameRate, 1), 240)
+        self.onSeekFrame = onSeekFrame
         self.onPreviewChange = onPreviewChange
         self.onCancel = onCancel
         self.onClose = onClose
@@ -166,6 +169,7 @@ struct LayerTransformPanel: View {
                 currentFrame: currentFrame,
                 frameRate: frameRate,
                 initialProperty: activeProperty,
+                onSeekFrame: onSeekFrame,
                 onPreviewChange: { updated in
                     keyframes = updated
                     refreshTransformFromKeyframes()
