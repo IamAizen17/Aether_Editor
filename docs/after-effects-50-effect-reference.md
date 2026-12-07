@@ -36,10 +36,10 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 15 | Channel Mixer | Color Correction | Planned |
 | 16 | Color Balance | Color Correction | Aether package added; tonal-weighting parity review required |
 | 17 | Curves | Color Correction | Aether package added; curve interpolation parity review required |
-| 18 | Exposure | Color Correction | Aether package added; Bypass Linear Light Conversion is still missing |
+| 18 | Exposure | Color Correction | Aether package added with Master/Individual Channels and Bypass Linear Light Conversion; range parity review required |
 | 19 | Hue/Saturation | Color Correction | Partial related controls exist; not parity |
 | 20 | Levels | Color Correction | Existing package; parameter parity review required |
-| 21 | Tint | Color Correction | Aether package added; Swap Colors is still missing |
+| 21 | Tint | Color Correction | Aether package added with Map Black To, Map White To, Amount to Tint and Swap Colors |
 | 22 | Bezier Warp | Distort | Planned |
 | 23 | Bulge | Distort | Planned |
 | 24 | Corner Pin | Distort | Planned |
@@ -137,10 +137,10 @@ The published labels are the source of truth for Aether's UI naming. A row marke
 The archive contributed these independent Metal packages: Sharpen, Exposure, Tint, Tritone and Color Balance. Tint was already present on the branch; Sharpen, Exposure, Tritone and Color Balance were added in this pass. Aether's built-in Curves package was also authored to exercise the ABI v2 path parameter and the new interactive curve editor.
 
 These are native Aether implementations using documented labels where available, not binary-compatible Adobe effects. Known differences remain:
-- Exposure currently exposes Exposure, Offset and Gamma Correction. Bypass Linear Light Conversion and Individual Channels mode are not implemented.
-- Tint currently exposes Map Black To, Map White To and Amount to Tint. Swap Colors is not implemented.
+- Exposure exposes Channels (Master / Individual Channels), Master Exposure / Offset / Gamma Correction, Red / Green / Blue equivalents, and Bypass Linear Light Conversion. Its transfer curve and slider bounds still need pinned-version reference capture.
+- Tint exposes Map Black To, Map White To, Amount to Tint and a Swap Colors action. Swapping also exchanges the associated animated property tracks.
 - Color Balance uses a smooth luminance-based tonal weighting approximation. Adobe's exact internal weighting curves are not publicly specified.
-- Tritone includes Blend With Original as a practical Aether control; treat that extra control as an extension, not a confirmed Adobe property.
+- Tritone includes Blend With Original as a practical Aether control; treat that extra control as an extension, not a confirmed Adobe property. Its value follows the documented blend convention: 0 applies the effect fully and 100 returns the original.
 - Sharpen uses a local unsharp-mask-style kernel. Exact Adobe kernel, range/default and edge handling still need reference capture.
 - Curves supports RGB, Red, Green and Blue channels with a smooth point-based curve. It does not yet reproduce Adobe's Bezier/Pencil tools, Auto adjustment database or .amp/.acv interchange.
 
