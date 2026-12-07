@@ -2,6 +2,64 @@ import XCTest
 @testable import AetherEditor
 
 final class TimelineTimeRemapRegressionTests: XCTestCase {
+    func testOverlappingLayersRemainActiveInStableTrackOrder() {
+        let back = TimelineLayer(
+            name: "Back", trackIndex: 0, source: .shape,
+            startFrame: 0, durationFrames: 30
+        )
+        let front = TimelineLayer(
+            name: "Front", trackIndex: 4, source: .shape,
+            startFrame: 8, durationFrames: 12
+        )
+        let outside = TimelineLayer(
+            name: "Outside", trackIndex: 2, source: .shape,
+            startFrame: 21, durationFrames: 5
+        )
+        let hidden = TimelineLayer(
+            name: "Hidden", trackIndex: 1, source: .shape,
+            startFrame: 0, durationFrames: 30, isVisible: false
+        )
+        let composition = TimelineComposition(
+            name: "Layer overlap", width: 100, height: 100, frameRate: 30,
+            durationFrames: 30, layers: [front, outside, hidden, back]
+        )
+
+        let active = TimelineFrameScheduler.activeLayers(in: composition, at: 10)
+        XCTAssertEqual(active.map(\\.id), [back.id, front.id])
+    }
+
+    func testLayerWithMultipleClipsIsInactiveInsideTimelineGaps() throws {
+        let mediaID = UUID()
+        let firstClip = TimelineClip(
+            mediaID: mediaID, trackIndex: 0, startFrame: 0,
+            sourceStartFrame: 12, durationFrames: 5, sourceDurationFrames: 100
+        )
+        let secondClip = TimelineClip(
+            mediaID: mediaID, trackIndex: 0, startFrame: 12,
+            sourceStartFrame: 40, durationFrames: 6, sourceDurationFrames: 100
+        )
+        let segmented = TimelineLayer(
+            name: "Segmented video", trackIndex: 0, source: .media,
+            sourceMediaID: mediaID, clips: [firstClip, secondClip],
+            startFrame: 0, durationFrames: 24
+        )
+        let overlay = TimelineLayer(
+            name: "Overlay", trackIndex: 1, source: .shape,
+            startFrame: 0, durationFrames: 24
+        )
+        let composition = TimelineComposition(
+            name: "Clip gaps", width: 100, height: 100, frameRate: 30,
+            durationFrames: 24, layers: [segmented, overlay]
+        )
+
+        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: composition, at: 3).map(\\.id), [segmented.id, overlay.id])
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: segmented, at: 3), 15)
+        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: composition, at: 8).map(\\.id), [overlay.id])
+        XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: segmented, at: 8))
+        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: composition, at: 14).map(\\.id), [segmented.id, overlay.id])
+        XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: segmented, at: 14), 42)
+    }
+
     func testFrameBlendNeverRequestsPastLastSourceFrame() throws {
         let mediaID = UUID()
         let clip = TimelineClip(
