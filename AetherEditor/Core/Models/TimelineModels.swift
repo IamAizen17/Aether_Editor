@@ -1696,8 +1696,8 @@ enum TimelineGraphEngine {
                     ? next?.values[dimension] ?? current : current
                 let previousSpan = Double(max(keyframe.frame - (previous?.frame ?? keyframe.frame), 1))
                 let nextSpan = Double(max((next?.frame ?? keyframe.frame) - keyframe.frame, 1))
-                let previousSlope = previous.map { (current - previousValue) / previousSpan }
-                let nextSlope = next.map { (nextValue - current) / nextSpan }
+                let previousSlope = previous.map { _ in (current - previousValue) / previousSpan }
+                let nextSlope = next.map { _ in (nextValue - current) / nextSpan }
 
                 let tangent: Double
                 switch (previousSlope, nextSlope) {
