@@ -1271,7 +1271,7 @@ final class TimelineFrameCompositor {
             guard let shape = layer.shape else { return nil }
             let width = max(Int((CGFloat(composition.width) * renderScale).rounded(.up)), 1)
             let height = max(Int((CGFloat(composition.height) * renderScale).rounded(.up)), 1)
-            let hasAnimatedOperators = shape.operators?.contains(where: { $0.keyframes?.isEmpty == false }) == true
+            let hasAnimatedOperators = shape.operators?.contains(where: { $0.isEnabled && $0.keyframes?.isEmpty == false }) == true
             let frameIdentity = hasAnimatedOperators ? "-frame-\(localFrame)" : ""
             let key = "shape-\(Self.cacheFingerprint(shape))\(frameIdentity)-\(width)x\(height)"
             if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
