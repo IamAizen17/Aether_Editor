@@ -183,10 +183,11 @@ final class EffectPackageABIv2Tests: XCTestCase {
 
         let exposure = try XCTUnwrap(byName["Exposure"])
         XCTAssertEqual(exposure.manifest.typedParameters?.map(\.title), [
-            "Channels", "Exposure", "Offset", "Gamma Correction",
-            "Red Exposure", "Red Offset", "Red Gamma Correction",
-            "Green Exposure", "Green Offset", "Green Gamma Correction",
-            "Blue Exposure", "Blue Offset", "Blue Gamma Correction",
+            "Channel",
+            "Exposure", "Offset", "Gamma Correction",
+            "Exposure", "Offset", "Gamma Correction",
+            "Exposure", "Offset", "Gamma Correction",
+            "Exposure", "Offset", "Gamma Correction",
             "Bypass Linear Light Conversion"
         ])
         XCTAssertEqual(exposure.manifest.typedParameters?.first?.options?.map(\.title), [
