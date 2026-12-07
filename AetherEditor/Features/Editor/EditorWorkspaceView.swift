@@ -12,13 +12,14 @@ import UniformTypeIdentifiers
 private enum ImportMode { case media, audio }
 
 @MainActor
-private struct CompositionPlaybackObserver: ViewModifier {
+private struct CompositionPlaybackObserverView: View {
     @ObservedObject var state: CompositionPlaybackState
     let onFrame: (Int) -> Void
     let onStateChange: (Bool) -> Void
 
-    func body(content: Content) -> some View {
-        content
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
             .onChange(of: state.frame, perform: onFrame)
             .onChange(of: state.isPlaying, perform: onStateChange)
     }
@@ -755,7 +756,13 @@ struct EditorWorkspaceView: View {
             }
             refreshCompositionPreview(idle: false)
         }
-         .modifier(CompositionPlaybackObserver(state: playbackDriver.state, onFrame: handlePlaybackFrameChange, onStateChange: handlePlaybackStateChange))
+         .overlay(alignment: .topLeading) {
+             CompositionPlaybackObserverView(
+                 state: playbackDriver.state,
+                 onFrame: handlePlaybackFrameChange,
+                 onStateChange: handlePlaybackStateChange
+             )
+         }
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
         .onChange(of: project.media) { media in
             handleMediaChange(media)
