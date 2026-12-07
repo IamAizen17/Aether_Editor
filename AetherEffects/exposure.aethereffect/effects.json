@@ -41,7 +41,7 @@
   "typedParameters": [
     {
       "key": "channels",
-      "title": "Channels",
+      "title": "Channel",
       "type": "enumeration",
       "defaultValue": {
         "type": "enumeration",
@@ -125,7 +125,7 @@
     },
     {
       "key": "redExposure",
-      "title": "Red Exposure",
+      "title": "Exposure",
       "type": "float",
       "defaultValue": {
         "type": "float",
@@ -146,7 +146,7 @@
     },
     {
       "key": "redOffset",
-      "title": "Red Offset",
+      "title": "Offset",
       "type": "float",
       "defaultValue": {
         "type": "float",
@@ -167,7 +167,7 @@
     },
     {
       "key": "redGammaCorrection",
-      "title": "Red Gamma Correction",
+      "title": "Gamma Correction",
       "type": "float",
       "defaultValue": {
         "type": "float",
@@ -188,7 +188,7 @@
     },
     {
       "key": "greenExposure",
-      "title": "Green Exposure",
+      "title": "Exposure",
       "type": "float",
       "defaultValue": {
         "type": "float",
@@ -209,7 +209,7 @@
     },
     {
       "key": "greenOffset",
-      "title": "Green Offset",
+      "title": "Offset",
       "type": "float",
       "defaultValue": {
         "type": "float",
@@ -230,7 +230,7 @@
     },
     {
       "key": "greenGammaCorrection",
-      "title": "Green Gamma Correction",
+      "title": "Gamma Correction",
       "type": "float",
       "defaultValue": {
         "type": "float",
@@ -251,7 +251,7 @@
     },
     {
       "key": "blueExposure",
-      "title": "Blue Exposure",
+      "title": "Exposure",
       "type": "float",
       "defaultValue": {
         "type": "float",
@@ -272,7 +272,7 @@
     },
     {
       "key": "blueOffset",
-      "title": "Blue Offset",
+      "title": "Offset",
       "type": "float",
       "defaultValue": {
         "type": "float",
@@ -293,7 +293,7 @@
     },
     {
       "key": "blueGammaCorrection",
-      "title": "Blue Gamma Correction",
+      "title": "Gamma Correction",
       "type": "float",
       "defaultValue": {
         "type": "float",
