@@ -32,7 +32,8 @@ enum TimelineFrameScheduler {
                 (soloLayerID == nil || $0.id == soloLayerID) &&
                 $0.id != hiddenLayerID &&
                 frame >= $0.startFrame &&
-                frame < $0.endFrame
+                frame < $0.endFrame &&
+                ($0.clips.isEmpty || $0.clips.contains { frame >= $0.startFrame && frame < $0.endFrame })
             }
             .sorted {
                 if $0.trackIndex != $1.trackIndex { return $0.trackIndex < $1.trackIndex }
