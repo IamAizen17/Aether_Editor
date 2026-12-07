@@ -674,6 +674,7 @@ final class TimelineFrameCompositor {
         var resolvedNodes: [PackageEffectNode] = []
 
         for node in nodes {
+            do {
             let plan = try EffectPackageRenderPlanner.makePlan(
                 package: node.package,
                 inputExtent: inputImage.extent,
@@ -765,6 +766,9 @@ final class TimelineFrameCompositor {
                 frame: frame,
                 compositionFrameCount: compositionFrameCount
             ))
+            } catch {
+                NSLog("Aether skipped effect %@ during render planning: %@", node.package.manifest.name, error.localizedDescription)
+            }
         }
         return resolvedNodes
     }
