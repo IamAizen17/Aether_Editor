@@ -1069,7 +1069,7 @@ struct EffectsPanel: View {
     @ObservedObject var previewFrameStore: CompositionPreviewFrameStore
     let onChange: ([TimelineEffect]) -> Void
     let onPackageChange: ([TimelinePackageEffect]) -> Void
-    let onPackageLibraryChanged: () -> Void = {}
+    let onPackageLibraryChanged: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var stack: [TimelineEffect] = []
     @State private var packageStack: [TimelinePackageEffect] = []
