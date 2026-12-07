@@ -138,7 +138,7 @@ The archive contributed these independent Metal packages: Sharpen, Exposure, Tin
 
 These are native Aether implementations using documented labels where available, not binary-compatible Adobe effects. Known differences remain:
 - Exposure exposes Channels (Master / Individual Channels), Master Exposure / Offset / Gamma Correction, Red / Green / Blue equivalents, and Bypass Linear Light Conversion. Its transfer curve and slider bounds still need pinned-version reference capture.
-- Tint exposes Map Black To, Map White To, Amount to Tint and a Swap Colors action. Swapping also exchanges the associated animated property tracks.
+- Tint exposes Map Black To, Map White To, Amount To Tint and a Swap Colors action. Swapping also exchanges the associated animated property tracks.
 - Color Balance uses a smooth luminance-based tonal weighting approximation. Adobe's exact internal weighting curves are not publicly specified.
 - Tritone includes the documented Blend With Original control. Its value follows Adobe's blend convention: 0 applies the effect fully and 100 returns the original.
 - Sharpen uses a local unsharp-mask-style kernel. Exact Adobe kernel, range/default and edge handling still need reference capture.
