@@ -4,6 +4,7 @@ private struct LayerPanelAction: Identifiable {
     let title: String
     let symbol: String
     let identifier: String
+    var isActive = false
     var id: String { identifier }
 }
 
@@ -43,12 +44,17 @@ struct LayerActionPanel: View {
         }
     }
 
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 0), count: 5)
+    }
+
     var body: some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 0) {
             Capsule()
                 .fill(AetherTheme.secondaryText.opacity(0.5))
-                .frame(width: 34, height: 4)
-                .padding(.top, 8)
+                .frame(width: 32, height: 3)
+                .padding(.top, 7)
+                .padding(.bottom, 8)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -79,43 +85,36 @@ struct LayerActionPanel: View {
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundStyle(AetherTheme.accent)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 6)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(actions) { action in
-                        Button { onAction(action.identifier) } label: {
-                            VStack(spacing: 6) {
-                                Image(systemName: action.symbol).font(.system(size: 17, weight: .medium))
-                                Text(action.title).font(.system(size: 9, weight: .medium))
-                            }
-                            .foregroundStyle(isLocked ? AetherTheme.subtleText : AetherTheme.primaryText)
-                            .frame(width: 64, height: 58)
-                            .background(AetherTheme.elevated.opacity(0.82), in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
+            LazyVGrid(columns: gridColumns, spacing: 0) {
+                ForEach(isExpanded ? actions : Array(actions.prefix(5))) { action in
+                    Button { onAction(action.identifier) } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: action.symbol)
+                                .font(.system(size: 15, weight: .semibold))
+                            Text(action.title)
+                                .font(.system(size: 8, weight: .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(isLocked)
+                        .foregroundStyle(isLocked ? AetherTheme.subtleText : (action.isActive ? AetherTheme.accent : AetherTheme.primaryText))
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(action.isActive ? AetherTheme.accent.opacity(0.09) : AetherTheme.surface)
+                        .overlay(Rectangle().stroke(AetherTheme.separator.opacity(0.85), lineWidth: 0.5))
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(isLocked)
                 }
-                .padding(.horizontal, 12)
             }
-            if isExpanded {
-                HStack(spacing: 8) {
-                    quickAction("Transform", symbol: "move.3d", action: "Move and Transform")
-                    quickAction("Effects", symbol: "camera.filters", action: "Effects")
-                    quickAction("Keyframes", symbol: "diamond", action: "Add Keyframe")
-                    quickAction("Trim", symbol: "scissors", action: "Cut From Left")
-                }
-                .padding(.horizontal, 12)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            .padding(.horizontal, 0)
+            .padding(.bottom, 8)
         }
-        .padding(.bottom, 10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AetherTheme.separator.opacity(0.9), lineWidth: 1))
-        .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(AetherTheme.surface)
+        .overlay(alignment: .top) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
+        .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 12)
                 .onEnded { value in
@@ -128,16 +127,4 @@ struct LayerActionPanel: View {
         )
     }
 
-    private func quickAction(_ title: String, symbol: String, action: String) -> some View {
-        Button { onAction(action) } label: {
-            Label(title, systemImage: symbol)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(AetherTheme.primaryText)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
-        }
-        .buttonStyle(.plain)
-        .disabled(isLocked)
-    }
 }
