@@ -85,6 +85,25 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertLessThan(eased[1], linear[1])
     }
 
+    func testSpatialTemporalVelocityFieldsRoundTrip() throws {
+        let source = TimelineKeyframe(
+            frame: 12,
+            property: "position",
+            values: [20, 40],
+            spatialBezierMode: .independent,
+            spatialEaseInSpeed: 2.5,
+            spatialEaseInInfluence: 0.2,
+            spatialEaseOutSpeed: -1.25,
+            spatialEaseOutInfluence: 0.45
+        )
+        let data = try JSONEncoder().encode(source)
+        let decoded = try JSONDecoder().decode(TimelineKeyframe.self, from: data)
+        XCTAssertEqual(decoded.spatialEaseInSpeed, 2.5)
+        XCTAssertEqual(decoded.spatialEaseInInfluence, 0.2)
+        XCTAssertEqual(decoded.spatialEaseOutSpeed, -1.25)
+        XCTAssertEqual(decoded.spatialEaseOutInfluence, 0.45)
+    }
+
     func testSpatialSpeedMagnitudeUsesVectorDerivative() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "position", values: [0, 0], spatialBezierMode: .linear),

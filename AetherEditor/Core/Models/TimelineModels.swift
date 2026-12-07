@@ -301,7 +301,9 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         self.spatialEaseInInfluence = spatialEaseInInfluence.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
         self.spatialEaseOutSpeed = spatialEaseOutSpeed.flatMap { $0.isFinite ? max($0, 0) : nil }
         self.spatialEaseOutInfluence = spatialEaseOutInfluence.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
-        if !easeInSpeed.isEmpty || !easeInInfluence.isEmpty || !easeOutSpeed.isEmpty || !easeOutInfluence.isEmpty {
+        if !easeInSpeed.isEmpty || !easeInInfluence.isEmpty || !easeOutSpeed.isEmpty || !easeOutInfluence.isEmpty
+            || spatialEaseInSpeed != nil || spatialEaseInInfluence != nil
+            || spatialEaseOutSpeed != nil || spatialEaseOutInfluence != nil {
             self.legacyInterpolation = nil
         }
     }
@@ -393,9 +395,9 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         outgoingSpeed: Double? = nil,
         outgoingInfluence: Double? = nil
     ) {
-        if let incomingSpeed, incomingSpeed.isFinite { spatialEaseInSpeed = max(incomingSpeed, 0) }
+        if let incomingSpeed, incomingSpeed.isFinite { spatialEaseInSpeed = incomingSpeed }
         if let incomingInfluence, incomingInfluence.isFinite { spatialEaseInInfluence = min(max(incomingInfluence, 0), 1) }
-        if let outgoingSpeed, outgoingSpeed.isFinite { spatialEaseOutSpeed = max(outgoingSpeed, 0) }
+        if let outgoingSpeed, outgoingSpeed.isFinite { spatialEaseOutSpeed = outgoingSpeed }
         if let outgoingInfluence, outgoingInfluence.isFinite { spatialEaseOutInfluence = min(max(outgoingInfluence, 0), 1) }
         isHold = false
         easingPreset = nil
@@ -1951,24 +1953,25 @@ enum TimelineGraphEngine {
         to end: TimelineKeyframe
     ) -> (outgoing: [Double], incoming: [Double]) {
         let dimensions = min(start.values.count, end.values.count)
-        return (0..<dimensions).map { dimension in
+        var outgoing: [Double] = []
+        var incoming: [Double] = []
+        for dimension in 0..<dimensions {
             let delta = end.values[dimension] - start.values[dimension]
             let linearHandle = delta / 3
-            let outgoing = start.spatialBezierMode == .linear
+            let outgoingHandle = start.spatialBezierMode == .linear
                 ? linearHandle
                 : (start.spatialOutTangent?.indices.contains(dimension) == true
                     ? start.spatialOutTangent?[dimension] ?? linearHandle
                     : linearHandle)
-            let incoming = end.spatialBezierMode == .linear
+            let incomingHandle = end.spatialBezierMode == .linear
                 ? -linearHandle
                 : (end.spatialInTangent?.indices.contains(dimension) == true
                     ? end.spatialInTangent?[dimension] ?? -linearHandle
                     : -linearHandle)
-            return (outgoing, incoming)
-        }.reduce(into: (outgoing: [Double](), incoming: [Double]())) { result, pair in
-            result.outgoing.append(pair.0)
-            result.incoming.append(pair.1)
+            outgoing.append(outgoingHandle)
+            incoming.append(incomingHandle)
         }
+        return (outgoing, incoming)
     }
 
     private static func vectorMagnitude(_ values: [Double]) -> Double {
@@ -1996,20 +1999,22 @@ enum TimelineGraphEngine {
         let controls = spatialPathControls(from: start, to: end)
         let tangent = outgoing ? controls.outgoing : controls.incoming
         let magnitude = vectorMagnitude(tangent) * 3
-        let chord = vectorMagnitude(zip(start.values, end.values).map { $1 - $0 })
-        return max(magnitude.isFinite ? magnitude : 0, chord * 0.000000001, 0.000000001)
+        return magnitude.isFinite ? magnitude : 0
     }
 
     static func spatialProgressSegment(from start: TimelineKeyframe, to end: TimelineKeyframe) -> BezierSegment {
         let span = Double(max(end.frame - start.frame, 1))
         let pathDistance = vectorMagnitude(zip(start.values, end.values).map { $1 - $0 })
-        let defaultSpeed = pathDistance / span
+        let outgoingPathDerivative = spatialPathEndpointDerivativeMagnitude(from: start, to: end, outgoing: true)
+        let incomingPathDerivative = spatialPathEndpointDerivativeMagnitude(from: start, to: end, outgoing: false)
+        let defaultOutgoingSpeed = outgoingPathDerivative > 0.000000001 ? pathDistance / span : 0
+        let defaultIncomingSpeed = incomingPathDerivative > 0.000000001 ? pathDistance / span : 0
         let outgoingSpeed = start.spatialEaseOutSpeed
             ?? optionalVectorMagnitude(start.easeOutSpeed)
-            ?? defaultSpeed
+            ?? defaultOutgoingSpeed
         let incomingSpeed = end.spatialEaseInSpeed
             ?? optionalVectorMagnitude(end.easeInSpeed)
-            ?? defaultSpeed
+            ?? defaultIncomingSpeed
         let outgoingInfluence = min(max(
             start.spatialEaseOutInfluence ?? averageInfluence(start.easeOutInfluence) ?? 1.0 / 3.0,
             0
@@ -2022,10 +2027,8 @@ enum TimelineGraphEngine {
         let scale = totalInfluence > 1 ? 1 / totalInfluence : 1
         let outgoingTime = span * outgoingInfluence * scale
         let incomingTime = span * incomingInfluence * scale
-        let outgoingPathDerivative = spatialPathEndpointDerivativeMagnitude(from: start, to: end, outgoing: true)
-        let incomingPathDerivative = spatialPathEndpointDerivativeMagnitude(from: start, to: end, outgoing: false)
-        let outgoingProgress = min(max(outgoingSpeed * outgoingTime / outgoingPathDerivative, -8), 8)
-        let incomingProgress = min(max(incomingSpeed * incomingTime / incomingPathDerivative, -8), 8)
+        let outgoingProgress = min(max(outgoingSpeed * outgoingTime / max(outgoingPathDerivative, 0.000000001), -8), 8)
+        let incomingProgress = min(max(incomingSpeed * incomingTime / max(incomingPathDerivative, 0.000000001), -8), 8)
         return BezierSegment(
             start: (Double(start.frame), 0),
             control1: (Double(start.frame) + outgoingTime, outgoingProgress),
