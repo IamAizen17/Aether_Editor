@@ -41,18 +41,20 @@ actor PreviewVideoFrameDecoder {
     }()
     private let maximumSequentialFrameGap = 75
     private let maximumSessionCount: Int
+    private let maximumDecodedFrameCount: Int
+    private let maximumDecodedFrameBytes: Int
+    private var decodedFrames: [String: DecodedFrameBox] = [:]
+    private var decodedFrameCosts: [String: Int] = [:]
+    private var decodedFrameAccessOrder: [String] = []
+    private var decodedFrameCostBytes = 0
     private(set) var decodedFrameCacheHitCount = 0
-    private let frameCache: NSCache<NSString, DecodedFrameBox> = {
-        let cache = NSCache<NSString, DecodedFrameBox>()
-        let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
-        cache.countLimit = lowMemoryDevice ? 32 : 64
-        cache.totalCostLimit = lowMemoryDevice ? 64 * 1_024 * 1_024 : 128 * 1_024 * 1_024
-        return cache
-    }()
     private let context = CIContext(options: [.cacheIntermediates: false])
 
     init() {
-        maximumSessionCount = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024 ? 3 : 4
+        let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
+        maximumSessionCount = lowMemoryDevice ? 3 : 4
+        maximumDecodedFrameCount = lowMemoryDevice ? 24 : 48
+        maximumDecodedFrameBytes = lowMemoryDevice ? 64 * 1_024 * 1_024 : 128 * 1_024 * 1_024
     }
 
     func image(at url: URL, frame: Int, frameRate: Int, maximumSize: CGSize) async -> UIImage? {
@@ -67,7 +69,7 @@ actor PreviewVideoFrameDecoder {
         if let cachedImage = transformedImageCache.object(forKey: cachedFrameKey) {
             return cachedImage
         }
-        if let cached = frameCache.object(forKey: cachedFrameKey) {
+        if let cached = cachedDecodedFrame(forKey: cachedFrameKey as String) {
             decodedFrameCacheHitCount += 1
             return image(from: cached, maximumSize: maximumSize)
         }
@@ -148,7 +150,7 @@ actor PreviewVideoFrameDecoder {
             if let pixelBuffer = CMSampleBufferGetImageBuffer(sample) {
                 let frameKey = "\(key)#frame-\(decodedFrame)" as NSString
                 let box = DecodedFrameBox(pixelBuffer: pixelBuffer, preferredTransform: session.preferredTransform)
-                frameCache.setObject(box, forKey: frameKey, cost: max(CVPixelBufferGetDataSize(pixelBuffer), 1))
+                cacheDecodedFrame(box, forKey: frameKey as String, cost: max(CVPixelBufferGetDataSize(pixelBuffer), 1))
             }
             if decodedFrame >= frame { break }
             session.nextFrame = decodedFrame + 1
@@ -159,7 +161,7 @@ actor PreviewVideoFrameDecoder {
         session.nextFrame = decodedFrame + 1
         let box = DecodedFrameBox(pixelBuffer: buffer, preferredTransform: session.preferredTransform)
         let actualFrameKey = "\(key)#frame-\(decodedFrame)" as NSString
-        frameCache.setObject(box, forKey: actualFrameKey, cost: max(CVPixelBufferGetDataSize(buffer), 1))
+        cacheDecodedFrame(box, forKey: actualFrameKey as String, cost: max(CVPixelBufferGetDataSize(buffer), 1))
         return image(from: box, maximumSize: maximumSize)
     }
 
@@ -170,7 +172,10 @@ actor PreviewVideoFrameDecoder {
         for generator in transformedGenerators.values { generator.cancelAllCGImageGeneration() }
         transformedGenerators.removeAll()
         transformedGeneratorAccessOrder.removeAll()
-        frameCache.removeAllObjects()
+        decodedFrames.removeAll(keepingCapacity: false)
+        decodedFrameCosts.removeAll(keepingCapacity: false)
+        decodedFrameAccessOrder.removeAll(keepingCapacity: false)
+        decodedFrameCostBytes = 0
         transformedImageCache.removeAllObjects()
     }
 
@@ -192,6 +197,36 @@ actor PreviewVideoFrameDecoder {
             .cropped(to: bounds)
         guard !Task.isCancelled, let cgImage = context.createCGImage(resized, from: bounds) else { return nil }
         return UIImage(cgImage: cgImage)
+    }
+
+    private func cachedDecodedFrame(forKey key: String) -> DecodedFrameBox? {
+        guard let frame = decodedFrames[key] else { return nil }
+        decodedFrameAccessOrder.removeAll { $0 == key }
+        decodedFrameAccessOrder.append(key)
+        return frame
+    }
+
+    private func cacheDecodedFrame(_ frame: DecodedFrameBox, forKey key: String, cost: Int) {
+        let boundedCost = max(cost, 1)
+        guard boundedCost <= maximumDecodedFrameBytes else { return }
+
+        if let previousCost = decodedFrameCosts.removeValue(forKey: key) {
+            decodedFrameCostBytes = max(decodedFrameCostBytes - previousCost, 0)
+        }
+        decodedFrameAccessOrder.removeAll { $0 == key }
+        decodedFrames[key] = frame
+        decodedFrameCosts[key] = boundedCost
+        decodedFrameAccessOrder.append(key)
+        decodedFrameCostBytes += boundedCost
+
+        while decodedFrames.count > maximumDecodedFrameCount || decodedFrameCostBytes > maximumDecodedFrameBytes {
+            guard !decodedFrameAccessOrder.isEmpty else { break }
+            let oldestKey = decodedFrameAccessOrder.removeFirst()
+            decodedFrames.removeValue(forKey: oldestKey)
+            if let removedCost = decodedFrameCosts.removeValue(forKey: oldestKey) {
+                decodedFrameCostBytes = max(decodedFrameCostBytes - removedCost, 0)
+            }
+        }
     }
 
     private func touch(_ key: String) {
