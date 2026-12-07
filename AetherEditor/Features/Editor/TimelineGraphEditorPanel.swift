@@ -310,28 +310,29 @@ struct TimelineGraphEditorPanel: View {
                             allowCurveOvershoot.toggle()
                         }
                     }
-                    Divider()
-                    Button(isMultiSelectEnabled ? "Finish Multi-Select" : "Select Multiple") { toggleMultiSelect() }
-                    Button("Select All Keyframes") { selectAllKeyframes() }
-                        .disabled(propertyKeyframes.isEmpty)
-                    Divider()
-                    Button("Copy Selected Keyframes") { copySelectedKeyframes() }
-                        .disabled(selectedKeyframeIDs.isEmpty)
-                    Button("Paste Selected at Playhead") { pasteSelectedKeyframesAtPlayhead() }
-                        .disabled(copiedKeyframes.isEmpty)
-                    Divider()
-                    Button("Keyframe Velocity…") { showingVelocityEditor = true }
-                        .disabled(graphTargetKeyframe == nil)
-                    Divider()
-                    Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
-                    Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
-                    Divider()
+                    if graphMode != .curve {
+                        Divider()
+                        Button(isMultiSelectEnabled ? "Finish Multi-Select" : "Select Multiple") { toggleMultiSelect() }
+                        Button("Select All Keyframes") { selectAllKeyframes() }
+                            .disabled(propertyKeyframes.isEmpty)
+                        Divider()
+                        Button("Copy Selected Keyframes") { copySelectedKeyframes() }
+                            .disabled(selectedKeyframeIDs.isEmpty)
+                        Button("Paste Selected at Playhead") { pasteSelectedKeyframesAtPlayhead() }
+                            .disabled(copiedKeyframes.isEmpty)
+                        Divider()
+                        Button("Keyframe Velocity…") { showingVelocityEditor = true }
+                            .disabled(graphTargetKeyframe == nil)
+                        Divider()
+                        Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
+                        Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
+                        Divider()
+                        Button("Delete Selected Keyframes", role: .destructive) { deleteSelectedKeyframes() }
+                            .disabled(selectedKeyframeIDs.isEmpty && selectedKeyframeID == nil)
+                    }
                     Button("Copy Curve") { copiedCurve = graphMode == .curve ? selectedCurveSegment?.start : selectedKeyframe }
                     Button("Paste Curve") { pasteCurve(toAll: false) }
                     Button("Paste Curve to All") { pasteCurve(toAll: true) }
-                    Divider()
-                    Button("Delete Selected Keyframes", role: .destructive) { deleteSelectedKeyframes() }
-                        .disabled(selectedKeyframeIDs.isEmpty && selectedKeyframeID == nil)
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 13, weight: .bold))
