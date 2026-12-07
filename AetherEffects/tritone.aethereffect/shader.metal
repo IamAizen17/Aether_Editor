@@ -20,6 +20,7 @@ kernel void aether_main(
     texture2d<half, access::read> inputTexture [[texture(0)]],
     texture2d<half, access::write> outputTexture [[texture(1)]],
     constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
+    device const float2 *pathPoints [[buffer(1)]],
     uint2 position [[thread_position_in_grid]]
 ) {
     if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
