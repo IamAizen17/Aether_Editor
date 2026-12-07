@@ -1916,7 +1916,7 @@ struct EffectsPanel: View {
                         property: parameter.key,
                         frame: 0,
                         values: components,
-                        interpolation: .linear
+                        interpolation: parameter.interpolation ?? .linear
                     )
                 }
                 keyframes = TimelineGraphEngine.addKeyframe(
@@ -1924,7 +1924,7 @@ struct EffectsPanel: View {
                     property: parameter.key,
                     frame: localFrame,
                     values: components,
-                    interpolation: .linear
+                    interpolation: parameter.interpolation ?? .linear
                 )
             }
         }
@@ -1984,7 +1984,7 @@ struct EffectsPanel: View {
             atFrame: localFrame
         )
         let current = evaluated[parameter.key] ?? parameter.defaultValue
-        VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 8) {
             Group {
                 switch parameter.type {
                 case .group:
