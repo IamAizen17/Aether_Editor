@@ -58,3 +58,18 @@ Aether uses one versioned animation model and one deterministic evaluator across
 - Time-remap boundaries, reverse playback, split, and precompose preserve source-time mapping and keyframe rebasing.
 - Cache toggles take effect immediately; purge operations release the requested cache tiers without deleting project manifests or imported media.
 - iOS 16 deployment target remains supported.
+
+## December 2026 graph reference alignment
+
+The supplied reference set requires two distinct editing surfaces rather than a shared graph with relabelled axes:
+
+- **Speed Graph:** signed property velocity per second on the vertical axis and composition time on the horizontal axis. The zero-velocity baseline remains visible when the plotted range crosses zero. Incoming and outgoing temporal handles edit speed and influence independently; spatial motion uses path-speed magnitude.
+- **Curve Editor:** normalized interval time and remapped progress, with directly editable cubic control points. Presets remain per interval. The graph must preserve valid overshoot outside the 0–100% range when enabled and clamp only when the user explicitly disables overshoot.
+- **Value Graph:** property value against composition time, retaining per-dimension editing and temporal handle controls.
+- The three views share TimelineGraphEngine evaluation and serialized keyframe metadata. UI changes must not introduce a second interpolation implementation.
+
+Recent fixes:
+- The Curve Editor toolbar now exposes the overshoot command while Curve mode is active.
+- Curve mode hides keyframe-selection and velocity commands that are not valid in that interaction model.
+- Added regression coverage for custom Bezier value overshoot and signed negative velocity.
+- Corrected TimelineLayer initializer argument ordering in split/precompose regression fixtures.

@@ -953,3 +953,12 @@ Authoritative inputs:
 - Preset velocity is approximated with finite differences rather than the analytic derivative.
 - Speed values are stored per frame while the AE reference and supplied Speed Graph readout use units per second.
 - Spatial tangent geometry currently overrides temporal value handles in `bezierSegment`; spatial path and temporal progress are not yet independent for Position tracks.
+
+### Graph reference alignment and regression coverage
+
+- [x] Make Curve Editor overshoot control reachable in Curve mode.
+- [x] Keep curve-mode menu actions specific to interval editing.
+- [x] Add custom Bezier overshoot regression coverage.
+- [x] Add signed negative-velocity regression coverage.
+- [x] Correct split/precompose TimelineLayer fixture argument order.
+- [ ] Run the full simulator test suite against the latest branch head and resolve any remaining failures.
