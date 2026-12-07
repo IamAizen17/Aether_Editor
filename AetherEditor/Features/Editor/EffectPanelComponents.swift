@@ -5,7 +5,7 @@ import UIKit
 struct AetherEffectToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button {
-            configuration.isOn.wrappedValue.toggle()
+            configuration.isOn.toggle()
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         } label: {
             HStack(spacing: 12) {
@@ -13,22 +13,22 @@ struct AetherEffectToggleStyle: ToggleStyle {
                     .foregroundStyle(AetherTheme.primaryText)
                 Spacer()
                 Capsule()
-                    .fill(configuration.isOn.wrappedValue ? AetherTheme.accent : AetherTheme.separator)
+                    .fill(configuration.isOn ? AetherTheme.accent : AetherTheme.separator)
                     .frame(width: 42, height: 24)
-                    .overlay(alignment: configuration.isOn.wrappedValue ? .trailing : .leading) {
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
                         Circle()
                             .fill(Color.white)
                             .frame(width: 18, height: 18)
                             .padding(3)
                     }
-                    .animation(.easeOut(duration: 0.16), value: configuration.isOn.wrappedValue)
+                    .animation(.easeOut(duration: 0.16), value: configuration.isOn)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAddTraits(configuration.isOn.wrappedValue ? .isSelected : [])
-        .accessibilityValue(configuration.isOn.wrappedValue ? "On" : "Off")
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
     }
 }
 
@@ -169,6 +169,8 @@ struct AetherCurveEditor: View {
         case pencil
     }
 
+    private static let maximumPoints = 256
+
     init(title: String, points: [[Double]], onChange: @escaping ([[Double]]) -> Void) {
         self.title = title
         self.points = points
@@ -296,7 +298,7 @@ struct AetherCurveEditor: View {
                                 }
                                 if let nearest, abs(next[nearest][0] - x) < 0.015 {
                                     next[nearest][1] = y
-                                } else if next.count < EffectShaderABIv2.maximumPathPoints {
+                                } else if next.count < Self.maximumPoints {
                                     let insertionIndex = next.firstIndex(where: { $0[0] > x }) ?? (next.count - 1)
                                     next.insert([x, y], at: insertionIndex)
                                 }
