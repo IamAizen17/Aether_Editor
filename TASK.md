@@ -20,7 +20,7 @@
 - [ ] Add a dedicated HSL/RGB colour wheel/rulers, eyedropper and saved palettes. Current implementation is system ColorPicker plus HEX entry.
 - [x] Match timeline playhead and keyframe-diamond accent styling to the shared property-panel language; cache-strip playhead uses the same accent.
 - [ ] Validate all panel gestures and preview updates on physical iPhone/iPad hardware.
-- [x] Add the four effect packages whose manifests and shader sources were inspected from Aether New Effects.zip: Brightness & Contrast v3, Mosaic, Find Edges and Levels. A complete archive inventory could not be rechecked after the data-analysis limit was reached; confirm no additional package folders remain in the archive before marking archive ingestion fully complete.
+- [x] Audit Aether New Effects.zip inventory. Five effects were already present (Brightness & Contrast, Mosaic, Find Edges, Levels and Posterize); Tint was already added separately. Added the four missing archive packages: Sharpen, Exposure, Tritone and Color Balance.
 
 - Branch: `Preview-Patch`; PR #4 targets `main` and its head branch must remain unchanged. Keep all follow-up commits on this branch; AGENTS.md prohibits retargeting the PR.
 - [x] Exclude segmented timeline layers while the playhead is in a clip gap so one empty lane cannot invalidate the full multi-layer composite.
@@ -37,14 +37,26 @@
 
 ## After Effects effect recreation
 
-- [x] Research and document a curated 50-effect set using Adobe's official effect catalogue.
-- [x] Make package discovery resilient: a malformed or uncompileable bundled/installed effect is logged and skipped without blocking healthy packages.
-- [x] Isolate runtime package failures so one bad effect is retried/skipped independently while later effects continue.
-- [x] Skip missing built-in and installed effect references individually instead of aborting the entire layer effect stack.
+- [x] Research and document a curated 50-effect set with official Adobe effect names and the publicly documented control labels.
+- [x] Make package discovery resilient: malformed or uncompileable bundled/installed effects are diagnosed and skipped independently.
+- [x] Isolate runtime package failures so a failed effect does not prevent later package effects from being attempted.
+- [x] Prevent duplicate installed package identifiers from crashing the built-in package dictionary; retain the first valid package and diagnose duplicates.
+- [x] Add Sharpen, Exposure, Tritone and Color Balance from Aether New Effects.zip; Tint was already present. Existing archive overlaps were retained rather than overwritten.
+- [x] Add an independent Curves package using the ABI v2 path buffer and a draggable point-curve control.
 - [ ] Capture exact control defaults, ranges, precision, units and enum options for all 50 effects against a pinned After Effects version.
 - [ ] Implement and parity-test all 50 effects as independent .aethereffect packages. Do not label an effect 1:1 until visual fixtures and parameter evidence pass.
-- [x] Add initial Directional Blur, Posterize, Emboss and Tint packages using the documented public control labels; visual parity and exact Adobe default-value verification remain open.
-- [ ] Add failure-isolation regression coverage for malformed package metadata, Metal compile failure, parameter-pack failure, and runtime command-buffer failure.
+- [ ] Finish Adobe parity gaps: Exposure Bypass Linear Light Conversion and Individual Channels, Tint Swap Colors, Curves Bezier/Pencil/Auto and curve-file interchange, plus exact Sharpen/Color Balance pixel behavior.
+- [ ] Add dedicated regression coverage for Metal compile failure, parameter-pack failure and runtime command-buffer failure in addition to malformed-package and duplicate-ID isolation.
+
+### Effects panel overhaul
+- [x] Add project-persisted effect comparison source: Current Frame, Project Thumbnail or Aether Default.
+- [x] Render the same source image in a 50/50 original/effected comparison; Current Frame observes the preview frame store and Project Thumbnail loads through ProjectThumbnailService.
+- [x] Make effect sliders publish parameter changes during every drag update, snap to declared steps and emit selection haptics at step boundaries.
+- [x] Add a custom animated toggle style for effect enablement and boolean parameters.
+- [x] Add circular colour controls for typed colour parameters and Shadows/Midtones/Highlights wheels for Color Balance.
+- [x] Replace path-coordinate text fields with an interactive curve graph that updates typed path parameters while dragging.
+- [x] Reskin the effect stack with active-state labels, flat dark rows and hairline separators.
+- [ ] Verify preview-source changes, slider haptics, wheel behavior, stack reordering and live effect updates on iPhone/iPad hardware.
 
 Reference: docs/after-effects-50-effect-reference.md.
 
