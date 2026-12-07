@@ -171,6 +171,7 @@ actor PreviewVideoFrameDecoder {
     }
 
     private func image(from decodedFrame: DecodedFrameBox, maximumSize: CGSize) -> UIImage? {
+        guard !Task.isCancelled else { return nil }
         let oriented = CIImage(cvPixelBuffer: decodedFrame.pixelBuffer)
             .transformed(by: decodedFrame.preferredTransform)
         let extent = oriented.extent.standardized
@@ -185,7 +186,7 @@ actor PreviewVideoFrameDecoder {
         let resized = normalized
             .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             .cropped(to: bounds)
-        guard let cgImage = context.createCGImage(resized, from: bounds) else { return nil }
+        guard !Task.isCancelled, let cgImage = context.createCGImage(resized, from: bounds) else { return nil }
         return UIImage(cgImage: cgImage)
     }
 
