@@ -2793,7 +2793,8 @@ private final class EffectPreviewModel: ObservableObject {
         revisionLock.unlock()
 
         pendingRender?.cancel()
-        let source = sourceImage ?? EffectPreviewModel.sample
+        let original = sourceImage ?? EffectPreviewModel.sample
+        let source = original.preparingThumbnail(of: CGSize(width: 480, height: 480)) ?? original
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isCurrent(revision: currentRevision) else { return }
             let packageNodes = packageEffects.compactMap { reference -> PackageEffectNode? in
