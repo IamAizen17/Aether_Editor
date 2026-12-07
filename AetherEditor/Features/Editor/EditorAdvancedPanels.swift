@@ -1107,9 +1107,9 @@ struct EffectsPanel: View {
     private var effectPreviewIdentity: String {
         switch project.previewSettings.effectPreviewSource {
         case "Current Frame":
-            return "frame-\(previewFrameStore.frame?.sequence ?? 0)"
+            return "frame-\(previewFrameStore.frame?.sequence ?? 0)-thumbnail-\(projectThumbnail == nil ? 0 : 1)"
         case "Project Thumbnail":
-            return "thumbnail-\(project.id.uuidString)-\(project.modifiedAt.timeIntervalSince1970)"
+            return "thumbnail-\(project.id.uuidString)-\(project.modifiedAt.timeIntervalSince1970)-\(projectThumbnail == nil ? 0 : 1)"
         default:
             return "aether-default"
         }
@@ -2732,6 +2732,7 @@ private struct AetherCurveEditor: View {
 
 private final class EffectPreviewModel: ObservableObject {
     @Published var processed: UIImage?
+    @Published private(set) var processedIdentity = "default"
     private let renderer = MetalEffectRenderer()
     private let revisionLock = NSLock()
     private let renderQueue = DispatchQueue(label: "com.aether.editor.effect-preview", qos: .userInitiated)
@@ -2743,7 +2744,8 @@ private final class EffectPreviewModel: ObservableObject {
         packageEffects: [TimelinePackageEffect] = [],
         packages: [CompiledEffectPackage] = [],
         atFrame frame: Int = 0,
-        sourceImage: UIImage? = nil
+        sourceImage: UIImage? = nil,
+        sourceIdentity: String = "default"
     ) {
         revisionLock.lock()
         revision += 1
@@ -2776,6 +2778,7 @@ private final class EffectPreviewModel: ObservableObject {
             DispatchQueue.main.async {
                 guard self.isCurrent(revision: currentRevision) else { return }
                 self.processed = result
+                self.processedIdentity = sourceIdentity
             }
         }
         pendingRender = work
@@ -2836,18 +2839,18 @@ private struct EffectComparisonPreview: View {
                 previewImage(originalImage)
                     .overlay(alignment: .topLeading) { previewLabel("ORIGINAL") }
                 Rectangle().fill(Color.white.opacity(0.82)).frame(width: 1)
-                previewImage(model.processed ?? originalImage)
+                previewImage(model.processedIdentity == sourceIdentity ? (model.processed ?? originalImage) : originalImage)
                     .overlay(alignment: .topLeading) { previewLabel("EFFECT") }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(AetherTheme.separator, lineWidth: 1))
         }
-        .onAppear { model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
-        .onChange(of: effects) { model.render($0, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
-        .onChange(of: packageEffects) { model.render(effects, packageEffects: $0, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
-        .onChange(of: packageRevision) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
-        .onChange(of: currentFrame) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
-        .onChange(of: sourceIdentity) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage) }
+        .onAppear { model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
+        .onChange(of: effects) { model.render($0, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
+        .onChange(of: packageEffects) { model.render(effects, packageEffects: $0, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
+        .onChange(of: packageRevision) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
+        .onChange(of: currentFrame) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
+        .onChange(of: sourceIdentity) { _ in model.render(effects, packageEffects: packageEffects, packages: installedPackages, atFrame: currentFrame, sourceImage: sourceImage, sourceIdentity: sourceIdentity) }
     }
 
     private func previewImage(_ image: UIImage) -> some View {
