@@ -33,12 +33,7 @@ actor PreviewVideoFrameDecoder {
     private var accessOrder: [String] = []
     private var transformedGenerators: [String: AVAssetImageGenerator] = [:]
     private var transformedGeneratorAccessOrder: [String] = []
-    private let transformedImageCache: NSCache<NSString, UIImage> = {
-        let cache = NSCache<NSString, UIImage>()
-        cache.countLimit = 24
-        cache.totalCostLimit = 48 * 1_024 * 1_024
-        return cache
-    }()
+    private let transformedImageCache: NSCache<NSString, UIImage>
     private let maximumSequentialFrameGap = 75
     private let maximumSessionCount: Int
     private let maximumDecodedFrameCount: Int
@@ -55,6 +50,10 @@ actor PreviewVideoFrameDecoder {
         maximumSessionCount = lowMemoryDevice ? 3 : 4
         maximumDecodedFrameCount = lowMemoryDevice ? 24 : 48
         maximumDecodedFrameBytes = lowMemoryDevice ? 64 * 1_024 * 1_024 : 128 * 1_024 * 1_024
+        let imageCache = NSCache<NSString, UIImage>()
+        imageCache.countLimit = lowMemoryDevice ? 12 : 24
+        imageCache.totalCostLimit = lowMemoryDevice ? 24 * 1_024 * 1_024 : 48 * 1_024 * 1_024
+        transformedImageCache = imageCache
     }
 
     func image(at url: URL, frame: Int, frameRate: Int, maximumSize: CGSize) async -> UIImage? {
