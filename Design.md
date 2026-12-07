@@ -124,7 +124,7 @@ Older frames outside the retained window are removed from the disk cache and mem
 The Effects panel uses a single source image for a strict 50/50 comparison: the left half is Original and the right half is Effect. The source is project-configurable and persisted in Project Settings:
 - Current Frame uses the editor's current composited preview frame.
 - Project Thumbnail loads the project's media-derived thumbnail.
-- Aether Default uses the built-in neutral sample when no project image is desired.
+- Aether Default uses the bundled generated studio still-life test image when no project image is desired.
 
 Effect numeric controls use a custom tick ruler with a fixed center marker. Values snap to the manifest's declared step and publish to the effect instance during every drag-change event. Selection haptics fire only when the snapped step changes. Drag end is not the first point at which the preview updates.
 
