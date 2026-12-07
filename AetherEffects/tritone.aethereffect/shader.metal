@@ -47,7 +47,6 @@ kernel void aether_main(
         mapped = mix(midtones, highlights, highlightMix);
     }
 
-    const float effectAmount = 1.0 - blendWithOriginal;
     const float3 result = clamp(mix(mapped, original, blendWithOriginal), 0.0, 1.0);
-    outputTexture.write(half4(half3(mix(original, result, effectAmount) * alpha), half(alpha)), position);
+    outputTexture.write(half4(half3(result * alpha), half(alpha)), position);
 }
