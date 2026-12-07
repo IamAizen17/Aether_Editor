@@ -2064,7 +2064,12 @@ struct EffectsPanel: View {
             DispatchQueue.main.async {
                 switch result {
                 case .success(let loaded):
+                    let previousLibrary = Set(installedPackages.map { "\($0.manifest.id)@\($0.manifest.version)" })
+                    let nextLibrary = Set(loaded.0.map { "\($0.manifest.id)@\($0.manifest.version)" })
                     installedPackages = loaded.0
+                    if previousLibrary != nextLibrary {
+                        onPackageLibraryChanged()
+                    }
                     if loaded.1.isEmpty {
                         packageLoadError = nil
                     } else {
