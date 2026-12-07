@@ -2433,7 +2433,7 @@ private struct EffectParameterControl: View {
 private struct AetherEffectToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button {
-            configuration.isOn.toggle()
+            configuration.isOn.wrappedValue.toggle()
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         } label: {
             HStack(spacing: 12) {
@@ -2441,20 +2441,20 @@ private struct AetherEffectToggleStyle: ToggleStyle {
                     .foregroundStyle(AetherTheme.primaryText)
                 Spacer()
                 Capsule()
-                    .fill(configuration.isOn ? AetherTheme.accent : AetherTheme.separator)
+                    .fill(configuration.isOn.wrappedValue ? AetherTheme.accent : AetherTheme.separator)
                     .frame(width: 42, height: 24)
-                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    .overlay(alignment: configuration.isOn.wrappedValue ? .trailing : .leading) {
                         Circle()
                             .fill(Color.white)
                             .frame(width: 18, height: 18)
                             .padding(3)
                     }
-                    .animation(.snappy(duration: 0.16), value: configuration.isOn)
+                    .animation(.easeOut(duration: 0.16), value: configuration.isOn.wrappedValue)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+        .accessibilityAddTraits(configuration.isOn.wrappedValue ? .isSelected : [])
     }
 }
 
@@ -2595,6 +2595,13 @@ private struct AetherCurveEditor: View {
         return points
     }
 
+    private func screenPoint(_ point: [Double], in size: CGSize) -> CGPoint {
+        CGPoint(
+            x: CGFloat(min(max(point[0], 0), 1)) * size.width,
+            y: (1 - CGFloat(min(max(point[1], 0), 1))) * size.height
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
@@ -2619,20 +2626,33 @@ private struct AetherCurveEditor: View {
                         grid.addLine(to: CGPoint(x: canvasSize.width, y: fraction * canvasSize.height))
                         context.stroke(grid, with: .color(AetherTheme.separator), lineWidth: 0.7)
                     }
+
+                    let values = editablePoints
                     var curve = Path()
-                    for (index, point) in editablePoints.enumerated() {
-                        let location = CGPoint(
-                            x: CGFloat(min(max(point[0], 0), 1)) * canvasSize.width,
-                            y: (1 - CGFloat(min(max(point[1], 0), 1))) * canvasSize.height
-                        )
-                        if index == 0 { curve.move(to: location) } else { curve.addLine(to: location) }
+                    if let first = values.first {
+                        curve.move(to: screenPoint(first, in: canvasSize))
+                    }
+                    if values.count > 1 {
+                        for index in 1..<values.count {
+                            let previous = values[index - 1]
+                            let current = values[index]
+                            let before = index > 1 ? values[index - 2] : previous
+                            let after = index + 1 < values.count ? values[index + 1] : current
+                            let dx = max(current[0] - previous[0], 0.00001)
+                            let startSlope = (current[1] - before[1]) / max(current[0] - before[0], 0.00001)
+                            let endSlope = (after[1] - previous[1]) / max(after[0] - previous[0], 0.00001)
+                            let controlOne = [previous[0] + dx / 3, previous[1] + startSlope * dx / 3]
+                            let controlTwo = [current[0] - dx / 3, current[1] - endSlope * dx / 3]
+                            curve.addCurve(
+                                to: screenPoint(current, in: canvasSize),
+                                control1: screenPoint(controlOne, in: canvasSize),
+                                control2: screenPoint(controlTwo, in: canvasSize)
+                            )
+                        }
                     }
                     context.stroke(curve, with: .color(AetherTheme.accent), lineWidth: 2)
-                    for point in editablePoints {
-                        let location = CGPoint(
-                            x: CGFloat(min(max(point[0], 0), 1)) * canvasSize.width,
-                            y: (1 - CGFloat(min(max(point[1], 0), 1))) * canvasSize.height
-                        )
+                    for point in values {
+                        let location = screenPoint(point, in: canvasSize)
                         let marker = CGRect(x: location.x - 5, y: location.y - 5, width: 10, height: 10)
                         context.fill(Path(ellipseIn: marker), with: .color(AetherTheme.primaryText))
                         context.stroke(Path(ellipseIn: marker), with: .color(AetherTheme.accent), lineWidth: 1.5)
@@ -2645,14 +2665,8 @@ private struct AetherCurveEditor: View {
                             let current = editablePoints
                             if activePoint == nil {
                                 activePoint = current.indices.min { lhs, rhs in
-                                    let left = CGPoint(
-                                        x: CGFloat(current[lhs][0]) * size.width,
-                                        y: (1 - CGFloat(current[lhs][1])) * size.height
-                                    )
-                                    let right = CGPoint(
-                                        x: CGFloat(current[rhs][0]) * size.width,
-                                        y: (1 - CGFloat(current[rhs][1])) * size.height
-                                    )
+                                    let left = screenPoint(current[lhs], in: size)
+                                    let right = screenPoint(current[rhs], in: size)
                                     return hypot(left.x - gesture.location.x, left.y - gesture.location.y)
                                         < hypot(right.x - gesture.location.x, right.y - gesture.location.y)
                                 }
@@ -2661,7 +2675,15 @@ private struct AetherCurveEditor: View {
                             var next = current
                             let x = min(max(Double(gesture.location.x / max(size.width, 1)), 0), 1)
                             let y = min(max(1 - Double(gesture.location.y / max(size.height, 1)), 0), 1)
-                            next[index][0] = x
+                            if index == 0 {
+                                next[index][0] = 0
+                            } else if index == next.count - 1 {
+                                next[index][0] = 1
+                            } else {
+                                let minimumX = next[index - 1][0] + 0.001
+                                let maximumX = next[index + 1][0] - 0.001
+                                next[index][0] = min(max(x, minimumX), maximumX)
+                            }
                             next[index][1] = y
                             onChange(next)
                         }
@@ -2670,7 +2692,31 @@ private struct AetherCurveEditor: View {
             }
             .frame(height: 132)
             .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-            Text("Drag a control point to reshape the curve. Changes apply while dragging.")
+
+            HStack(spacing: 14) {
+                Button("Reset") {
+                    onChange([[0, 0], [1, 1]])
+                }
+                Spacer()
+                Button("Add Point") {
+                    var next = editablePoints
+                    let insertionIndex = next.count - 1
+                    let previous = next[insertionIndex - 1]
+                    let last = next[insertionIndex]
+                    next.insert([(previous[0] + last[0]) / 2, (previous[1] + last[1]) / 2], at: insertionIndex)
+                    onChange(next)
+                }
+                .disabled(editablePoints.count >= EffectShaderABIV2.maximumPathPoints)
+                Button("Remove") {
+                    var next = editablePoints
+                    next.remove(at: next.count - 2)
+                    onChange(next)
+                }
+                .disabled(editablePoints.count <= 2)
+            }
+            .font(.system(size: 9, weight: .semibold))
+            .tint(AetherTheme.accent)
+            Text("Drag points to reshape the smooth curve. Changes apply while dragging.")
                 .font(.system(size: 8))
                 .foregroundStyle(AetherTheme.subtleText)
         }
@@ -2680,35 +2726,59 @@ private struct AetherCurveEditor: View {
 private final class EffectPreviewModel: ObservableObject {
     @Published var processed: UIImage?
     private let renderer = MetalEffectRenderer()
+    private let revisionLock = NSLock()
+    private let renderQueue = DispatchQueue(label: "com.aether.editor.effect-preview", qos: .userInitiated)
     private var revision = 0
     private var pendingRender: DispatchWorkItem?
 
-    func render(_ effects: [TimelineEffect], packageEffects: [TimelinePackageEffect] = [], packages: [CompiledEffectPackage] = [], atFrame frame: Int = 0, sourceImage: UIImage? = nil) {
+    func render(
+        _ effects: [TimelineEffect],
+        packageEffects: [TimelinePackageEffect] = [],
+        packages: [CompiledEffectPackage] = [],
+        atFrame frame: Int = 0,
+        sourceImage: UIImage? = nil
+    ) {
+        revisionLock.lock()
         revision += 1
         let currentRevision = revision
+        revisionLock.unlock()
+
         pendingRender?.cancel()
         let source = sourceImage ?? EffectPreviewModel.sample
         let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
+            guard let self, self.isCurrent(revision: currentRevision) else { return }
             let packageNodes = packageEffects.compactMap { reference -> PackageEffectNode? in
                 guard reference.isEnabled,
-                      let package = packages.first(where: { $0.manifest.id == reference.packageID && $0.manifest.supportsVersion(reference.packageVersion) }) else { return nil }
+                      let package = packages.first(where: {
+                          $0.manifest.id == reference.packageID &&
+                          $0.manifest.supportsVersion(reference.packageVersion)
+                      }) else { return nil }
                 let overrides = EffectParameterEvaluator.evaluate(
                     definitions: package.manifest.parameters,
                     baseValues: reference.parameters,
                     keyframes: reference.keyframes ?? [],
                     atFrame: frame
                 )
-                return PackageEffectNode(package: package, parameterOverrides: overrides, typedParameterOverrides: reference.typedParameters ?? [:])
+                return PackageEffectNode(
+                    package: package,
+                    parameterOverrides: overrides,
+                    typedParameterOverrides: reference.typedParameters ?? [:]
+                )
             }
             let result = self.renderer.render(image: source, effects: effects, packageEffects: packageNodes)
             DispatchQueue.main.async {
-                guard self.revision == currentRevision else { return }
+                guard self.isCurrent(revision: currentRevision) else { return }
                 self.processed = result
             }
         }
         pendingRender = work
-        DispatchQueue.global(qos: .userInitiated).async(execute: work)
+        renderQueue.async(execute: work)
+    }
+
+    private func isCurrent(revision expected: Int) -> Bool {
+        revisionLock.lock()
+        defer { revisionLock.unlock() }
+        return revision == expected
     }
 
     deinit {
