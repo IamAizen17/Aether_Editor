@@ -119,6 +119,21 @@ The Cache Frames When Idle setting controls ahead-of-playhead rendering. When en
 
 Older frames outside the retained window are removed from the disk cache and memory cache. Changing a composition increments its revision and invalidates prior precomp renders. Cache files are disposable: they are cleared when a project editor closes, when the app backgrounds, and at next app launch. The memory cache is bounded independently from the disk frame window.
 
+## Approved Effects panel interaction model
+
+The Effects panel uses a single source image for a strict 50/50 comparison: the left half is Original and the right half is Effect. The source is project-configurable and persisted in Project Settings:
+- Current Frame uses the editor's current composited preview frame.
+- Project Thumbnail loads the project's media-derived thumbnail.
+- Aether Default uses the built-in neutral sample when no project image is desired.
+
+Effect numeric controls use a custom tick ruler with a fixed center marker. Values snap to the manifest's declared step and publish to the effect instance during every drag-change event. Selection haptics fire only when the snapped step changes. Drag end is not the first point at which the preview updates.
+
+Boolean effect parameters and effect enablement use the shared Aether toggle. Colour parameters use a hue/saturation wheel. Color Balance exposes one wheel for each tonal range: Shadows, Midtones and Highlights, with the underlying red/green/blue values kept visible. ABI v2 path parameters use a draggable curve graph; the built-in Curves effect provides RGB, Red, Green and Blue channels.
+
+The effect stack uses flat dark rows, hairline separators and explicit ON/OFF state. Reordering remains available through the existing list interaction. No card shadows are used. Package discovery and rendering must isolate failures per effect: a malformed manifest, Metal compilation failure, duplicate identifier, parameter-pack failure or command-buffer failure must not prevent later healthy effects from being loaded or attempted.
+
+Parity labels are evidence-based. Aether may preserve Adobe's exact public effect and parameter names, but must not claim pixel-exact behavior, undocumented defaults or undocumented ranges without reference captures and image-difference tests.
+
 ## Research references
 
 - Adobe, [Composition basics and Timeline panel](https://helpx.adobe.com/after-effects/desktop/work-with-compositions/composition-settings/composition-basics.html): per-composition timelines, layer order, current-time indicator, ruler, layer bars, markers and keyframes.
