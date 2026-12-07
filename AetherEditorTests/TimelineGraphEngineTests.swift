@@ -349,6 +349,36 @@ final class TimelineGraphEngineTests: XCTestCase {
         )
     }
 
+    func testBezierEvaluatorPreservesIntentionalValueOvershoot() {
+        var first = TimelineKeyframe(frame: 0, property: "opacity", values: [0])
+        first.setEase(dimension: 0, outgoingSpeed: 2, outgoingInfluence: 0.4)
+        var last = TimelineKeyframe(frame: 10, property: "opacity", values: [1])
+        last.setEase(dimension: 0, incomingSpeed: 0, incomingInfluence: 0.2)
+
+        let value = TimelineGraphEngine.evaluate(
+            keyframes: [first, last],
+            property: "opacity",
+            at: 5.0,
+            fallback: [0]
+        )[0]
+
+        XCTAssertGreaterThan(value, 1, "Custom Bezier handles must be able to overshoot the keyframe value range")
+        XCTAssertTrue(value.isFinite)
+    }
+
+    func testVelocityPreservesNegativeDirection() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "rotation", values: [100], interpolation: .linear),
+            TimelineKeyframe(frame: 20, property: "rotation", values: [0], interpolation: .linear)
+        ]
+
+        XCTAssertEqual(
+            TimelineGraphEngine.velocity(keyframes: keyframes, property: "rotation", at: 10, dimension: 0),
+            -5,
+            accuracy: 0.0001
+        )
+    }
+
     func testBezierVelocityMatchesIncomingAndOutgoingTemporalHandles() {
         var first = TimelineKeyframe(frame: 0, property: "opacity", values: [0])
         first.setEase(dimension: 0, outgoingSpeed: 2, outgoingInfluence: 0.2)
