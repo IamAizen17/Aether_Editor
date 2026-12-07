@@ -462,16 +462,28 @@ struct TimelineGraphEditorPanel: View {
         }
     }
 
+    private func activePreset(for keyframe: TimelineKeyframe) -> TimelineEasingPreset {
+        if keyframe.isHold { return .hold }
+        if let preset = keyframe.easingPreset { return preset }
+        switch keyframe.legacyInterpolation {
+        case .linear: return .linear
+        case .easeIn: return .easeIn
+        case .easeOut: return .easeOut
+        case .easeInOut: return .easeInOut
+        case .hold: return .hold
+        case nil: return .custom
+        }
+    }
+
     private func isPresetSelected(_ preset: TimelineEasingPreset) -> Bool {
         guard let target = graphTargetKeyframe else { return false }
-        if preset == .custom { return target.easingPreset == nil && !target.isHold }
-        return target.easingPreset == preset || (preset == .hold && target.isHold)
+        return activePreset(for: target) == preset
     }
 
     private var curveBezierDescription: String {
         guard let segment = selectedCurveSegment else { return "Select two keyframes" }
-        if segment.start.isHold { return "Hold" }
-        if let preset = segment.start.easingPreset, preset != .custom { return preset.title }
+        let activePreset = activePreset(for: segment.start)
+        if activePreset != .custom { return activePreset.title }
         let startValue = segment.start.values.indices.contains(selectedDimension) ? segment.start.values[selectedDimension] : 0
         let endValue = segment.end.values.indices.contains(selectedDimension) ? segment.end.values[selectedDimension] : startValue
         let delta = endValue - startValue
@@ -487,12 +499,7 @@ struct TimelineGraphEditorPanel: View {
     private func cycleCurvePreset(_ direction: Int) {
         let presets = TimelineEasingPreset.allCases
         guard !presets.isEmpty else { return }
-        let current: TimelineEasingPreset
-        if let target = graphTargetKeyframe, target.isHold {
-            current = .hold
-        } else {
-            current = graphTargetKeyframe?.easingPreset ?? .custom
-        }
+        let current = graphTargetKeyframe.map { activePreset(for: $0) } ?? .custom
         let index = presets.firstIndex(of: current) ?? 0
         applyPreset(presets[(index + direction + presets.count) % presets.count])
     }
@@ -1022,9 +1029,9 @@ struct TimelineGraphEditorPanel: View {
         GeometryReader { geometry in
             let availableWidth = max(geometry.size.width - 52, 1)
             let availableHeight = max(geometry.size.height - 38, 1)
-            let curvePlotSide = min(max(geometry.size.width - 126, 1), availableHeight)
+            let curvePlotSide = min(max(geometry.size.width - 160, 1), availableHeight)
             let curveGroupWidth = curvePlotSide + 100
-            let curveOriginX = max((geometry.size.width - curveGroupWidth) / 2, 10)
+            let curveOriginX = max((geometry.size.width - curveGroupWidth) / 2, 32)
             let rect = graphMode == .curve
                 ? CGRect(x: curveOriginX, y: 12, width: curvePlotSide, height: curvePlotSide)
                 : CGRect(x: 38, y: 12, width: availableWidth, height: availableHeight)
