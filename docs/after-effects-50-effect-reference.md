@@ -95,7 +95,7 @@ This matrix records exact labels published by Adobe Help where available. Adobe 
 | 15 | Channel Mixer | Red-Red; Red-Green; Red-Blue; Red-Const; Green-Red; Green-Green; Green-Blue; Green-Const; Blue-Red; Blue-Green; Blue-Blue; Blue-Const; Monochrome |
 | 16 | Color Balance | Shadow Red/Green/Blue; Midtone Red/Green/Blue; Highlight Red/Green/Blue; Preserve Luminosity |
 | 17 | Curves | Channel; curve graph controls (individual graph handles are not named as separate properties) |
-| 18 | Exposure | Exposure; Offset; Gamma Correction; Bypass Linear Light Conversion |
+| 18 | Exposure | Channel (Master / Individual Channels); Master: Exposure, Offset, Gamma Correction; Red/Green/Blue: Exposure, Offset, Gamma Correction; Bypass Linear Light Conversion |
 | 19 | Hue/Saturation | Channel Control; Channel Range; Master Hue; Master Saturation; Master Lightness; Colorize; Colorize Hue; Colorize Saturation; Colorize Lightness |
 | 20 | Levels | Channel; Input Black Level; Input White Level; Gamma; Output Black Level; Output White Level; Histogram |
 | 21 | Tint | Map Black To; Map White To; Amount To Tint; Swap Colors |
