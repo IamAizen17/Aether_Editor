@@ -717,7 +717,7 @@ struct TimelineGraphEditorPanel: View {
                 context.stroke(line, with: .color(AetherTheme.separator.opacity(0.45)), lineWidth: 0.7)
                 let frame = frameRange.lowerBound + (frameRange.upperBound - frameRange.lowerBound) * Double(step) / 4
                 context.draw(
-                    Text("F\\(Int(frame.rounded()))")
+                    Text("F\(Int(frame.rounded()))")
                         .font(.system(size: 8, weight: .medium, design: .monospaced))
                         .foregroundColor(AetherTheme.secondaryText),
                     at: CGPoint(x: x, y: rect.maxY + 12)
