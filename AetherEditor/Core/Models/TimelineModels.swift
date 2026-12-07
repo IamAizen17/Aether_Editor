@@ -1696,6 +1696,7 @@ enum TimelineGraphEngine {
 
     static func easingValue(_ preset: TimelineEasingPreset, progress: Double) -> Double {
         let t = min(max(progress.isFinite ? progress : 0, 0), 1)
+        guard t > 0, t < 1 else { return t }
         switch preset {
         case .custom, .linear:
             return t
