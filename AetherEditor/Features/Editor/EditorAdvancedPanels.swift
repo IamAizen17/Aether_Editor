@@ -1069,6 +1069,7 @@ struct EffectsPanel: View {
     @ObservedObject var previewFrameStore: CompositionPreviewFrameStore
     let onChange: ([TimelineEffect]) -> Void
     let onPackageChange: ([TimelinePackageEffect]) -> Void
+    let onPackageLibraryChanged: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var stack: [TimelineEffect] = []
     @State private var packageStack: [TimelinePackageEffect] = []
@@ -1242,6 +1243,7 @@ struct EffectsPanel: View {
                         case .success(let package):
                             installedPackages.removeAll { $0.manifest.id == package.manifest.id }
                             installedPackages.append(package)
+                            onPackageLibraryChanged()
                             let reference = TimelinePackageEffect(packageID: package.manifest.id, packageVersion: package.manifest.version)
                             packageStack.append(reference)
                             selectedPackageEffectID = reference.id
