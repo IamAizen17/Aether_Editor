@@ -61,6 +61,39 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertTrue(service.lastLoadDiagnostics.contains { $0.contains("broken-installed.aethereffect") })
     }
 
+    func testDuplicateInstalledPackageIdentifiersAreSkippedIndividually() throws {
+        let resourceBundle = Bundle(for: EffectPackageService.self)
+        let sourceDirectory = try XCTUnwrap(
+            resourceBundle.resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
+        )
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AetherEffectDuplicate-\(UUID().uuidString)", isDirectory: true)
+        let installDirectory = temporaryDirectory.appendingPathComponent("Installed", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+        try FileManager.default.createDirectory(at: installDirectory, withIntermediateDirectories: true)
+        let source = sourceDirectory.appendingPathComponent("gaussian-blur.aethereffect", isDirectory: true)
+        try FileManager.default.copyItem(
+            at: source,
+            to: installDirectory.appendingPathComponent("first-copy.aethereffect", isDirectory: true)
+        )
+        try FileManager.default.copyItem(
+            at: source,
+            to: installDirectory.appendingPathComponent("second-copy.aethereffect", isDirectory: true)
+        )
+
+        let service = try EffectPackageService(rootDirectory: installDirectory)
+        let packages = try service.installedPackages()
+        XCTAssertEqual(
+            packages.filter { $0.manifest.id == "com.aether.builtin.gaussian-blur" }.count,
+            1
+        )
+        XCTAssertTrue(service.lastLoadDiagnostics.contains {
+            $0.contains("Duplicate installed package identifier")
+        })
+        XCTAssertTrue(packages.contains { $0.manifest.id == "com.aether.builtin.sharpen" })
+    }
+
     func testNewEffectPackagesExposeDocumentedAdobeControlLabels() throws {
         let resourceBundle = Bundle(for: EffectPackageService.self)
         let bundledDirectory = try XCTUnwrap(
@@ -85,6 +118,26 @@ final class EffectPackageABIv2Tests: XCTestCase {
         let tint = try XCTUnwrap(byName["Tint"])
         XCTAssertEqual(tint.manifest.typedParameters?.map(\.title), [
             "Map Black To", "Map White To", "Amount to Tint"
+        ])
+        let sharpen = try XCTUnwrap(byName["Sharpen"])
+        XCTAssertEqual(sharpen.manifest.typedParameters?.map(\.title), ["Sharpen Amount"])
+
+        let exposure = try XCTUnwrap(byName["Exposure"])
+        XCTAssertEqual(exposure.manifest.typedParameters?.map(\.title), [
+            "Exposure", "Offset", "Gamma Correction"
+        ])
+
+        let tritone = try XCTUnwrap(byName["Tritone"])
+        XCTAssertEqual(tritone.manifest.typedParameters?.map(\.title), [
+            "Shadows", "Midtones", "Highlights", "Blend With Original"
+        ])
+
+        let colorBalance = try XCTUnwrap(byName["Color Balance"])
+        XCTAssertEqual(colorBalance.manifest.typedParameters?.map(\.title), [
+            "Shadow Red Balance", "Shadow Green Balance", "Shadow Blue Balance",
+            "Midtone Red Balance", "Midtone Green Balance", "Midtone Blue Balance",
+            "Highlight Red Balance", "Highlight Green Balance", "Highlight Blue Balance",
+            "Preserve Luminosity"
         ])
 
         let sharpen = try XCTUnwrap(byName["Sharpen"])
