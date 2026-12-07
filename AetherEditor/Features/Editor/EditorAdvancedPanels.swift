@@ -2430,7 +2430,7 @@ struct EffectsPanel: View {
             let hasAnimation = effect.keyframes?.contains { $0.property == parameter.key } ?? false
             if parameter.supportsAnimation && (hasAnimation || autoKeyframeEnabled) {
                 var keyframes = effect.keyframes ?? []
-                if localFrame > 0 && !hasAnimation {
+                if localFrame > 0 && !keyframes.contains(where: { $0.property == parameter.key && $0.frame == 0 }) {
                     let base = effect.parameters[parameter.key] ?? parameter.range.lowerBound
                     keyframes = TimelineGraphEngine.addKeyframe(
                         keyframes,
@@ -2462,7 +2462,7 @@ struct EffectsPanel: View {
             } else {
                 let evaluated = effect.evaluatedParameters(atFrame: localFrame)
                 let current = evaluated[parameter.key] ?? effect.parameters[parameter.key] ?? 0
-                if localFrame > 0 && !keyframes.contains(where: { $0.property == parameter.key }) {
+                if localFrame > 0 && !keyframes.contains(where: { $0.property == parameter.key && $0.frame == 0 }) {
                     let base = effect.parameters[parameter.key] ?? parameter.range.lowerBound
                     keyframes = TimelineGraphEngine.addKeyframe(
                         keyframes,
