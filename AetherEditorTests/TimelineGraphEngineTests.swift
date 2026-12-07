@@ -1,0 +1,71 @@
+import XCTest
+@testable import AetherEditor
+
+final class TimelineGraphEngineTests: XCTestCase {
+    func testLinearTrackEvaluatesExactEndpointsAndMidpoint() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "opacity", values: [0], interpolation: .linear),
+            TimelineKeyframe(frame: 20, property: "opacity", values: [100], interpolation: .linear)
+        ]
+
+        XCTAssertEqual(TimelineGraphEngine.evaluate(keyframes: keyframes, property: "opacity", at: 0, fallback: [42]), [0])
+        XCTAssertEqual(TimelineGraphEngine.evaluate(keyframes: keyframes, property: "opacity", at: 10, fallback: [42])[0], 50, accuracy: 0.0001)
+        XCTAssertEqual(TimelineGraphEngine.evaluate(keyframes: keyframes, property: "opacity", at: 20, fallback: [42]), [100])
+    }
+
+    func testBezierEvaluatorIsFiniteAndBoundedForMonotonicHandles() {
+        var first = TimelineKeyframe(frame: 0, property: "position", values: [0, 10])
+        first.setEase(dimension: 0, outgoingSpeed: 0, outgoingInfluence: 0.42)
+        var last = TimelineKeyframe(frame: 30, property: "position", values: [300, 40])
+        last.setEase(dimension: 0, incomingSpeed: 0, incomingInfluence: 0.42)
+        let keyframes = [first, last]
+
+        for frame in stride(from: 0.0, through: 30.0, by: 0.25) {
+            let value = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "position", at: frame, fallback: [0, 0])
+            XCTAssertEqual(value.count, 2)
+            XCTAssertTrue(value.allSatisfy(\.isFinite))
+            XCTAssertGreaterThanOrEqual(value[0], -0.001)
+            XCTAssertLessThanOrEqual(value[0], 300.001)
+        }
+    }
+
+    func testEasingPresetsPreserveNormalizedEndpoints() {
+        for preset in TimelineEasingPreset.allCases {
+            XCTAssertEqual(TimelineGraphEngine.easingValue(preset, progress: 0), 0, accuracy: 0.0001, "preset: \(preset)")
+            XCTAssertEqual(TimelineGraphEngine.easingValue(preset, progress: 1), 1, accuracy: 0.0001, "preset: \(preset)")
+        }
+    }
+
+    func testAdaptiveSamplingHonorsMaximumIntervalAndBoundaries() {
+        let samples = TimelineGraphEngine.adaptiveSampleFrames(
+            between: [0, 37],
+            maximumInterval: 5,
+            tolerance: 0.0001,
+            valueAt: { Double($0 * $0) }
+        )
+
+        XCTAssertEqual(samples.first, 0)
+        XCTAssertEqual(samples.last, 37)
+        for pair in zip(samples, samples.dropFirst()) {
+            XCTAssertLessThanOrEqual(pair.1 - pair.0, 5)
+        }
+    }
+
+    func testRovingKeyframesAreReflowedBetweenAnchors() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),
+            TimelineKeyframe(frame: 4, property: "position", values: [90, 0], isRoving: true),
+            TimelineKeyframe(frame: 8, property: "position", values: [100, 0], isRoving: true),
+            TimelineKeyframe(frame: 40, property: "position", values: [110, 0])
+        ]
+
+        let result = TimelineGraphEngine.reflowRovingKeyframes(keyframes, property: "position")
+            .sorted { $0.frame < $1.frame }
+
+        XCTAssertEqual(result.first?.frame, 0)
+        XCTAssertEqual(result.last?.frame, 40)
+        XCTAssertLessThan(result[1].frame, result[2].frame)
+        XCTAssertTrue(result[1].isRoving == true)
+        XCTAssertTrue(result[2].isRoving == true)
+    }
+}
