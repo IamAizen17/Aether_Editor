@@ -206,3 +206,10 @@ Audio gain keyframes and fade envelopes are evaluated against composition-frame 
 - Video decoding retains a bounded LRU pool of AVAssetReader sessions and a bounded ring-like NSCache of recently decoded CVPixelBuffers. The frame-cache identity includes standardized source path, frame rate, decode dimensions and source frame. This supports short backward scrubs without repeatedly decoding from a newly-created reader while bounding retained memory.
 - Automatic preview quality uses a rolling render-duration window rather than consecutive-frame streaks. Quality reduction uses a shorter overload window; quality recovery requires a longer stable fast window to avoid oscillation.
 - These are Part A improvements to the current UIImage-based request pipeline. Metal-backed presentation, producer/consumer buffering, per-layer dirty textures and direction-aware prefetch are intentionally separate Part B work and are not implied to exist yet.
+
+
+## Cache-setting lifecycle
+
+- The persistent disk-cache toggle gates both media and precomposition disk reads/writes. Both write paths share one staged-write helper: JPEG encoding and temporary-file writes happen off the main actor, and a write is promoted to its final cache path only if the disk-cache generation is still current.
+- Disabling disk caching cancels outstanding staged writes but preserves previously persisted files for a later re-enable. It rebuilds the nearest-frame index from resident memory entries only; re-enabling lazily scans disk again.
+- Timeline cache-coverage refreshes carry a request generation. Results from an older scan are discarded if the user changes cache settings, playback state, composition identity, or cache variant before the scan completes.

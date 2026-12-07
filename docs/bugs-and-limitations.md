@@ -220,3 +220,8 @@ The active-frame coalescing scenario is folded into the existing playback-concur
 - Static shape and standard text raster caches were already present and content-addressed. The uncovered text case was enabled animators with no keyframes: they were rerasterized on every frame despite producing a static result. Those outputs now use a content-addressed cache; keyframed text animation remains frame-specific.
 - AVFoundation reader-session and backward-scrub behavior still needs fixture-backed automated tests and physical-device profiling. The current test workflow can compile and run XCTest on an iOS Simulator, but it cannot establish real-device presentation jitter.
 - Part B (Metal-backed presentation, producer/consumer buffering, project-rate display scheduling, persistent per-layer dirty textures, direction-aware prefetch and distinct scrub/playback schedulers) remains unimplemented and requires a separate design and verification pass.
+
+
+- Persistent disk-cache settings now apply consistently to media and precomposition frames. Staged writes use unique temporary files and a generation check before atomic promotion, so disabling the setting cancels writes that have not yet been committed while preserving older disk cache files.
+- The nearest-precomposition-frame index previously retained disk-only frame numbers after disk caching was disabled. The index is now rebuilt from resident memory frames and disk entries are lazily re-indexed after re-enabling; cache-coverage refresh generations prevent stale asynchronous scans from overwriting newer UI state.
+- A generated AVAssetWriter fixture now exercises the backward-scrub decoded-frame cache. Session eviction, long-skip, and physical-device memory/jitter verification remain outstanding.

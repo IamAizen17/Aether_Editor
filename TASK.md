@@ -8,7 +8,7 @@
 - [x] Stop cancelling sequential look-ahead caching on every foreground playback frame; run look-ahead work at utility priority and honor the idle-cache toggle.
 - [x] Isolate playback frame publication from the editor root view: the preview canvas observes a dedicated frame store, the timeline/timecode/scrubber observe playback state locally, and root currentTime is no longer mutated on every playback tick.
 - [ ] Continue playback scheduling and compositor profiling; confirm actual presented FPS and dropped-frame behavior on iPhone 11 hardware. Foreground renders no longer cancel the look-ahead task every frame; look-ahead now runs at utility priority.
-- [ ] Validate persistent disk-cache toggle, cache coverage indicators and cache restoration on device; Simulator tests are still running for the new cache read/write gating.
+- [ ] Validate persistent disk-cache toggle, cache coverage indicators and cache restoration on a physical iPhone. Simulator coverage is being rerun after the latest cache-index and staged-write changes.
 - [x] Add the shared AetherPropertyPanel shell with fixed left utility rail, central control surface, right vertical mode rail and persistent numeric readout strip.
 - [x] Rebuild Transform around Move trackpad, Rotate ruler, linked Scale rulers, Anchor utility and live keyframe insertion. Skew remains unavailable because TimelineTransform has no persistent skew fields and the task explicitly excludes changing that model.
 - [x] Rebuild Appearance around Border, Shadow and Blend modes; blend mode and opacity now share the panel and preview updates are live.
@@ -787,7 +787,8 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Expand video reader reuse from a 12-frame forward gap to 75 frames and raise the bounded reader-session pool to three sessions on devices with 4 GB RAM or less, four on larger devices.
 - [x] Add a memory-bounded decoded-pixel-buffer cache keyed by source URL, frame rate, decode dimensions and source frame. Recently decoded frames can be reused for short backward scrubs without creating a new AVAssetReader; cache entries retain pixel buffers rather than eagerly converting every skipped sample into UIImage.
 - [x] Verify existing static shape and ordinary text raster caching: both already use content fingerprints, so geometry/style edits naturally produce new cache identities without flushing unrelated layers. Extend the text raster cache to enabled text animators whose values are static (no animator keyframes); only genuinely keyframed text animators include local frame in the cache identity.
-- [ ] Add fixture-backed AVAssetReader tests for forward skip reuse, backward frame-cache hits, session eviction and decoder cancellation. Existing test target has no generated video fixture for exercising AVFoundation decode behavior.
+- [x] Add a generated non-transformed AVAssetWriter fixture proving a recently decoded CVPixelBuffer is reused on a backward scrub.
+- [ ] Add fixture-backed assertions for long forward skips, session eviction and decoder cancellation; verify decoder hit counters and session bounds under 3+ video layers.
 - [ ] Run full iOS Simulator build and XCTest suite on GitHub Actions; validate playback jitter and memory pressure on physical iPhone 11. Do not claim device smoothness from simulator results.
 
 ### Part B architecture pass (not started)
@@ -798,3 +799,12 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [ ] Define per-layer dirty-state/cache identity for source frames, transforms, effects, mattes, blend modes and nested compositions before implementing GPU texture reuse.
 - [ ] Make prefetch direction-aware and separate low-latency scrub scheduling from sustained playback scheduling.
 - [ ] Add decode/composite/present signposts and report presentation jitter percentiles, dropped frames, cache hit rates and memory footprint.
+
+
+### Cache-settings correctness audit
+
+- [x] Route media-frame and precomposition-frame persistence through one staged-write helper. JPEG data is written to a unique temporary file and atomically promoted only if disk caching is still enabled and the write generation remains current.
+- [x] Disabling persistent disk cache cancels outstanding writes without deleting previously persisted cache files; re-enabling it restores disk reuse.
+- [x] Rebuild the nearest-precomposition-frame index from resident RAM frames when disk caching is disabled. Re-index disk frames lazily after re-enabling the setting.
+- [x] Add refresh-generation checks so a slow, older cache-coverage scan cannot overwrite the UI state produced by a newer settings change.
+- [ ] Complete the latest iOS Simulator run and verify the disk-cache toggle and cache-coverage behavior on physical hardware.
