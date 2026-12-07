@@ -514,9 +514,7 @@ struct EffectComparisonPreview: View {
     }
 
     private var hasAnimatedEffects: Bool {
-        effects.contains(where: { (effect: TimelineEffect) in
-            !(effect.keyframes ?? []).isEmpty
-        }) || packageEffects.contains(where: { (effect: TimelinePackageEffect) in
+        packageEffects.contains(where: { (effect: TimelinePackageEffect) in
             !(effect.keyframes ?? []).isEmpty
         })
     }
