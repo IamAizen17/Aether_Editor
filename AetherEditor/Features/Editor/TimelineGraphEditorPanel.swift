@@ -24,6 +24,8 @@ struct TimelineGraphEditorPanel: View {
     @State private var selectedProperty: String
     @State private var selectedDimension = 0
     @State private var graphMode: TimelineGraphMode = .value
+    @State private var graphZoom = 1.0
+    @State private var graphPanFrames = 0.0
     @State private var selectedKeyframeID: UUID?
     @State private var copiedCurve: TimelineKeyframe?
     @State private var copiedKeyframe: TimelineKeyframe?
@@ -223,6 +225,9 @@ struct TimelineGraphEditorPanel: View {
             .padding(3)
             .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
             Spacer()
+            graphToolButton("minus.magnifyingglass", action: { graphZoom = max(graphZoom / 1.25, 0.5) }, enabled: graphZoom > 0.5)
+            graphToolButton("plus.magnifyingglass", action: { graphZoom = min(graphZoom * 1.25, 8) }, enabled: graphZoom < 8)
+            graphToolButton("arrow.up.left.and.arrow.down.right", action: { graphZoom = 1; graphPanFrames = 0 }, enabled: graphZoom != 1 || graphPanFrames != 0)
             graphToolButton("chevron.left", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
             graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
             graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
@@ -576,6 +581,16 @@ struct TimelineGraphEditorPanel: View {
             let frames = frameRange
             ZStack(alignment: .topLeading) {
                 graphGrid(in: rect)
+                let playheadX = point(time: Double(currentFrame), value: range.upperBound, in: rect, frames: frames, values: range).x
+                Path { path in
+                    path.move(to: CGPoint(x: playheadX, y: rect.minY))
+                    path.addLine(to: CGPoint(x: playheadX, y: rect.maxY))
+                }
+                .stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 7, height: 7)
+                    .position(x: playheadX, y: rect.minY)
                 if graphMode == .value {
                     ForEach(0..<max(propertyKeyframes.count - 1, 0), id: \.self) { index in
                         let start = propertyKeyframes[index]
@@ -784,9 +799,13 @@ struct TimelineGraphEditorPanel: View {
 
     private var frameRange: ClosedRange<Double> {
         let frames = propertyKeyframes.map { Double($0.frame) }
-        let lower = max((frames.min() ?? 0) - 8, 0)
-        let upper = max((frames.max() ?? 1) + 8, lower + 16)
-        return lower...upper
+        let contentLower = max((frames.min() ?? 0) - 8, 0)
+        let contentUpper = max((frames.max() ?? 1) + 8, contentLower + 16)
+        let baseSpan = max(contentUpper - contentLower, 16)
+        let visibleSpan = max(baseSpan / graphZoom, 8)
+        let center = min(max(Double(currentFrame) + graphPanFrames, contentLower), contentUpper)
+        let lower = max(center - visibleSpan * 0.5, 0)
+        return lower...(lower + visibleSpan)
     }
 
     private var speedSamples: [(frame: Double, speed: Double)] {
