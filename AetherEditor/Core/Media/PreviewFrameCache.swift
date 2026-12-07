@@ -510,9 +510,6 @@ final class PreviewFrameCache: ObservableObject {
     }
 
     func waitForPendingDiskWrites(projectID: UUID) async {
-        let pendingWrites = diskWriteTasks.values
-            .filter { $0.projectID == projectID }
-            .map { $0.task }
         while true {
             let pendingWrites = diskWriteTasks.values
                 .filter { $0.projectID == projectID }
