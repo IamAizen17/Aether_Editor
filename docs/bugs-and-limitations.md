@@ -41,7 +41,7 @@ This document reflects the current `test-flight` implementation and distinguishe
 - The layer-info column supports additive vertical range selection. Project snapshot undo/redo captures project edits in a 20-snapshot in-session history; history is not persisted across app relaunch.
 - The time ruler uses one Canvas drawing pass for bounded visible ticks/labels. The cache strip shows memory and disk frame counts as well as colored coverage ranges.
 - Render/cache signposts are present under the PreviewPerformance log category. No physical iPhone X Instruments trace or before/after latency benchmark has yet been captured.
-- Auto preview quality adapts to device memory, thermal state and measured render cost, but sustained frame pacing and thermal behavior still require physical-device profiling.
+- Auto preview quality adapts to device memory and thermal state, and now changes resolution only after sustained foreground render-cost thresholds (30 slow frames to reduce, 120 fast frames to recover). Background pre-render timing is excluded from this feedback. Sustained frame pacing and thermal behavior still require physical-device profiling.
 
 ## Audio, export and interchange
 
