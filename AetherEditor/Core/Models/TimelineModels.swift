@@ -1545,7 +1545,7 @@ enum TimelineGraphEngine {
     /// Custom Bezier tracks use the exact dy/dx derivative of the evaluated cubic segment.
     static func velocity(keyframes: [TimelineKeyframe], property: String, at frame: Double, dimension: Int) -> Double {
         let points = keyframes.filter { $0.property == property }.sorted { $0.frame < $1.frame }
-        guard dimension >= 0, points.count > 1,
+        guard frame.isFinite, dimension >= 0, points.count > 1,
               let first = points.first, let last = points.last,
               frame >= Double(first.frame), frame <= Double(last.frame) else { return 0 }
 

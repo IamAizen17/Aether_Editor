@@ -871,28 +871,28 @@ struct TimelineGraphEditorPanel: View {
     private var speedSamples: [(frame: Double, speed: Double)] {
         guard let first = propertyKeyframes.first, let last = propertyKeyframes.last,
               last.frame > first.frame else { return [] }
-        let step = max((last.frame - first.frame) / 120, 1)
+        let lower = Double(first.frame)
+        let upper = Double(last.frame)
+        let step = max((upper - lower) / 160, 0.25)
         var result: [(frame: Double, speed: Double)] = []
-        var frame = first.frame
-        while frame <= last.frame {
-            result.append((Double(frame), speedAtFrame(frame)))
+        var frame = lower
+        while frame < upper {
+            result.append((frame, speedAtTime(frame)))
             frame += step
         }
-        if result.last?.frame != Double(last.frame) {
-            result.append((Double(last.frame), speedAtFrame(last.frame)))
-        }
+        result.append((upper, speedAtTime(upper)))
         return result
     }
 
     private func speedAtFrame(_ frame: Int) -> Double {
-        guard let first = propertyKeyframes.first, let last = propertyKeyframes.last else { return 0 }
-        let lower = max(frame - 1, first.frame)
-        let upper = min(frame + 1, last.frame)
-        guard upper > lower else { return 0 }
-        return TimelineGraphEngine.velocity(
+        speedAtTime(Double(frame))
+    }
+
+    private func speedAtTime(_ frame: Double) -> Double {
+        TimelineGraphEngine.velocity(
             keyframes: keyframes,
             property: selectedProperty,
-            at: Double(frame),
+            at: frame,
             dimension: selectedDimension
         )
     }
