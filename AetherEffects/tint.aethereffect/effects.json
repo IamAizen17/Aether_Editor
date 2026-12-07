@@ -45,7 +45,7 @@
     },
     {
       "key": "amountToTint",
-      "title": "Amount To Tint",
+      "title": "Amount to Tint",
       "type": "float",
       "defaultValue": {
         "type": "float",
