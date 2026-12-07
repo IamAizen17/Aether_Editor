@@ -144,4 +144,4 @@ Shape uses Geometry, Fill, Stroke, and Trim modes. Text uses Text, Style, and An
 
 The selected-layer action surface is a flat three-row grid with hairline cell dividers. It has no floating-card shadow or rounded-card treatment. Accent colour is reserved for active or toggled states.
 
-The current colour control is the system colour picker plus HEX entry. A dedicated HSL/RGB ruler set, eyedropper, and saved palette row remain explicit design gaps rather than assumed capabilities. The property panels currently retain their existing SwiftUI sheet presentation; replacing those sheets with an in-place dock overlay remains a separate integration requirement.
+The current colour control is the system colour picker plus HEX entry. A dedicated HSL/RGB ruler set, eyedropper, and saved palette row remain explicit design gaps rather than assumed capabilities. The property panels dock in place over the bottom tool surface. While a property panel is active, the contextual dock is hidden and the full-width panel occupies the lower editor region without system sheet chrome.

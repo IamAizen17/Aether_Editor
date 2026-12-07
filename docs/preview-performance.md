@@ -74,3 +74,8 @@ The cache model follows the practical distinction documented by Adobe: RAM frame
 The display-link frame observer is now a dedicated zero-size child view rather than an observed-object modifier on the full editor root. It requests the next composition frame without forcing the entire workspace body to refresh. Rendered composition images and their frame identity/sequence live in `CompositionPreviewFrameStore`; only `EditorPreviewCanvas` observes those updates. `TimelinePanel`, the playback timecode and the scrubber observe `CompositionPlaybackState` directly, while the workspace's root `currentTime` is synchronized only when playback pauses. This reduces per-frame SwiftUI invalidation across unrelated panels and timeline controls.
 
 The persistent disk-cache switch gates both media-frame and composition-frame disk reads/writes. Memory-resident frames remain available while disk caching is disabled. Timeline cache coverage excludes disk ranges while the switch is off. This is a structural optimization; device-level smoothness and dropped-frame measurements remain pending.
+
+
+## In-place property-panel docking
+
+The per-layer Transform, Appearance, Shape, Text and Graph presentations have moved from SwiftUI sheets into the bottom workspace overlay. The overlay replaces the selected-layer action grid or EditorToolDock, fills the workspace width, and uses the shared panel shell without system sheet chrome. New Project, Project Settings, Settings, export, media information and other app-level surfaces remain sheets.

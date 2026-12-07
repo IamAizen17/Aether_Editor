@@ -327,4 +327,4 @@ Panel mode inventory:
 
 The selected-layer action grid uses five columns across three rows, flat dark cells, hairline separators, and no card shadow. Accent is reserved for active states.
 
-Colour selection currently uses the platform colour picker and HEX entry. A dedicated HSL/RGB ruler set, eyedropper, and saved palette are not implemented and remain open design work. These panels currently use the existing sheet presentation with full-bleed content; moving them into an in-place dock overlay remains outstanding.
+Colour selection currently uses the platform colour picker and HEX entry. A dedicated HSL/RGB ruler set, eyedropper, and saved palette are not implemented and remain open design work. These panels replace the bottom contextual dock in place. The panel surface is full-width, edge-to-edge and uses no system sheet chrome.

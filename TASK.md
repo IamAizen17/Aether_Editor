@@ -16,8 +16,9 @@
 - [x] Rebuild Text around Text, Style and Animate modes with live preview callbacks.
 - [x] Rebuild Graph Editor around the shared shell; keyframe and easing-handle edits publish live preview updates.
 - [x] Reskin the selected-layer action surface as a flat three-row, hairline-divided grid.
-- [ ] Replace the current sheet presentation with an in-place dock overlay so property panels truly replace EditorToolDock without sheet chrome.
+- [x] Replace per-layer Transform, Appearance, Shape, Text and Graph sheets with a full-width in-place bottom-dock overlay. The selected-layer tool dock is hidden while the property surface is active; project/app-level settings remain modal sheets.
 - [ ] Add a dedicated HSL/RGB colour wheel/rulers, eyedropper and saved palettes. Current implementation is system ColorPicker plus HEX entry.
+- [x] Match timeline playhead and keyframe-diamond accent styling to the shared property-panel language; cache-strip playhead uses the same accent.
 - [ ] Validate all panel gestures and preview updates on physical iPhone/iPad hardware.
 - [x] Add the four effect packages whose manifests and shader sources were inspected from Aether New Effects.zip: Brightness & Contrast v3, Mosaic, Find Edges and Levels. A complete archive inventory could not be rechecked after the data-analysis limit was reached; confirm no additional package folders remain in the archive before marking archive ingestion fully complete.
 
