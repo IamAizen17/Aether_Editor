@@ -638,7 +638,7 @@ final class PreviewFrameCache: ObservableObject {
             }
             do {
                 if FileManager.default.fileExists(atPath: url.path) {
-                    _ = try FileManager.default.replaceItemAt(url, withItemAt: temporaryURL)
+                    _ = try FileManager.default.replaceItemAt(url, withItemAt: temporaryURL, backupItemName: nil, options: [])
                 } else {
                     try FileManager.default.moveItem(at: temporaryURL, to: url)
                 }

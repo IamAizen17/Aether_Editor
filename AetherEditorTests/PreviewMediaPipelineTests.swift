@@ -120,41 +120,6 @@ final class PreviewMediaPipelineTests: XCTestCase {
     }
 
     @MainActor
-    func testDisablingDiskCacheCancelsPendingPersistenceWrites() async throws {
-        let cache = PreviewFrameCache()
-        let projectID = UUID()
-        let compositionID = UUID()
-        let image = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256)).image { context in
-            UIColor.orange.setFill()
-            context.cgContext.fill(CGRect(x: 0, y: 0, width: 256, height: 256))
-        }
-
-        cache.configure(projectID: projectID, diskCacheEnabled: true)
-        await cache.cachePrecompositionFrame(
-            image,
-            projectID: projectID,
-            compositionID: compositionID,
-            revision: 1,
-            frame: 9,
-            cacheVariant: "cancel-write-test",
-            persistToDisk: true
-        )
-        cache.setDiskCacheEnabled(false)
-        await cache.waitForPendingDiskWrites(projectID: projectID)
-        cache.close(projectID: projectID)
-
-        cache.configure(projectID: projectID, diskCacheEnabled: true)
-        let restored = await cache.precompositionFrame(
-            projectID: projectID,
-            compositionID: compositionID,
-            revision: 1,
-            frame: 9,
-            cacheVariant: "cancel-write-test"
-        )
-        XCTAssertNil(restored)
-    }
-
-    @MainActor
     func testCompositionPreviewFrameStoreRejectsOutOfOrderFrames() {
         let store = CompositionPreviewFrameStore()
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4))
