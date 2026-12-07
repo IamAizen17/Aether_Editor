@@ -635,6 +635,7 @@ struct EditorWorkspaceView: View {
         .background(AetherTheme.background)
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedAssetIDs)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: timelineExpanded)
+        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: isPropertyPanelPresented)
         .onAppear {
             prepareWorkspace()
             refreshTimelineCacheCoverage()
