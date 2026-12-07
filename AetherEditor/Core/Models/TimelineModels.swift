@@ -160,6 +160,22 @@ enum TimelineSpatialBezierMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum TimelineTemporalBezierMode: String, Codable, CaseIterable, Identifiable {
+    case independent
+    case continuous
+    case auto
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .independent: return "Independent"
+        case .continuous: return "Continuous"
+        case .auto: return "Auto Bezier"
+        }
+    }
+}
+
 enum TimelineEasingPreset: String, Codable, CaseIterable, Identifiable {
     case custom
     case hold
@@ -212,6 +228,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
     var spatialInTangent: [Double]?
     var spatialOutTangent: [Double]?
     var spatialBezierMode: TimelineSpatialBezierMode?
+    var temporalBezierMode: TimelineTemporalBezierMode?
 
     /// Compatibility adapter for older call sites and v1 project data.
     /// The renderer evaluates the handle arrays, never this enum.
@@ -243,7 +260,8 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         isRoving: Bool = false,
         spatialInTangent: [Double]? = nil,
         spatialOutTangent: [Double]? = nil,
-        spatialBezierMode: TimelineSpatialBezierMode? = nil
+        spatialBezierMode: TimelineSpatialBezierMode? = nil,
+        temporalBezierMode: TimelineTemporalBezierMode? = nil
     ) {
         self.id = id
         self.frame = max(frame, 0)
@@ -260,6 +278,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         self.spatialInTangent = spatialInTangent.map(Self.finiteValues)
         self.spatialOutTangent = spatialOutTangent.map(Self.finiteValues)
         self.spatialBezierMode = spatialBezierMode
+        self.temporalBezierMode = temporalBezierMode
         if !easeInSpeed.isEmpty || !easeInInfluence.isEmpty || !easeOutSpeed.isEmpty || !easeOutInfluence.isEmpty {
             self.legacyInterpolation = nil
         }
@@ -268,7 +287,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, frame, property, values, interpolation
         case easeInSpeed, easeInInfluence, easeOutSpeed, easeOutInfluence, isHold
-        case easingPreset, isRoving, spatialInTangent, spatialOutTangent, spatialBezierMode
+        case easingPreset, isRoving, spatialInTangent, spatialOutTangent, spatialBezierMode, temporalBezierMode
     }
 
     init(from decoder: Decoder) throws {
@@ -288,6 +307,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         spatialInTangent = Self.finiteValues(try container.decodeIfPresent([Double].self, forKey: .spatialInTangent) ?? [])
         spatialOutTangent = Self.finiteValues(try container.decodeIfPresent([Double].self, forKey: .spatialOutTangent) ?? [])
         spatialBezierMode = try container.decodeIfPresent(TimelineSpatialBezierMode.self, forKey: .spatialBezierMode)
+        temporalBezierMode = try container.decodeIfPresent(TimelineTemporalBezierMode.self, forKey: .temporalBezierMode)
         if spatialInTangent?.isEmpty == true { spatialInTangent = nil }
         if spatialOutTangent?.isEmpty == true { spatialOutTangent = nil }
         if legacyInterpolation == .hold { isHold = true }
@@ -310,6 +330,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         try container.encodeIfPresent(spatialInTangent, forKey: .spatialInTangent)
         try container.encodeIfPresent(spatialOutTangent, forKey: .spatialOutTangent)
         try container.encodeIfPresent(spatialBezierMode, forKey: .spatialBezierMode)
+        try container.encodeIfPresent(temporalBezierMode, forKey: .temporalBezierMode)
     }
 
     mutating func setEase(
@@ -332,6 +353,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         isHold = false
         easingPreset = nil
         legacyInterpolation = nil
+        temporalBezierMode = .independent
     }
 
     private static func finiteValues(_ values: [Double]) -> [Double] {
@@ -1638,6 +1660,78 @@ enum TimelineGraphEngine {
             let outgoing = direction.map { directionLength > 0 ? $0 / directionLength * outgoingLength : 0 }
             result[index].spatialInTangent = previous == nil ? nil : incoming
             result[index].spatialOutTangent = next == nil ? nil : outgoing
+        }
+        return result
+    }
+
+    static func applyTemporalBezierMode(
+        _ mode: TimelineTemporalBezierMode,
+        to keyframes: [TimelineKeyframe],
+        property: String
+    ) -> [TimelineKeyframe] {
+        var result = keyframes
+        let indices = result.indices.filter { result[$0].property == property }.sorted {
+            result[$0].frame < result[$1].frame
+        }
+        guard !indices.isEmpty else { return result }
+
+        for position in indices.indices {
+            let index = indices[position]
+            var keyframe = result[index]
+            keyframe.temporalBezierMode = mode
+            guard mode != .independent else {
+                result[index] = keyframe
+                continue
+            }
+
+            let previous = position > 0 ? result[indices[position - 1]] : nil
+            let next = position + 1 < indices.count ? result[indices[position + 1]] : nil
+            for dimension in keyframe.values.indices {
+                let current = keyframe.values[dimension]
+                let previousValue = previous?.values.indices.contains(dimension) == true
+                    ? previous?.values[dimension] ?? current : current
+                let nextValue = next?.values.indices.contains(dimension) == true
+                    ? next?.values[dimension] ?? current : current
+                let previousSpan = Double(max(keyframe.frame - (previous?.frame ?? keyframe.frame), 1))
+                let nextSpan = Double(max((next?.frame ?? keyframe.frame) - keyframe.frame, 1))
+                let previousSlope = previous.map { (current - previousValue) / previousSpan }
+                let nextSlope = next.map { (nextValue - current) / nextSpan }
+
+                let tangent: Double
+                switch (previousSlope, nextSlope) {
+                case let (left?, right?):
+                    if mode == .auto {
+                        if left == 0 || right == 0 || left.sign != right.sign {
+                            tangent = 0
+                        } else {
+                            let w1 = 2 * nextSpan + previousSpan
+                            let w2 = nextSpan + 2 * previousSpan
+                            let denominator = w1 / left + w2 / right
+                            tangent = denominator.isFinite && abs(denominator) > 0.000000001
+                                ? (w1 + w2) / denominator : 0
+                        }
+                    } else {
+                        tangent = (left * nextSpan + right * previousSpan) / (previousSpan + nextSpan)
+                    }
+                case let (left?, nil): tangent = left
+                case let (nil, right?): tangent = right
+                case (nil, nil): tangent = 0
+                }
+
+                let incomingInfluence = keyframe.easeInInfluence.indices.contains(dimension)
+                    ? keyframe.easeInInfluence[dimension] : 1.0 / 3.0
+                let outgoingInfluence = keyframe.easeOutInfluence.indices.contains(dimension)
+                    ? keyframe.easeOutInfluence[dimension] : 1.0 / 3.0
+                keyframe.setEase(
+                    dimension: dimension,
+                    incomingSpeed: tangent,
+                    incomingInfluence: incomingInfluence,
+                    outgoingSpeed: tangent,
+                    outgoingInfluence: outgoingInfluence
+                )
+                keyframe.temporalBezierMode = mode
+            }
+            result[index] = keyframe
         }
         return result
     }

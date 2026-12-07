@@ -301,6 +301,16 @@ struct TimelineGraphEditorPanel: View {
                     .tracking(0.9)
                     .foregroundStyle(AetherTheme.secondaryText)
                 Spacer()
+                Menu {
+                    ForEach(TimelineTemporalBezierMode.allCases) { mode in
+                        Button(mode.title) { applyTemporalMode(mode) }
+                    }
+                } label: {
+                    Label("Temporal", systemImage: "point.3.connected.trianglepath.dotted")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AetherTheme.accent)
+                }
+                .disabled(selectedKeyframe == nil)
                 if selectedProperty == "position" {
                     Menu {
                         ForEach(TimelineSpatialBezierMode.allCases) { mode in
@@ -532,7 +542,8 @@ struct TimelineGraphEditorPanel: View {
             isRoving: copiedKeyframe.isRoving == true,
             spatialInTangent: copiedKeyframe.spatialInTangent,
             spatialOutTangent: copiedKeyframe.spatialOutTangent,
-            spatialBezierMode: copiedKeyframe.spatialBezierMode
+            spatialBezierMode: copiedKeyframe.spatialBezierMode,
+            temporalBezierMode: copiedKeyframe.temporalBezierMode
         )
         keyframes.removeAll { $0.property == selectedProperty && $0.frame == currentFrame }
         keyframes.append(pasted)
@@ -551,6 +562,7 @@ struct TimelineGraphEditorPanel: View {
         updated.easeOutInfluence = []
         updated.isHold = preset == .hold
         updated.legacyInterpolation = preset == .hold ? .hold : nil
+        updated.temporalBezierMode = .independent
         keyframes[index] = updated
     }
 
@@ -568,7 +580,12 @@ struct TimelineGraphEditorPanel: View {
             keyframes[index].easeOutInfluence = copiedCurve.easeOutInfluence
             keyframes[index].isHold = copiedCurve.isHold
             keyframes[index].legacyInterpolation = copiedCurve.legacyInterpolation
+            keyframes[index].temporalBezierMode = copiedCurve.temporalBezierMode
         }
+    }
+
+    private func applyTemporalMode(_ mode: TimelineTemporalBezierMode) {
+        keyframes = TimelineGraphEngine.applyTemporalBezierMode(mode, to: keyframes, property: selectedProperty)
     }
 
     private func applySpatialMode(_ mode: TimelineSpatialBezierMode) {
@@ -805,7 +822,18 @@ struct TimelineGraphEditorPanel: View {
             var updated = keyframes[index]
             let base = start.values.indices.contains(selectedDimension) ? start.values[selectedDimension] : 0
             let speed = graphMode == .speed ? mapped.value : (mapped.value - base) / dt
-            updated.setEase(dimension: selectedDimension, outgoingSpeed: speed, outgoingInfluence: dt / span)
+            if updated.temporalBezierMode == .continuous {
+                updated.setEase(
+                    dimension: selectedDimension,
+                    incomingSpeed: speed,
+                    incomingInfluence: dt / span,
+                    outgoingSpeed: speed,
+                    outgoingInfluence: dt / span
+                )
+                updated.temporalBezierMode = .continuous
+            } else {
+                updated.setEase(dimension: selectedDimension, outgoingSpeed: speed, outgoingInfluence: dt / span)
+            }
             keyframes[index] = updated
         case .incoming:
             guard let index = keyframes.firstIndex(where: { $0.id == end.id }) else { return }
@@ -813,7 +841,18 @@ struct TimelineGraphEditorPanel: View {
             var updated = keyframes[index]
             let base = end.values.indices.contains(selectedDimension) ? end.values[selectedDimension] : 0
             let speed = graphMode == .speed ? mapped.value : (base - mapped.value) / dt
-            updated.setEase(dimension: selectedDimension, incomingSpeed: speed, incomingInfluence: dt / span)
+            if updated.temporalBezierMode == .continuous {
+                updated.setEase(
+                    dimension: selectedDimension,
+                    incomingSpeed: speed,
+                    incomingInfluence: dt / span,
+                    outgoingSpeed: speed,
+                    outgoingInfluence: dt / span
+                )
+                updated.temporalBezierMode = .continuous
+            } else {
+                updated.setEase(dimension: selectedDimension, incomingSpeed: speed, incomingInfluence: dt / span)
+            }
             keyframes[index] = updated
         }
     }

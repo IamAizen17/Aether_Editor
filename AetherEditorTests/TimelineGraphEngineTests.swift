@@ -103,6 +103,32 @@ final class TimelineGraphEngineTests: XCTestCase {
         )
     }
 
+
+    func testContinuousTemporalModeLinksIncomingAndOutgoingVelocity() {
+        let source = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0]),
+            TimelineKeyframe(frame: 10, property: "position", values: [40]),
+            TimelineKeyframe(frame: 20, property: "position", values: [100])
+        ]
+        let result = TimelineGraphEngine.applyTemporalBezierMode(.continuous, to: source, property: "position")
+        let middle = try! XCTUnwrap(result.first(where: { $0.frame == 10 && $0.property == "position" }))
+        XCTAssertEqual(middle.temporalBezierMode, .continuous)
+        XCTAssertEqual(middle.easeInSpeed[0], middle.easeOutSpeed[0], accuracy: 0.0001)
+    }
+
+    func testAutoTemporalModeFlattensTangentAtDirectionChange() {
+        let source = [
+            TimelineKeyframe(frame: 0, property: "opacity", values: [0]),
+            TimelineKeyframe(frame: 10, property: "opacity", values: [100]),
+            TimelineKeyframe(frame: 20, property: "opacity", values: [50])
+        ]
+        let result = TimelineGraphEngine.applyTemporalBezierMode(.auto, to: source, property: "opacity")
+        let middle = result.first(where: { $0.frame == 10 && $0.property == "opacity" })
+        XCTAssertEqual(middle?.temporalBezierMode, .auto)
+        XCTAssertEqual(middle?.easeInSpeed.first ?? .nan, 0, accuracy: 0.0001)
+        XCTAssertEqual(middle?.easeOutSpeed.first ?? .nan, 0, accuracy: 0.0001)
+    }
+
     func testRovingKeyframesAreReflowedBetweenAnchors() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),

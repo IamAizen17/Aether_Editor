@@ -871,3 +871,10 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - After Effects Value Graph plots property values over time; Speed Graph plots the derivative. Temporal and spatial interpolation are separate. Bezier handles can be linked or split; spatial paths support Linear, Auto Bezier, Continuous Bezier and Bezier; roving changes timing between fixed temporal anchors.
 - Alight Motion's easing editor applies an independent cubic Bezier progress remap to each adjacent keyframe pair. Its X axis is original interval time and Y is remapped progress; overshoot and curve copy/paste are first-class operations.
 - Aether must retain both workflows: a per-interval easing editor and a property-wide Value/Speed Graph Editor. They share the same evaluator and persisted keyframe data.
+
+### Temporal interpolation modes
+
+- [x] Persist backward-compatible Independent, Continuous and Auto Bezier temporal modes.
+- [x] Add continuous tangent linking and monotone auto-tangent generation.
+- [x] Expose temporal interpolation mode selection in the Graph Editor and preserve it through keyframe/curve copy-paste.
+- [ ] Verify auto tangents recalculate correctly after moving or changing keyframe values; add undo/redo and multi-selection support.
