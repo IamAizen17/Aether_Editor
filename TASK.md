@@ -920,3 +920,36 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Show the active cubic-bezier tuple in the footer with previous/next preset navigation.
 - [x] Keep Speed Graph as a full-width velocity plot with editable incoming/outgoing handles.
 - [ ] Compare the final rendered iPhone and iPad layouts against docs/References/IMG_6314.jpeg and IMG_6315.jpeg.
+
+
+## Reference-driven keyframe and graph editor rework (2026-12-07)
+
+Authoritative inputs:
+- `docs/References/IMG_6314.jpeg`: After Effects Speed Graph reference.
+- `docs/References/IMG_6315.jpeg`: Alight Motion normalized Curve Editor reference.
+- `docs/References/Must_Follow.txt`: mandatory 1:1 reference recreation, research, Aether identity preservation, and test/audit loop.
+
+### Required implementation sequence
+
+- [ ] Match the Alight Motion Curve Editor composition: square normalized plot, draggable white cubic handles, right-side two-column easing preset rail, curve navigation, and numeric cubic-bezier footer. Preserve Aether typography, spacing, and accent tokens.
+- [ ] Match the After Effects Speed Graph composition: full-width signed speed plot, explicit zero-velocity baseline, selected-keyframe direction handles, influence drag, playhead, zoom, and fit-to-project controls.
+- [ ] Fix curve overshoot editing so normalized Y handles can leave 0–1 when enabled while X remains in the valid monotonic interval; clamp Y to 0–1 when overshoot is disabled.
+- [ ] Make the active Curve interval follow the playhead when it lies between adjacent keys, with selected-key fallback only when the playhead is outside the animated range.
+- [ ] Restrict Paste Curve to actual outgoing intervals; do not mutate the terminal keyframe where no following interval exists.
+- [ ] Replace finite-difference preset velocity with analytic derivatives; verify preset endpoints and discontinuities.
+- [ ] Ensure Value Graph samples and Speed Graph derivatives describe the same evaluated segment, including preset and custom Bezier tracks.
+- [ ] Separate spatial path geometry from temporal progress. Keep legacy project decoding compatible and add vector-path and spatial-speed regression tests before enabling the new evaluator for existing tracks.
+- [ ] Add linked/split temporal handle behavior, correct per-second speed units, and numeric velocity controls with property-correct units.
+- [ ] Add interaction coverage for curve overshoot, handle dragging, interval navigation, preset/copy/paste, zero baseline, linked/split handles, and multi-keyframe operations.
+- [ ] Verify transform/effect/audio/time-remap consumers, split/precompose rebasing, and preview/export consistency against the shared evaluator.
+- [ ] Run Simulator tests after each coherent phase; while they run, audit the engine, update docs, and inspect CI. Do not claim success until the relevant run completes.
+
+### Current known defects from source audit
+
+- Curve handle coordinate mapping clamps normalized Y to 0–1 even when overshoot is enabled.
+- Curve interval selection prefers a selected keyframe over the playhead interval, preventing playhead-driven interval navigation.
+- Paste Curve to All currently includes the terminal keyframe, although it owns no outgoing interval.
+- Speed Graph range is not guaranteed to include zero, so the baseline can disappear.
+- Preset velocity is approximated with finite differences rather than the analytic derivative.
+- Speed values are stored per frame while the AE reference and supplied Speed Graph readout use units per second.
+- Spatial tangent geometry currently overrides temporal value handles in `bezierSegment`; spatial path and temporal progress are not yet independent for Position tracks.

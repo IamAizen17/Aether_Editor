@@ -505,3 +505,41 @@ Sources:
 - Apple delay wet/dry: https://developer.apple.com/documentation/avfaudio/avaudiounitdelay/wetdrymix
 
 **Conclusion:** Use the Adobe names and control semantics as the user-facing reference, use Apple AU bounds only as runtime safety limits, and keep Alight Motion parity claims limited to documented audio extraction/resampling until further evidence exists.
+
+
+## Keyframe and graph editor reference research (2026-12-07)
+
+### After Effects Speed Graph
+
+Adobe's official documentation confirms:
+- The Value Graph plots property values; the Speed Graph plots their rate of change.
+- Graph height represents speed. Raising/lowering a direction handle changes incoming/outgoing speed; horizontal movement changes influence.
+- Incoming and outgoing handles can be controlled together or independently. Option/Alt-drag splits handles; joining them restores continuous behavior.
+- Keyframe Velocity exposes numeric incoming/outgoing speed and influence, and Continuous locks both speeds together.
+- Easy Ease sets zero speed and 33.33% influence at a keyframe.
+- Roving spatial keyframes allow a handle's influence to span multiple keyframes.
+
+Sources:
+- https://helpx.adobe.com/after-effects/desktop/animate-in-after-effects/speed-between-keyframes/speed.html
+- https://helpx.adobe.com/after-effects/desktop/animate-in-after-effects/animation-basics/animation-basics.html
+- https://helpx.adobe.com/after-effects/desktop/animate-in-after-effects/animation-keyframes/editing-moving-copying-keyframes.html
+
+### Alight Motion Curve Editor
+
+Alight Motion's official help confirms:
+- A curve is attached to each adjacent keyframe interval, not to the entire property track.
+- X represents original project time within that interval; Y represents remapped animation progress.
+- The user selects an interval by positioning the playhead between its two keyframes.
+- Curves are edited by choosing presets or dragging two handles.
+- Overshoot can be enabled to move handles outside the normal bounds.
+- Copy Curve / Paste Curve and Paste Curve to All Keyframes apply to the selected property; other properties and layers remain unaffected.
+
+Source:
+- https://support.alightmotion.com/hc/en-us/articles/10536934703889-Animation-Easing-Curves
+
+### Supplied visual references
+
+- `docs/References/IMG_6314.jpeg` is the Speed Graph layout reference: full-width graph, explicit horizontal zero baseline, a red current-time indicator, selected direction handles, and compact zoom/fit/navigation controls.
+- `docs/References/IMG_6315.jpeg` is the Curve Editor layout reference: square graph, normalized axes, white cubic handles, right-side two-column preset glyphs, and a bottom cubic-bezier readout with previous/next navigation.
+
+These references describe interaction and layout behavior, not permission to copy proprietary artwork or code. Aether keeps its own theme and component styling.

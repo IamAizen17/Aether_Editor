@@ -338,3 +338,13 @@ Panel mode inventory:
 The selected-layer action grid uses five columns across three rows, flat dark cells, hairline separators, and no card shadow. Accent is reserved for active states.
 
 Colour selection currently uses the platform colour picker and HEX entry. A dedicated HSL/RGB ruler set, eyedropper, and saved palette are not implemented and remain open design work. These panels replace the bottom contextual dock in place. The panel surface is full-width, edge-to-edge and uses no system sheet chrome.
+
+
+## Graph Editor reference-driven interaction
+
+The graph workspace has two distinct modes in addition to the Value Graph:
+- **Speed Graph (After Effects workflow):** property velocity versus composition time, with a visible zero baseline, current-time indicator, draggable speed handles, horizontal influence drag, zoom and fit controls. Scalar properties use signed velocity. Position uses spatial speed magnitude.
+- **Curve Editor (Alight Motion workflow):** one normalized easing curve per adjacent keyframe interval. The playhead chooses the active interval. The square plot uses original interval time on X and remapped progress on Y. Two handles are directly draggable; the right rail contains compact easing presets; the footer shows the active cubic-bezier parameters and interval navigation.
+- Curve overshoot is an explicit mode. Y control points may leave 0–1 only while enabled; time control points remain ordered and monotonic so frame-to-progress evaluation remains deterministic.
+- Curve copy/paste targets the selected interval. Paste to All applies to outgoing intervals of the selected property only and never mutates another property or layer.
+- Keep Aether's dark surfaces, compact typography, restrained accent, accessible hit targets, and adaptive phone/tablet layout. Do not reproduce reference-app logos or proprietary artwork.
