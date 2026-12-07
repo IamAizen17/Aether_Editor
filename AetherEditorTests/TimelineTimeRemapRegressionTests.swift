@@ -213,7 +213,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
             durationFrames: 60, layers: [source]
         )
         let rightID = try XCTUnwrap(TimelineEngine.splitClipIntoNewLayer(clip.id, at: 23, in: &composition))
-        let right = try XCTUnwrap(composition.layers.first(where: { $0.id == rightID }))
+        let right: TimelineLayer = try XCTUnwrap(composition.layers.first(where: { $0.id == rightID }))
         XCTAssertEqual(right.audioSettings?.effects, source.audioSettings?.effects)
         let tracks: [(String, [TimelineKeyframe], [TimelineKeyframe])] = [
             ("opacity", source.keyframes, right.keyframes),
@@ -272,10 +272,10 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         var parent = TimelineComposition(name: "Parent", width: 100, height: 100,
             frameRate: 30, durationFrames: 100, layers: [mediaLayer, companion])
 
-        let nested = try XCTUnwrap(TimelineGraphEngine.precompose(
+        let nested: TimelineComposition = try XCTUnwrap(TimelineGraphEngine.precompose(
             parent: &parent, selectedLayerIDs: [mediaLayer.id, companion.id], name: "Nested"
         ))
-        let nestedMedia = try XCTUnwrap(nested.layers.first(where: { $0.id == mediaLayer.id }))
+        let nestedMedia: TimelineLayer = try XCTUnwrap(nested.layers.first(where: { $0.id == mediaLayer.id }))
         XCTAssertEqual(nestedMedia.startFrame, 0)
         XCTAssertEqual(nestedMedia.clips.first?.startFrame, 0)
         XCTAssertEqual(nestedMedia.timeRemapKeyframes?.map(\.frame), [0, 24])
