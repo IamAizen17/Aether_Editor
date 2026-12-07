@@ -10,10 +10,11 @@ struct EditorPreviewSettings: Codable, Equatable {
     var adaptiveLimits = 1.0
     var lockCompositionScale = false
     var useVideoProxies = true
+    var effectPreviewSource = "Project Thumbnail"
 
     private enum CodingKeys: String, CodingKey {
         case quality, motionBlurEnabled, shutterAngle, shutterPhase, centerExposure
-        case samplesPerFrame, adaptiveLimits, lockCompositionScale, useVideoProxies
+        case samplesPerFrame, adaptiveLimits, lockCompositionScale, useVideoProxies, effectPreviewSource
     }
 
     init(
@@ -25,7 +26,8 @@ struct EditorPreviewSettings: Codable, Equatable {
         samplesPerFrame: Int = 16,
         adaptiveLimits: Double = 1,
         lockCompositionScale: Bool = false,
-        useVideoProxies: Bool = true
+        useVideoProxies: Bool = true,
+        effectPreviewSource: String = "Project Thumbnail"
     ) {
         self.quality = quality
         self.motionBlurEnabled = motionBlurEnabled
@@ -36,6 +38,7 @@ struct EditorPreviewSettings: Codable, Equatable {
         self.adaptiveLimits = adaptiveLimits
         self.lockCompositionScale = lockCompositionScale
         self.useVideoProxies = useVideoProxies
+        self.effectPreviewSource = effectPreviewSource
     }
 
     init(from decoder: Decoder) throws {
@@ -49,6 +52,7 @@ struct EditorPreviewSettings: Codable, Equatable {
         adaptiveLimits = try values.decodeIfPresent(Double.self, forKey: .adaptiveLimits) ?? 1
         lockCompositionScale = try values.decodeIfPresent(Bool.self, forKey: .lockCompositionScale) ?? false
         useVideoProxies = try values.decodeIfPresent(Bool.self, forKey: .useVideoProxies) ?? true
+        effectPreviewSource = try values.decodeIfPresent(String.self, forKey: .effectPreviewSource) ?? "Project Thumbnail"
     }
 }
 
