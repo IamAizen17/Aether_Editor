@@ -16,88 +16,76 @@ struct AetherEffectParameterBufferV2 {
     AetherEffectParameterRecordV2 records[64];
 };
 
-inline float3 srgbToLinear(float3 value) {
-    const float3 low = value / 12.92;
-    const float3 high = pow((value + 0.055) / 1.055, float3(2.4));
-    return select(high, low, value <= float3(0.04045));
+inline float3 aether_exposure_srgb_to_linear(float3 value) {
+    const float3 positive = max(value, 0.0);
+    const float3 linearSegment = positive / 12.92;
+    const float3 nonlinearSegment = pow((positive + 0.055) / 1.055, float3(2.4));
+    return select(nonlinearSegment, linearSegment, positive <= 0.04045);
 }
 
-inline float3 linearToSRGB(float3 value) {
-    const float3 safeValue = max(value, float3(0.0));
-    const float3 low = safeValue * 12.92;
-    const float3 high = 1.055 * pow(safeValue, float3(1.0 / 2.4)) - 0.055;
-    return select(high, low, safeValue <= float3(0.0031308));
+inline float3 aether_exposure_linear_to_srgb(float3 value) {
+    const float3 positive = max(value, 0.0);
+    const float3 linearSegment = value * 12.92;
+    const float3 nonlinearSegment = 1.055 * pow(positive, float3(1.0 / 2.4)) - 0.055;
+    return select(nonlinearSegment, linearSegment, value <= 0.0031308);
 }
 
-inline float applyExposureChannel(float value, float exposure, float offset, float gamma) {
-    const float exposed = value * exp2(exposure);
-    const float offsetValue = exposed + offset;
-    const float gammaValue = max(abs(gamma), 0.1);
-    return sign(offsetValue) * pow(abs(offsetValue), 1.0 / gammaValue);
+inline float3 aether_exposure_apply_channel(
+    float3 value,
+    float3 exposureStops,
+    float3 offset,
+    float3 gammaCorrection
+) {
+    const float3 exposed = value * exp2(exposureStops) + offset;
+    const float3 gamma = max(gammaCorrection, float3(0.1));
+    return sign(exposed) * pow(abs(exposed), 1.0 / gamma);
 }
 
 kernel void aether_main(
     texture2d<half, access::read> inputTexture [[texture(0)]],
     texture2d<half, access::write> outputTexture [[texture(1)]],
     constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
+    device const float2 *pathPoints [[buffer(1)]],
     uint2 position [[thread_position_in_grid]]
 ) {
     if (position.x >= outputTexture.get_width() || position.y >= outputTexture.get_height()) return;
 
-    const half4 source = inputTexture.read(position);
-    const float alpha = clamp(float(source.a), 0.0, 1.0);
-    if (alpha <= 0.0001) {
-        outputTexture.write(half4(0.0h), position);
-        return;
-    }
+    // ABI v2 records follow typedParameters order:
+    // 0 Channel; 1-3 Master; 4-6 Red; 7-9 Green; 10-12 Blue; 13 Bypass Linear Light Conversion.
+    const bool individualChannels = parameters->records[0].value.x >= 0.5;
+    const bool bypassLinearLightConversion = parameters->records[13].value.x >= 0.5;
 
-    float3 rgb = clamp(float3(source.rgb) / alpha, 0.0, 1.0);
-    const uint channelMode = uint(max(parameters->records[0].value.x, 0.0));
-    const bool bypassLinearLight = parameters->records[13].value.x >= 0.5;
-
-    if (!bypassLinearLight) rgb = srgbToLinear(rgb);
-
-    if (channelMode == 0) {
-        rgb.r = applyExposureChannel(
-            rgb.r,
-            parameters->records[1].value.x,
-            parameters->records[2].value.x,
-            parameters->records[3].value.x
-        );
-        rgb.g = applyExposureChannel(
-            rgb.g,
-            parameters->records[1].value.x,
-            parameters->records[2].value.x,
-            parameters->records[3].value.x
-        );
-        rgb.b = applyExposureChannel(
-            rgb.b,
-            parameters->records[1].value.x,
-            parameters->records[2].value.x,
-            parameters->records[3].value.x
-        );
-    } else {
-        rgb.r = applyExposureChannel(
-            rgb.r,
+    float3 exposureStops;
+    float3 offset;
+    float3 gammaCorrection;
+    if (individualChannels) {
+        exposureStops = float3(
             parameters->records[4].value.x,
-            parameters->records[5].value.x,
-            parameters->records[6].value.x
-        );
-        rgb.g = applyExposureChannel(
-            rgb.g,
             parameters->records[7].value.x,
-            parameters->records[8].value.x,
-            parameters->records[9].value.x
+            parameters->records[10].value.x
         );
-        rgb.b = applyExposureChannel(
-            rgb.b,
-            parameters->records[10].value.x,
-            parameters->records[11].value.x,
+        offset = float3(
+            parameters->records[5].value.x,
+            parameters->records[8].value.x,
+            parameters->records[11].value.x
+        );
+        gammaCorrection = float3(
+            parameters->records[6].value.x,
+            parameters->records[9].value.x,
             parameters->records[12].value.x
         );
+    } else {
+        exposureStops = float3(parameters->records[1].value.x);
+        offset = float3(parameters->records[2].value.x);
+        gammaCorrection = float3(parameters->records[3].value.x);
     }
 
-    if (!bypassLinearLight) rgb = linearToSRGB(rgb);
-    rgb = clamp(rgb, 0.0, 1.0);
-    outputTexture.write(half4(half3(rgb * alpha), half(alpha)), position);
+    const float4 source = float4(inputTexture.read(position));
+    const float alpha = clamp(source.a, 0.0, 1.0);
+    const float3 straight = alpha > 0.0001 ? source.rgb / alpha : float3(0.0);
+    const float3 working = bypassLinearLightConversion ? straight : aether_exposure_srgb_to_linear(straight);
+    const float3 adjusted = aether_exposure_apply_channel(working, exposureStops, offset, gammaCorrection);
+    const float3 result = bypassLinearLightConversion ? adjusted : aether_exposure_linear_to_srgb(adjusted);
+
+    outputTexture.write(half4(half3(result * alpha), half(alpha)), position);
 }
