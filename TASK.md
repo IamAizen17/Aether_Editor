@@ -779,3 +779,22 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [ ] Re-run both workflows on the final combined commit after all code/documentation changes.
 - [ ] Inspect the final PR diff and ensure PR #4 head remains Preview-Patch.
 - [ ] Profile 3GB-class and iPhone 11 hardware for actual FPS, P50/P95/P99 render latency, cache hits, dropped frames, RSS and thermal response. Simulator success is not a performance certification.
+
+
+## Preview pipeline Part A follow-up (2026-12-07)
+
+- [x] Replace fragile 30/120 consecutive-frame quality counters with a bounded 24-sample render-duration window. Auto quality now steps down after a short sustained overload window and only recovers after a longer, consistently fast window; one fast frame no longer erases the overload signal.
+- [x] Expand video reader reuse from a 12-frame forward gap to 75 frames and raise the bounded reader-session pool to three sessions on devices with 4 GB RAM or less, four on larger devices.
+- [x] Add a memory-bounded decoded-pixel-buffer cache keyed by source URL, frame rate, decode dimensions and source frame. Recently decoded frames can be reused for short backward scrubs without creating a new AVAssetReader; cache entries retain pixel buffers rather than eagerly converting every skipped sample into UIImage.
+- [x] Verify existing static shape and ordinary text raster caching: both already use content fingerprints, so geometry/style edits naturally produce new cache identities without flushing unrelated layers. Extend the text raster cache to enabled text animators whose values are static (no animator keyframes); only genuinely keyframed text animators include local frame in the cache identity.
+- [ ] Add fixture-backed AVAssetReader tests for forward skip reuse, backward frame-cache hits, session eviction and decoder cancellation. Existing test target has no generated video fixture for exercising AVFoundation decode behavior.
+- [ ] Run full iOS Simulator build and XCTest suite on GitHub Actions; validate playback jitter and memory pressure on physical iPhone 11. Do not claim device smoothness from simulator results.
+
+### Part B architecture pass (not started)
+
+- [ ] Design a Metal-backed preview surface that presents compositor output without UIImage/SwiftUI Image allocation in the live playback path.
+- [ ] Design a bounded producer/consumer frame ring with explicit frame identity, deadlines, cancellation and back-pressure.
+- [ ] Match display-link cadence to composition frame rate without assuming ProMotion will honor every requested refresh.
+- [ ] Define per-layer dirty-state/cache identity for source frames, transforms, effects, mattes, blend modes and nested compositions before implementing GPU texture reuse.
+- [ ] Make prefetch direction-aware and separate low-latency scrub scheduling from sustained playback scheduling.
+- [ ] Add decode/composite/present signposts and report presentation jitter percentiles, dropped frames, cache hit rates and memory footprint.

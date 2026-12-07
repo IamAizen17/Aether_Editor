@@ -211,3 +211,12 @@ The final-head Simulator run compiled the app and generated the Xcode project, t
 ### Bounded synchronization in preview pump regression test: 2026-12-07
 
 The active-frame coalescing scenario is folded into the existing playback-concurrency test. This exercises active-frame re-request and pending-frame replacement without introducing a separate asynchronous synchronization point.
+
+
+## Preview pipeline follow-up
+
+- Auto preview quality now evaluates a 24-sample rolling render-duration window. This tolerates occasional fast frames during overload and uses a slower recovery threshold to reduce quality oscillation. The selected quality tier is still bounded by thermal state and memory-pressure limits.
+- Video preview decoding now retains up to three AVAssetReader sessions on devices at or below 4 GB physical memory and four on larger devices. It can skip forward up to 75 frames in an existing reader and retains recent decoded pixel buffers under a memory cost limit for short backward scrubs. Long/random seeks and cache evictions can still require reader recreation.
+- Static shape and standard text raster caches were already present and content-addressed. The uncovered text case was enabled animators with no keyframes: they were rerasterized on every frame despite producing a static result. Those outputs now use a content-addressed cache; keyframed text animation remains frame-specific.
+- AVFoundation reader-session and backward-scrub behavior still needs fixture-backed automated tests and physical-device profiling. The current test workflow can compile and run XCTest on an iOS Simulator, but it cannot establish real-device presentation jitter.
+- Part B (Metal-backed presentation, producer/consumer buffering, project-rate display scheduling, persistent per-layer dirty textures, direction-aware prefetch and distinct scrub/playback schedulers) remains unimplemented and requires a separate design and verification pass.
