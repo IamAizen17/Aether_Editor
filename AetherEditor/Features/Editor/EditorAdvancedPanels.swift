@@ -60,7 +60,7 @@ struct AudioLayerSettingsPanel: View {
 
                     HStack(spacing: 10) {
                         Button {
-                            if volumeKeyframes.isEmpty, localFrame > 0 {
+                            if volumeKeyframes.isEmpty, currentFrame > 0 {
                                 volumeKeyframes = TimelineGraphEngine.addKeyframe(
                                     volumeKeyframes,
                                     property: "audioVolume",
@@ -71,7 +71,7 @@ struct AudioLayerSettingsPanel: View {
                             volumeKeyframes = TimelineGraphEngine.addKeyframe(
                                 volumeKeyframes,
                                 property: "audioVolume",
-                                frame: localFrame,
+                                frame: currentFrame,
                                 values: [volume]
                             )
                             commit()
@@ -1356,8 +1356,8 @@ struct EffectsPanel: View {
                 TimelineGraphEditorPanel(
                     keyframes: graphBuiltInKeyframes,
                     currentFrame: localFrame,
-                    initialProperty: property,
                     frameRate: frameRate,
+                    initialProperty: property,
                     onSeekFrame: onSeekFrame
                 ) { updated in
                     update(effectID) { effect in
@@ -1372,8 +1372,8 @@ struct EffectsPanel: View {
                 TimelineGraphEditorPanel(
                     keyframes: graphPackageKeyframes,
                     currentFrame: localFrame,
-                    initialProperty: property,
                     frameRate: frameRate,
+                    initialProperty: property,
                     onSeekFrame: onSeekFrame
                 ) { updated in
                     updatePackage(effectID) { effect in
@@ -1894,7 +1894,6 @@ struct EffectsPanel: View {
         }
     }
 
-    @ViewBuilder
     private func openPackageGraphEditor(
         effect: TimelinePackageEffect,
         parameter: EffectPackageTypedParameter,
@@ -1902,7 +1901,7 @@ struct EffectsPanel: View {
     ) {
         var keyframes = effect.keyframes ?? []
         if !keyframes.contains(where: { $0.property == parameter.key }) {
-            let evaluated = EffectShaderABIv2.evaluatedValues(
+            let evaluated = EffectShaderABIV2.evaluatedValues(
                 definitions: package.manifest.typedParameters ?? [],
                 baseValues: effect.typedParameters ?? [:],
                 keyframes: keyframes,
@@ -1917,7 +1916,7 @@ struct EffectsPanel: View {
                         property: parameter.key,
                         frame: 0,
                         values: components,
-                        interpolation: parameter.interpolation ?? .linear
+                        interpolation: .linear
                     )
                 }
                 keyframes = TimelineGraphEngine.addKeyframe(
@@ -1925,7 +1924,7 @@ struct EffectsPanel: View {
                     property: parameter.key,
                     frame: localFrame,
                     values: components,
-                    interpolation: parameter.interpolation ?? .linear
+                    interpolation: .linear
                 )
             }
         }
@@ -1955,7 +1954,7 @@ struct EffectsPanel: View {
                     property: parameter.key,
                     frame: 0,
                     values: [value],
-                    interpolation: parameter.interpolation ?? .linear
+                    interpolation: .linear
                 )
             }
             keyframes = TimelineGraphEngine.addKeyframe(
@@ -1963,7 +1962,7 @@ struct EffectsPanel: View {
                 property: parameter.key,
                 frame: localFrame,
                 values: [value],
-                interpolation: parameter.interpolation ?? .linear
+                interpolation: .linear
             )
         }
         graphPackageEffectID = effect.id
@@ -1972,6 +1971,7 @@ struct EffectsPanel: View {
         showingPackageGraphEditor = true
     }
 
+    @ViewBuilder
     private func typedPackageParameterControl(
         _ parameter: EffectPackageTypedParameter,
         effect: TimelinePackageEffect,
