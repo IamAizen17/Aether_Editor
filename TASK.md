@@ -891,3 +891,10 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Support optional overshoot display/editing and a Custom curve preset to enter handle-edit mode.
 - [x] Apply presets and copy/paste to the active interval when Curve mode is selected.
 - [ ] Verify preset curve sampling against Alight Motion reference curves and add UI interaction tests for handle dragging.
+
+### Multi-keyframe editing
+
+- [x] Add multi-select, select-all, group drag with shared frame/value offsets, copy/paste at playhead, and group deletion.
+- [x] Avoid keyframe frame collisions when dragging a group and preserve per-keyframe metadata.
+- [x] Refresh Auto/Continuous tangents after group moves, paste, deletion, and keyframe insertion.
+- [ ] Add undo/redo coverage and interaction tests for selection/drag gestures.

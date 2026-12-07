@@ -663,6 +663,7 @@ struct TimelineGraphEditorPanel: View {
         selectedKeyframeID = propertyKeyframes.first?.id
         selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
         isMultiSelectEnabled = false
+        refreshTemporalModes(for: selectedProperty)
     }
 
     private func toggleMultiSelect() {
@@ -719,6 +720,7 @@ struct TimelineGraphEditorPanel: View {
         selectedKeyframeIDs = Set(pasted.map(\.id))
         selectedKeyframeID = pasted.first?.id
         isMultiSelectEnabled = pasted.count > 1
+        refreshTemporalModes(for: selectedProperty)
     }
 
     private func finishKeyframeDrag() {
@@ -786,15 +788,19 @@ struct TimelineGraphEditorPanel: View {
             valueDelta: valueDelta,
             dimension: selectedDimension
         )
+        refreshTemporalModes(for: selectedProperty)
+    }
+
+    private func refreshTemporalModes(for property: String) {
         for mode in [TimelineTemporalBezierMode.continuous, .auto] {
             let affectedIDs = Set(keyframes.filter {
-                movedIDs.contains($0.id) && $0.temporalBezierMode == mode
+                $0.property == property && $0.temporalBezierMode == mode
             }.map(\.id))
             if !affectedIDs.isEmpty {
                 keyframes = TimelineGraphEngine.applyTemporalBezierMode(
                     mode,
                     to: keyframes,
-                    property: selectedProperty,
+                    property: property,
                     keyframeIDs: affectedIDs
                 )
             }
