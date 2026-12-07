@@ -79,3 +79,8 @@ The persistent disk-cache switch gates both media-frame and composition-frame di
 ## In-place property-panel docking
 
 The per-layer Transform, Appearance, Shape, Text and Graph presentations have moved from SwiftUI sheets into the bottom workspace overlay. The overlay replaces the selected-layer action grid or EditorToolDock, fills the workspace width, and uses the shared panel shell without system sheet chrome. New Project, Project Settings, Settings, export, media information and other app-level surfaces remain sheets.
+
+
+## Preview request cancellation
+
+The frame pump previously cancelled tasks but kept them in its in-flight dictionary until their async operations returned. A slow or non-cooperative render could therefore block the new generation after a seek, project change, or switch from paused two-request mode to playback single-flight mode. The pump now invalidates the generation, cancels old tasks, clears their scheduling bookkeeping immediately, and allows the newest generation to start. Stale tasks still carry the old generation token and cannot publish a valid frame. This prioritizes responsive recovery from stale work; the compositor still performs cancellation checks before publishing.
