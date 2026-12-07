@@ -482,8 +482,8 @@ struct TimelineGraphEditorPanel: View {
 
     private var curveBezierDescription: String {
         guard let segment = selectedCurveSegment else { return "Select two keyframes" }
-        let activePreset = activePreset(for: segment.start)
-        if activePreset != .custom { return activePreset.title }
+        let preset = activePreset(for: segment.start)
+        if preset != .custom { return preset.title }
         let startValue = segment.start.values.indices.contains(selectedDimension) ? segment.start.values[selectedDimension] : 0
         let endValue = segment.end.values.indices.contains(selectedDimension) ? segment.end.values[selectedDimension] : startValue
         let delta = endValue - startValue
