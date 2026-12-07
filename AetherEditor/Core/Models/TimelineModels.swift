@@ -1688,6 +1688,10 @@ enum TimelineGraphEngine {
 
             let previous = position > 0 ? result[indices[position - 1]] : nil
             let next = position + 1 < indices.count ? result[indices[position + 1]] : nil
+            guard previous != nil || next != nil else {
+                result[index] = keyframe
+                continue
+            }
             for dimension in keyframe.values.indices {
                 let current = keyframe.values[dimension]
                 let previousValue = previous?.values.indices.contains(dimension) == true
