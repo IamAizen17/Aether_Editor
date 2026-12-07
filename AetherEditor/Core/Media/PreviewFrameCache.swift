@@ -224,28 +224,7 @@ final class PreviewFrameCache: ObservableObject {
         indexPrecompositionFrame(projectID: projectID, compositionID: compositionID, revision: revision, frame: normalizedFrame, cacheVariant: variant)
 
         guard persistToDisk, isDiskCacheEnabled else { return }
-        diskWriteTasks[key]?.task.cancel()
-        let writeID = UUID()
-        let writeTask = Task.detached(priority: .utility) {
-            autoreleasepool {
-                guard !Task.isCancelled, let data = image.jpegData(compressionQuality: 0.82) else { return false }
-                do {
-                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                    guard !Task.isCancelled else { return false }
-                    try data.write(to: url, options: .atomic)
-                    return true
-                } catch {
-                    return false
-                }
-            }
-        }
-        diskWriteTasks[key] = (projectID, writeID, writeTask)
-        Task { @MainActor [weak self] in
-            let saved = await writeTask.value
-            guard let self, self.diskWriteTasks[key]?.writeID == writeID else { return }
-            self.diskWriteTasks.removeValue(forKey: key)
-            if saved, self.activeProjectID == projectID { self.cachedFrameCount += 1 }
-        }
+        scheduleDiskWrite(image, projectID: projectID, key: key, destinationURL: url, compressionQuality: 0.82)
     }
 
     func cachedPrecompositionFrame(
@@ -582,28 +561,21 @@ final class PreviewFrameCache: ObservableObject {
         }.value
     }
 
-    private func store(
+    private func scheduleDiskWrite(
         _ image: UIImage,
         projectID: UUID,
-        mediaID: UUID,
-        frame: Int,
-        renderSize: CGSize,
-        persistToDisk: Bool
-    ) async {
-        let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize)
-        cacheMemory(image, forKey: key)
-        mediaFrameKeys[key] = (projectID, mediaID, frame)
-        guard persistToDisk, isDiskCacheEnabled,
-              let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize) else { return }
-
+        key: String,
+        destinationURL: URL,
+        compressionQuality: CGFloat
+    ) {
         diskWriteTasks[key]?.task.cancel()
         let writeID = UUID()
         let writeGeneration = diskCacheGeneration
-        let temporaryURL = url.deletingLastPathComponent()
-            .appendingPathComponent(".\(url.lastPathComponent).\(writeID.uuidString).tmp")
+        let temporaryURL = destinationURL.deletingLastPathComponent()
+            .appendingPathComponent(".\(destinationURL.lastPathComponent).\(writeID.uuidString).tmp")
         let writeTask = Task.detached(priority: .utility) {
             autoreleasepool {
-                guard !Task.isCancelled, let data = image.jpegData(compressionQuality: 0.80),
+                guard !Task.isCancelled, let data = image.jpegData(compressionQuality: compressionQuality),
                       !Task.isCancelled else { return false }
                 do {
                     try FileManager.default.createDirectory(at: temporaryURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -637,16 +609,38 @@ final class PreviewFrameCache: ObservableObject {
                 return
             }
             do {
-                if FileManager.default.fileExists(atPath: url.path) {
-                    _ = try FileManager.default.replaceItemAt(url, withItemAt: temporaryURL, backupItemName: nil, options: [])
+                if FileManager.default.fileExists(atPath: destinationURL.path) {
+                    _ = try FileManager.default.replaceItemAt(
+                        destinationURL,
+                        withItemAt: temporaryURL,
+                        backupItemName: nil,
+                        options: []
+                    )
                 } else {
-                    try FileManager.default.moveItem(at: temporaryURL, to: url)
+                    try FileManager.default.moveItem(at: temporaryURL, to: destinationURL)
                 }
                 if self.activeProjectID == projectID { self.cachedFrameCount += 1 }
             } catch {
                 try? FileManager.default.removeItem(at: temporaryURL)
             }
         }
+    }
+
+    private func store(
+        _ image: UIImage,
+        projectID: UUID,
+        mediaID: UUID,
+        frame: Int,
+        renderSize: CGSize,
+        persistToDisk: Bool
+    ) async {
+        let key = memoryKey(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize)
+        cacheMemory(image, forKey: key)
+        mediaFrameKeys[key] = (projectID, mediaID, frame)
+        guard persistToDisk, isDiskCacheEnabled,
+              let url = frameURL(projectID: projectID, mediaID: mediaID, frame: frame, renderSize: renderSize) else { return }
+
+        scheduleDiskWrite(image, projectID: projectID, key: key, destinationURL: url, compressionQuality: 0.80)
     }
 
     private static func decodeImage(at url: URL, priority: TaskPriority) async -> UIImage? {
