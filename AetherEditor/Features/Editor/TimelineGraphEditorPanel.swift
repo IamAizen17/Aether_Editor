@@ -742,6 +742,10 @@ struct TimelineGraphEditorPanel: View {
             updated.easeInInfluence = []
             updated.easeOutSpeed = []
             updated.easeOutInfluence = []
+            updated.spatialEaseInSpeed = nil
+            updated.spatialEaseInInfluence = nil
+            updated.spatialEaseOutSpeed = nil
+            updated.spatialEaseOutInfluence = nil
             updated.isHold = preset == .hold
             updated.legacyInterpolation = preset == .hold ? .hold : nil
             updated.temporalBezierMode = .independent
@@ -764,6 +768,10 @@ struct TimelineGraphEditorPanel: View {
             keyframes[index].easeInInfluence = copiedCurve.easeInInfluence
             keyframes[index].easeOutSpeed = copiedCurve.easeOutSpeed
             keyframes[index].easeOutInfluence = copiedCurve.easeOutInfluence
+            keyframes[index].spatialEaseInSpeed = copiedCurve.spatialEaseInSpeed
+            keyframes[index].spatialEaseInInfluence = copiedCurve.spatialEaseInInfluence
+            keyframes[index].spatialEaseOutSpeed = copiedCurve.spatialEaseOutSpeed
+            keyframes[index].spatialEaseOutInfluence = copiedCurve.spatialEaseOutInfluence
             keyframes[index].isHold = copiedCurve.isHold
             keyframes[index].legacyInterpolation = copiedCurve.legacyInterpolation
             keyframes[index].temporalBezierMode = copiedCurve.temporalBezierMode
@@ -1078,9 +1086,9 @@ struct TimelineGraphEditorPanel: View {
                     path.move(to: CGPoint(x: playheadX, y: rect.minY))
                     path.addLine(to: CGPoint(x: playheadX, y: rect.maxY))
                 }
-                .stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .stroke(AetherTheme.accent.opacity(0.9), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 Circle()
-                    .fill(Color.white)
+                    .fill(AetherTheme.accent)
                     .frame(width: 7, height: 7)
                     .position(x: playheadX, y: rect.minY)
                 if graphMode == .value {
@@ -1131,7 +1139,7 @@ struct TimelineGraphEditorPanel: View {
                             if index == 0 { path.move(to: location) } else { path.addLine(to: location) }
                         }
                     }
-                    .stroke(.cyan, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                    .stroke(AetherTheme.accent, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
 
                     ForEach(propertyKeyframes.indices, id: \.self) { index in
                         let keyframe = propertyKeyframes[index]
@@ -1146,8 +1154,8 @@ struct TimelineGraphEditorPanel: View {
                                 path.move(to: anchor)
                                 path.addLine(to: location)
                             }
-                            .stroke(.cyan.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                            handle(at: location, color: .cyan) { dragLocation in
+                            .stroke(AetherTheme.accent.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            handle(at: location, color: .white) { dragLocation in
                                 updateHandle(segmentIndex: index - 1, kind: .incoming, location: dragLocation, rect: rect, frames: frames, values: range)
                             }
                         }
@@ -1162,8 +1170,8 @@ struct TimelineGraphEditorPanel: View {
                                 path.move(to: anchor)
                                 path.addLine(to: location)
                             }
-                            .stroke(.orange.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                            handle(at: location, color: .orange) { dragLocation in
+                            .stroke(AetherTheme.accent.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            handle(at: location, color: .white) { dragLocation in
                                 updateHandle(segmentIndex: index, kind: .outgoing, location: dragLocation, rect: rect, frames: frames, values: range)
                             }
                         }
@@ -1564,7 +1572,7 @@ struct TimelineGraphEditorPanel: View {
                 let wasContinuous = updated.temporalBezierMode == .continuous
                 if wasContinuous {
                     updated.setSpatialEase(
-                        incomingSpeed: updated.spatialEaseInSpeed ?? 0,
+                        incomingSpeed: updated.spatialEaseInSpeed ?? abs(temporalSpeed(for: updated, incoming: true)) / Double(frameRate),
                         incomingInfluence: temporalHandleInfluence(for: updated, incoming: true),
                         outgoingSpeed: speed,
                         outgoingInfluence: dt / span
@@ -1603,7 +1611,7 @@ struct TimelineGraphEditorPanel: View {
                     updated.setSpatialEase(
                         incomingSpeed: speed,
                         incomingInfluence: dt / span,
-                        outgoingSpeed: updated.spatialEaseOutSpeed ?? 0,
+                        outgoingSpeed: updated.spatialEaseOutSpeed ?? abs(temporalSpeed(for: updated, incoming: false)) / Double(frameRate),
                         outgoingInfluence: temporalHandleInfluence(for: updated, incoming: false)
                     )
                     updated.temporalBezierMode = .continuous
@@ -1759,12 +1767,6 @@ struct TimelineGraphEditorPanel: View {
         return stored.indices.contains(selectedDimension) ? min(max(stored[selectedDimension], 0.001), 1) : 1.0 / 3.0
     }
 
-    private func temporalHandleInfluence(for keyframe: TimelineKeyframe, incoming: Bool) -> Double {
-        let stored = incoming ? keyframe.easeInInfluence : keyframe.easeOutInfluence
-        guard stored.indices.contains(selectedDimension) else { return 1.0 / 3.0 }
-        return min(max(stored[selectedDimension], 0.001), 1)
-    }
-
     private var speedRange: ClosedRange<Double> {
         let handleSpeeds = propertyKeyframes.indices.flatMap { index in
             [temporalHandleSpeed(at: index, incoming: true), temporalHandleSpeed(at: index, incoming: false)]
@@ -1819,6 +1821,8 @@ private struct TimelineKeyframeVelocityEditor: View {
     @State private var outgoingSpeedText: String
     @State private var outgoingInfluenceText: String
 
+    private var isSpatialSpeed: Bool { keyframe.property == "position" }
+
     init(
         keyframe: TimelineKeyframe,
         dimension: Int,
@@ -1844,6 +1848,7 @@ private struct TimelineKeyframeVelocityEditor: View {
               let outgoingInfluence = Double(outgoingInfluenceText),
               incomingSpeed.isFinite, outgoingSpeed.isFinite,
               incomingInfluence.isFinite, outgoingInfluence.isFinite,
+              (!isSpatialSpeed || (incomingSpeed >= 0 && outgoingSpeed >= 0)),
               (0...100).contains(incomingInfluence),
               (0...100).contains(outgoingInfluence) else { return nil }
         return (incomingSpeed, incomingInfluence / 100, outgoingSpeed, outgoingInfluence / 100)
@@ -1856,6 +1861,7 @@ private struct TimelineKeyframeVelocityEditor: View {
               let outgoingInfluence = Double(outgoingInfluenceText) else { return false }
         return incomingSpeed.isFinite && outgoingSpeed.isFinite
             && incomingInfluence.isFinite && outgoingInfluence.isFinite
+            && (!isSpatialSpeed || (incomingSpeed >= 0 && outgoingSpeed >= 0))
             && (0...100).contains(incomingInfluence)
             && (0...100).contains(outgoingInfluence)
     }
@@ -1864,15 +1870,17 @@ private struct TimelineKeyframeVelocityEditor: View {
         NavigationStack {
             Form {
                 Section("Incoming") {
-                    velocityField("Speed", text: $incomingSpeedText, suffix: "value/s")
+                    velocityField("Speed", text: $incomingSpeedText, suffix: isSpatialSpeed ? "units/s" : "value/s")
                     velocityField("Influence", text: $incomingInfluenceText, suffix: "%")
                 }
                 Section("Outgoing") {
-                    velocityField("Speed", text: $outgoingSpeedText, suffix: "value/s")
+                    velocityField("Speed", text: $outgoingSpeedText, suffix: isSpatialSpeed ? "units/s" : "value/s")
                     velocityField("Influence", text: $outgoingInfluenceText, suffix: "%")
                 }
                 Section {
-                    Text("Keyframe at frame \(keyframe.frame) · \(["X", "Y", "Z", "W"][min(dimension, 3)])")
+                    Text(isSpatialSpeed
+                        ? "Keyframe at frame \(keyframe.frame) · Spatial Speed"
+                        : "Keyframe at frame \(keyframe.frame) · \(["X", "Y", "Z", "W"][min(dimension, 3)])")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

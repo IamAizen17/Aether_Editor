@@ -933,13 +933,13 @@ Authoritative inputs:
 
 - [ ] Match the Alight Motion Curve Editor composition: square normalized plot, draggable white cubic handles, right-side two-column easing preset rail, curve navigation, and numeric cubic-bezier footer. Preserve Aether typography, spacing, and accent tokens.
 - [ ] Match the After Effects Speed Graph composition: full-width signed speed plot, explicit zero-velocity baseline, selected-keyframe direction handles, influence drag, playhead, zoom, and fit-to-project controls.
-- [ ] Fix curve overshoot editing so normalized Y handles can leave 0–1 when enabled while X remains in the valid monotonic interval; clamp Y to 0–1 when overshoot is disabled.
-- [ ] Make the active Curve interval follow the playhead when it lies between adjacent keys, with selected-key fallback only when the playhead is outside the animated range.
-- [ ] Restrict Paste Curve to actual outgoing intervals; do not mutate the terminal keyframe where no following interval exists.
-- [ ] Replace finite-difference preset velocity with analytic derivatives; verify preset endpoints and discontinuities.
-- [ ] Ensure Value Graph samples and Speed Graph derivatives describe the same evaluated segment, including preset and custom Bezier tracks.
-- [ ] Separate spatial path geometry from temporal progress. Keep legacy project decoding compatible and add vector-path and spatial-speed regression tests before enabling the new evaluator for existing tracks.
-- [ ] Add linked/split temporal handle behavior, correct per-second speed units, and numeric velocity controls with property-correct units.
+- [x] Fix curve overshoot editing so normalized Y handles can leave 0–1 when enabled while X remains in the valid monotonic interval; clamp Y to 0–1 when overshoot is disabled.
+- [x] Make the active Curve interval follow the playhead when it lies between adjacent keys, with selected-key fallback only when the playhead is outside the animated range.
+- [x] Restrict Paste Curve to actual outgoing intervals; do not mutate the terminal keyframe where no following interval exists.
+- [x] Replace finite-difference preset velocity with analytic derivatives; verify preset endpoints and discontinuities.
+- [x] Ensure Value Graph samples and Speed Graph derivatives describe the same evaluated segment, including preset and custom Bezier tracks.
+- [x] Separate spatial path geometry from temporal progress. Keep legacy project decoding compatible and add vector-path and spatial-speed regression tests before enabling the new evaluator for existing tracks.
+- [x] Add linked/split temporal handle behavior, correct per-second speed units, and numeric velocity controls with property-correct units.
 - [ ] Add interaction coverage for curve overshoot, handle dragging, interval navigation, preset/copy/paste, zero baseline, linked/split handles, and multi-keyframe operations.
 - [ ] Verify transform/effect/audio/time-remap consumers, split/precompose rebasing, and preview/export consistency against the shared evaluator.
 - [ ] Run Simulator tests after each coherent phase; while they run, audit the engine, update docs, and inspect CI. Do not claim success until the relevant run completes.
