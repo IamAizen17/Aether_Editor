@@ -194,6 +194,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
             name: "Animated", trackIndex: 0, source: .media, sourceMediaID: mediaID,
             clips: [clip],
             keyframes: curve("opacity", from: 0, to: 100),
+            timeRemapKeyframes: curve("timeRemap", from: 8, to: 38),
             effects: [
                 TimelineEffect(
                     kind: .brightnessContrast,
@@ -201,7 +202,6 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
                     keyframes: curve("brightness", from: 0.1, to: 0.8)
                 )
             ],
-            timeRemapKeyframes: curve("timeRemap", from: 8, to: 38),
             startFrame: 10, durationFrames: 30,
             audioSettings: TimelineAudioSettings(
                 volumeKeyframes: curve("audioVolume", from: 0, to: 1),
@@ -242,6 +242,12 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
                 mediaID: mediaID, trackIndex: 0, startFrame: 40, sourceStartFrame: 3,
                 durationFrames: 24, sourceDurationFrames: 80
             )],
+            timeRemapKeyframes: [
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [3]),
+                TimelineKeyframe(frame: 24, property: "timeRemap", values: [30],
+                    easeInSpeed: [0], easeInInfluence: [0.35])
+            ],
+            timeRemapInterpolation: .frameBlend,
             effects: [
                 TimelineEffect(
                     kind: .brightnessContrast,
@@ -252,12 +258,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
                     ]
                 )
             ],
-            timeRemapKeyframes: [
-                TimelineKeyframe(frame: 0, property: "timeRemap", values: [3]),
-                TimelineKeyframe(frame: 24, property: "timeRemap", values: [30],
-                    easeInSpeed: [0], easeInInfluence: [0.35])
-            ],
-            timeRemapInterpolation: .frameBlend, startFrame: 40, durationFrames: 24,
+            startFrame: 40, durationFrames: 24,
             audioSettings: TimelineAudioSettings(
                 volumeKeyframes: [
                     TimelineKeyframe(frame: 0, property: "audioVolume", values: [1]),
