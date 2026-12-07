@@ -2,23 +2,35 @@ import SwiftUI
 
 struct ShapeSettingsPanel: View {
     let initialShape: TimelineShape
+    let onPreviewChange: (TimelineShape) -> Void
+    let onCancel: () -> Void
     let onApply: (TimelineShape) -> Void
-    @Environment(\.dismiss) private var dismiss
+    let currentFrame: Int
+
     @State private var shape: TimelineShape
     @State private var strokeEnabled: Bool
     @State private var strokeColor: String
-    let currentFrame: Int
     @State private var trimEnabled: Bool
     @State private var trimStart: Double
     @State private var trimEnd: Double
     @State private var trimOffset: Double
     @State private var showingTrimGraph = false
     @State private var trimKeyframes: [TimelineKeyframe]
+    @State private var selectedTab = "geometry"
+    @Environment(\.dismiss) private var dismiss
 
-    init(shape: TimelineShape, currentFrame: Int = 0, onApply: @escaping (TimelineShape) -> Void) {
+    init(
+        shape: TimelineShape,
+        currentFrame: Int = 0,
+        onPreviewChange: @escaping (TimelineShape) -> Void = { _ in },
+        onCancel: @escaping () -> Void = {},
+        onApply: @escaping (TimelineShape) -> Void
+    ) {
         self.initialShape = shape
-        self.onApply = onApply
         self.currentFrame = max(currentFrame, 0)
+        self.onPreviewChange = onPreviewChange
+        self.onCancel = onCancel
+        self.onApply = onApply
         let trim = shape.operators?.first(where: { $0.kind == .trimPaths })
         _shape = State(initialValue: shape)
         _strokeEnabled = State(initialValue: shape.strokeHex != nil && shape.strokeWidth > 0)
@@ -30,115 +42,79 @@ struct ShapeSettingsPanel: View {
         _trimKeyframes = State(initialValue: trim?.keyframes ?? [])
     }
 
+    private var tabs: [AetherPropertyPanelTab] {
+        [
+            AetherPropertyPanelTab(id: "geometry", title: "Size", symbol: "aspectratio"),
+            AetherPropertyPanelTab(id: "fill", title: "Fill", symbol: "paintpalette"),
+            AetherPropertyPanelTab(id: "stroke", title: "Stroke", symbol: "pencil.tip.crop.circle"),
+            AetherPropertyPanelTab(id: "trim", title: "Trim", symbol: "scissors")
+        ]
+    }
+
+    private var actions: [AetherPropertyPanelAction] {
+        [
+            AetherPropertyPanelAction(id: "stroke", title: strokeEnabled ? "Stroke On" : "Stroke Off",
+                symbol: "pencil.tip.crop.circle", isActive: strokeEnabled, action: { strokeEnabled.toggle() }),
+            AetherPropertyPanelAction(id: "trim", title: trimEnabled ? "Trim On" : "Trim Off",
+                symbol: "scissors", isActive: trimEnabled, action: { trimEnabled.toggle() }),
+            AetherPropertyPanelAction(id: "reset", title: "Reset", symbol: "arrow.counterclockwise",
+                action: { shape = initialShape })
+        ]
+    }
+
+    private var readouts: [AetherPropertyPanelReadout] {
+        [
+            AetherPropertyPanelReadout(id: "width", title: "Width", value: "\(shape.width.formatted()) px"),
+            AetherPropertyPanelReadout(id: "height", title: "Height", value: "\(shape.height.formatted()) px")
+        ]
+    }
+
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 12) {
-                        Image(systemName: shape.kind.symbol)
-                            .font(.system(size: 28, weight: .medium))
-                            .foregroundStyle(AetherTheme.accent)
-                            .frame(width: 58, height: 58)
-                            .background(AetherTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(shape.kind.title)
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(AetherTheme.primaryText)
-                            Text("VECTOR SHAPE")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .foregroundStyle(AetherTheme.secondaryText)
-                        }
-                        Spacer()
-                    }
-                    .padding(13)
-                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 13))
-
-                    AetherRulerSlider(title: "Width", value: $shape.width, range: 20...2_000, step: 1, suffix: " px")
-                    AetherRulerSlider(title: "Height", value: $shape.height, range: 20...2_000, step: 1, suffix: " px")
-                    AetherColorPicker(title: "Fill", hex: $shape.fillHex)
-
-                    Toggle("Enable Stroke", isOn: $strokeEnabled)
-                        .tint(AetherTheme.accent)
-                        .font(.system(size: 12, weight: .semibold))
-                    if strokeEnabled {
-                        AetherColorPicker(title: "Stroke Colour", hex: $strokeColor)
-                        AetherRulerSlider(title: "Stroke Width", value: $shape.strokeWidth, range: 0...80, step: 0.5, suffix: " px")
-                    }
-                    if shape.kind == .roundedRectangle {
-                        AetherRulerSlider(title: "Corner Radius", value: $shape.cornerRadius, range: 0...500, step: 1, suffix: " px")
-                    }
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        Toggle("Trim Paths", isOn: $trimEnabled)
-                            .tint(AetherTheme.accent)
-                            .font(.system(size: 12, weight: .semibold))
-                        if trimEnabled {
-                            AetherRulerSlider(title: "Start", value: $trimStart, range: 0...100, step: 0.1, suffix: "%")
-                            AetherRulerSlider(title: "End", value: $trimEnd, range: 0...100, step: 0.1, suffix: "%")
-                            AetherRulerSlider(title: "Offset", value: $trimOffset, range: -100...100, step: 0.1, suffix: "%")
-                            HStack(spacing: 10) {
-                                Button {
-                                    if trimKeyframes.isEmpty, currentFrame > 0 {
-                                        trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimStart", frame: 0, values: [trimStart])
-                                        trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimEnd", frame: 0, values: [trimEnd])
-                                        trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimOffset", frame: 0, values: [trimOffset])
-                                    }
-                                    trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimStart", frame: currentFrame, values: [trimStart])
-                                    trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimEnd", frame: currentFrame, values: [trimEnd])
-                                    trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimOffset", frame: currentFrame, values: [trimOffset])
-                                    showingTrimGraph = true
-                                } label: {
-                                    Label("Add Operator Keyframe", systemImage: "plus.diamond")
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(AetherTheme.accent)
-                                if !trimKeyframes.isEmpty {
-                                    Button("Graph") { showingTrimGraph = true }
-                                        .buttonStyle(.bordered)
-                                }
-                            }
-                        }
-                    }
-                    .padding(14)
-                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        VStack(spacing: 0) {
+            HStack {
+                Button("Cancel") {
+                    onCancel()
+                    dismiss()
                 }
-                .padding(16)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Text("Edit Shape")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(AetherTheme.primaryText)
+                Spacer()
+                Button("Apply") {
+                    let result = makeEditedShape()
+                    onPreviewChange(result)
+                    onApply(result)
+                    dismiss()
+                }
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(AetherTheme.accent)
             }
-            .background(AetherTheme.background)
-            .navigationTitle("Edit Shape")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") {
-                        shape.strokeHex = strokeEnabled ? strokeColor : nil
-                        if !strokeEnabled { shape.strokeWidth = 0 }
-                        var operators = shape.operators ?? []
-                        if trimEnabled {
-                            var trim = operators.first(where: { $0.kind == .trimPaths })
-                                ?? TimelineShapeOperator(kind: .trimPaths)
-                            trim.isEnabled = true
-                            trim.startPercent = min(max(trimStart, 0), 100)
-                            trim.endPercent = min(max(trimEnd, 0), 100)
-                            trim.offsetPercent = trimOffset.isFinite ? trimOffset : 0
-                            trim.keyframes = trimKeyframes.isEmpty ? nil : trimKeyframes
-                            if let index = operators.firstIndex(where: { $0.kind == .trimPaths }) {
-                                operators[index] = trim
-                            } else {
-                                operators.append(trim)
-                            }
-                        } else {
-                            operators.removeAll { $0.kind == .trimPaths }
-                        }
-                        shape.operators = operators.isEmpty ? nil : operators
-                        onApply(shape)
-                        dismiss()
-                    }
-                }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            Rectangle().fill(AetherTheme.separator).frame(height: 1)
+
+            AetherPropertyPanel(
+                title: shape.kind.title,
+                readouts: readouts,
+                tabs: tabs,
+                selectedTab: $selectedTab,
+                actions: actions
+            ) {
+                panelContent
             }
         }
+        .background(AetherTheme.background.ignoresSafeArea())
+        .onChange(of: shape) { _ in emitPreview() }
+        .onChange(of: strokeEnabled) { _ in emitPreview() }
+        .onChange(of: strokeColor) { _ in emitPreview() }
+        .onChange(of: trimEnabled) { _ in emitPreview() }
+        .onChange(of: trimStart) { _ in emitPreview() }
+        .onChange(of: trimEnd) { _ in emitPreview() }
+        .onChange(of: trimOffset) { _ in emitPreview() }
+        .onChange(of: trimKeyframes) { _ in emitPreview() }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingTrimGraph) {
             TimelineGraphEditorPanel(keyframes: trimKeyframes, currentFrame: currentFrame) { updated in
@@ -147,5 +123,107 @@ struct ShapeSettingsPanel: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+    }
+
+    @ViewBuilder
+    private var panelContent: some View {
+        switch selectedTab {
+        case "geometry":
+            ScrollView {
+                VStack(spacing: 14) {
+                    AetherRulerSlider(title: "Width", value: $shape.width, range: 20...2_000, step: 1, suffix: " px")
+                    AetherRulerSlider(title: "Height", value: $shape.height, range: 20...2_000, step: 1, suffix: " px")
+                    if shape.kind == .roundedRectangle {
+                        AetherRulerSlider(title: "Corner Radius", value: $shape.cornerRadius, range: 0...500, step: 1, suffix: " px")
+                    }
+                }
+            }
+        case "fill":
+            AetherColorPicker(title: "Fill", hex: $shape.fillHex)
+        case "stroke":
+            if strokeEnabled {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        AetherColorPicker(title: "Stroke Colour", hex: $strokeColor)
+                        AetherRulerSlider(title: "Stroke Width", value: $shape.strokeWidth, range: 0...80, step: 0.5, suffix: " px")
+                    }
+                }
+            } else {
+                emptyState("Stroke is disabled")
+            }
+        default:
+            if trimEnabled {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        AetherRulerSlider(title: "Start", value: $trimStart, range: 0...100, step: 0.1, suffix: "%")
+                        AetherRulerSlider(title: "End", value: $trimEnd, range: 0...100, step: 0.1, suffix: "%")
+                        AetherRulerSlider(title: "Offset", value: $trimOffset, range: -100...100, step: 0.1, suffix: "%")
+                        HStack(spacing: 10) {
+                            Button {
+                                if trimKeyframes.isEmpty, currentFrame > 0 {
+                                    trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimStart", frame: 0, values: [trimStart])
+                                    trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimEnd", frame: 0, values: [trimEnd])
+                                    trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimOffset", frame: 0, values: [trimOffset])
+                                }
+                                trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimStart", frame: currentFrame, values: [trimStart])
+                                trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimEnd", frame: currentFrame, values: [trimEnd])
+                                trimKeyframes = TimelineGraphEngine.addKeyframe(trimKeyframes, property: "trimOffset", frame: currentFrame, values: [trimOffset])
+                                showingTrimGraph = true
+                            } label: {
+                                Label("Add Operator Keyframe", systemImage: "plus.diamond")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(AetherTheme.accent)
+                            if !trimKeyframes.isEmpty {
+                                Button("Graph") { showingTrimGraph = true }
+                                    .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                }
+            } else {
+                emptyState("Trim Paths is disabled")
+            }
+        }
+    }
+
+    private func makeEditedShape() -> TimelineShape {
+        var updated = shape
+        updated.strokeHex = strokeEnabled ? strokeColor : nil
+        if !strokeEnabled { updated.strokeWidth = 0 }
+        var operators = updated.operators ?? []
+        if trimEnabled {
+            var trim = operators.first(where: { $0.kind == .trimPaths }) ?? TimelineShapeOperator(kind: .trimPaths)
+            trim.isEnabled = true
+            trim.startPercent = min(max(trimStart, 0), 100)
+            trim.endPercent = min(max(trimEnd, 0), 100)
+            trim.offsetPercent = trimOffset.isFinite ? trimOffset : 0
+            trim.keyframes = trimKeyframes.isEmpty ? nil : trimKeyframes
+            if let index = operators.firstIndex(where: { $0.kind == .trimPaths }) {
+                operators[index] = trim
+            } else {
+                operators.append(trim)
+            }
+        } else {
+            operators.removeAll { $0.kind == .trimPaths }
+        }
+        updated.operators = operators.isEmpty ? nil : operators
+        return updated
+    }
+
+    private func emitPreview() {
+        onPreviewChange(makeEditedShape())
+    }
+
+    private func emptyState(_ message: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "circle.slash")
+                .font(.system(size: 22))
+                .foregroundStyle(AetherTheme.secondaryText)
+            Text(message)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AetherTheme.secondaryText)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

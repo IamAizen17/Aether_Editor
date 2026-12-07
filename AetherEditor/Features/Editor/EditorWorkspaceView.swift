@@ -540,6 +540,8 @@ struct EditorWorkspaceView: View {
                 ShapeSettingsPanel(
                     shape: shape,
                     currentFrame: max(currentFrame - layer.startFrame, 0),
+                    onPreviewChange: previewSelectedShape,
+                    onCancel: { previewSelectedShape(shape) },
                     onApply: updateSelectedShape
                 )
                 .presentationDetents([.medium, .large])
@@ -3695,6 +3697,15 @@ struct EditorWorkspaceView: View {
     ) {
         previewSelectedLayerAppearance(border, shadow, blendMode, opacity)
         store.save(project)
+    }
+
+    private func previewSelectedShape(_ shape: TimelineShape) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].shape = shape
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        refreshCompositionPreview(idle: false)
     }
 
     private func updateSelectedShape(_ shape: TimelineShape) {
