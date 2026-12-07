@@ -38,7 +38,13 @@ final class PreviewFrameCache: ObservableObject {
         }
     }
     private var prefetchTask: Task<Void, Never>?
-    private var diskWriteTasks: [String: (projectID: UUID, writeID: UUID, task: Task<Bool, Never>)] = [:]
+    private struct DiskWriteOperation {
+        let projectID: UUID
+        let writeID: UUID
+        let writeTask: Task<Bool, Never>
+        let completionTask: Task<Void, Never>
+    }
+    private var diskWriteTasks: [String: DiskWriteOperation] = [:]
     private var activeProjectID: UUID?
     private(set) var isDiskCacheEnabled = true
     private var diskCacheGeneration = UUID()
@@ -90,7 +96,7 @@ final class PreviewFrameCache: ObservableObject {
 
         if !enabled {
             for pendingWrite in diskWriteTasks.values {
-                pendingWrite.task.cancel()
+                pendingWrite.writeTask.cancel()
             }
             precompositionFrameIndex.removeAll()
             for (key, metadata) in precompositionFrameKeys where memory.object(forKey: key as NSString) != nil {
@@ -160,7 +166,7 @@ final class PreviewFrameCache: ObservableObject {
             metadata.projectID == projectID && metadata.mediaID == mediaID ? key : nil
         }
         for key in staleKeys {
-            diskWriteTasks[key]?.task.cancel()
+            diskWriteTasks[key]?.writeTask.cancel()
             diskWriteTasks.removeValue(forKey: key)
             removeMemoryObject(forKey: key)
             mediaFrameKeys.removeValue(forKey: key)
@@ -182,7 +188,7 @@ final class PreviewFrameCache: ObservableObject {
             metadata.projectID == projectID && metadata.compositionID == compositionID && (metadata.revision != revision || metadata.cacheVariant != variant || !range.contains(metadata.frame)) ? key : nil
         }
         for key in staleKeys {
-            diskWriteTasks[key]?.task.cancel()
+            diskWriteTasks[key]?.writeTask.cancel()
             diskWriteTasks.removeValue(forKey: key)
             removeMemoryObject(forKey: key)
             precompositionFrameKeys.removeValue(forKey: key)
@@ -470,7 +476,7 @@ final class PreviewFrameCache: ObservableObject {
             metadata.projectID == projectID && metadata.compositionID == compositionID && metadata.revision != revision ? key : nil
         }
         for key in staleKeys {
-            diskWriteTasks[key]?.task.cancel()
+            diskWriteTasks[key]?.writeTask.cancel()
             diskWriteTasks.removeValue(forKey: key)
             removeMemoryObject(forKey: key)
             precompositionFrameKeys.removeValue(forKey: key)
@@ -510,26 +516,18 @@ final class PreviewFrameCache: ObservableObject {
     }
 
     func waitForPendingDiskWrites(projectID: UUID) async {
-        for _ in 0..<100 {
-            let pendingWrites = diskWriteTasks.values
-                .filter { $0.projectID == projectID }
-                .map { $0.task }
-            guard !pendingWrites.isEmpty else { return }
-            for task in pendingWrites {
-                _ = await task.value
-            }
-            try? await Task.sleep(nanoseconds: 10_000_000)
+        let pendingWrites = diskWriteTasks.values
+            .filter { $0.projectID == projectID }
+            .map { $0.completionTask }
+        for task in pendingWrites {
+            await task.value
         }
     }
 
     func waitForPendingWrites() async {
-        for _ in 0..<100 {
-            let pending = diskWriteTasks.values.map { $0.task }
-            guard !pending.isEmpty else { return }
-            for task in pending {
-                _ = await task.value
-            }
-            try? await Task.sleep(nanoseconds: 10_000_000)
+        let pending = diskWriteTasks.values.map { $0.completionTask }
+        for task in pending {
+            await task.value
         }
     }
 
@@ -587,10 +585,11 @@ final class PreviewFrameCache: ObservableObject {
 
     func clearAll() async {
         cancelPrefetch()
-        let pendingWrites = diskWriteTasks.values.map(\.task)
-        for task in pendingWrites { task.cancel() }
+        diskCacheGeneration = UUID()
+        let pendingWrites = Array(diskWriteTasks.values)
+        for operation in pendingWrites { operation.writeTask.cancel() }
+        for operation in pendingWrites { await operation.completionTask.value }
         diskWriteTasks.removeAll()
-        for task in pendingWrites { _ = await task.value }
         clearMemory()
         mediaFrameKeys.removeAll()
         precompositionFrameKeys.removeAll()
@@ -611,7 +610,7 @@ final class PreviewFrameCache: ObservableObject {
         destinationURL: URL,
         compressionQuality: CGFloat
     ) {
-        diskWriteTasks[key]?.task.cancel()
+        diskWriteTasks[key]?.writeTask.cancel()
         let writeID = UUID()
         let writeGeneration = diskCacheGeneration
         let temporaryURL = destinationURL.deletingLastPathComponent()
@@ -635,8 +634,7 @@ final class PreviewFrameCache: ObservableObject {
                 }
             }
         }
-        diskWriteTasks[key] = (projectID, writeID, writeTask)
-        Task { @MainActor [weak self] in
+        let completionTask = Task { @MainActor [weak self] in
             let saved = await writeTask.value
             guard let self else {
                 if saved { try? FileManager.default.removeItem(at: temporaryURL) }
@@ -667,6 +665,12 @@ final class PreviewFrameCache: ObservableObject {
                 try? FileManager.default.removeItem(at: temporaryURL)
             }
         }
+        diskWriteTasks[key] = DiskWriteOperation(
+            projectID: projectID,
+            writeID: writeID,
+            writeTask: writeTask,
+            completionTask: completionTask
+        )
     }
 
     private func store(
@@ -705,7 +709,7 @@ final class PreviewFrameCache: ObservableObject {
             metadata.projectID == projectID && metadata.mediaID == mediaID && !range.contains(metadata.frame) ? key : nil
         }
         for key in staleKeys {
-            diskWriteTasks[key]?.task.cancel()
+            diskWriteTasks[key]?.writeTask.cancel()
             diskWriteTasks.removeValue(forKey: key)
             removeMemoryObject(forKey: key)
             mediaFrameKeys.removeValue(forKey: key)
