@@ -134,6 +134,61 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertEqual(store.frame?.identityKey, "composition-a")
     }
 
+    @MainActor
+    func testDiskCacheToggleRebuildsNearestFrameIndex() async throws {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { context in
+            UIColor.cyan.setFill()
+            context.cgContext.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        }
+
+        cache.configure(projectID: projectID, diskCacheEnabled: true)
+        await cache.cachePrecompositionFrame(
+            image,
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            frame: 7,
+            cacheVariant: "nearest-toggle-test",
+            persistToDisk: true
+        )
+        await cache.waitForPendingDiskWrites(projectID: projectID)
+        cache.close(projectID: projectID)
+
+        cache.configure(projectID: projectID, diskCacheEnabled: true)
+        let diskFrame = await cache.nearestPrecompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            atOrBefore: 7,
+            cacheVariant: "nearest-toggle-test"
+        )
+        XCTAssertEqual(diskFrame?.frame, 7)
+
+        cache.clearMemory()
+        cache.setDiskCacheEnabled(false)
+        let disabledFrame = await cache.nearestPrecompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            atOrBefore: 7,
+            cacheVariant: "nearest-toggle-test"
+        )
+        XCTAssertNil(disabledFrame)
+
+        cache.setDiskCacheEnabled(true)
+        let restoredFrame = await cache.nearestPrecompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            atOrBefore: 7,
+            cacheVariant: "nearest-toggle-test"
+        )
+        XCTAssertEqual(restoredFrame?.frame, 7)
+    }
+
     func testPreviewQualityMapsSixteenthToTheRequestedResolution() {
         XCTAssertEqual(TimelineFrameCompositor.previewDimension(for: "1/16", autoDimension: 540), 67.5)
         XCTAssertEqual(TimelineFrameCompositor.previewDimension(for: "Eighth", autoDimension: 540), 135)
