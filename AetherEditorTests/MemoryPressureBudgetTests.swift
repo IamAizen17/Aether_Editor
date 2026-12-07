@@ -152,6 +152,57 @@ final class FrameCacheBudgetTests: XCTestCase {
         XCTAssertEqual(cache.memoryCostBytes, 0)
     }
 
+    func testDiskCacheToggleStopsReadsWithoutDeletingPersistedFrames() async throws {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let compositionID = UUID()
+        let cacheRoot = try XCTUnwrap(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first)
+            .appendingPathComponent("Aether/TimelineFrames/\(projectID.uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: cacheRoot) }
+
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { context in
+            UIColor.blue.setFill()
+            context.cgContext.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        }
+        await cache.cachePrecompositionFrame(
+            image,
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            frame: 12,
+            persistToDisk: true
+        )
+        await cache.waitForPendingWrites(projectID: projectID)
+        cache.clearMemory()
+
+        let restoredFromDisk = await cache.precompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            frame: 12
+        )
+        XCTAssertNotNil(restoredFromDisk)
+
+        cache.clearMemory()
+        cache.setDiskCacheEnabled(false)
+        let blockedWhileDisabled = await cache.precompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            frame: 12
+        )
+        XCTAssertNil(blockedWhileDisabled)
+
+        cache.setDiskCacheEnabled(true)
+        let restoredAfterReenable = await cache.precompositionFrame(
+            projectID: projectID,
+            compositionID: compositionID,
+            revision: 1,
+            frame: 12
+        )
+        XCTAssertNotNil(restoredAfterReenable)
+    }
+
     func testDecodedFrameCacheTracksAndTrimsPixelBufferCost() throws {
         let cache = DecodedFrameCache()
         var optionalBuffer: CVPixelBuffer?
