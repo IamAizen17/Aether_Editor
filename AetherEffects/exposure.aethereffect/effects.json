@@ -4,7 +4,7 @@
   "id": "com.aether.builtin.exposure",
   "name": "Exposure",
   "category": "Color Correction",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Adjusts camera exposure in linear light with Master or Individual Channels mode, per-channel controls, and Bypass Linear Light Conversion.",
   "entryPoint": "aether_main",
   "shaderFile": "shader.metal",
@@ -330,5 +330,7 @@
     "temporalFrameOffsets": [],
     "layerInputs": []
   },
-  "compatibleVersions": []
+  "compatibleVersions": [
+    "1.0.0"
+  ]
 }
