@@ -2794,7 +2794,9 @@ private final class EffectPreviewModel: ObservableObject {
 
         pendingRender?.cancel()
         let original = sourceImage ?? EffectPreviewModel.sample
-        let source = original.preparingThumbnail(of: CGSize(width: 480, height: 480)) ?? original
+        let source = max(original.size.width, original.size.height) > 480
+            ? (original.preparingThumbnail(of: CGSize(width: 480, height: 480)) ?? original)
+            : original
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isCurrent(revision: currentRevision) else { return }
             let packageNodes = packageEffects.compactMap { reference -> PackageEffectNode? in
