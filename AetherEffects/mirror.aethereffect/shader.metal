@@ -39,7 +39,7 @@ kernel void aether_main(
     const float2 outputOrigin = float2(renderContext->outputRegion.xy);
     const float2 inputOrigin = float2(renderContext->inputRegion.xy);
     const float2 center = clamp(parameters->records[0].value.xy, float2(0.0), float2(1.0)) * sourceSize;
-    const float angle = radians(parameters->records[1].value.x);
+    const float angle = (parameters->records[1].value.x * 0.017453292519943295);
     const float2 lineDirection = float2(cos(angle), sin(angle));
     const float2 lineNormal = float2(-lineDirection.y, lineDirection.x);
     const float2 globalPosition = float2(position) + outputOrigin;
