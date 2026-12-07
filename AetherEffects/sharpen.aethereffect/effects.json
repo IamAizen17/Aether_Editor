@@ -10,11 +10,40 @@
   "shaderFile": "shader.metal",
   "previewFile": null,
   "parameters": [
-    { "key": "sharpenAmount", "title": "Sharpen Amount", "defaultValue": 0, "minimum": 0, "maximum": 400, "step": 1, "unit": null }
+    {
+      "key": "sharpenAmount",
+      "title": "Sharpen Amount",
+      "defaultValue": 0,
+      "minimum": 0,
+      "maximum": 400,
+      "step": 1,
+      "unit": null
+    }
   ],
   "typedParameters": [
-    { "key": "sharpenAmount", "title": "Sharpen Amount", "type": "float", "defaultValue": { "type": "float", "components": [0] }, "minimum": 0, "maximum": 400, "step": 1, "unit": null, "animatable": true, "group": "Sharpen" }
+    {
+      "key": "sharpenAmount",
+      "title": "Sharpen Amount",
+      "type": "float",
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          0
+        ]
+      },
+      "minimum": 0,
+      "maximum": 400,
+      "step": 1,
+      "unit": null,
+      "animatable": true,
+      "group": "Sharpen"
+    }
   ],
-  "rendering": { "inputPadding": 0, "outputExpansion": 0, "temporalFrameOffsets": [], "layerInputs": [] },
-  "compatibleVersions": ["1.0.0"]
+  "rendering": {
+    "inputPadding": 0,
+    "outputExpansion": 0,
+    "temporalFrameOffsets": [],
+    "layerInputs": []
+  },
+  "compatibleVersions": []
 }
