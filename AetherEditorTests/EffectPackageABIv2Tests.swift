@@ -183,13 +183,25 @@ final class EffectPackageABIv2Tests: XCTestCase {
 
         let exposure = try XCTUnwrap(byName["Exposure"])
         XCTAssertEqual(exposure.manifest.typedParameters?.map(\.title), [
-            "Exposure", "Offset", "Gamma Correction"
+            "Channels", "Exposure", "Offset", "Gamma Correction",
+            "Red Exposure", "Red Offset", "Red Gamma Correction",
+            "Green Exposure", "Green Offset", "Green Gamma Correction",
+            "Blue Exposure", "Blue Offset", "Blue Gamma Correction",
+            "Bypass Linear Light Conversion"
         ])
+        XCTAssertEqual(exposure.manifest.typedParameters?.first?.options?.map(\.title), [
+            "Master", "Individual Channels"
+        ])
+        XCTAssertEqual(
+            exposure.manifest.typedParameters?.first(where: { $0.key == "redExposure" })?.visibleWhen?.equals,
+            "Individual Channels"
+        )
 
         let tritone = try XCTUnwrap(byName["Tritone"])
         XCTAssertEqual(tritone.manifest.typedParameters?.map(\.title), [
-            "Shadows", "Midtones", "Highlights", "Blend With Original"
+            "Highlights", "Midtones", "Shadows", "Blend With Original"
         ])
+        XCTAssertEqual(tritone.manifest.typedParameters?.last?.defaultValue?.components?.first, 0)
 
         let curves = try XCTUnwrap(byName["Curves"])
         XCTAssertEqual(curves.manifest.typedParameters?.map(\.title), ["Channel", "Curve"])
