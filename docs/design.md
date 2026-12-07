@@ -312,6 +312,16 @@ The main editor design is ready for implementation when:
 - All controls map to a defined application capability or are explicitly marked as future work.
 
 
+## 17. Effects panel and comparison preview
+
+The Effects panel presents the same image in two equal-width regions: Original on the left and Effect on the right. Its image source is persisted per project and can be Current Frame, Project Thumbnail or Aether Default. Current Frame observes the live composition frame store; Project Thumbnail uses the media-derived project thumbnail service.
+
+All effect controls are live. Custom ruler sliders snap to declared parameter steps, publish values during drag changes and emit a selection haptic when crossing a step. Custom toggles are used for effect enablement and boolean typed parameters. Typed colour parameters use a hue/saturation wheel. Color Balance groups use dedicated Shadows, Midtones and Highlights wheels while preserving the underlying RGB adjustment parameters. ABI v2 path parameters use an interactive curve graph with draggable points, reset, add and remove actions.
+
+The effect stack uses flat dark rows, thin separators and clear ON/OFF states. The panel preview work is serialized and coalesced so rapid control changes replace stale pending renders instead of queuing an unbounded number of GPU jobs.
+
+Failure isolation is mandatory. Each invalid package is logged and skipped without blocking healthy package discovery. Duplicate package identifiers are detected before dictionary construction. Runtime package execution retries failed batches individually and skips only the effect that fails.
+
 ## 16. Shared property-panel shell
 
 All selected-layer property surfaces use the shared `AetherPropertyPanel` layout: persistent numeric readouts across the top, a utility rail on the left, the active gesture/graph surface in the center, and vertical mode tabs on the right. The right rail changes the active mode only. The left rail holds property keyframe toggles, reset, anchor access, and panel utilities.
