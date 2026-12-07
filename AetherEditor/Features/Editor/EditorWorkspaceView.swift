@@ -1613,6 +1613,9 @@ struct EditorWorkspaceView: View {
     }
 
     private func scheduleActiveCompositionPreviewFrameLoad() {
+        compositionPreviewPump.setMaximumConcurrentRequests(
+            playbackDriver.isPlaying ? 1 : CompositionPreviewFramePump.maxInFlight
+        )
         guard let initialComposition = activeComposition else {
             activeCompositionPreviewImage = nil
             compositionPreviewPump.cancelAll()
@@ -2477,7 +2480,11 @@ struct EditorWorkspaceView: View {
 
     private func handlePlaybackStateChange(_ playing: Bool) {
         isPlaying = playing
+        compositionPreviewPump.setMaximumConcurrentRequests(
+            playing ? 1 : CompositionPreviewFramePump.maxInFlight
+        )
         if playing {
+            scheduleActiveCompositionPreviewFrameLoad()
             audioMixPlayer?.seek(to: CMTime(seconds: currentTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             audioMixPlayer?.play()
             player?.isMuted = audioMixPlayer != nil
