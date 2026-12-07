@@ -2677,6 +2677,13 @@ private struct AetherCurveEditor: View {
     let points: [[Double]]
     let onChange: ([[Double]]) -> Void
     @State private var activePoint: Int?
+    @State private var curveTool: CurveTool = .bezier
+    @State private var pencilDraft: [[Double]]?
+
+    private enum CurveTool {
+        case bezier
+        case pencil
+    }
 
     private var editablePoints: [[Double]] {
         guard points.count >= 2, points.allSatisfy({ $0.count >= 2 }) else {
@@ -2692,6 +2699,29 @@ private struct AetherCurveEditor: View {
         )
     }
 
+    private func curveToolButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title.uppercased())
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                .foregroundStyle(selected ? AetherTheme.accent : AetherTheme.secondaryText)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(selected ? AetherTheme.accent.opacity(0.12) : AetherTheme.elevated, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func smoothCurve() {
+        var next = editablePoints
+        guard next.count > 2 else { return }
+        let original = next
+        for index in 1..<(next.count - 1) {
+            next[index][1] = (original[index - 1][1] + original[index][1] * 2 + original[index + 1][1]) / 4
+        }
+        onChange(next)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
@@ -2703,6 +2733,20 @@ private struct AetherCurveEditor: View {
                 Text("CURVE")
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundStyle(AetherTheme.accent)
+            }
+            HStack(spacing: 7) {
+                curveToolButton("Bezier", selected: curveTool == .bezier) {
+                    curveTool = .bezier
+                    pencilDraft = nil
+                }
+                curveToolButton("Pencil", selected: curveTool == .pencil) {
+                    curveTool = .pencil
+                    pencilDraft = nil
+                }
+                Spacer()
+                Button("Smooth", action: smoothCurve)
+                    .font(.system(size: 8, weight: .semibold))
+                    .tint(AetherTheme.accent)
             }
             GeometryReader { geometry in
                 let size = geometry.size
@@ -2752,6 +2796,25 @@ private struct AetherCurveEditor: View {
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { gesture in
+                            let x = min(max(Double(gesture.location.x / max(size.width, 1)), 0), 1)
+                            let y = min(max(1 - Double(gesture.location.y / max(size.height, 1)), 0), 1)
+                            if curveTool == .pencil {
+                                guard x > 0.001, x < 0.999 else { return }
+                                var next = pencilDraft ?? [[0, 0], [1, 1]]
+                                let nearest = next.indices.dropFirst().dropLast().min {
+                                    abs(next[$0][0] - x) < abs(next[$1][0] - x)
+                                }
+                                if let nearest, abs(next[nearest][0] - x) < 0.015 {
+                                    next[nearest][1] = y
+                                } else if next.count < EffectShaderABIv2.maximumPathPoints {
+                                    let insertionIndex = next.firstIndex(where: { $0[0] > x }) ?? (next.count - 1)
+                                    next.insert([x, y], at: insertionIndex)
+                                }
+                                pencilDraft = next
+                                onChange(next)
+                                return
+                            }
+
                             let current = editablePoints
                             if activePoint == nil {
                                 activePoint = current.indices.min { lhs, rhs in
@@ -2763,8 +2826,6 @@ private struct AetherCurveEditor: View {
                             }
                             guard let index = activePoint, current.indices.contains(index) else { return }
                             var next = current
-                            let x = min(max(Double(gesture.location.x / max(size.width, 1)), 0), 1)
-                            let y = min(max(1 - Double(gesture.location.y / max(size.height, 1)), 0), 1)
                             if index == 0 {
                                 next[index][0] = 0
                             } else if index == next.count - 1 {
@@ -2777,7 +2838,10 @@ private struct AetherCurveEditor: View {
                             next[index][1] = y
                             onChange(next)
                         }
-                        .onEnded { _ in activePoint = nil }
+                        .onEnded { _ in
+                            activePoint = nil
+                            if curveTool == .pencil { pencilDraft = nil }
+                        }
                 )
             }
             .frame(height: 132)
@@ -2786,6 +2850,7 @@ private struct AetherCurveEditor: View {
             HStack(spacing: 14) {
                 Button("Reset") {
                     onChange([[0, 0], [1, 1]])
+                    pencilDraft = nil
                 }
                 Spacer()
                 Button("Add Point") {
@@ -2806,7 +2871,9 @@ private struct AetherCurveEditor: View {
             }
             .font(.system(size: 9, weight: .semibold))
             .tint(AetherTheme.accent)
-            Text("Drag points to reshape the smooth curve. Changes apply while dragging.")
+            Text(curveTool == .bezier
+                 ? "Bezier mode edits control points. Pencil mode draws a curve freehand."
+                 : "Draw left-to-right to add freehand curve points. Changes apply while dragging.")
                 .font(.system(size: 8))
                 .foregroundStyle(AetherTheme.subtleText)
         }
