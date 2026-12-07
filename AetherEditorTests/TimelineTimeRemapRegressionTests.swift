@@ -55,7 +55,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         )
 
         let active = TimelineFrameScheduler.activeLayers(in: composition, at: 6)
-        XCTAssertEqual(active.map(\\.id), [lowerLayer.id, upperLayer.id])
+        XCTAssertEqual(active.map(\.id), [lowerLayer.id, upperLayer.id])
         XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: lowerLayer, at: 6), 16)
         XCTAssertEqual(TimelineFrameScheduler.sourceFrame(for: upperLayer, at: 6), 82)
     }
