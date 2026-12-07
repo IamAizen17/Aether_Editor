@@ -28,6 +28,26 @@ final class CompositionPreviewFramePumpTests: XCTestCase {
         XCTAssertEqual(pump.inFlightCount, 0)
     }
 
+    func testPlaybackConcurrencyKeepsOnlyNewestPendingFrame() async {
+        let pump = CompositionPreviewFramePump()
+        pump.setMaximumConcurrentRequests(1)
+        var startedFrames: [Int] = []
+        let operation: @MainActor (Int, UUID, UInt64) async -> Void = { frame, _, _ in
+            startedFrames.append(frame)
+            try? await Task.sleep(nanoseconds: 30_000_000)
+        }
+
+        pump.submit(frame: 20, operation: operation)
+        pump.submit(frame: 21, operation: operation)
+        pump.submit(frame: 22, operation: operation)
+        try? await Task.sleep(nanoseconds: 110_000_000)
+
+        XCTAssertEqual(pump.peakInFlightCount, 1)
+        XCTAssertEqual(pump.droppedFrameCount, 1)
+        XCTAssertEqual(startedFrames, [20, 22])
+        XCTAssertEqual(pump.inFlightCount, 0)
+    }
+
     func testCancelInvalidatesPendingGeneration() async {
         let pump = CompositionPreviewFramePump()
         var completedFrames: [Int] = []
