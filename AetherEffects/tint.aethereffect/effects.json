@@ -15,7 +15,15 @@
       "key": "mapBlackTo",
       "title": "Map Black To",
       "type": "color",
-      "defaultValue": { "type": "color", "components": [0, 0, 0, 1] },
+      "defaultValue": {
+        "type": "color",
+        "components": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
       "animatable": true,
       "group": "Tint"
     },
@@ -23,7 +31,15 @@
       "key": "mapWhiteTo",
       "title": "Map White To",
       "type": "color",
-      "defaultValue": { "type": "color", "components": [1, 1, 1, 1] },
+      "defaultValue": {
+        "type": "color",
+        "components": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
       "animatable": true,
       "group": "Tint"
     },
@@ -31,7 +47,12 @@
       "key": "amountToTint",
       "title": "Amount To Tint",
       "type": "float",
-      "defaultValue": { "type": "float", "components": [100] },
+      "defaultValue": {
+        "type": "float",
+        "components": [
+          100
+        ]
+      },
       "minimum": 0,
       "maximum": 100,
       "step": 1,
