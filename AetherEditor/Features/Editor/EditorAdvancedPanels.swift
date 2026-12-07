@@ -2715,7 +2715,7 @@ private struct AetherCurveEditor: View {
     @State private var curveTool: CurveTool = .bezier
     @State private var pencilDraft: [[Double]]?
 
-    private enum CurveTool {
+    private enum CurveTool: Equatable {
         case bezier
         case pencil
     }
