@@ -338,7 +338,7 @@ final class PreviewMediaPipelineTests: XCTestCase {
                     input.markAsFinished()
                     writer.finishWriting {
                         if writer.status == .completed {
-                            continuation.resume()
+                            continuation.resume(returning: ())
                         } else {
                             continuation.resume(throwing: writer.error ?? NSError(domain: "AetherBackwardScrubFixture", code: 3))
                         }
