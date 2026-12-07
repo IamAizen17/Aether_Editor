@@ -6,6 +6,8 @@ struct TextLayerSettingsPanel: View {
     let initialText: String
     let initialStyle: TimelineTextStyle
     let currentFrame: Int
+    let onPreviewChange: (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void
+    let onCancel: () -> Void
     let onApply: (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var fontLibrary = FontLibraryService()
@@ -17,17 +19,22 @@ struct TextLayerSettingsPanel: View {
     @State private var showingFontPicker = false
     @State private var showingFontImporter = false
     @State private var importError: String?
+    @State private var selectedTab = "text"
 
     init(
         text: String,
         style: TimelineTextStyle,
         animators: [TimelineTextAnimator] = [],
         currentFrame: Int = 0,
+        onPreviewChange: @escaping (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void = { _, _, _ in },
+        onCancel: @escaping () -> Void = {},
         onApply: @escaping (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void
     ) {
         self.initialText = text
         self.initialStyle = style
         self.currentFrame = max(currentFrame, 0)
+        self.onPreviewChange = onPreviewChange
+        self.onCancel = onCancel
         self.onApply = onApply
         _text = State(initialValue: text)
         _style = State(initialValue: style)
@@ -35,198 +42,89 @@ struct TextLayerSettingsPanel: View {
         _selectedAnimatorID = State(initialValue: animators.first?.id)
     }
 
+    private var panelTabs: [AetherPropertyPanelTab] {
+        [
+            AetherPropertyPanelTab(id: "text", title: "Text", symbol: "text.alignleft"),
+            AetherPropertyPanelTab(id: "style", title: "Style", symbol: "paintpalette"),
+            AetherPropertyPanelTab(id: "animator", title: "Animate", symbol: "keyframe")
+        ]
+    }
+
+    private var panelActions: [AetherPropertyPanelAction] {
+        [
+            AetherPropertyPanelAction(id: "add", title: "Add Animator", symbol: "plus",
+                isActive: selectedTab == "animator", action: addAnimator),
+            AetherPropertyPanelAction(id: "graph", title: "Graph", symbol: "point.topleft.down.curvedto.point.bottomright.up",
+                isEnabled: selectedAnimator != nil, action: { showingAnimatorGraph = true }),
+            AetherPropertyPanelAction(id: "reset", title: "Reset Style", symbol: "arrow.counterclockwise",
+                action: { style = initialStyle })
+        ]
+    }
+
+    private var panelReadouts: [AetherPropertyPanelReadout] {
+        [
+            AetherPropertyPanelReadout(id: "size", title: "Size", value: "\(style.fontSize.formatted()) pt"),
+            AetherPropertyPanelReadout(id: "tracking", title: "Tracking", value: style.letterSpacing.formatted())
+        ]
+    }
+
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 17) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text("CONTENT")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .tracking(1)
-                            .foregroundStyle(AetherTheme.secondaryText)
-                        TextEditor(text: $text)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(AetherTheme.primaryText)
-                            .scrollContentBackground(.hidden)
-                            .frame(minHeight: 86, maxHeight: 130)
-                            .padding(8)
-                            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                    }
-
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("TYPOGRAPHY")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .tracking(1)
-                            .foregroundStyle(AetherTheme.secondaryText)
-                        Button { showingFontPicker = true } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "textformat")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(AetherTheme.accent)
-                                    .frame(width: 34, height: 34)
-                                    .background(AetherTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(style.fontFamilyName ?? "System Default")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(AetherTheme.primaryText)
-                                    Text(style.fontPostScriptName == nil ? "Built-in font" : "Installed font")
-                                        .font(.system(size: 9))
-                                        .foregroundStyle(AetherTheme.secondaryText)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(AetherTheme.secondaryText)
-                            }
-                            .padding(10)
-                            .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                        }
-                        .buttonStyle(.plain)
-
-                        AetherRulerSlider(title: "Font Size", value: $style.fontSize, range: 8...512, step: 1, suffix: " pt", tickCount: 25)
-                        HStack(spacing: 8) {
-                            styleToggle("Bold", symbol: "bold", isOn: $style.isBold)
-                            styleToggle("Italic", symbol: "italic", isOn: $style.isItalic)
-                            styleToggle("Shadow", symbol: "shadow", isOn: $style.shadowEnabled)
-                        }
-                        HStack(spacing: 8) {
-                            ForEach(TimelineTextAlignment.allCases, id: \.self) { alignment in
-                                Button {
-                                    style.alignment = alignment
-                                } label: {
-                                    Image(systemName: alignmentSymbol(alignment))
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(style.alignment == alignment ? AetherTheme.background : AetherTheme.primaryText)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 11)
-                                        .background(style.alignment == alignment ? AetherTheme.accent : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 13) {
-                        Text("SPACING")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .tracking(1)
-                            .foregroundStyle(AetherTheme.secondaryText)
-                        AetherRulerSlider(title: "Letter Spacing", value: $style.letterSpacing, range: -20...80, step: 0.5, suffix: "", tickCount: 21)
-                        AetherRulerSlider(title: "Line Spacing", value: $style.lineSpacing, range: 0...40, step: 0.5, suffix: "", tickCount: 21)
-                    }
-
-                    AetherColorPicker(title: "Text Colour", hex: $style.colorHex)
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("CHARACTER ANIMATORS")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .tracking(1)
-                                .foregroundStyle(AetherTheme.secondaryText)
-                            Spacer()
-                            Button {
-                                let animator = TimelineTextAnimator(name: "Animator \(textAnimators.count + 1)", opacity: 0, positionY: 18)
-                                textAnimators.append(animator)
-                                selectedAnimatorID = animator.id
-                            } label: {
-                                Label("Add", systemImage: "plus")
-                                    .font(.system(size: 10, weight: .semibold))
-                            }
-                        }
-                        if textAnimators.isEmpty {
-                            Text("Animate opacity, position, scale and tracking across a selected character range.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(AetherTheme.secondaryText)
-                        }
-                        ForEach(textAnimators) { animator in
-                            HStack(spacing: 8) {
-                                Button {
-                                    selectedAnimatorID = animator.id
-                                } label: {
-                                    HStack {
-                                        Image(systemName: "textformat.abc")
-                                        Text(animator.name)
-                                        Spacer()
-                                        if selectedAnimatorID == animator.id {
-                                            Image(systemName: "checkmark.circle.fill").foregroundStyle(AetherTheme.accent)
-                                        }
-                                    }
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(AetherTheme.primaryText)
-                                    .padding(10)
-                                    .background(selectedAnimatorID == animator.id ? AetherTheme.accent.opacity(0.12) : AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-                                }
-                                .buttonStyle(.plain)
-                                Button(role: .destructive) {
-                                    textAnimators.removeAll { $0.id == animator.id }
-                                    if selectedAnimatorID == animator.id { selectedAnimatorID = textAnimators.first?.id }
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.system(size: 11))
-                                        .padding(10)
-                                }
-                            }
-                        }
-
-                        if let selectedAnimatorIndex, textAnimators.indices.contains(selectedAnimatorIndex) {
-                            Toggle("Enabled", isOn: animatorBinding(\.isEnabled))
-                                .tint(AetherTheme.accent)
-                            Picker("Range Units", selection: rangeUnitsBinding) {
-                                Text("Percentage").tag(TimelineTextRangeUnits.percentage)
-                                Text("Characters").tag(TimelineTextRangeUnits.characters)
-                            }
-                            .pickerStyle(.segmented)
-                            AetherRulerSlider(title: "Range Start", value: rangeBinding(\.start), range: rangeUnitsBinding.wrappedValue == .percentage ? 0...100 : 0...Double(max(text.count, 1)), step: 1, suffix: rangeUnitsBinding.wrappedValue == .percentage ? "%" : " ch")
-                            AetherRulerSlider(title: "Range End", value: rangeBinding(\.end), range: rangeUnitsBinding.wrappedValue == .percentage ? 0...100 : 0...Double(max(text.count, 1)), step: 1, suffix: rangeUnitsBinding.wrappedValue == .percentage ? "%" : " ch")
-                            AetherRulerSlider(title: "Range Offset", value: rangeBinding(\.offset), range: rangeUnitsBinding.wrappedValue == .percentage ? -100...100 : -Double(max(text.count, 1))...Double(max(text.count, 1)), step: 1, suffix: rangeUnitsBinding.wrappedValue == .percentage ? "%" : " ch")
-                            AetherRulerSlider(title: "Opacity", value: animatorBinding(\.opacity), range: 0...100, step: 1, suffix: "%")
-                            AetherRulerSlider(title: "Position X", value: animatorBinding(\.positionX), range: -1_000...1_000, step: 1, suffix: " px")
-                            AetherRulerSlider(title: "Position Y", value: animatorBinding(\.positionY), range: -1_000...1_000, step: 1, suffix: " px")
-                            AetherRulerSlider(title: "Scale X", value: animatorBinding(\.scaleX), range: 0...500, step: 1, suffix: "%")
-                            AetherRulerSlider(title: "Scale Y", value: animatorBinding(\.scaleY), range: 0...500, step: 1, suffix: "%")
-                            AetherRulerSlider(title: "Tracking", value: animatorBinding(\.tracking), range: -100...300, step: 1, suffix: " px")
-                            HStack {
-                                Button {
-                                    addAnimatorKeyframes()
-                                    showingAnimatorGraph = true
-                                } label: {
-                                    Label("Add Keyframe", systemImage: "plus.diamond")
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(AetherTheme.accent)
-                                if !(selectedAnimator?.keyframes?.isEmpty ?? true) {
-                                    Button("Graph") { showingAnimatorGraph = true }
-                                        .buttonStyle(.bordered)
-                                }
-                            }
-                        }
-                    }
-                    .padding(14)
-                    .background(AetherTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-
-                    if let importError {
-                        Text(importError)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.red)
-                    }
+        VStack(spacing: 0) {
+            HStack {
+                Button("Cancel") {
+                    onCancel()
+                    dismiss()
                 }
-                .padding(16)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Text("Text Settings")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(AetherTheme.primaryText)
+                Spacer()
+                Button("Apply") {
+                    onPreviewChange(text, style, textAnimators)
+                    onApply(text, style, textAnimators)
+                    dismiss()
+                }
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(AetherTheme.accent)
             }
-            .background(AetherTheme.background)
-            .navigationTitle("Text Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") {
-                        onApply(text, style, textAnimators)
-                        dismiss()
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            Rectangle().fill(AetherTheme.separator).frame(height: 1)
+
+            AetherPropertyPanel(
+                title: "Text",
+                readouts: panelReadouts,
+                tabs: panelTabs,
+                selectedTab: $selectedTab,
+                actions: panelActions
+            ) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if selectedTab == "text" {
+                            textContentSection
+                            typographySection
+                        } else if selectedTab == "style" {
+                            spacingAndColorSection
+                        } else {
+                            animatorSection
+                        }
+                        if let importError {
+                            Text(importError)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.red)
+                        }
                     }
+                    .padding(.vertical, 4)
                 }
             }
         }
+        .background(AetherTheme.background.ignoresSafeArea())
+        .onChange(of: text) { _ in emitPreview() }
+        .onChange(of: style) { _ in emitPreview() }
+        .onChange(of: textAnimators) { _ in emitPreview() }
         .sheet(isPresented: $showingFontPicker) {
             FontPickerPanel(
                 fonts: fontLibrary.fonts,
@@ -277,6 +175,181 @@ struct TextLayerSettingsPanel: View {
                 .presentationDragIndicator(.visible)
             }
         }
+    }
+
+    private var textContentSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("CONTENT")
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .tracking(1)
+                .foregroundStyle(AetherTheme.secondaryText)
+            TextEditor(text: $text)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(AetherTheme.primaryText)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 100, maxHeight: 170)
+                .padding(8)
+                .background(AetherTheme.surface)
+        }
+    }
+
+    private var typographySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("TYPOGRAPHY")
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .tracking(1)
+                .foregroundStyle(AetherTheme.secondaryText)
+            Button { showingFontPicker = true } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "textformat")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AetherTheme.accent)
+                        .frame(width: 34, height: 34)
+                        .background(AetherTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(style.fontFamilyName ?? "System Default")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                        Text(style.fontPostScriptName == nil ? "Built-in font" : "Installed font")
+                            .font(.system(size: 9))
+                            .foregroundStyle(AetherTheme.secondaryText)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                }
+                .padding(10)
+                .background(AetherTheme.surface)
+            }
+            .buttonStyle(.plain)
+            AetherRulerSlider(title: "Font Size", value: $style.fontSize, range: 8...512, step: 1, suffix: " pt", tickCount: 25)
+            HStack(spacing: 8) {
+                styleToggle("Bold", symbol: "bold", isOn: $style.isBold)
+                styleToggle("Italic", symbol: "italic", isOn: $style.isItalic)
+                styleToggle("Shadow", symbol: "shadow", isOn: $style.shadowEnabled)
+            }
+            HStack(spacing: 8) {
+                ForEach(TimelineTextAlignment.allCases, id: \.self) { alignment in
+                    Button {
+                        style.alignment = alignment
+                    } label: {
+                        Image(systemName: alignmentSymbol(alignment))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(style.alignment == alignment ? AetherTheme.background : AetherTheme.primaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(style.alignment == alignment ? AetherTheme.accent : AetherTheme.elevated)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var spacingAndColorSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("SPACING")
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .tracking(1)
+                .foregroundStyle(AetherTheme.secondaryText)
+            AetherRulerSlider(title: "Letter Spacing", value: $style.letterSpacing, range: -20...80, step: 0.5)
+            AetherRulerSlider(title: "Line Spacing", value: $style.lineSpacing, range: 0...40, step: 0.5)
+            AetherColorPicker(title: "Text Colour", hex: $style.colorHex)
+        }
+    }
+
+    private var animatorSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("CHARACTER ANIMATORS")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(1)
+                    .foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Button(action: addAnimator) {
+                    Label("Add", systemImage: "plus")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+            }
+            if textAnimators.isEmpty {
+                Text("Animate opacity, position, scale and tracking across a selected character range.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(AetherTheme.secondaryText)
+            }
+            ForEach(textAnimators) { animator in
+                HStack(spacing: 8) {
+                    Button {
+                        selectedAnimatorID = animator.id
+                    } label: {
+                        HStack {
+                            Image(systemName: "textformat.abc")
+                            Text(animator.name)
+                            Spacer()
+                            if selectedAnimatorID == animator.id {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(AetherTheme.accent)
+                            }
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AetherTheme.primaryText)
+                        .padding(10)
+                        .background(selectedAnimatorID == animator.id ? AetherTheme.accent.opacity(0.12) : AetherTheme.elevated)
+                    }
+                    .buttonStyle(.plain)
+                    Button(role: .destructive) {
+                        textAnimators.removeAll { $0.id == animator.id }
+                        if selectedAnimatorID == animator.id { selectedAnimatorID = textAnimators.first?.id }
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 11))
+                            .padding(10)
+                    }
+                }
+            }
+            if let selectedAnimatorIndex, textAnimators.indices.contains(selectedAnimatorIndex) {
+                Toggle("Enabled", isOn: animatorBinding(\.isEnabled))
+                    .tint(AetherTheme.accent)
+                Picker("Range Units", selection: rangeUnitsBinding) {
+                    Text("Percentage").tag(TimelineTextRangeUnits.percentage)
+                    Text("Characters").tag(TimelineTextRangeUnits.characters)
+                }
+                .pickerStyle(.segmented)
+                AetherRulerSlider(title: "Range Start", value: rangeBinding(\.start), range: rangeUnitsBinding.wrappedValue == .percentage ? 0...100 : 0...Double(max(text.count, 1)), step: 1, suffix: rangeUnitsBinding.wrappedValue == .percentage ? "%" : " ch")
+                AetherRulerSlider(title: "Range End", value: rangeBinding(\.end), range: rangeUnitsBinding.wrappedValue == .percentage ? 0...100 : 0...Double(max(text.count, 1)), step: 1, suffix: rangeUnitsBinding.wrappedValue == .percentage ? "%" : " ch")
+                AetherRulerSlider(title: "Range Offset", value: rangeBinding(\.offset), range: rangeUnitsBinding.wrappedValue == .percentage ? -100...100 : -Double(max(text.count, 1))...Double(max(text.count, 1)), step: 1, suffix: rangeUnitsBinding.wrappedValue == .percentage ? "%" : " ch")
+                AetherRulerSlider(title: "Opacity", value: animatorBinding(\.opacity), range: 0...100, step: 1, suffix: "%")
+                AetherRulerSlider(title: "Position X", value: animatorBinding(\.positionX), range: -1_000...1_000, step: 1, suffix: " px")
+                AetherRulerSlider(title: "Position Y", value: animatorBinding(\.positionY), range: -1_000...1_000, step: 1, suffix: " px")
+                AetherRulerSlider(title: "Scale X", value: animatorBinding(\.scaleX), range: 0...500, step: 1, suffix: "%")
+                AetherRulerSlider(title: "Scale Y", value: animatorBinding(\.scaleY), range: 0...500, step: 1, suffix: "%")
+                AetherRulerSlider(title: "Tracking", value: animatorBinding(\.tracking), range: -100...300, step: 1, suffix: " px")
+                HStack {
+                    Button {
+                        addAnimatorKeyframes()
+                        showingAnimatorGraph = true
+                    } label: {
+                        Label("Add Keyframe", systemImage: "plus.diamond")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(AetherTheme.accent)
+                    if !(selectedAnimator?.keyframes?.isEmpty ?? true) {
+                        Button("Graph") { showingAnimatorGraph = true }
+                            .buttonStyle(.bordered)
+                    }
+                }
+            }
+        }
+    }
+
+    private func addAnimator() {
+        let animator = TimelineTextAnimator(name: "Animator \(textAnimators.count + 1)", opacity: 0, positionY: 18)
+        textAnimators.append(animator)
+        selectedAnimatorID = animator.id
+        selectedTab = "animator"
+    }
+
+    private func emitPreview() {
+        onPreviewChange(text, style, textAnimators)
     }
 
     private var selectedAnimatorIndex: Int? {

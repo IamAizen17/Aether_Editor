@@ -573,11 +573,17 @@ struct EditorWorkspaceView: View {
         .sheet(isPresented: $showingTextSettings) {
             if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
                 TextLayerSettingsPanel(
-                text: layer.text ?? layer.name,
-                style: layer.textStyle ?? TimelineTextStyle(),
-                animators: layer.textAnimators ?? [],
-                currentFrame: max(currentFrame - layer.startFrame, 0),
-                onApply: updateSelectedTextSettings
+                    text: layer.text ?? layer.name,
+                    style: layer.textStyle ?? TimelineTextStyle(),
+                    animators: layer.textAnimators ?? [],
+                    currentFrame: max(currentFrame - layer.startFrame, 0),
+                    onPreviewChange: previewSelectedTextSettings,
+                    onCancel: {
+                        previewSelectedTextSettings(layer.text ?? layer.name, layer.textStyle ?? TimelineTextStyle(), layer.textAnimators ?? [])
+                    },
+                    onApply: { updatedText, updatedStyle, updatedAnimators in
+                        updateSelectedTextSettings(updatedText, updatedStyle, updatedAnimators, baselineAnimators: layer.textAnimators ?? [])
+                    }
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -3841,13 +3847,33 @@ struct EditorWorkspaceView: View {
         refreshCompositionPreview(idle: false)
     }
 
-    private func updateSelectedTextSettings(_ text: String, _ style: TimelineTextStyle, _ animators: [TimelineTextAnimator]) {
+    private func previewSelectedTextSettings(_ text: String, _ style: TimelineTextStyle, _ animators: [TimelineTextAnimator]) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         let value = text.trimmingCharacters(in: .newlines)
-        let previousAnimators = layer.textAnimators ?? []
+        layer.text = value
+        layer.name = value.isEmpty ? "Text" : String(value.prefix(32))
+        layer.textStyle = style
+        layer.textAnimators = animators.isEmpty ? nil : animators
+        project.compositions[compositionIndex].layers[layerIndex] = layer
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        refreshCompositionPreview(idle: false)
+    }
+
+    private func updateSelectedTextSettings(
+        _ text: String,
+        _ style: TimelineTextStyle,
+        _ animators: [TimelineTextAnimator],
+        baselineAnimators: [TimelineTextAnimator]? = nil
+    ) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        var layer = project.compositions[compositionIndex].layers[layerIndex]
+        let value = text.trimmingCharacters(in: .newlines)
+        let previousAnimators = baselineAnimators ?? layer.textAnimators ?? []
         var updatedAnimators = animators
         let localFrame = max(currentFrame - layer.startFrame, 0)
         for animatorIndex in updatedAnimators.indices {
