@@ -129,6 +129,21 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(middle?.easeOutSpeed.first ?? .nan, 0, accuracy: 0.0001)
     }
 
+
+    func testBezierEvaluatorPreservesIntentionalOvershoot() {
+        var first = TimelineKeyframe(frame: 0, property: "scale", values: [0])
+        first.setEase(dimension: 0, outgoingSpeed: 0.4, outgoingInfluence: 0.5)
+        var last = TimelineKeyframe(frame: 10, property: "scale", values: [1])
+        last.setEase(dimension: 0, incomingSpeed: -0.4, incomingInfluence: 0.5)
+        let value = TimelineGraphEngine.evaluate(
+            keyframes: [first, last],
+            property: "scale",
+            at: 5,
+            fallback: [0]
+        )[0]
+        XCTAssertGreaterThan(value, 1)
+    }
+
     func testRovingKeyframesAreReflowedBetweenAnchors() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "position", values: [0, 0]),

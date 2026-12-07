@@ -883,3 +883,11 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 
 - [x] Disable cancel-in-progress for the Simulator test workflow. New pushes may replace a pending run, but they must not cancel a Simulator suite that is already running.
 - [ ] Verify a new push queues behind an active Simulator run and both complete without cancellation.
+
+### Alight Motion interval curve editor
+
+- [x] Add a dedicated normalized Curve mode with original interval time on X and remapped progress on Y.
+- [x] Draw the selected adjacent keyframe pair with 97 subframe samples and editable cubic Bezier handles.
+- [x] Support optional overshoot display/editing and a Custom curve preset to enter handle-edit mode.
+- [x] Apply presets and copy/paste to the active interval when Curve mode is selected.
+- [ ] Verify preset curve sampling against Alight Motion reference curves and add UI interaction tests for handle dragging.

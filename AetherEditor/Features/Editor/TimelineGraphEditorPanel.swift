@@ -265,7 +265,7 @@ struct TimelineGraphEditorPanel: View {
                 Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
                 Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
                 Divider()
-                Button("Copy Curve") { copiedCurve = selectedKeyframe }
+                Button("Copy Curve") { copiedCurve = graphMode == .curve ? selectedCurveSegment?.start : selectedKeyframe }
                 Button("Paste Curve") { pasteCurve(toAll: false) }
                 Button("Paste Curve to All") { pasteCurve(toAll: true) }
                 Divider()
@@ -569,7 +569,8 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func applyPreset(_ preset: TimelineEasingPreset) {
-        guard let id = selectedKeyframeID,
+        let targetID = graphMode == .curve ? selectedCurveSegment?.start.id : selectedKeyframeID
+        guard let id = targetID,
               let index = keyframes.firstIndex(where: { $0.id == id }) else { return }
         var updated = keyframes[index]
         updated.easingPreset = preset == .custom || preset == .hold ? nil : preset
@@ -585,9 +586,10 @@ struct TimelineGraphEditorPanel: View {
 
     private func pasteCurve(toAll: Bool) {
         guard let copiedCurve else { return }
+        let selectedID = graphMode == .curve ? selectedCurveSegment?.start.id : selectedKeyframeID
         let targets = toAll
             ? propertyKeyframes.map(\.id)
-            : selectedKeyframeID.map { [$0] } ?? []
+            : selectedID.map { [$0] } ?? []
         for id in targets {
             guard let index = keyframes.firstIndex(where: { $0.id == id }) else { continue }
             keyframes[index].easingPreset = copiedCurve.easingPreset
@@ -659,7 +661,7 @@ struct TimelineGraphEditorPanel: View {
                         }
                         .stroke(AetherTheme.accent, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
     
-                        if start.easingPreset == nil || start.easingPreset == .custom {
+                        if !start.isHold && start.interpolation != .hold && (start.easingPreset == nil || start.easingPreset == .custom) {
                             Path { path in
                                 path.move(to: p0)
                                 path.addLine(to: p1)
@@ -921,7 +923,7 @@ struct TimelineGraphEditorPanel: View {
             }
             .stroke(AetherTheme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
 
-            if segment.start.easingPreset == nil || segment.start.easingPreset == .custom {
+            if !segment.start.isHold && segment.start.interpolation != .hold && (segment.start.easingPreset == nil || segment.start.easingPreset == .custom) {
                 let bezier = TimelineGraphEngine.bezierSegment(from: segment.start, to: segment.end, dimension: selectedDimension, includeSpatialTangents: false)
                 let span = Double(max(segment.end.frame - segment.start.frame, 1))
                 let p1 = point(
@@ -1145,7 +1147,7 @@ struct TimelineGraphEditorPanel: View {
         switch graphMode {
         case .value: return valueRange
         case .speed: return speedRange
-        case .curve: return allowCurveOvershoot ? -0.25...1.25 : 0...1
+        case .curve: return allowCurveOvershoot ? -0.5...1.5 : 0...1
         }
     }
 
