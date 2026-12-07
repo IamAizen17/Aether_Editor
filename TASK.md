@@ -50,7 +50,7 @@
 - [ ] Add dedicated parameter-pack and runtime command-buffer failure tests.
 
 ### Effects panel overhaul
-- [x] Add project-persisted effect comparison source: Current Frame, Project Thumbnail or Aether Default.
+- [x] Add project-persisted effect comparison source: Current Frame, Project Thumbnail or Aether Default; bundle a new 16:9 studio still-life image for Aether Default.
 - [x] Render the same source image in a 50/50 original/effected comparison; Current Frame observes the preview frame store and Project Thumbnail loads through ProjectThumbnailService.
 - [x] Make effect sliders publish parameter changes during every drag update, snap to declared steps and emit selection haptics at step boundaries.
 - [x] Add a custom animated toggle style for effect enablement and boolean parameters.
