@@ -58,11 +58,12 @@ kernel void aether_main(
     const float kernelWeights[5] = {1.0, 4.0, 6.0, 4.0, 1.0};
     float4 blurred = float4(0.0);
     float totalWeight = 0.0;
+    const int sampleStep = max(int(round(radius * 0.5)), 1);
 
     for (int y = -2; y <= 2; ++y) {
         for (int x = -2; x <= 2; ++x) {
             int2 samplePosition = clamp(
-                int2(center) + int2(x, y) * int2(max(int(radius * 0.5, 1.0))),
+                int2(center) + int2(x * sampleStep, y * sampleStep),
                 int2(0),
                 int2(inputTexture.get_width(), inputTexture.get_height()) - 1
             );
@@ -82,3 +83,4 @@ kernel void aether_main(
     float3 sharpened = clamp(originalStraight + detail * amount, 0.0, 1.0);
     outputTexture.write(half4(half3(sharpened * alpha), half(alpha)), position);
 }
+
