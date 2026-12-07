@@ -52,6 +52,62 @@ final class TimelineGraphEngineTests: XCTestCase {
     }
 
 
+    func testSpatialBezierPathAndTemporalProgressAreIndependent() {
+        let start = TimelineKeyframe(
+            frame: 0,
+            property: "position",
+            values: [0, 0],
+            spatialOutTangent: [0, 10],
+            spatialBezierMode: .independent,
+            spatialEaseOutSpeed: 1,
+            spatialEaseOutInfluence: 1.0 / 3.0
+        )
+        let end = TimelineKeyframe(
+            frame: 10,
+            property: "position",
+            values: [10, 0],
+            spatialInTangent: [0, -10],
+            spatialBezierMode: .independent,
+            spatialEaseInSpeed: 1,
+            spatialEaseInInfluence: 1.0 / 3.0
+        )
+        let linear = TimelineGraphEngine.evaluate(
+            keyframes: [start, end], property: "position", at: 5, fallback: [0, 0]
+        )
+        var easedStart = start
+        easedStart.easingPreset = .easeIn
+        let eased = TimelineGraphEngine.evaluate(
+            keyframes: [easedStart, end], property: "position", at: 5, fallback: [0, 0]
+        )
+        XCTAssertEqual(linear[0], 5, accuracy: 0.0001)
+        XCTAssertEqual(linear[1], 7.5, accuracy: 0.0001)
+        XCTAssertLessThan(eased[0], linear[0])
+        XCTAssertLessThan(eased[1], linear[1])
+    }
+
+    func testSpatialSpeedMagnitudeUsesVectorDerivative() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 0], spatialBezierMode: .linear),
+            TimelineKeyframe(frame: 10, property: "position", values: [10, 0], spatialBezierMode: .linear)
+        ]
+        XCTAssertEqual(
+            TimelineGraphEngine.spatialSpeedMagnitude(keyframes: keyframes, at: 5),
+            1,
+            accuracy: 0.0001
+        )
+    }
+
+    func testLinearSpatialModeRemovesSpatialTangents() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 0], spatialOutTangent: [0, 10]),
+            TimelineKeyframe(frame: 10, property: "position", values: [10, 0], spatialInTangent: [0, -10])
+        ]
+        let result = TimelineGraphEngine.applySpatialBezierMode(.linear, to: keyframes, property: "position")
+        XCTAssertNil(result[0].spatialOutTangent)
+        XCTAssertNil(result[1].spatialInTangent)
+        XCTAssertEqual(result[0].spatialBezierMode, .linear)
+    }
+
     func testAnalyticEasingDerivativesMatchFiniteDifferenceForSmoothPresets() {
         let presets: [TimelineEasingPreset] = [
             .linear, .easeIn, .easeOut, .easeInOut, .back, .bounce,

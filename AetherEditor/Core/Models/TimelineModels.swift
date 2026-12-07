@@ -153,11 +153,21 @@ enum TimelineInterpolation: String, Codable, CaseIterable {
 }
 
 enum TimelineSpatialBezierMode: String, Codable, CaseIterable, Identifiable {
+    case linear
     case independent
     case continuous
     case auto
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .linear: return "Linear"
+        case .independent: return "Bezier"
+        case .continuous: return "Continuous Bezier"
+        case .auto: return "Auto Bezier"
+        }
+    }
 }
 
 enum TimelineTemporalBezierMode: String, Codable, CaseIterable, Identifiable {
@@ -229,6 +239,10 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
     var spatialOutTangent: [Double]?
     var spatialBezierMode: TimelineSpatialBezierMode?
     var temporalBezierMode: TimelineTemporalBezierMode?
+    var spatialEaseInSpeed: Double?
+    var spatialEaseInInfluence: Double?
+    var spatialEaseOutSpeed: Double?
+    var spatialEaseOutInfluence: Double?
 
     /// Compatibility adapter for older call sites and v1 project data.
     /// The renderer evaluates the handle arrays, never this enum.
@@ -261,7 +275,11 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         spatialInTangent: [Double]? = nil,
         spatialOutTangent: [Double]? = nil,
         spatialBezierMode: TimelineSpatialBezierMode? = nil,
-        temporalBezierMode: TimelineTemporalBezierMode? = nil
+        temporalBezierMode: TimelineTemporalBezierMode? = nil,
+        spatialEaseInSpeed: Double? = nil,
+        spatialEaseInInfluence: Double? = nil,
+        spatialEaseOutSpeed: Double? = nil,
+        spatialEaseOutInfluence: Double? = nil
     ) {
         self.id = id
         self.frame = max(frame, 0)
@@ -279,6 +297,10 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         self.spatialOutTangent = spatialOutTangent.map(Self.finiteValues)
         self.spatialBezierMode = spatialBezierMode
         self.temporalBezierMode = temporalBezierMode
+        self.spatialEaseInSpeed = spatialEaseInSpeed.flatMap { $0.isFinite ? max($0, 0) : nil }
+        self.spatialEaseInInfluence = spatialEaseInInfluence.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
+        self.spatialEaseOutSpeed = spatialEaseOutSpeed.flatMap { $0.isFinite ? max($0, 0) : nil }
+        self.spatialEaseOutInfluence = spatialEaseOutInfluence.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
         if !easeInSpeed.isEmpty || !easeInInfluence.isEmpty || !easeOutSpeed.isEmpty || !easeOutInfluence.isEmpty {
             self.legacyInterpolation = nil
         }
@@ -288,6 +310,7 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         case id, frame, property, values, interpolation
         case easeInSpeed, easeInInfluence, easeOutSpeed, easeOutInfluence, isHold
         case easingPreset, isRoving, spatialInTangent, spatialOutTangent, spatialBezierMode, temporalBezierMode
+        case spatialEaseInSpeed, spatialEaseInInfluence, spatialEaseOutSpeed, spatialEaseOutInfluence
     }
 
     init(from decoder: Decoder) throws {
@@ -308,6 +331,10 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         spatialOutTangent = Self.finiteValues(try container.decodeIfPresent([Double].self, forKey: .spatialOutTangent) ?? [])
         spatialBezierMode = try container.decodeIfPresent(TimelineSpatialBezierMode.self, forKey: .spatialBezierMode)
         temporalBezierMode = try container.decodeIfPresent(TimelineTemporalBezierMode.self, forKey: .temporalBezierMode)
+        spatialEaseInSpeed = try container.decodeIfPresent(Double.self, forKey: .spatialEaseInSpeed).flatMap { $0.isFinite ? max($0, 0) : nil }
+        spatialEaseInInfluence = try container.decodeIfPresent(Double.self, forKey: .spatialEaseInInfluence).flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
+        spatialEaseOutSpeed = try container.decodeIfPresent(Double.self, forKey: .spatialEaseOutSpeed).flatMap { $0.isFinite ? max($0, 0) : nil }
+        spatialEaseOutInfluence = try container.decodeIfPresent(Double.self, forKey: .spatialEaseOutInfluence).flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
         if spatialInTangent?.isEmpty == true { spatialInTangent = nil }
         if spatialOutTangent?.isEmpty == true { spatialOutTangent = nil }
         if legacyInterpolation == .hold { isHold = true }
@@ -331,6 +358,10 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         try container.encodeIfPresent(spatialOutTangent, forKey: .spatialOutTangent)
         try container.encodeIfPresent(spatialBezierMode, forKey: .spatialBezierMode)
         try container.encodeIfPresent(temporalBezierMode, forKey: .temporalBezierMode)
+        try container.encodeIfPresent(spatialEaseInSpeed, forKey: .spatialEaseInSpeed)
+        try container.encodeIfPresent(spatialEaseInInfluence, forKey: .spatialEaseInInfluence)
+        try container.encodeIfPresent(spatialEaseOutSpeed, forKey: .spatialEaseOutSpeed)
+        try container.encodeIfPresent(spatialEaseOutInfluence, forKey: .spatialEaseOutInfluence)
     }
 
     mutating func setEase(
@@ -354,6 +385,21 @@ struct TimelineKeyframe: Codable, Identifiable, Equatable {
         easingPreset = nil
         legacyInterpolation = nil
         temporalBezierMode = .independent
+    }
+
+    mutating func setSpatialEase(
+        incomingSpeed: Double? = nil,
+        incomingInfluence: Double? = nil,
+        outgoingSpeed: Double? = nil,
+        outgoingInfluence: Double? = nil
+    ) {
+        if let incomingSpeed, incomingSpeed.isFinite { spatialEaseInSpeed = max(incomingSpeed, 0) }
+        if let incomingInfluence, incomingInfluence.isFinite { spatialEaseInInfluence = min(max(incomingInfluence, 0), 1) }
+        if let outgoingSpeed, outgoingSpeed.isFinite { spatialEaseOutSpeed = max(outgoingSpeed, 0) }
+        if let outgoingInfluence, outgoingInfluence.isFinite { spatialEaseOutInfluence = min(max(outgoingInfluence, 0), 1) }
+        isHold = false
+        easingPreset = nil
+        legacyInterpolation = nil
     }
 
     private static func finiteValues(_ values: [Double]) -> [Double] {
@@ -1535,6 +1581,9 @@ enum TimelineGraphEngine {
             let start = points[index]
             let end = points[index + 1]
             if start.isHold || start.interpolation == .hold { return start.values }
+            if start.property == "position", TimelineGraphEngine.usesSpatialPath(from: start, to: end) {
+                return TimelineGraphEngine.spatialValue(from: start, to: end, at: frame)
+            }
             let localTime = frame - Double(start.frame)
             let span = Double(max(end.frame - start.frame, 1))
             let count = min(start.values.count, end.values.count)
@@ -1580,6 +1629,10 @@ enum TimelineGraphEngine {
         let end = points[segmentIndex + 1]
         guard !start.isHold, start.interpolation != .hold else { return 0 }
         guard start.values.indices.contains(dimension), end.values.indices.contains(dimension) else { return 0 }
+        if property == "position", usesSpatialPath(from: start, to: end) {
+            let components = spatialVelocityVector(from: start, to: end, at: frame)
+            return components.indices.contains(dimension) ? components[dimension] : 0
+        }
 
         if let preset = start.easingPreset, preset != .custom {
             let span = Double(max(end.frame - start.frame, 1))
@@ -1622,6 +1675,11 @@ enum TimelineGraphEngine {
             let previous = position > 0 ? result[indices[position - 1]] : nil
             let next = position + 1 < indices.count ? result[indices[position + 1]] : nil
             result[index].spatialBezierMode = mode
+            if mode == .linear {
+                result[index].spatialInTangent = nil
+                result[index].spatialOutTangent = nil
+                continue
+            }
             if mode == .independent { continue }
 
             let dimensions = result[index].values.count
@@ -1881,6 +1939,212 @@ enum TimelineGraphEngine {
         case .spring:
             return 1 - exp(-7 * t) * cos(12 * t)
         }
+    }
+
+    static func usesSpatialPath(from start: TimelineKeyframe, to end: TimelineKeyframe) -> Bool {
+        start.spatialBezierMode != nil || end.spatialBezierMode != nil
+            || start.spatialOutTangent != nil || end.spatialInTangent != nil
+    }
+
+    private static func spatialPathControls(
+        from start: TimelineKeyframe,
+        to end: TimelineKeyframe
+    ) -> (outgoing: [Double], incoming: [Double]) {
+        let dimensions = min(start.values.count, end.values.count)
+        return (0..<dimensions).map { dimension in
+            let delta = end.values[dimension] - start.values[dimension]
+            let linearHandle = delta / 3
+            let outgoing = start.spatialBezierMode == .linear
+                ? linearHandle
+                : (start.spatialOutTangent?.indices.contains(dimension) == true
+                    ? start.spatialOutTangent?[dimension] ?? linearHandle
+                    : linearHandle)
+            let incoming = end.spatialBezierMode == .linear
+                ? -linearHandle
+                : (end.spatialInTangent?.indices.contains(dimension) == true
+                    ? end.spatialInTangent?[dimension] ?? -linearHandle
+                    : -linearHandle)
+            return (outgoing, incoming)
+        }.reduce(into: (outgoing: [Double](), incoming: [Double]())) { result, pair in
+            result.outgoing.append(pair.0)
+            result.incoming.append(pair.1)
+        }
+    }
+
+    private static func vectorMagnitude(_ values: [Double]) -> Double {
+        sqrt(values.reduce(0) { $0 + $1 * $1 })
+    }
+
+    private static func optionalVectorMagnitude(_ values: [Double]) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let magnitude = vectorMagnitude(values)
+        return magnitude.isFinite ? magnitude : nil
+    }
+
+    private static func averageInfluence(_ values: [Double]) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let finite = values.filter(\.isFinite)
+        guard !finite.isEmpty else { return nil }
+        return finite.reduce(0, +) / Double(finite.count)
+    }
+
+    static func spatialPathEndpointDerivativeMagnitude(
+        from start: TimelineKeyframe,
+        to end: TimelineKeyframe,
+        outgoing: Bool
+    ) -> Double {
+        let controls = spatialPathControls(from: start, to: end)
+        let tangent = outgoing ? controls.outgoing : controls.incoming
+        let magnitude = vectorMagnitude(tangent) * 3
+        let chord = vectorMagnitude(zip(start.values, end.values).map { $1 - $0 })
+        return max(magnitude.isFinite ? magnitude : 0, chord * 0.000000001, 0.000000001)
+    }
+
+    static func spatialProgressSegment(from start: TimelineKeyframe, to end: TimelineKeyframe) -> BezierSegment {
+        let span = Double(max(end.frame - start.frame, 1))
+        let pathDistance = vectorMagnitude(zip(start.values, end.values).map { $1 - $0 })
+        let defaultSpeed = pathDistance / span
+        let outgoingSpeed = start.spatialEaseOutSpeed
+            ?? optionalVectorMagnitude(start.easeOutSpeed)
+            ?? defaultSpeed
+        let incomingSpeed = end.spatialEaseInSpeed
+            ?? optionalVectorMagnitude(end.easeInSpeed)
+            ?? defaultSpeed
+        let outgoingInfluence = min(max(
+            start.spatialEaseOutInfluence ?? averageInfluence(start.easeOutInfluence) ?? 1.0 / 3.0,
+            0
+        ), 1)
+        let incomingInfluence = min(max(
+            end.spatialEaseInInfluence ?? averageInfluence(end.easeInInfluence) ?? 1.0 / 3.0,
+            0
+        ), 1)
+        let totalInfluence = outgoingInfluence + incomingInfluence
+        let scale = totalInfluence > 1 ? 1 / totalInfluence : 1
+        let outgoingTime = span * outgoingInfluence * scale
+        let incomingTime = span * incomingInfluence * scale
+        let outgoingPathDerivative = spatialPathEndpointDerivativeMagnitude(from: start, to: end, outgoing: true)
+        let incomingPathDerivative = spatialPathEndpointDerivativeMagnitude(from: start, to: end, outgoing: false)
+        let outgoingProgress = min(max(outgoingSpeed * outgoingTime / outgoingPathDerivative, -8), 8)
+        let incomingProgress = min(max(incomingSpeed * incomingTime / incomingPathDerivative, -8), 8)
+        return BezierSegment(
+            start: (Double(start.frame), 0),
+            control1: (Double(start.frame) + outgoingTime, outgoingProgress),
+            control2: (Double(end.frame) - incomingTime, 1 - incomingProgress),
+            end: (Double(end.frame), 1)
+        )
+    }
+
+    private static func legacyEasingValue(_ interpolation: TimelineInterpolation, progress: Double) -> Double {
+        let t = min(max(progress, 0), 1)
+        switch interpolation {
+        case .linear: return t
+        case .easeIn: return t * t
+        case .easeOut: return 1 - (1 - t) * (1 - t)
+        case .easeInOut: return 3 * t * t - 2 * t * t * t
+        case .hold: return t >= 1 ? 1 : 0
+        }
+    }
+
+    private static func legacyEasingDerivative(_ interpolation: TimelineInterpolation, progress: Double) -> Double {
+        let t = min(max(progress, 0), 1)
+        switch interpolation {
+        case .linear: return 1
+        case .easeIn: return 2 * t
+        case .easeOut: return 2 * (1 - t)
+        case .easeInOut: return 6 * t * (1 - t)
+        case .hold: return 0
+        }
+    }
+
+    static func spatialProgress(from start: TimelineKeyframe, to end: TimelineKeyframe, at frame: Double) -> Double {
+        let span = Double(max(end.frame - start.frame, 1))
+        let linearProgress = min(max((frame - Double(start.frame)) / span, 0), 1)
+        if let preset = start.easingPreset, preset != .custom {
+            return easingValue(preset, progress: linearProgress)
+        }
+        if let legacy = start.legacyInterpolation {
+            return legacyEasingValue(legacy, progress: linearProgress)
+        }
+        let segment = spatialProgressSegment(from: start, to: end)
+        let parameter = solveBezierTime(frame, segment: segment)
+        return cubic(segment.start.value, segment.control1.value, segment.control2.value, segment.end.value, parameter)
+    }
+
+    private static func spatialProgressRate(from start: TimelineKeyframe, to end: TimelineKeyframe, at frame: Double) -> Double {
+        let span = Double(max(end.frame - start.frame, 1))
+        let linearProgress = min(max((frame - Double(start.frame)) / span, 0), 1)
+        if let preset = start.easingPreset, preset != .custom {
+            return easingDerivative(preset, progress: linearProgress) / span
+        }
+        if let legacy = start.legacyInterpolation {
+            return legacyEasingDerivative(legacy, progress: linearProgress) / span
+        }
+        let segment = spatialProgressSegment(from: start, to: end)
+        let parameter = solveBezierTime(frame, segment: segment)
+        let dx = cubicDerivative(segment.start.time, segment.control1.time, segment.control2.time, segment.end.time, parameter)
+        let dy = cubicDerivative(segment.start.value, segment.control1.value, segment.control2.value, segment.end.value, parameter)
+        guard dx.isFinite, dy.isFinite, abs(dx) > 0.000000001 else { return 0 }
+        let rate = dy / dx
+        return rate.isFinite ? rate : 0
+    }
+
+    static func spatialValue(from start: TimelineKeyframe, to end: TimelineKeyframe, at frame: Double) -> [Double] {
+        let controls = spatialPathControls(from: start, to: end)
+        let progress = spatialProgress(from: start, to: end, at: frame)
+        let dimensions = min(start.values.count, end.values.count)
+        return (0..<dimensions).map { dimension in
+            let from = start.values[dimension]
+            let to = end.values[dimension]
+            return cubic(
+                from,
+                from + controls.outgoing[dimension],
+                to + controls.incoming[dimension],
+                to,
+                progress
+            )
+        }
+    }
+
+    private static func spatialVelocityVector(from start: TimelineKeyframe, to end: TimelineKeyframe, at frame: Double) -> [Double] {
+        let controls = spatialPathControls(from: start, to: end)
+        let progress = spatialProgress(from: start, to: end, at: frame)
+        let progressRate = spatialProgressRate(from: start, to: end, at: frame)
+        let dimensions = min(start.values.count, end.values.count)
+        return (0..<dimensions).map { dimension in
+            let from = start.values[dimension]
+            let to = end.values[dimension]
+            let pathDerivative = cubicDerivative(
+                from,
+                from + controls.outgoing[dimension],
+                to + controls.incoming[dimension],
+                to,
+                progress
+            )
+            let velocity = pathDerivative * progressRate
+            return velocity.isFinite ? velocity : 0
+        }
+    }
+
+    static func spatialSpeedMagnitude(keyframes: [TimelineKeyframe], property: String = "position", at frame: Double) -> Double {
+        let points = keyframes.filter { $0.property == property }.sorted { $0.frame < $1.frame }
+        guard frame.isFinite, points.count > 1,
+              let first = points.first, let last = points.last,
+              frame >= Double(first.frame), frame <= Double(last.frame) else { return 0 }
+        var segmentIndex = points.count - 2
+        for index in 0..<(points.count - 1) where frame <= Double(points[index + 1].frame) {
+            segmentIndex = index
+            break
+        }
+        let start = points[segmentIndex]
+        let end = points[segmentIndex + 1]
+        if usesSpatialPath(from: start, to: end) {
+            return vectorMagnitude(spatialVelocityVector(from: start, to: end, at: frame))
+        }
+        let dimensions = max(points.map { $0.values.count }.max() ?? 1, 1)
+        let components = (0..<dimensions).map {
+            velocity(keyframes: keyframes, property: property, at: frame, dimension: $0)
+        }
+        return vectorMagnitude(components)
     }
 
     /// Analytic derivative of normalized easing progress with respect to normalized time.
