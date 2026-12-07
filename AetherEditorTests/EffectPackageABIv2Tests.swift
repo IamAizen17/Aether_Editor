@@ -176,7 +176,7 @@ final class EffectPackageABIv2Tests: XCTestCase {
 
         let tint = try XCTUnwrap(byName["Tint"])
         XCTAssertEqual(tint.manifest.typedParameters?.map(\.title), [
-            "Map Black To", "Map White To", "Amount to Tint"
+            "Map Black To", "Map White To", "Amount To Tint"
         ])
         let sharpen = try XCTUnwrap(byName["Sharpen"])
         XCTAssertEqual(sharpen.manifest.typedParameters?.map(\.title), ["Sharpen Amount"])
