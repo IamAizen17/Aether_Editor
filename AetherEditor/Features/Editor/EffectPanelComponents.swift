@@ -509,7 +509,7 @@ struct EffectComparisonPreview: View {
     }
 
     private var hasAnimatedEffects: Bool {
-        effects.contains { !$0.keyframes.isEmpty }
+        effects.contains { !($0.keyframes ?? []).isEmpty }
             || packageEffects.contains { !($0.keyframes ?? []).isEmpty }
     }
 
