@@ -1117,6 +1117,43 @@ struct EffectsPanel: View {
         }
     }
 
+    private var packageDiagnosticsBanner: some View {
+            if !packageLoadDiagnostics.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text("Some effect packages were skipped")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(AetherTheme.primaryText)
+                        Spacer()
+                        Text("\(packageLoadDiagnostics.count)")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.orange)
+                    }
+                    Text("Other effects remain available. These packages failed validation or compilation:")
+                        .font(.system(size: 9))
+                        .foregroundStyle(AetherTheme.secondaryText)
+                    ForEach(0..<min(packageLoadDiagnostics.count, 3), id: \.self) { index in
+                        Text(packageLoadDiagnostics[index])
+                            .font(.system(size: 8, design: .monospaced))
+                            .foregroundStyle(AetherTheme.subtleText)
+                            .lineLimit(2)
+                    }
+                    if packageLoadDiagnostics.count > 3 {
+                        Text("+\(packageLoadDiagnostics.count - 3) more diagnostics")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .padding(11)
+                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(AetherTheme.separator, lineWidth: 0.7))
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
+            }
+    }
+
     private var effectComparisonPreview: some View {
         EffectComparisonPreview(
             effects: stack.filter(\.isEnabled),
@@ -1194,6 +1231,7 @@ struct EffectsPanel: View {
 
             VStack(spacing: 0) {
                 effectComparisonPreview
+                packageDiagnosticsBanner
                 if let effect = selectedEffect {
                     effectDetails(effect)
                 } else if let packageEffect = selectedPackageEffect {
@@ -1346,41 +1384,6 @@ struct EffectsPanel: View {
             .padding(.horizontal, 16)
             .padding(.top, 18)
             .padding(.bottom, 12)
-
-            if !packageLoadDiagnostics.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        Text("Some effect packages were skipped")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(AetherTheme.primaryText)
-                        Spacer()
-                        Text("\(packageLoadDiagnostics.count)")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.orange)
-                    }
-                    Text("Other effects remain available. These packages failed validation or compilation:")
-                        .font(.system(size: 9))
-                        .foregroundStyle(AetherTheme.secondaryText)
-                    ForEach(0..<min(packageLoadDiagnostics.count, 3), id: \.self) { index in
-                        Text(packageLoadDiagnostics[index])
-                            .font(.system(size: 8, design: .monospaced))
-                            .foregroundStyle(AetherTheme.subtleText)
-                            .lineLimit(2)
-                    }
-                    if packageLoadDiagnostics.count > 3 {
-                        Text("+\(packageLoadDiagnostics.count - 3) more diagnostics")
-                            .font(.system(size: 8, weight: .semibold))
-                            .foregroundStyle(.orange)
-                    }
-                }
-                .padding(11)
-                .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(AetherTheme.separator, lineWidth: 0.7))
-                .padding(.horizontal, 14)
-                .padding(.bottom, 12)
-            }
 
             HStack {
                 Text("APPLIED EFFECTS").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1).foregroundStyle(AetherTheme.secondaryText)
