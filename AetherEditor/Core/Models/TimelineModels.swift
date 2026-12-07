@@ -1795,6 +1795,12 @@ enum TimelineGraphEngine {
                 )
                 keyframe.temporalBezierMode = mode
             }
+            if property == "position" {
+                keyframe.spatialEaseInSpeed = nil
+                keyframe.spatialEaseInInfluence = nil
+                keyframe.spatialEaseOutSpeed = nil
+                keyframe.spatialEaseOutInfluence = nil
+            }
             result[index] = keyframe
         }
         return result

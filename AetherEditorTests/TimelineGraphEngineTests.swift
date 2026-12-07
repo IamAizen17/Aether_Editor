@@ -85,6 +85,35 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertLessThan(eased[1], linear[1])
     }
 
+    func testApplyingPositionTemporalModeClearsScalarVelocityOverrides() {
+        let first = TimelineKeyframe(
+            frame: 0,
+            property: "position",
+            values: [0, 0],
+            spatialEaseOutSpeed: 20,
+            spatialEaseOutInfluence: 0.8
+        )
+        let second = TimelineKeyframe(
+            frame: 10,
+            property: "position",
+            values: [10, 10],
+            spatialEaseInSpeed: 20,
+            spatialEaseInInfluence: 0.8
+        )
+        let result = TimelineGraphEngine.applyTemporalBezierMode(
+            .continuous,
+            to: [first, second],
+            property: "position",
+            keyframeIDs: [first.id, second.id]
+        )
+        XCTAssertNil(result[0].spatialEaseOutSpeed)
+        XCTAssertNil(result[0].spatialEaseOutInfluence)
+        XCTAssertNil(result[1].spatialEaseInSpeed)
+        XCTAssertNil(result[1].spatialEaseInInfluence)
+        XCTAssertEqual(result[0].temporalBezierMode, .continuous)
+        XCTAssertEqual(result[1].temporalBezierMode, .continuous)
+    }
+
     func testSpatialTemporalVelocityFieldsRoundTrip() throws {
         let source = TimelineKeyframe(
             frame: 12,
