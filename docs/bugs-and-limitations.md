@@ -225,3 +225,7 @@ The active-frame coalescing scenario is folded into the existing playback-concur
 - Persistent disk-cache settings now apply consistently to media and precomposition frames. Staged writes use unique temporary files and a generation check before atomic promotion, so disabling the setting cancels writes that have not yet been committed while preserving older disk cache files.
 - The nearest-precomposition-frame index previously retained disk-only frame numbers after disk caching was disabled. The index is now rebuilt from resident memory frames and disk entries are lazily re-indexed after re-enabling; cache-coverage refresh generations prevent stale asynchronous scans from overwriting newer UI state.
 - A generated AVAssetWriter fixture now exercises the backward-scrub decoded-frame cache. Session eviction, long-skip, and physical-device memory/jitter verification remain outstanding.
+
+
+- Routine scrub and seek cancellation previously called the decoder's full cancelAll(), destroying reader sessions and recent decoded frames on every movement. The compositor now cancels the render request without flushing decoder state; explicit memory-pressure, background and purge paths still release it. This was necessary for the new backward-frame cache to have any effect during real editor scrubbing.
+- The decoded-frame cache is now an explicit LRU ring with hard frame-count and byte budgets (24 frames / 64 MiB on devices at or below 4 GB RAM; 48 frames / 128 MiB on larger devices). The transformed-image-generator cache has separate memory-aware limits.
