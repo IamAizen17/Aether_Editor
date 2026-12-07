@@ -13,7 +13,7 @@
     {
       "key": "blendWithOriginal",
       "title": "Blend With Original",
-      "defaultValue": 100,
+      "defaultValue": 0,
       "minimum": 0,
       "maximum": 100,
       "step": 1,
@@ -22,15 +22,15 @@
   ],
   "typedParameters": [
     {
-      "key": "shadows",
-      "title": "Shadows",
+      "key": "highlights",
+      "title": "Highlights",
       "type": "color",
       "defaultValue": {
         "type": "color",
         "components": [
-          0,
-          0,
-          0,
+          1,
+          1,
+          1,
           1
         ]
       },
@@ -54,15 +54,15 @@
       "group": "Tritone"
     },
     {
-      "key": "highlights",
-      "title": "Highlights",
+      "key": "shadows",
+      "title": "Shadows",
       "type": "color",
       "defaultValue": {
         "type": "color",
         "components": [
-          1,
-          1,
-          1,
+          0,
+          0,
+          0,
           1
         ]
       },
@@ -76,7 +76,7 @@
       "defaultValue": {
         "type": "float",
         "components": [
-          100
+          0
         ]
       },
       "minimum": 0,
