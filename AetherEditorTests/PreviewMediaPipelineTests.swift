@@ -261,115 +261,18 @@ final class PreviewMediaPipelineTests: XCTestCase {
         ))
     }
 
-    func testDecoderReusesRecentDecodedFramesForBackwardScrubbing() async throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AetherBackwardScrub-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+    func testDecodedFrameRingReusesBackwardFramesAndEvictsLeastRecentlyUsed() {
+        var ring = PreviewDecodedFrameRing<String>(maximumFrameCount: 3, maximumByteCount: 8)
+        ring.insert("frame-0", forKey: "0", cost: 4)
+        ring.insert("frame-1", forKey: "1", cost: 4)
 
-        let videoURL = root.appendingPathComponent("sequential-source.mp4")
-        let writer = try AVAssetWriter(outputURL: videoURL, fileType: .mp4)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: 32,
-            AVVideoHeightKey: 32,
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 500_000]
-        ])
-        input.expectsMediaDataInRealTime = false
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
-            assetWriterInput: input,
-            sourcePixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: 32,
-                kCVPixelBufferHeightKey as String: 32,
-                kCVPixelBufferCGImageCompatibilityKey as String: true,
-                kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
-            ]
-        )
-        XCTAssertTrue(writer.canAdd(input))
-        writer.add(input)
-        XCTAssertTrue(writer.startWriting(), writer.error?.localizedDescription ?? "Writer failed to start.")
-        writer.startSession(atSourceTime: .zero)
-        let pool = try XCTUnwrap(adaptor.pixelBufferPool)
-        let sourceImages: [CGImage] = try (0..<4).map { frame in
-            let color = [UIColor.red, .green, .blue, .yellow][frame]
-            let image = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { context in
-                color.setFill()
-                context.cgContext.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
-            }
-            return try XCTUnwrap(image.cgImage)
-        }
+        XCTAssertEqual(ring.frame(forKey: "0"), "frame-0")
+        ring.insert("frame-2", forKey: "2", cost: 4)
 
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            let queue = DispatchQueue(label: "AetherBackwardScrubFixtureWriter")
-            var frameIndex = 0
-            var finished = false
-            input.requestMediaDataWhenReady(on: queue) {
-                guard !finished, input.isReadyForMoreMediaData else { return }
-                guard frameIndex < sourceImages.count else { return }
-
-                var optionalBuffer: CVPixelBuffer?
-                let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &optionalBuffer)
-                guard status == kCVReturnSuccess, let buffer = optionalBuffer else {
-                    finished = true
-                    writer.cancelWriting()
-                    continuation.resume(throwing: NSError(domain: "AetherBackwardScrubFixture", code: Int(status)))
-                    return
-                }
-                do {
-                    try CompositionPixelBufferConverter.draw(sourceImages[frameIndex], into: buffer)
-                } catch {
-                    finished = true
-                    writer.cancelWriting()
-                    continuation.resume(throwing: error)
-                    return
-                }
-                let timestamp = CMTime(value: Int64(frameIndex), timescale: 1)
-                guard adaptor.append(buffer, withPresentationTime: timestamp) else {
-                    finished = true
-                    writer.cancelWriting()
-                    continuation.resume(throwing: writer.error ?? NSError(domain: "AetherBackwardScrubFixture", code: 2))
-                    return
-                }
-                frameIndex += 1
-
-                if frameIndex == sourceImages.count {
-                    finished = true
-                    input.markAsFinished()
-                    writer.finishWriting {
-                        if writer.status == .completed {
-                            continuation.resume(returning: ())
-                        } else {
-                            continuation.resume(throwing: writer.error ?? NSError(domain: "AetherBackwardScrubFixture", code: 3))
-                        }
-                    }
-                }
-            }
-        }
-        XCTAssertEqual(writer.status, .completed, writer.error?.localizedDescription ?? "Writer failed.")
-
-        let decoder = PreviewVideoFrameDecoder()
-        for frame in 0..<3 {
-            let image = await decoder.image(
-                at: videoURL,
-                frame: frame,
-                frameRate: 1,
-                maximumSize: CGSize(width: 32, height: 32)
-            )
-            XCTAssertNotNil(image, "Expected decoded frame \(frame)")
-        }
-
-        let hitsBeforeBackwardSeek = await decoder.decodedFrameCacheHitCount
-        let backwardFrame = await decoder.image(
-            at: videoURL,
-            frame: 1,
-            frameRate: 1,
-            maximumSize: CGSize(width: 32, height: 32)
-        )
-        let hitsAfterBackwardSeek = await decoder.decodedFrameCacheHitCount
-
-        XCTAssertNotNil(backwardFrame)
-        XCTAssertEqual(hitsAfterBackwardSeek, hitsBeforeBackwardSeek + 1)
+        XCTAssertEqual(ring.count, 2)
+        XCTAssertNil(ring.frame(forKey: "1"))
+        XCTAssertEqual(ring.frame(forKey: "0"), "frame-0")
+        XCTAssertEqual(ring.frame(forKey: "2"), "frame-2")
     }
 
     func testNV12DecoderMatchesPreferredTransformImageGenerator() async throws {

@@ -1,3 +1,66 @@
+private final class PreviewDecodedFrameBox: NSObject {
+    let pixelBuffer: CVPixelBuffer
+    let preferredTransform: CGAffineTransform
+
+    init(pixelBuffer: CVPixelBuffer, preferredTransform: CGAffineTransform) {
+        self.pixelBuffer = pixelBuffer
+        self.preferredTransform = preferredTransform
+    }
+}
+
+struct PreviewDecodedFrameRing<Value> {
+    private let maximumFrameCount: Int
+    private let maximumByteCount: Int
+    private var frames: [String: Value] = [:]
+    private var frameCosts: [String: Int] = [:]
+    private var accessOrder: [String] = []
+    private var totalCost = 0
+
+    var count: Int { frames.count }
+
+    init(maximumFrameCount: Int, maximumByteCount: Int) {
+        self.maximumFrameCount = max(maximumFrameCount, 1)
+        self.maximumByteCount = max(maximumByteCount, 1)
+    }
+
+    mutating func frame(forKey key: String) -> Value? {
+        guard let frame = frames[key] else { return nil }
+        accessOrder.removeAll { $0 == key }
+        accessOrder.append(key)
+        return frame
+    }
+
+    mutating func insert(_ frame: Value, forKey key: String, cost: Int) {
+        let boundedCost = max(cost, 1)
+        guard boundedCost <= maximumByteCount else { return }
+
+        if let previousCost = frameCosts.removeValue(forKey: key) {
+            totalCost = max(totalCost - previousCost, 0)
+        }
+        accessOrder.removeAll { $0 == key }
+        frames[key] = frame
+        frameCosts[key] = boundedCost
+        accessOrder.append(key)
+        totalCost += boundedCost
+
+        while frames.count > maximumFrameCount || totalCost > maximumByteCount {
+            guard !accessOrder.isEmpty else { break }
+            let oldestKey = accessOrder.removeFirst()
+            frames.removeValue(forKey: oldestKey)
+            if let removedCost = frameCosts.removeValue(forKey: oldestKey) {
+                totalCost = max(totalCost - removedCost, 0)
+            }
+        }
+    }
+
+    mutating func removeAll() {
+        frames.removeAll(keepingCapacity: false)
+        frameCosts.removeAll(keepingCapacity: false)
+        accessOrder.removeAll(keepingCapacity: false)
+        totalCost = 0
+    }
+}
+
 import AVFoundation
 import CoreImage
 import CoreVideo
@@ -19,16 +82,6 @@ actor PreviewVideoFrameDecoder {
         }
     }
 
-    private final class DecodedFrameBox: NSObject {
-        let pixelBuffer: CVPixelBuffer
-        let preferredTransform: CGAffineTransform
-
-        init(pixelBuffer: CVPixelBuffer, preferredTransform: CGAffineTransform) {
-            self.pixelBuffer = pixelBuffer
-            self.preferredTransform = preferredTransform
-        }
-    }
-
     private var sessions: [String: ReaderSession] = [:]
     private var accessOrder: [String] = []
     private var transformedGenerators: [String: AVAssetImageGenerator] = [:]
@@ -38,10 +91,7 @@ actor PreviewVideoFrameDecoder {
     private let maximumSessionCount: Int
     private let maximumDecodedFrameCount: Int
     private let maximumDecodedFrameBytes: Int
-    private var decodedFrames: [String: DecodedFrameBox] = [:]
-    private var decodedFrameCosts: [String: Int] = [:]
-    private var decodedFrameAccessOrder: [String] = []
-    private var decodedFrameCostBytes = 0
+    private var decodedFrameRing: PreviewDecodedFrameRing<PreviewDecodedFrameBox>
     private(set) var decodedFrameCacheHitCount = 0
     private let context = CIContext(options: [.cacheIntermediates: false])
 
@@ -50,6 +100,10 @@ actor PreviewVideoFrameDecoder {
         maximumSessionCount = lowMemoryDevice ? 3 : 4
         maximumDecodedFrameCount = lowMemoryDevice ? 24 : 48
         maximumDecodedFrameBytes = lowMemoryDevice ? 64 * 1_024 * 1_024 : 128 * 1_024 * 1_024
+        decodedFrameRing = PreviewDecodedFrameRing(
+            maximumFrameCount: maximumDecodedFrameCount,
+            maximumByteCount: maximumDecodedFrameBytes
+        )
         let imageCache = NSCache<NSString, UIImage>()
         imageCache.countLimit = lowMemoryDevice ? 12 : 24
         imageCache.totalCostLimit = lowMemoryDevice ? 24 * 1_024 * 1_024 : 48 * 1_024 * 1_024
@@ -68,7 +122,7 @@ actor PreviewVideoFrameDecoder {
         if let cachedImage = transformedImageCache.object(forKey: cachedFrameKey) {
             return cachedImage
         }
-        if let cached = cachedDecodedFrame(forKey: cachedFrameKey as String) {
+        if let cached = decodedFrameRing.frame(forKey: cachedFrameKey as String) {
             decodedFrameCacheHitCount += 1
             return image(from: cached, maximumSize: maximumSize)
         }
@@ -151,8 +205,8 @@ actor PreviewVideoFrameDecoder {
             sampleResult = sample
             if let pixelBuffer = CMSampleBufferGetImageBuffer(sample) {
                 let frameKey = "\(key)#frame-\(decodedFrame)" as NSString
-                let box = DecodedFrameBox(pixelBuffer: pixelBuffer, preferredTransform: session.preferredTransform)
-                cacheDecodedFrame(box, forKey: frameKey as String, cost: max(CVPixelBufferGetDataSize(pixelBuffer), 1))
+                let box = PreviewDecodedFrameBox(pixelBuffer: pixelBuffer, preferredTransform: session.preferredTransform)
+                decodedFrameRing.insert(box, forKey: frameKey as String, cost: max(CVPixelBufferGetDataSize(pixelBuffer), 1))
             }
             if decodedFrame >= frame { break }
             session.nextFrame = decodedFrame + 1
@@ -161,9 +215,9 @@ actor PreviewVideoFrameDecoder {
         guard let sample = sampleResult, abs(decodedFrame - frame) <= 1,
               let buffer = CMSampleBufferGetImageBuffer(sample) else { return nil }
         session.nextFrame = decodedFrame + 1
-        let box = DecodedFrameBox(pixelBuffer: buffer, preferredTransform: session.preferredTransform)
+        let box = PreviewDecodedFrameBox(pixelBuffer: buffer, preferredTransform: session.preferredTransform)
         let actualFrameKey = "\(key)#frame-\(decodedFrame)" as NSString
-        cacheDecodedFrame(box, forKey: actualFrameKey as String, cost: max(CVPixelBufferGetDataSize(buffer), 1))
+        decodedFrameRing.insert(box, forKey: actualFrameKey as String, cost: max(CVPixelBufferGetDataSize(buffer), 1))
         return image(from: box, maximumSize: maximumSize)
     }
 
@@ -174,14 +228,11 @@ actor PreviewVideoFrameDecoder {
         for generator in transformedGenerators.values { generator.cancelAllCGImageGeneration() }
         transformedGenerators.removeAll()
         transformedGeneratorAccessOrder.removeAll()
-        decodedFrames.removeAll(keepingCapacity: false)
-        decodedFrameCosts.removeAll(keepingCapacity: false)
-        decodedFrameAccessOrder.removeAll(keepingCapacity: false)
-        decodedFrameCostBytes = 0
+        decodedFrameRing.removeAll()
         transformedImageCache.removeAllObjects()
     }
 
-    private func image(from decodedFrame: DecodedFrameBox, maximumSize: CGSize) -> UIImage? {
+    private func image(from decodedFrame: PreviewDecodedFrameBox, maximumSize: CGSize) -> UIImage? {
         guard !Task.isCancelled else { return nil }
         let oriented = CIImage(cvPixelBuffer: decodedFrame.pixelBuffer)
             .transformed(by: decodedFrame.preferredTransform)
@@ -199,36 +250,6 @@ actor PreviewVideoFrameDecoder {
             .cropped(to: bounds)
         guard !Task.isCancelled, let cgImage = context.createCGImage(resized, from: bounds) else { return nil }
         return UIImage(cgImage: cgImage)
-    }
-
-    private func cachedDecodedFrame(forKey key: String) -> DecodedFrameBox? {
-        guard let frame = decodedFrames[key] else { return nil }
-        decodedFrameAccessOrder.removeAll { $0 == key }
-        decodedFrameAccessOrder.append(key)
-        return frame
-    }
-
-    private func cacheDecodedFrame(_ frame: DecodedFrameBox, forKey key: String, cost: Int) {
-        let boundedCost = max(cost, 1)
-        guard boundedCost <= maximumDecodedFrameBytes else { return }
-
-        if let previousCost = decodedFrameCosts.removeValue(forKey: key) {
-            decodedFrameCostBytes = max(decodedFrameCostBytes - previousCost, 0)
-        }
-        decodedFrameAccessOrder.removeAll { $0 == key }
-        decodedFrames[key] = frame
-        decodedFrameCosts[key] = boundedCost
-        decodedFrameAccessOrder.append(key)
-        decodedFrameCostBytes += boundedCost
-
-        while decodedFrames.count > maximumDecodedFrameCount || decodedFrameCostBytes > maximumDecodedFrameBytes {
-            guard !decodedFrameAccessOrder.isEmpty else { break }
-            let oldestKey = decodedFrameAccessOrder.removeFirst()
-            decodedFrames.removeValue(forKey: oldestKey)
-            if let removedCost = decodedFrameCosts.removeValue(forKey: oldestKey) {
-                decodedFrameCostBytes = max(decodedFrameCostBytes - removedCost, 0)
-            }
-        }
     }
 
     private func touch(_ key: String) {
