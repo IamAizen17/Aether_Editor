@@ -3,8 +3,15 @@ import SwiftUI
 private enum TimelineGraphMode: String, CaseIterable, Identifiable {
     case value
     case speed
+    case curve
     var id: String { rawValue }
-    var title: String { self == .value ? "Value" : "Speed" }
+    var title: String {
+        switch self {
+        case .value: return "Value"
+        case .speed: return "Speed"
+        case .curve: return "Curve"
+        }
+    }
 }
 
 struct TimelineGraphEditorPanel: View {
@@ -24,6 +31,7 @@ struct TimelineGraphEditorPanel: View {
     @State private var selectedProperty: String
     @State private var selectedDimension = 0
     @State private var graphMode: TimelineGraphMode = .value
+    @State private var allowCurveOvershoot = true
     @State private var graphZoom = 1.0
     @State private var graphPanFrames = 0.0
     @State private var selectedKeyframeID: UUID?
@@ -221,17 +229,26 @@ struct TimelineGraphEditorPanel: View {
             HStack(spacing: 2) {
                 graphModeButton(.value, symbol: "waveform.path")
                 graphModeButton(.speed, symbol: "speedometer")
+                graphModeButton(.curve, symbol: "point.3.connected.trianglepath.dotted")
             }
             .padding(3)
             .background(AetherTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
             Spacer()
             Menu {
                 Button("Zoom In") { graphZoom = min(graphZoom * 1.25, 8) }
-                    .disabled(graphZoom >= 8)
+                    .disabled(graphZoom >= 8 || graphMode == .curve)
                 Button("Zoom Out") { graphZoom = max(graphZoom / 1.25, 0.5) }
-                    .disabled(graphZoom <= 0.5)
+                    .disabled(graphZoom <= 0.5 || graphMode == .curve)
                 Button("Pan Earlier") { graphPanFrames -= max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
+                    .disabled(graphMode == .curve)
                 Button("Pan Later") { graphPanFrames += max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
+                    .disabled(graphMode == .curve)
+                if graphMode == .curve {
+                    Divider()
+                    Button(allowCurveOvershoot ? "Clamp Curve to 0–100%" : "Allow Overshoot") {
+                        allowCurveOvershoot.toggle()
+                    }
+                }
                 Divider()
                 Button("Fit Graph") { graphZoom = 1; graphPanFrames = 0 }
             } label: {
@@ -326,7 +343,7 @@ struct TimelineGraphEditorPanel: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
-                    ForEach(TimelineEasingPreset.allCases.filter { $0 != .custom }) { preset in
+                    ForEach(TimelineEasingPreset.allCases) { preset in
                         Button { applyPreset(preset) } label: {
                             VStack(spacing: 5) {
                                 presetGlyph(preset)
@@ -612,7 +629,8 @@ struct TimelineGraphEditorPanel: View {
             let frames = frameRange
             ZStack(alignment: .topLeading) {
                 graphGrid(in: rect)
-                let playheadX = point(time: Double(currentFrame), value: range.upperBound, in: rect, frames: frames, values: range).x
+                let playheadTime = graphMode == .curve ? curvePlayheadProgress : Double(currentFrame)
+                let playheadX = point(time: playheadTime, value: range.upperBound, in: rect, frames: frames, values: range).x
                 Path { path in
                     path.move(to: CGPoint(x: playheadX, y: rect.minY))
                     path.addLine(to: CGPoint(x: playheadX, y: rect.maxY))
@@ -660,7 +678,7 @@ struct TimelineGraphEditorPanel: View {
                     }
     
     
-                } else {
+                } else if graphMode == .speed {
                     let samples = speedSamples
                     Path { path in
                         for (index, sample) in samples.enumerated() {
@@ -705,8 +723,11 @@ struct TimelineGraphEditorPanel: View {
                             }
                         }
                     }
+                } else {
+                    easingCurveGraph(in: rect, values: range)
                 }
 
+                if graphMode != .curve {
                 ForEach(propertyKeyframes) { keyframe in
                     let value = graphMode == .value
                         ? (keyframe.values.indices.contains(selectedDimension) ? keyframe.values[selectedDimension] : 0)
@@ -728,13 +749,14 @@ struct TimelineGraphEditorPanel: View {
                         .overlay(Circle().stroke(selectedKeyframeID == keyframe.id ? Color.white : Color.clear, lineWidth: 2))
                         .simultaneousGesture(TapGesture().onEnded { selectedKeyframeID = keyframe.id })
                 }
+                }
 
-                Text(graphMode == .value ? "VALUE" : "SPEED")
+                Text(graphMode == .value ? "VALUE" : (graphMode == .speed ? "SPEED" : "PROGRESS"))
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundStyle(AetherTheme.secondaryText)
                     .rotationEffect(.degrees(-90))
                     .position(x: 10, y: rect.midY)
-                Text("FRAME")
+                Text(graphMode == .curve ? "INTERVAL TIME" : "FRAME")
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundStyle(AetherTheme.secondaryText)
                     .position(x: rect.midX, y: geometry.size.height - 7)
@@ -770,8 +792,9 @@ struct TimelineGraphEditorPanel: View {
                 line.addLine(to: CGPoint(x: x, y: rect.maxY))
                 context.stroke(line, with: .color(AetherTheme.separator.opacity(0.45)), lineWidth: 0.7)
                 let frame = frameRange.lowerBound + (frameRange.upperBound - frameRange.lowerBound) * Double(step) / 4
+                let label = graphMode == .curve ? "\(Int((Double(step) / 4 * 100).rounded()))%" : "F\(Int(frame.rounded()))"
                 context.draw(
-                    Text("F\(Int(frame.rounded()))")
+                    Text(label)
                         .font(.system(size: 8, weight: .medium, design: .monospaced))
                         .foregroundColor(AetherTheme.secondaryText),
                     at: CGPoint(x: x, y: rect.maxY + 12)
@@ -857,6 +880,155 @@ struct TimelineGraphEditorPanel: View {
         }
     }
 
+    private var selectedCurveSegment: (index: Int, start: TimelineKeyframe, end: TimelineKeyframe)? {
+        let points = propertyKeyframes
+        guard points.count > 1 else { return nil }
+        let playheadIndex = (0..<(points.count - 1)).first {
+            currentFrame >= points[$0].frame && currentFrame <= points[$0 + 1].frame
+        }
+        let selectedIndex = points.firstIndex(where: { $0.id == selectedKeyframeID })
+        let fallbackIndex = selectedIndex.map { $0 < points.count - 1 ? $0 : $0 - 1 }
+        guard let index = playheadIndex ?? fallbackIndex,
+              points.indices.contains(index), points.indices.contains(index + 1) else { return nil }
+        return (index, points[index], points[index + 1])
+    }
+
+    private var curvePlayheadProgress: Double {
+        guard let segment = selectedCurveSegment else { return 0 }
+        let span = Double(max(segment.end.frame - segment.start.frame, 1))
+        return min(max((Double(currentFrame - segment.start.frame)) / span, 0), 1)
+    }
+
+    @ViewBuilder
+    private func easingCurveGraph(in rect: CGRect, values: ClosedRange<Double>) -> some View {
+        if let segment = selectedCurveSegment {
+            let startValue = segment.start.values.indices.contains(selectedDimension) ? segment.start.values[selectedDimension] : 0
+            let endValue = segment.end.values.indices.contains(selectedDimension) ? segment.end.values[selectedDimension] : startValue
+            let delta = endValue - startValue
+            let samples = easingCurveSamples(from: segment.start, to: segment.end, startValue: startValue, endValue: endValue, rect: rect, values: values)
+            let origin = point(time: 0, value: 0, in: rect, frames: 0...1, values: values)
+            let finish = point(time: 1, value: 1, in: rect, frames: 0...1, values: values)
+            Path { path in
+                path.move(to: origin)
+                path.addLine(to: finish)
+            }
+            .stroke(AetherTheme.separator.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+            Path { path in
+                path.move(to: origin)
+                for (index, location) in samples.enumerated() where index > 0 {
+                    path.addLine(to: location)
+                }
+            }
+            .stroke(AetherTheme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+
+            if segment.start.easingPreset == nil || segment.start.easingPreset == .custom {
+                let bezier = TimelineGraphEngine.bezierSegment(from: segment.start, to: segment.end, dimension: selectedDimension, includeSpatialTangents: false)
+                let span = Double(max(segment.end.frame - segment.start.frame, 1))
+                let p1 = point(
+                    time: (bezier.control1.time - Double(segment.start.frame)) / span,
+                    value: abs(delta) > 0.0000001 ? (bezier.control1.value - startValue) / delta : 1.0 / 3.0,
+                    in: rect, frames: 0...1, values: values
+                )
+                let p2 = point(
+                    time: (bezier.control2.time - Double(segment.start.frame)) / span,
+                    value: abs(delta) > 0.0000001 ? (bezier.control2.value - startValue) / delta : 2.0 / 3.0,
+                    in: rect, frames: 0...1, values: values
+                )
+                Path { path in
+                    path.move(to: origin)
+                    path.addLine(to: p1)
+                    path.move(to: finish)
+                    path.addLine(to: p2)
+                }
+                .stroke(AetherTheme.separator, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                handle(at: p1, color: .orange) { location in
+                    updateEasingHandle(segmentIndex: segment.index, kind: .outgoing, location: location, rect: rect, values: values)
+                }
+                handle(at: p2, color: .cyan) { location in
+                    updateEasingHandle(segmentIndex: segment.index, kind: .incoming, location: location, rect: rect, values: values)
+                }
+            } else {
+                Text("Preset curve · choose Custom to edit handles")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(AetherTheme.secondaryText)
+                    .position(x: rect.midX, y: rect.maxY - 12)
+            }
+
+            Circle().fill(AetherTheme.primaryText).frame(width: 10, height: 10).position(origin)
+            Circle().fill(AetherTheme.primaryText).frame(width: 10, height: 10).position(finish)
+            Text("\(segment.start.frame)F → \(segment.end.frame)F")
+                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .foregroundStyle(AetherTheme.secondaryText)
+                .position(x: rect.midX, y: rect.minY + 10)
+        } else {
+            Text("Add at least two keyframes to edit an easing curve.")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(AetherTheme.secondaryText)
+                .position(x: rect.midX, y: rect.midY)
+        }
+    }
+
+    private func easingCurveSamples(
+        from start: TimelineKeyframe,
+        to end: TimelineKeyframe,
+        startValue: Double,
+        endValue: Double,
+        rect: CGRect,
+        values: ClosedRange<Double>
+    ) -> [CGPoint] {
+        let span = Double(max(end.frame - start.frame, 1))
+        let delta = endValue - startValue
+        return (0...96).map { sampleIndex in
+            let progress = Double(sampleIndex) / 96
+            let frame = Double(start.frame) + span * progress
+            let evaluated = TimelineGraphEngine.evaluate(
+                keyframes: keyframes,
+                property: selectedProperty,
+                at: frame,
+                fallback: start.values
+            )
+            let value = evaluated.indices.contains(selectedDimension) ? evaluated[selectedDimension] : startValue
+            let normalized = abs(delta) > 0.0000001 ? (value - startValue) / delta : progress
+            return point(time: progress, value: normalized, in: rect, frames: 0...1, values: values)
+        }
+    }
+
+    private func updateEasingHandle(segmentIndex: Int, kind: HandleKind, location: CGPoint, rect: CGRect, values: ClosedRange<Double>) {
+        let points = propertyKeyframes
+        guard points.indices.contains(segmentIndex), points.indices.contains(segmentIndex + 1) else { return }
+        let start = points[segmentIndex]
+        let end = points[segmentIndex + 1]
+        let mapped = coordinates(for: location, in: rect, frames: 0...1, values: values)
+        let span = Double(max(end.frame - start.frame, 1))
+        let startValue = start.values.indices.contains(selectedDimension) ? start.values[selectedDimension] : 0
+        let endValue = end.values.indices.contains(selectedDimension) ? end.values[selectedDimension] : startValue
+        let delta = endValue - startValue
+        let controlValue = startValue + delta * mapped.value
+
+        switch kind {
+        case .outgoing:
+            guard let index = keyframes.firstIndex(where: { $0.id == start.id }) else { return }
+            let dt = min(max(mapped.time * span, span * 0.001), span)
+            var updated = keyframes[index]
+            updated.setEase(
+                dimension: selectedDimension,
+                outgoingSpeed: (controlValue - startValue) / dt,
+                outgoingInfluence: dt / span
+            )
+            keyframes[index] = updated
+        case .incoming:
+            guard let index = keyframes.firstIndex(where: { $0.id == end.id }) else { return }
+            let dt = min(max((1 - mapped.time) * span, span * 0.001), span)
+            var updated = keyframes[index]
+            updated.setEase(
+                dimension: selectedDimension,
+                incomingSpeed: (endValue - controlValue) / dt,
+                incomingInfluence: dt / span
+            )
+            keyframes[index] = updated
+        }
+    }
+
     private func curveSamples(
         from start: TimelineKeyframe,
         to end: TimelineKeyframe,
@@ -897,6 +1069,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var frameRange: ClosedRange<Double> {
+        if graphMode == .curve { return 0...1 }
         let frames = propertyKeyframes.map { Double($0.frame) }
         let contentLower = max((frames.min() ?? 0) - 8, 0)
         let contentUpper = max((frames.max() ?? 1) + 8, contentLower + 16)
@@ -969,7 +1142,11 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var graphValueRange: ClosedRange<Double> {
-        graphMode == .value ? valueRange : speedRange
+        switch graphMode {
+        case .value: return valueRange
+        case .speed: return speedRange
+        case .curve: return allowCurveOvershoot ? -0.25...1.25 : 0...1
+        }
     }
 
     private var valueRange: ClosedRange<Double> {
