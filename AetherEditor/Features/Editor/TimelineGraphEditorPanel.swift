@@ -1020,12 +1020,15 @@ struct TimelineGraphEditorPanel: View {
 
     private var graph: some View {
         GeometryReader { geometry in
-            let availableWidth = max(geometry.size.width - (graphMode == .curve ? 140 : 52), 1)
+            let availableWidth = max(geometry.size.width - 52, 1)
             let availableHeight = max(geometry.size.height - 38, 1)
-            let plotSide = min(availableWidth, availableHeight)
+            let curvePlotSide = min(max(geometry.size.width - 126, 1), availableHeight)
+            let curveGroupWidth = curvePlotSide + 100
+            let curveOriginX = max((geometry.size.width - curveGroupWidth) / 2, 10)
             let rect = graphMode == .curve
-                ? CGRect(x: 38 + (availableWidth - plotSide) / 2, y: 12, width: plotSide, height: plotSide)
+                ? CGRect(x: curveOriginX, y: 12, width: curvePlotSide, height: curvePlotSide)
                 : CGRect(x: 38, y: 12, width: availableWidth, height: availableHeight)
+            let curvePanelCenterX = curveOriginX + curvePlotSide + 50
             let range = graphValueRange
             let frames = frameRange
             ZStack(alignment: .topLeading) {
@@ -1164,8 +1167,8 @@ struct TimelineGraphEditorPanel: View {
                     .position(x: rect.midX, y: geometry.size.height - 7)
                 if graphMode == .curve {
                     curvePresetPanel
-                        .frame(height: max(geometry.size.height - 24, 1))
-                        .position(x: geometry.size.width - 52, y: geometry.size.height / 2)
+                        .frame(height: rect.height)
+                        .position(x: curvePanelCenterX, y: rect.midY)
                 }
             }
             .coordinateSpace(name: "timelineGraph")
