@@ -878,3 +878,8 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Add continuous tangent linking and monotone auto-tangent generation.
 - [x] Expose temporal interpolation mode selection in the Graph Editor and preserve it through keyframe/curve copy-paste.
 - [ ] Verify auto tangents recalculate correctly after moving or changing keyframe values; add undo/redo and multi-selection support.
+
+## CI concurrency correction (2026-12-07)
+
+- [x] Disable cancel-in-progress for the Simulator test workflow. New pushes may replace a pending run, but they must not cancel a Simulator suite that is already running.
+- [ ] Verify a new push queues behind an active Simulator run and both complete without cancellation.
