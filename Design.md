@@ -121,7 +121,7 @@ Older frames outside the retained window are removed from the disk cache and mem
 
 ## Approved Effects panel interaction model
 
-The Effects panel uses a single source image for a strict 50/50 comparison: the left half is Original and the right half is Effect. The source is project-configurable and persisted in Project Settings:
+The Effects panel keeps a single-source 50/50 comparison pinned above both the stack and an individual effect's controls: the left half is Original and the right half is Effect. The source is project-configurable and persisted in Project Settings:
 - Current Frame uses the editor's current composited preview frame.
 - Project Thumbnail loads the project's media-derived thumbnail.
 - Aether Default uses the bundled generated studio still-life test image when no project image is desired.
@@ -130,7 +130,7 @@ Effect numeric controls use a custom tick ruler with a fixed center marker. Valu
 
 Boolean effect parameters and effect enablement use the shared Aether toggle. Colour parameters use a hue/saturation wheel. Color Balance exposes one wheel for each tonal range: Shadows, Midtones and Highlights, with the underlying red/green/blue values kept visible. ABI v2 path parameters use a draggable curve graph with Bezier and Pencil modes, Smooth/Reset, and add/remove point actions; the built-in Curves effect provides RGB, Red, Green and Blue channels.
 
-The effect stack uses flat dark rows, hairline separators and explicit ON/OFF state. Reordering remains available through the existing list interaction. No card shadows are used. Package discovery and rendering must isolate failures per effect: a malformed manifest, Metal compilation failure, duplicate identifier, parameter-pack failure or command-buffer failure must not prevent later healthy effects from being loaded or attempted.
+The effect stack uses flat dark rows, hairline separators and explicit ON/OFF state. A visible Reorder/Done action activates the native drag handles for both built-in and package effects. No card shadows are used. Package discovery and rendering must isolate failures per effect: a malformed manifest, Metal compilation failure, duplicate identifier, parameter-pack failure or command-buffer failure must not prevent later healthy effects from being loaded or attempted.
 
 Parity labels are evidence-based. Aether may preserve Adobe's exact public effect and parameter names, but must not claim pixel-exact behavior, undocumented defaults or undocumented ranges without reference captures and image-difference tests.
 
