@@ -2402,8 +2402,9 @@ private struct EffectParameterControl: View {
                             }
                             let sensitivity = rangeSpan * 0.42 / width
                             let raw = dragStartValue + Double(gesture.translation.width) * sensitivity
-                            let snapped = (raw / parameter.step).rounded() * parameter.step
-                            let bounded = min(max(snapped, parameter.range.lowerBound), parameter.range.upperBound)
+                            let lowerBound = parameter.range.lowerBound
+                            let snapped = lowerBound + ((raw - lowerBound) / parameter.step).rounded() * parameter.step
+                            let bounded = min(max(snapped, lowerBound), parameter.range.upperBound)
                             let stepIndex = Int(((bounded - parameter.range.lowerBound) / parameter.step).rounded())
                             if lastHapticStep != stepIndex {
                                 UISelectionFeedbackGenerator().selectionChanged()
@@ -2556,13 +2557,12 @@ private struct AetherColorBalanceWheel: View {
     let onChange: (Double, Double, Double) -> Void
 
     var body: some View {
-        let initialColor = Color(
-            .sRGB,
-            red: min(max(0.5 + red / 200, 0), 1),
-            green: min(max(0.5 + green / 200, 0), 1),
-            blue: min(max(0.5 + blue / 200, 0), 1),
-            opacity: 1
-        )
+        let wheelX = red
+        let wheelY = (green - blue) / sqrt(3)
+        let angle = atan2(wheelY, wheelX)
+        let hue = (angle / (2 * Double.pi) + 1).truncatingRemainder(dividingBy: 1)
+        let strength = min(sqrt(wheelX * wheelX + wheelY * wheelY) / 100, 1)
+        let initialColor = Color(hue: hue, saturation: strength, brightness: 0.5, opacity: 1)
         VStack(alignment: .leading, spacing: 8) {
             AetherEffectColorWheel(title: title, color: initialColor) { color in
                 var hue: CGFloat = 0
