@@ -599,7 +599,7 @@ final class PreviewFrameCache: ObservableObject {
             let saved = await writeTask.value
             guard let self, self.diskWriteTasks[key]?.writeID == writeID else { return }
             self.diskWriteTasks.removeValue(forKey: key)
-            if saved { self.cachedFrameCount += 1 }
+            if saved, self.activeProjectID == projectID { self.cachedFrameCount += 1 }
         }
     }
 
