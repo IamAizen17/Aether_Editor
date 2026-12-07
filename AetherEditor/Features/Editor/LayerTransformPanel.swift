@@ -4,6 +4,8 @@ struct LayerTransformPanel: View {
     let initialTransform: TimelineTransform
     let compositionSize: CGSize
     let currentFrame: Int
+    let onPreviewChange: (TimelineTransform) -> Void
+    let onCancel: () -> Void
     let onApply: (TimelineTransform, [TimelineKeyframe]) -> Void
     @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
     @State private var keyframes: [TimelineKeyframe]
@@ -15,11 +17,15 @@ struct LayerTransformPanel: View {
         keyframes: [TimelineKeyframe],
         currentFrame: Int,
         compositionSize: CGSize,
+        onPreviewChange: @escaping (TimelineTransform) -> Void = { _ in },
+        onCancel: @escaping () -> Void = {},
         onApply: @escaping (TimelineTransform, [TimelineKeyframe]) -> Void
     ) {
         self.initialTransform = transform
         self.compositionSize = compositionSize
         self.currentFrame = max(currentFrame, 0)
+        self.onPreviewChange = onPreviewChange
+        self.onCancel = onCancel
         self.onApply = onApply
         _transform = State(initialValue: transform)
         _keyframes = State(initialValue: keyframes)
@@ -72,7 +78,10 @@ struct LayerTransformPanel: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        onCancel()
+                        dismiss()
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") {
@@ -82,6 +91,7 @@ struct LayerTransformPanel: View {
                 }
             }
         }
+        .onChange(of: transform, perform: onPreviewChange)
         .preferredColorScheme(.dark)
     }
 

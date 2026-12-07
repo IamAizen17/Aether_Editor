@@ -196,3 +196,8 @@ Validation state at this audit:
 ### CI compile failure and correction: 2026-12-07
 
 The first Preview-Patch Simulator run completed XcodeGen successfully and reached Swift compilation, then failed with exit code 65. The compiler identified a single source diagnostic in `CompositionPreviewFramePump.swift`: a stored-property initializer referenced the covariant `Self` type. The initializer now uses the concrete enclosing type. The next full Simulator run must verify this correction and reveal any subsequent compiler or test failures.
+
+
+### Layer Transform panel API mismatch: 2026-12-07
+
+The next Simulator build exposed an existing integration mismatch: EditorWorkspaceView supplied live-preview and cancel callbacks to LayerTransformPanel, but the panel initializer did not declare or consume them. The panel now accepts both callbacks, emits transform changes for live preview, and invokes the cancel callback before dismissal so the workspace restores the original transform. The following Simulator run must validate the full project and tests.
