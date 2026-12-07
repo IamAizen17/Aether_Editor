@@ -140,7 +140,7 @@ These are native Aether implementations using documented labels where available,
 - Exposure exposes Channels (Master / Individual Channels), Master Exposure / Offset / Gamma Correction, Red / Green / Blue equivalents, and Bypass Linear Light Conversion. Its transfer curve and slider bounds still need pinned-version reference capture.
 - Tint exposes Map Black To, Map White To, Amount to Tint and a Swap Colors action. Swapping also exchanges the associated animated property tracks.
 - Color Balance uses a smooth luminance-based tonal weighting approximation. Adobe's exact internal weighting curves are not publicly specified.
-- Tritone includes Blend With Original as a practical Aether control; treat that extra control as an extension, not a confirmed Adobe property. Its value follows the documented blend convention: 0 applies the effect fully and 100 returns the original.
+- Tritone includes the documented Blend With Original control. Its value follows Adobe's blend convention: 0 applies the effect fully and 100 returns the original.
 - Sharpen uses a local unsharp-mask-style kernel. Exact Adobe kernel, range/default and edge handling still need reference capture.
 - Curves supports RGB, Red, Green and Blue channels with a smooth point-based curve. It does not yet reproduce Adobe's Bezier/Pencil tools, Auto adjustment database or .amp/.acv interchange.
 
