@@ -50,14 +50,22 @@
 - [ ] Add dedicated parameter-pack and runtime command-buffer failure tests.
 
 ### Effects panel overhaul
-- [x] Add project-persisted effect comparison source: Current Frame, Project Thumbnail or Aether Default; bundle a new 16:9 studio still-life image for Aether Default.
-- [x] Render the same source image in a 50/50 original/effected comparison; Current Frame observes the preview frame store and Project Thumbnail loads through ProjectThumbnailService.
-- [x] Make effect sliders publish parameter changes during every drag update, snap to declared steps and emit selection haptics at step boundaries.
-- [x] Add a custom animated toggle style for effect enablement and boolean parameters.
+- [x] Add project-persisted effect comparison source: Current Frame, Project Thumbnail or Aether Default; bundle a generated 16:9 studio still-life image for Aether Default.
+- [x] Keep one source image pinned above stack and detail views, split vertically at exactly 50% between Original and Effect.
+- [x] Make effect sliders publish every drag update, snap consistently relative to the range lower bound, display step-appropriate precision and emit selection haptics at step boundaries.
+- [x] Add an accessible custom toggle style with animated state and haptic feedback for effect enablement and boolean parameters.
 - [x] Add circular colour controls for typed colour parameters and Shadows/Midtones/Highlights wheels for Color Balance.
-- [x] Replace path-coordinate text fields with an interactive curve graph that updates typed path parameters while dragging.
-- [x] Reskin the effect stack with active-state labels, flat dark rows and hairline separators.
-- [ ] Verify preview-source changes, slider haptics, wheel behavior, stack reordering and live effect updates on iPhone/iPad hardware.
+- [x] Add Curves channel selection, point-based Bezier editing, freehand Pencil editing, Smooth, Reset, Add Point and Remove Point; curve edits update while dragging.
+- [x] Reskin the effect stack with active-state labels, flat dark rows, hairline separators and an explicit Reorder/Done mode for drag handles.
+- [x] Isolate effect-package discovery, manifest validation and Metal compilation failures; skip a bad package without blocking healthy packages.
+- [x] Keep partial package-load failures non-blocking and visible through an in-panel diagnostics banner.
+- [x] Upgrade Sharpen, Exposure, Tint, Tritone and Color Balance package versions while preserving compatibility with existing 1.0.0 project references.
+- [x] Implement Exposure Channel (Master/Individual Channels), per-channel Exposure/Offset/Gamma Correction and Bypass Linear Light Conversion.
+- [x] Implement Tint Swap Colors, including swapping animated property tracks; align Amount To Tint label with Adobe.
+- [x] Align Tritone control order and Blend With Original behavior.
+- [x] Import the missing packages from Aether New Effects.zip and add the Curves package. The app currently bundles 20 effect packages.
+- [ ] Complete 1:1 recreation and reference-image/pixel-parity verification for all 50 researched After Effects effects; remaining effects and exact defaults/ranges are tracked in docs/after-effects-50-effect-reference.md.
+- [ ] Verify preview-source changes, slider haptics, wheel behavior, stack reordering, live effect updates and VoiceOver behavior on iPhone/iPad hardware.
 
 Reference: docs/after-effects-50-effect-reference.md.
 
