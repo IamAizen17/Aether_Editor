@@ -72,7 +72,7 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 
 Aether also has effects outside this selected set, including Invert, Saturation, Hue Shift and Vignette. Their presence does not imply that they are exact replacements for an Adobe effect.
 
-Aether currently bundles 21 effect packages. Mirror is a native ABI v2 implementation with animatable Reflection Center and Reflection Angle controls. It is not marked parity-verified until reference captures and image-difference fixtures are added.
+Aether currently bundles 24 effect packages. Mirror is a native ABI v2 implementation with animatable Reflection Center and Reflection Angle controls. Black & White, Channel Mixer and Unsharp Mask are also independent ABI v2 packages. None of these new packages is marked parity-verified until reference captures and image-difference fixtures are added.
 
 ## Per-effect control-name matrix
 
