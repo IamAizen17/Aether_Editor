@@ -1277,6 +1277,7 @@ struct EditorWorkspaceView: View {
                     effects: layer.effects ?? [],
                     packageEffects: layer.packageEffects ?? [],
                     currentFrame: currentFrame,
+                    frameRate: activeComposition?.frameRate ?? project.frameRate,
                     availableLayers: activeComposition?.layers ?? [],
                     project: project,
                     previewFrameStore: previewFrameStore,

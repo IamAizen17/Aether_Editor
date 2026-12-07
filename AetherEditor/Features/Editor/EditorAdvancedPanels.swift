@@ -1064,6 +1064,7 @@ struct EffectsPanel: View {
     let effects: [TimelineEffect]
     let packageEffects: [TimelinePackageEffect]
     let currentFrame: Int
+    let frameRate: Int
     let availableLayers: [TimelineLayer]
     let project: EditorProject
     @ObservedObject var previewFrameStore: CompositionPreviewFrameStore
@@ -1093,6 +1094,10 @@ struct EffectsPanel: View {
     @State private var copiedPackageEffects: [TimelinePackageEffect]?
     @State private var presetEffectsToSave: [TimelineEffect]?
     @State private var showingEffectDetails = false
+    @State private var showingPackageGraphEditor = false
+    @State private var graphPackageEffectID: UUID?
+    @State private var graphPackageProperty: String?
+    @State private var graphPackageKeyframes: [TimelineKeyframe] = []
     @State private var projectThumbnail: UIImage?
 
     private var effectPreviewImage: UIImage? {
@@ -1333,6 +1338,21 @@ struct EffectsPanel: View {
             Button("Save") { savePreset() }
         } message: {
             Text("Save the current effects and their parameter values to My Effects.")
+        }
+        .sheet(isPresented: $showingPackageGraphEditor) {
+            if let effectID = graphPackageEffectID,
+               let property = graphPackageProperty {
+                TimelineGraphEditorPanel(
+                    keyframes: graphPackageKeyframes,
+                    currentFrame: currentFrame,
+                    initialProperty: property,
+                    frameRate: frameRate
+                ) { updated in
+                    updatePackage(effectID) { effect in
+                        effect.keyframes = updated.isEmpty ? nil : updated
+                    }
+                }
+            }
         }
         .alert("Effect Details", isPresented: $showingEffectDetails) {
             Button("OK", role: .cancel) {}
@@ -1699,6 +1719,16 @@ struct EffectsPanel: View {
                                         }
                                         .buttonStyle(.plain)
                                         .accessibilityLabel(isKeyframed ? "Remove parameter keyframe" : "Add parameter keyframe")
+                                        Button {
+                                            openPackageGraphEditor(effect: effect, parameter: parameter, package: package)
+                                        } label: {
+                                            Image(systemName: "chart.xyaxis.line")
+                                                .font(.system(size: 13, weight: .semibold))
+                                                .foregroundStyle(AetherTheme.secondaryText)
+                                                .frame(width: 30, height: 34)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("Open (parameter.title) graph editor")
                                     }
                                 }
                             }
@@ -1804,6 +1834,83 @@ struct EffectsPanel: View {
     }
 
     @ViewBuilder
+    private func openPackageGraphEditor(
+        effect: TimelinePackageEffect,
+        parameter: EffectPackageTypedParameter,
+        package: CompiledEffectPackage
+    ) {
+        var keyframes = effect.keyframes ?? []
+        if !keyframes.contains(where: { $0.property == parameter.key }) {
+            let evaluated = EffectShaderABIv2.evaluatedValues(
+                definitions: package.manifest.typedParameters ?? [],
+                baseValues: effect.typedParameters ?? [:],
+                keyframes: keyframes,
+                atFrame: currentFrame
+            )
+            let value = evaluated[parameter.key] ?? parameter.defaultValue
+            let components = value.map { typedKeyframeComponents($0, parameter: parameter) } ?? []
+            if !components.isEmpty {
+                if currentFrame > 0 {
+                    keyframes = TimelineGraphEngine.addKeyframe(
+                        keyframes,
+                        property: parameter.key,
+                        frame: 0,
+                        values: components,
+                        interpolation: parameter.interpolation ?? .linear
+                    )
+                }
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: parameter.key,
+                    frame: currentFrame,
+                    values: components,
+                    interpolation: parameter.interpolation ?? .linear
+                )
+            }
+        }
+        graphPackageEffectID = effect.id
+        graphPackageProperty = parameter.key
+        graphPackageKeyframes = keyframes
+        showingPackageGraphEditor = true
+    }
+
+    private func openPackageGraphEditor(
+        effect: TimelinePackageEffect,
+        parameter: EffectPackageParameter,
+        package: CompiledEffectPackage
+    ) {
+        var keyframes = effect.keyframes ?? []
+        if !keyframes.contains(where: { $0.property == parameter.key }) {
+            let evaluated = EffectParameterEvaluator.evaluate(
+                definitions: package.manifest.parameters,
+                baseValues: effect.parameters,
+                keyframes: keyframes,
+                atFrame: currentFrame
+            )
+            let value = evaluated[parameter.key] ?? parameter.defaultValue
+            if currentFrame > 0 {
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: parameter.key,
+                    frame: 0,
+                    values: [value],
+                    interpolation: parameter.interpolation ?? .linear
+                )
+            }
+            keyframes = TimelineGraphEngine.addKeyframe(
+                keyframes,
+                property: parameter.key,
+                frame: currentFrame,
+                values: [value],
+                interpolation: parameter.interpolation ?? .linear
+            )
+        }
+        graphPackageEffectID = effect.id
+        graphPackageProperty = parameter.key
+        graphPackageKeyframes = keyframes
+        showingPackageGraphEditor = true
+    }
+
     private func typedPackageParameterControl(
         _ parameter: EffectPackageTypedParameter,
         effect: TimelinePackageEffect,
@@ -1984,6 +2091,16 @@ struct EffectsPanel: View {
                     }
                     .buttonStyle(.plain)
                     .tint(AetherTheme.accent)
+                    if [.float, .angle, .integer, .color, .point, .point3D].contains(parameter.type) {
+                        Button {
+                            openPackageGraphEditor(effect: effect, parameter: parameter, package: package)
+                        } label: {
+                            Label("Graph", systemImage: "chart.xyaxis.line")
+                                .font(.system(size: 9, weight: .semibold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(AetherTheme.secondaryText)
+                    }
                 }
             }
         }
