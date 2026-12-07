@@ -844,3 +844,8 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 - [x] Rebuild the nearest-precomposition-frame index from resident RAM frames when disk caching is disabled. Re-index disk frames lazily after re-enabling the setting.
 - [x] Add refresh-generation checks so a slow, older cache-coverage scan cannot overwrite the UI state produced by a newer settings change.
 - [ ] Complete the latest iOS Simulator run and verify the disk-cache toggle and cache-coverage behavior on physical hardware.
+
+
+## Effect library follow-up
+- [x] Add Mirror as an independent ABI v2 package with animatable Reflection Center and Reflection Angle; parity verification remains open
+- [ ] Continue implementing the remaining effects from `docs/after-effects-50-effect-reference.md`
