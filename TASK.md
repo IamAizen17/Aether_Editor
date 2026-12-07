@@ -1,5 +1,16 @@
 # Aether Editor Task Plan
 
+## Preview-Patch work (2026-12-07)
+
+- Branch: `Preview-Patch`; draft PR #4 targets `main`. Keep all follow-up commits on this branch and do not retarget the PR.
+- [x] Exclude segmented timeline layers while the playhead is in a clip gap so one empty lane cannot invalidate the full multi-layer composite.
+- [x] Use single-flight, newest-pending-frame-wins scheduling during playback; retain two-request capacity for paused scrubbing.
+- [x] Preserve project-scoped disk preview frames when closing an editor and allow atomic writes already in progress to finish.
+- [x] Add regression tests for overlapping layer order, clip-gap handling, and playback pump concurrency.
+- [ ] Run the complete iOS Simulator build/test workflow on this branch and fix all failures.
+- [ ] Profile playback, cache hit rate, dropped frames, render latency and thermal behavior on iPhone 11 and an iPhone XS-class device.
+- [ ] Continue GPU-first composition-target work only after the above correctness and CI gates are green.
+
 ## Product constraints
 - Minimum deployment target: iOS/iPadOS 16.0; support iPhone X and newer hardware that can run iOS 16, plus iPad.
 - Use one SwiftUI codebase with adaptive layouts. Gate iOS 26+ visual enhancements behind availability checks; keep a complete iOS 16 fallback.
