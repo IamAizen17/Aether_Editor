@@ -31,6 +31,14 @@ actor PreviewVideoFrameDecoder {
 
     private var sessions: [String: ReaderSession] = [:]
     private var accessOrder: [String] = []
+    private var transformedGenerators: [String: AVAssetImageGenerator] = [:]
+    private var transformedGeneratorAccessOrder: [String] = []
+    private let transformedImageCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 24
+        cache.totalCostLimit = 48 * 1_024 * 1_024
+        return cache
+    }()
     private let maximumSequentialFrameGap = 75
     private let maximumSessionCount: Int
     private let frameCache: NSCache<NSString, DecodedFrameBox> = {
@@ -55,8 +63,22 @@ actor PreviewVideoFrameDecoder {
         let height = max(Int(maximumSize.height.rounded(.up)), 1)
         let key = "\(url.standardizedFileURL.path)#\(frameRate)#\(width)x\(height)"
         let cachedFrameKey = "\(key)#frame-\(frame)" as NSString
+        if let cachedImage = transformedImageCache.object(forKey: cachedFrameKey) {
+            return cachedImage
+        }
         if let cached = frameCache.object(forKey: cachedFrameKey) {
             return image(from: cached, maximumSize: maximumSize)
+        }
+
+        if let generator = transformedGenerators[key] {
+            generator.maximumSize = maximumSize
+            guard !Task.isCancelled, let generated = try? await generator.image(at: CMTime(value: Int64(frame), timescale: Int32(frameRate))) else {
+                return nil
+            }
+            touchTransformedGenerator(key)
+            let image = UIImage(cgImage: generated.image)
+            transformedImageCache.setObject(image, forKey: cachedFrameKey, cost: Self.imageCost(image))
+            return image
         }
 
         var session = sessions[key]
@@ -79,6 +101,28 @@ actor PreviewVideoFrameDecoder {
             }
         }
         guard let session else { return nil }
+        if session.preferredTransform != .identity {
+            session.reader.cancelReading()
+            sessions.removeValue(forKey: key)
+            accessOrder.removeAll { $0 == key }
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = maximumSize
+            if transformedGenerators.count >= maximumSessionCount,
+               let oldestKey = transformedGeneratorAccessOrder.first {
+                transformedGenerators.removeValue(forKey: oldestKey)?.cancelAllCGImageGeneration()
+                transformedGeneratorAccessOrder.removeFirst()
+            }
+            transformedGenerators[key] = generator
+            touchTransformedGenerator(key)
+            guard !Task.isCancelled,
+                  let generated = try? await generator.image(at: CMTime(value: Int64(frame), timescale: Int32(frameRate))) else {
+                return nil
+            }
+            let image = UIImage(cgImage: generated.image)
+            transformedImageCache.setObject(image, forKey: cachedFrameKey, cost: Self.imageCost(image))
+            return image
+        }
 
         var sampleResult: CMSampleBuffer?
         var decodedFrame = session.nextFrame
@@ -117,7 +161,11 @@ actor PreviewVideoFrameDecoder {
         for session in sessions.values { session.reader.cancelReading() }
         sessions.removeAll()
         accessOrder.removeAll()
+        for generator in transformedGenerators.values { generator.cancelAllCGImageGeneration() }
+        transformedGenerators.removeAll()
+        transformedGeneratorAccessOrder.removeAll()
         frameCache.removeAllObjects()
+        transformedImageCache.removeAllObjects()
     }
 
     private func image(from decodedFrame: DecodedFrameBox, maximumSize: CGSize) -> UIImage? {
@@ -142,6 +190,16 @@ actor PreviewVideoFrameDecoder {
     private func touch(_ key: String) {
         accessOrder.removeAll { $0 == key }
         accessOrder.append(key)
+    }
+
+    private func touchTransformedGenerator(_ key: String) {
+        transformedGeneratorAccessOrder.removeAll { $0 == key }
+        transformedGeneratorAccessOrder.append(key)
+    }
+
+    private static func imageCost(_ image: UIImage) -> Int {
+        guard let cgImage = image.cgImage else { return 1 }
+        return max(cgImage.bytesPerRow * cgImage.height, 1)
     }
 
     private func makeSession(url: URL, frame: Int, frameRate: Int, maximumSize: CGSize) async throws -> ReaderSession {

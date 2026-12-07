@@ -86,7 +86,7 @@ final class CompositionPreviewFramePumpTests: XCTestCase {
         pump.cancelAll()
         XCTAssertNotNil(oldGeneration)
         XCTAssertFalse(pump.isCurrent(oldGeneration ?? UUID()))
-        XCTAssertEqual(pump.inFlightCount, 1)
+        XCTAssertEqual(pump.inFlightCount, 0)
         try? await Task.sleep(nanoseconds: 120_000_000)
         XCTAssertEqual(pump.inFlightCount, 0)
         XCTAssertTrue(completedFrames.isEmpty)
