@@ -156,7 +156,10 @@ final class EffectPackageABIv2Tests: XCTestCase {
             resourceBundle.resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
         )
         let packages = try EffectPackageService().bundledPackages(from: bundledDirectory)
-        let byName = Dictionary(uniqueKeysWithValues: packages.map { ($0.manifest.name, $0) })
+        let byName = Dictionary(
+            packages.map { ($0.manifest.name, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         let directionalBlur = try XCTUnwrap(byName["Directional Blur"])
         XCTAssertEqual(directionalBlur.manifest.typedParameters?.map(\.title), ["Blur Length", "Direction"])
