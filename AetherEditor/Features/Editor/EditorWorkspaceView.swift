@@ -520,9 +520,15 @@ struct EditorWorkspaceView: View {
         .sheet(isPresented: $showingAppearanceSettings) {
             if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
                 LayerAppearancePanel(
-                border: layer.border,
-                shadow: layer.shadow,
-                onApply: updateSelectedLayerAppearance
+                    border: layer.border,
+                    shadow: layer.shadow,
+                    blendMode: layer.blendMode,
+                    opacity: layer.transform.opacity,
+                    onPreviewChange: previewSelectedLayerAppearance,
+                    onCancel: {
+                        previewSelectedLayerAppearance(layer.border, layer.shadow, layer.blendMode, layer.transform.opacity)
+                    },
+                    onApply: updateSelectedLayerAppearance
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -3664,15 +3670,31 @@ struct EditorWorkspaceView: View {
         refreshCompositionPreview(idle: false)
     }
 
-    private func updateSelectedLayerAppearance(_ border: TimelineLayerBorder?, _ shadow: TimelineLayerShadow?) {
+    private func previewSelectedLayerAppearance(
+        _ border: TimelineLayerBorder?,
+        _ shadow: TimelineLayerShadow?,
+        _ blendMode: TimelineBlendMode,
+        _ opacity: Double
+    ) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].border = border
         project.compositions[compositionIndex].layers[layerIndex].shadow = shadow
+        project.compositions[compositionIndex].layers[layerIndex].blendMode = blendMode
+        project.compositions[compositionIndex].layers[layerIndex].transform.opacity = min(max(opacity.isFinite ? opacity : 100, 0), 100)
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
         refreshCompositionPreview(idle: false)
+    }
+
+    private func updateSelectedLayerAppearance(
+        _ border: TimelineLayerBorder?,
+        _ shadow: TimelineLayerShadow?,
+        _ blendMode: TimelineBlendMode,
+        _ opacity: Double
+    ) {
+        previewSelectedLayerAppearance(border, shadow, blendMode, opacity)
+        store.save(project)
     }
 
     private func updateSelectedShape(_ shape: TimelineShape) {
