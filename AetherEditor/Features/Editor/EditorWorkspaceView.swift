@@ -1500,7 +1500,6 @@ struct EditorWorkspaceView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
     }
 
-    @ViewBuilder
     private var isPropertyPanelPresented: Bool {
         showingTransformSettings || showingShapeSettings || showingTextSettings ||
         showingAppearanceSettings || showingBlendSettings || showingGraphEditor
@@ -1586,6 +1585,7 @@ struct EditorWorkspaceView: View {
         }
     }
 
+    @ViewBuilder
     private var bottomDock: some View {
         if selectedAssetIDs.count > 1 || isSelectionMode {
             MultiSelectionDock(
