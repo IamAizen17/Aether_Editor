@@ -27,6 +27,12 @@ final class PreviewMediaPipelineTests: XCTestCase {
         )
         await cache.waitForPendingDiskWrites(projectID: projectID)
         cache.close(projectID: projectID)
+        XCTAssertNil(cache.cachedMediaFrame(
+            projectID: projectID,
+            mediaID: mediaID,
+            sourceFrame: 7,
+            renderSize: CGSize(width: 24, height: 24)
+        ), "Closing a project must clear its transient memory cache.")
 
         let restored = await cache.image(
             projectID: projectID,

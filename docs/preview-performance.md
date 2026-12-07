@@ -24,7 +24,7 @@ Keep the composition preview responsive while preserving frame-accurate multi-la
 ## Cache policy
 
 - Memory cache is transient and budgeted. Memory warnings clear transient frame indexes and image objects.
-- Disk preview frames are project-scoped under the app Caches directory. Closing an editor clears transient memory but preserves disk frames and allows already-started atomic writes to finish.
+- Disk preview frames are project-scoped under the app Caches directory. Closing an editor clears transient memory but preserves disk frames and allows already-started atomic writes to finish. The cache regression test asserts the frame is absent from memory after close before loading it back from disk.
 - The operating system may purge Caches at any time. Cache files are optimization artifacts, never project data.
 - Cache identity includes project/composition revision, render dimensions/quality, isolation state and effect/render-contract signatures.
 - Playback reads exact in-memory composition frames first; it does not block the display path on JPEG disk reads.

@@ -6,7 +6,7 @@
 - [x] Exclude segmented timeline layers while the playhead is in a clip gap so one empty lane cannot invalidate the full multi-layer composite.
 - [x] Use single-flight, newest-pending-frame-wins scheduling during playback; retain two-request capacity for paused scrubbing.
 - [x] Base Auto quality changes on sustained foreground frame cost; exclude background pre-render timing from interactive quality feedback.
-- [x] Preserve project-scoped disk preview frames when closing an editor and allow atomic writes already in progress to finish.
+- [x] Preserve project-scoped disk preview frames when closing an editor and allow atomic writes already in progress to finish; verify memory is cleared before the persisted disk frame is reloaded.
 - [x] Add regression tests for overlapping layer order, independent source-frame mapping across video layers, clip-gap handling, cache persistence and playback pump concurrency.
 - [x] Prevent a playhead return to an already-rendering frame from leaving a stale queued frame to render afterward; add pump regression coverage.
 - [ ] Resolve the PR #4 base-history conflict through an owner-approved repository-history plan. Keep the PR head branch `Preview-Patch`; do not retarget, force-push or merge under the current repository contract.
