@@ -305,33 +305,33 @@ final class PreviewMediaPipelineTests: XCTestCase {
             var frameIndex = 0
             var finished = false
             input.requestMediaDataWhenReady(on: queue) {
-                guard !finished else { return }
-                while input.isReadyForMoreMediaData && frameIndex < sourceImages.count {
-                    var optionalBuffer: CVPixelBuffer?
-                    let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &optionalBuffer)
-                    guard status == kCVReturnSuccess, let buffer = optionalBuffer else {
-                        finished = true
-                        writer.cancelWriting()
-                        continuation.resume(throwing: NSError(domain: "AetherBackwardScrubFixture", code: Int(status)))
-                        return
-                    }
-                    do {
-                        try CompositionPixelBufferConverter.draw(sourceImages[frameIndex], into: buffer)
-                    } catch {
-                        finished = true
-                        writer.cancelWriting()
-                        continuation.resume(throwing: error)
-                        return
-                    }
-                    let timestamp = CMTime(value: Int64(frameIndex), timescale: 1)
-                    guard adaptor.append(buffer, withPresentationTime: timestamp) else {
-                        finished = true
-                        writer.cancelWriting()
-                        continuation.resume(throwing: writer.error ?? NSError(domain: "AetherBackwardScrubFixture", code: 2))
-                        return
-                    }
-                    frameIndex += 1
+                guard !finished, input.isReadyForMoreMediaData else { return }
+                guard frameIndex < sourceImages.count else { return }
+
+                var optionalBuffer: CVPixelBuffer?
+                let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &optionalBuffer)
+                guard status == kCVReturnSuccess, let buffer = optionalBuffer else {
+                    finished = true
+                    writer.cancelWriting()
+                    continuation.resume(throwing: NSError(domain: "AetherBackwardScrubFixture", code: Int(status)))
+                    return
                 }
+                do {
+                    try CompositionPixelBufferConverter.draw(sourceImages[frameIndex], into: buffer)
+                } catch {
+                    finished = true
+                    writer.cancelWriting()
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let timestamp = CMTime(value: Int64(frameIndex), timescale: 1)
+                guard adaptor.append(buffer, withPresentationTime: timestamp) else {
+                    finished = true
+                    writer.cancelWriting()
+                    continuation.resume(throwing: writer.error ?? NSError(domain: "AetherBackwardScrubFixture", code: 2))
+                    return
+                }
+                frameIndex += 1
 
                 if frameIndex == sourceImages.count {
                     finished = true
