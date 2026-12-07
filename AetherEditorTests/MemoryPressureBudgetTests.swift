@@ -172,7 +172,7 @@ final class FrameCacheBudgetTests: XCTestCase {
             frame: 12,
             persistToDisk: true
         )
-        await cache.waitForPendingWrites(projectID: projectID)
+        await cache.waitForPendingWrites()
         cache.clearMemory()
 
         let restoredFromDisk = await cache.precompositionFrame(
