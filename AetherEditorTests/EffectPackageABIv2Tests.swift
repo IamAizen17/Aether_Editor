@@ -11,6 +11,8 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.mosaic"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.find-edges"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.levels"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.directional-blur"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.posterize"))
     }
 
     func testBrokenBundledPackageDoesNotBlockHealthyPackageDiscovery() throws {
@@ -41,6 +43,23 @@ final class EffectPackageABIv2Tests: XCTestCase {
 
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.gaussian-blur"))
         XCTAssertFalse(packageIDs.contains("broken"))
+    }
+
+    func testNewEffectPackagesExposeDocumentedAdobeControlLabels() throws {
+        let resourceBundle = Bundle(for: EffectPackageService.self)
+        let bundledDirectory = try XCTUnwrap(
+            resourceBundle.resourceURL?.appendingPathComponent("AetherEffects", isDirectory: true)
+        )
+        let packages = try EffectPackageService().bundledPackages(from: bundledDirectory)
+        let byName = Dictionary(uniqueKeysWithValues: packages.map { ($0.manifest.name, $0) })
+
+        let directionalBlur = try XCTUnwrap(byName["Directional Blur"])
+        XCTAssertEqual(directionalBlur.manifest.typedParameters?.map(\.title), ["Blur Length", "Direction"])
+
+        let posterize = try XCTUnwrap(byName["Posterize"])
+        XCTAssertEqual(posterize.manifest.typedParameters?.map(\.title), ["Level"])
+        XCTAssertEqual(posterize.manifest.typedParameters?.first?.minimum, 2)
+        XCTAssertEqual(posterize.manifest.typedParameters?.first?.maximum, 255)
     }
 
     func testTypedParameterBufferUsesAlignedStableRecordsAndSeparatePathPayload() throws {
