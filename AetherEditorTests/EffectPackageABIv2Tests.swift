@@ -212,6 +212,10 @@ final class EffectPackageABIv2Tests: XCTestCase {
             [0, 0], [0.25, 0.25], [0.5, 0.5], [0.75, 0.75], [1, 1]
         ])
 
+        for name in ["Sharpen", "Exposure", "Tint", "Tritone", "Color Balance"] {
+            XCTAssertTrue(try XCTUnwrap(byName[name]).manifest.supportsVersion("1.0.0"))
+        }
+
         let colorBalance = try XCTUnwrap(byName["Color Balance"])
         XCTAssertEqual(colorBalance.manifest.typedParameters?.map(\.title), [
             "Shadow Red Balance", "Shadow Green Balance", "Shadow Blue Balance",
