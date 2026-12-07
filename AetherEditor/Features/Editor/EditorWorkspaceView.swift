@@ -455,6 +455,7 @@ struct EditorWorkspaceView: View {
                         let frameRate = activeComposition?.frameRate ?? project.frameRate
                         seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + frame, frameRate: frameRate))
                     },
+                    onPreviewChange: previewSelectedKeyframes,
                     onApply: updateSelectedKeyframes
                 )
                     .presentationDetents([.medium, .large])
@@ -3766,6 +3767,15 @@ struct EditorWorkspaceView: View {
         project.compositions[compositionIndex].layers[layerIndex].timeRemapInterpolation = normalized?.isEmpty == false ? interpolation : nil
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
+        refreshCompositionPreview(idle: false)
+    }
+
+    private func previewSelectedKeyframes(_ keyframes: [TimelineKeyframe]) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         refreshCompositionPreview(idle: false)
     }
 

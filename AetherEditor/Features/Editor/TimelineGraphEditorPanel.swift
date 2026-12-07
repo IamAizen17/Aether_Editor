@@ -14,8 +14,11 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private let onApply: ([TimelineKeyframe]) -> Void
+    private let onPreviewChange: ([TimelineKeyframe]) -> Void
     private let onSeekFrame: ((Int) -> Void)?
     private let currentFrame: Int
+    private let initialKeyframes: [TimelineKeyframe]
+    @Environment(\.dismiss) private var dismiss
     @State private var keyframes: [TimelineKeyframe]
     @State private var selectedProperty: String
     @State private var selectedDimension = 0
@@ -28,11 +31,14 @@ struct TimelineGraphEditorPanel: View {
         keyframes: [TimelineKeyframe],
         currentFrame: Int = 0,
         onSeekFrame: ((Int) -> Void)? = nil,
+        onPreviewChange: @escaping ([TimelineKeyframe]) -> Void = { _ in },
         onApply: @escaping ([TimelineKeyframe]) -> Void
     ) {
         self.onApply = onApply
+        self.onPreviewChange = onPreviewChange
         self.onSeekFrame = onSeekFrame
         self.currentFrame = max(currentFrame, 0)
+        self.initialKeyframes = keyframes.sorted { $0.frame < $1.frame }
         _keyframes = State(initialValue: keyframes.sorted { $0.frame < $1.frame })
         _selectedProperty = State(initialValue: keyframes.first?.property ?? "")
         _selectedKeyframeID = State(initialValue: keyframes.first?.id)
@@ -50,9 +56,72 @@ struct TimelineGraphEditorPanel: View {
         max(propertyKeyframes.map { $0.values.count }.max() ?? 1, 1)
     }
 
+    private var graphTabBinding: Binding<String> {
+        Binding(
+            get: { graphMode.rawValue },
+            set: { graphMode = TimelineGraphMode(rawValue: $0) ?? .value }
+        )
+    }
+
+    private var panelReadouts: [AetherPropertyPanelReadout] {
+        let selected = selectedKeyframe
+        let value = selected?.values.indices.contains(selectedDimension) == true
+            ? selected?.values[selectedDimension].formatted(.number.precision(.fractionLength(0...2))) ?? "—"
+            : "—"
+        return [
+            AetherPropertyPanelReadout(id: "frame", title: "Frame", value: selected.map { String($0.frame) } ?? "—"),
+            AetherPropertyPanelReadout(id: "value", title: "Value", value: value)
+        ]
+    }
+
+    private var panelActions: [AetherPropertyPanelAction] {
+        [
+            AetherPropertyPanelAction(id: "previous", title: "Previous", symbol: "chevron.left",
+                isEnabled: !propertyKeyframes.isEmpty, action: { selectNeighbor(-1) }),
+            AetherPropertyPanelAction(id: "next", title: "Next", symbol: "chevron.right",
+                isEnabled: !propertyKeyframes.isEmpty, action: { selectNeighbor(1) }),
+            AetherPropertyPanelAction(id: "add", title: "Add Key", symbol: "plus",
+                action: addKeyframeAtPlayhead),
+            AetherPropertyPanelAction(id: "delete", title: "Delete", symbol: "trash",
+                isEnabled: selectedKeyframeID != nil, action: deleteSelectedKeyframe)
+        ]
+    }
+
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
+        VStack(spacing: 0) {
+            HStack {
+                Button("Cancel") {
+                    onPreviewChange(initialKeyframes)
+                    dismiss()
+                }
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(AetherTheme.secondaryText)
+                Spacer()
+                Text("Graph Editor")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(AetherTheme.primaryText)
+                Spacer()
+                Button("Done") {
+                    onApply(keyframes)
+                    dismiss()
+                }
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(AetherTheme.accent)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            Rectangle().fill(AetherTheme.separator).frame(height: 1)
+
+            AetherPropertyPanel(
+                title: "Keyframe Graph",
+                readouts: panelReadouts,
+                tabs: [
+                    AetherPropertyPanelTab(id: "value", title: "Value", symbol: "waveform.path"),
+                    AetherPropertyPanelTab(id: "speed", title: "Speed", symbol: "speedometer")
+                ],
+                selectedTab: graphTabBinding,
+                actions: panelActions
+            ) {
                 if propertyNames.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
@@ -65,53 +134,42 @@ struct TimelineGraphEditorPanel: View {
                             .font(.system(size: 12))
                             .foregroundStyle(AetherTheme.secondaryText)
                             .multilineTextAlignment(.center)
-                            .padding(.horizontal, 28)
+                            .padding(.horizontal, 12)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    controls
-                    graphActions
-                    graph
-                    if graphMode == .value {
-                        HStack(spacing: 14) {
-                            legend(color: AetherTheme.accent, title: "Value")
-                            legend(color: .orange, title: "Outgoing ease")
-                            legend(color: .cyan, title: "Incoming ease")
-                            Spacer(minLength: 0)
+                    VStack(spacing: 10) {
+                        controls
+                        graphActions
+                        graph
+                        if graphMode == .value {
+                            HStack(spacing: 12) {
+                                legend(color: AetherTheme.accent, title: "Value")
+                                legend(color: .orange, title: "Outgoing")
+                                legend(color: .cyan, title: "Incoming")
+                                Spacer(minLength: 0)
+                            }
+                            .font(.system(size: 9, weight: .medium))
+                        } else {
+                            Text("Speed is measured in property units per frame.")
+                                .font(.system(size: 9))
+                                .foregroundStyle(AetherTheme.secondaryText)
                         }
-                        .font(.system(size: 10, weight: .medium))
-                        .padding(.horizontal, 16)
-                    } else {
-                        Text("Speed is measured in property units per frame.")
-                            .font(.system(size: 10))
+                        Text("Drag diamonds and easing handles. Changes update the composition preview while dragging.")
+                            .font(.system(size: 9))
                             .foregroundStyle(AetherTheme.secondaryText)
+                            .multilineTextAlignment(.center)
                     }
-                    Text("Drag diamonds to change keyframe time and value. Drag the coloured handles to change temporal speed and influence.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(AetherTheme.secondaryText)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 20)
-                }
-            }
-            .padding(.vertical, 12)
-            .background(AetherTheme.background.ignoresSafeArea())
-            .navigationTitle("Graph Editor")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { onApply(keyframes) }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { onApply(keyframes) }
-                        .fontWeight(.semibold)
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .background(AetherTheme.background.ignoresSafeArea())
+        .onChange(of: keyframes, perform: onPreviewChange)
         .onChange(of: selectedProperty) { _ in
             selectedDimension = 0
             selectedKeyframeID = propertyKeyframes.first?.id
         }
+        .preferredColorScheme(.dark)
     }
 
     private var controls: some View {
@@ -134,13 +192,6 @@ struct TimelineGraphEditorPanel: View {
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 140)
             }
-            Picker("Graph", selection: $graphMode) {
-                ForEach(TimelineGraphMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 150)
         }
         .padding(.horizontal, 16)
     }
