@@ -39,7 +39,7 @@ These are 50 selected built-in effects from Adobe's current catalogue, grouped b
 | 18 | Exposure | Color Correction | Planned |
 | 19 | Hue/Saturation | Color Correction | Partial related controls exist; not parity |
 | 20 | Levels | Color Correction | Existing package; parameter parity review required |
-| 21 | Tint | Color Correction | Planned |
+| 21 | Tint | Color Correction | Implemented in Aether; visual parity review required |
 | 22 | Bezier Warp | Distort | Planned |
 | 23 | Bulge | Distort | Planned |
 | 24 | Corner Pin | Distort | Planned |
@@ -74,7 +74,7 @@ Aether also has effects outside this selected set, including Invert, Saturation,
 
 ## Publicly documented parameter names
 
-The following labels are explicitly stated in Adobe's effect-specific documentation. These are the names Aether should use when implementing the corresponding controls.
+The following labels are explicitly stated in Adobe's effect-specific documentation. These are the names Aether should use when implementing the corresponding controls. Adobe's current Help pages do not enumerate every control for every effect; those gaps are marked in the per-effect research matrix below rather than filled with guessed labels.
 
 | Effect | Documented parameter labels |
 |---|---|

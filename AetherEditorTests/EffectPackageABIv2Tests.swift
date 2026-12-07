@@ -14,6 +14,7 @@ final class EffectPackageABIv2Tests: XCTestCase {
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.directional-blur"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.posterize"))
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.emboss"))
+        XCTAssertTrue(packageIDs.contains("com.aether.builtin.tint"))
     }
 
     func testBrokenBundledPackageDoesNotBlockHealthyPackageDiscovery() throws {
@@ -75,6 +76,11 @@ final class EffectPackageABIv2Tests: XCTestCase {
         let emboss = try XCTUnwrap(byName["Emboss"])
         XCTAssertEqual(emboss.manifest.typedParameters?.map(\.title), [
             "Direction", "Relief", "Contrast", "Blend With Original"
+        ])
+
+        let tint = try XCTUnwrap(byName["Tint"])
+        XCTAssertEqual(tint.manifest.typedParameters?.map(\.title), [
+            "Map Black To", "Map White To", "Amount To Tint"
         ])
     }
 

@@ -43,7 +43,7 @@
 - [x] Skip missing built-in and installed effect references individually instead of aborting the entire layer effect stack.
 - [ ] Capture exact control defaults, ranges, precision, units and enum options for all 50 effects against a pinned After Effects version.
 - [ ] Implement and parity-test all 50 effects as independent .aethereffect packages. Do not label an effect 1:1 until visual fixtures and parameter evidence pass.
-- [x] Add initial Directional Blur, Posterize and Emboss packages using the documented public control labels; visual parity and exact Adobe default-value verification remain open.
+- [x] Add initial Directional Blur, Posterize, Emboss and Tint packages using the documented public control labels; visual parity and exact Adobe default-value verification remain open.
 - [ ] Add failure-isolation regression coverage for malformed package metadata, Metal compile failure, parameter-pack failure, and runtime command-buffer failure.
 
 Reference: docs/after-effects-50-effect-reference.md.
