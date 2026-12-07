@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: aether-tests-${{ github.ref_name }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: aether-tests-${{ github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   validate:
