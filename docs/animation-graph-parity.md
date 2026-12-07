@@ -73,3 +73,4 @@ Recent fixes:
 - Curve mode hides keyframe-selection and velocity commands that are not valid in that interaction model.
 - Added regression coverage for custom Bezier value overshoot and signed negative velocity.
 - Corrected TimelineLayer initializer argument ordering in split/precompose regression fixtures.
+- Numeric velocity editing retains Continuous mode only when both incoming/outgoing speed and influence remain equal; changing either handle independently switches the keyframe to Independent Bezier.
