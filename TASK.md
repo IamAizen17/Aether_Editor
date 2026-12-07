@@ -750,7 +750,7 @@ A feature is complete only when model persistence, frame/time evaluation, previe
 
 ## Preview-Patch validation and performance audit (2026-12-07)
 
-- [x] Add push-triggered Simulator validation for Preview-Patch.
+- [x] Add push-triggered Simulator validation for Preview-Patch; isolate each commit's run and do not cancel an in-progress Simulator suite when a newer commit is pushed.
 - [x] Add Preview-Patch to the unsigned IPA workflow's push allowlist.
 - [x] Document playback/scrub concurrency, newest-frame coalescing, target display timestamp scheduling, cache retention and Auto quality hysteresis.
 - [ ] Complete the active Simulator build and test run; inspect job logs and fix failures.
