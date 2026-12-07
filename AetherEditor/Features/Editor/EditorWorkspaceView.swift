@@ -531,11 +531,11 @@ struct EditorWorkspaceView: View {
                 LayerAppearancePanel(
                     border: layer.border,
                     shadow: layer.shadow,
-                    blendMode: layer.blendMode,
+                    blendMode: layer.blendMode ?? .normal,
                     opacity: layer.transform.opacity,
                     onPreviewChange: previewSelectedLayerAppearance,
                     onCancel: {
-                        previewSelectedLayerAppearance(layer.border, layer.shadow, layer.blendMode, layer.transform.opacity)
+                        previewSelectedLayerAppearance(layer.border, layer.shadow, layer.blendMode ?? .normal, layer.transform.opacity)
                     },
                     onApply: updateSelectedLayerAppearance
                 )
@@ -611,12 +611,12 @@ struct EditorWorkspaceView: View {
                 LayerAppearancePanel(
                     border: layer.border,
                     shadow: layer.shadow,
-                    blendMode: layer.blendMode,
+                    blendMode: layer.blendMode ?? .normal,
                     opacity: layer.transform.opacity,
                     initialSelectedTab: "blend",
                     onPreviewChange: previewSelectedLayerAppearance,
                     onCancel: {
-                        previewSelectedLayerAppearance(layer.border, layer.shadow, layer.blendMode, layer.transform.opacity)
+                        previewSelectedLayerAppearance(layer.border, layer.shadow, layer.blendMode ?? .normal, layer.transform.opacity)
                     },
                     onApply: updateSelectedLayerAppearance
                 )
@@ -1049,9 +1049,20 @@ struct EditorWorkspaceView: View {
 
     private func handleCacheSettingChange(_ enabled: Bool) {
         cancelCompositionPrefetch()
-        if !enabled { previewCache.cancelPrefetch() }
-        cancelCompositionPrefetch()
-        schedulePrecompositionPrefetch(idle: enabled)
+        if !enabled {
+            previewCache.cancelPrefetch()
+            scheduleActiveCompositionPreviewFrameLoad()
+            return
+        }
+        schedulePrecompositionPrefetch(idle: true)
+    }
+
+    private func handleDiskCacheSettingChange(_ enabled: Bool) {
+        previewCache.setDiskCacheEnabled(enabled)
+        refreshTimelineCacheCoverage()
+        if enabled && !playbackDriver.isPlaying {
+            schedulePrecompositionPrefetch(idle: true)
+        }
     }
 
     private func handleImportResult(_ result: Result<[URL], Error>) {
@@ -1211,8 +1222,8 @@ struct EditorWorkspaceView: View {
                     selectedAsset: layerHidden ? nil : selectedAsset,
                     mediaURL: selectedURL,
                     player: player,
-                    cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
                     previewFrameStore: previewFrameStore,
+                    cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
                     compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey,
                     textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
                     isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
@@ -1869,7 +1880,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, compositionFrame: activeCompositionFrame, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)

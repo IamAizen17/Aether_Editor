@@ -84,7 +84,7 @@ struct AetherPropertyPanel<Content: View>: View {
                                     .minimumScaleFactor(0.7)
                             }
                             .foregroundStyle(action.isActive ? AetherTheme.accent : AetherTheme.secondaryText)
-                            .frame(width: 46, minHeight: 39)
+                            .frame(width: 46, height: 39)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
