@@ -114,7 +114,7 @@ struct EditorPreviewCanvas: View {
                         motionPathOverlay
                     }
                     if showGrid { CompositionGridOverlay() }
-                    if isIsolatedLayerMode && previewFrameStore.frame?.identityKey != compositionPreviewIdentityKey {
+                    if isIsolatedLayerMode && !isCompositionRendering {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .stroke(Color.orange.opacity(0.95), lineWidth: 1.5)
                             .allowsHitTesting(false)

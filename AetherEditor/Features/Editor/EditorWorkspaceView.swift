@@ -1301,7 +1301,6 @@ struct EditorWorkspaceView: View {
                     },
                     availableLayers: activeComposition?.layers ?? [],
                     project: project,
-                    previewFrameStore: previewFrameStore,
                     onChange: updateSelectedLayerEffects,
                     onPackageChange: updateSelectedLayerPackageEffects,
                     onPackageLibraryChanged: { frameCompositor.reloadInstalledEffectPackages() }

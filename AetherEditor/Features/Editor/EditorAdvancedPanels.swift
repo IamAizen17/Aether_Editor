@@ -1083,7 +1083,6 @@ struct EffectsPanel: View {
     let onSeekFrame: (Int) -> Void
     let availableLayers: [TimelineLayer]
     let project: EditorProject
-    @ObservedObject var previewFrameStore: CompositionPreviewFrameStore
     let onChange: ([TimelineEffect]) -> Void
     let onPackageChange: ([TimelinePackageEffect]) -> Void
     let onPackageLibraryChanged: () -> Void
@@ -1118,31 +1117,8 @@ struct EffectsPanel: View {
     @State private var graphPackageEffectID: UUID?
     @State private var graphPackageProperty: String?
     @State private var graphPackageKeyframes: [TimelineKeyframe] = []
-    @State private var projectThumbnail: UIImage?
 
     private var localFrame: Int { max(currentFrame - layerStartFrame, 0) }
-
-    private var effectPreviewImage: UIImage? {
-        switch project.previewSettings.effectPreviewSource {
-        case "Current Frame":
-            return previewFrameStore.frame?.image ?? projectThumbnail
-        case "Project Thumbnail":
-            return projectThumbnail
-        default:
-            return nil
-        }
-    }
-
-    private var effectPreviewIdentity: String {
-        switch project.previewSettings.effectPreviewSource {
-        case "Current Frame":
-            return "frame-\(previewFrameStore.frame?.sequence ?? 0)-thumbnail-\(projectThumbnail == nil ? 0 : 1)"
-        case "Project Thumbnail":
-            return "thumbnail-\(project.id.uuidString)-\(project.modifiedAt.timeIntervalSince1970)-\(projectThumbnail == nil ? 0 : 1)"
-        default:
-            return "aether-default"
-        }
-    }
 
     @ViewBuilder
     private var packageDiagnosticsBanner: some View {
@@ -1274,10 +1250,6 @@ struct EffectsPanel: View {
             packageStack = packageEffects
             savedPresets = loadPresets()
             loadInstalledPackages()
-        }
-        .task(id: project.modifiedAt) {
-            let data = await ProjectThumbnailService().thumbnailData(for: project)
-            projectThumbnail = data.flatMap(UIImage.init(data:))
         }
         .sheet(isPresented: $showingLibrary) {
             EffectLibraryPanel(packages: installedPackages) { package in
@@ -1624,11 +1596,6 @@ struct EffectsPanel: View {
             .padding(.horizontal, 15).padding(.vertical, 14)
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
 
-            EffectComparisonPreview(effects: [effect].filter(\.isEnabled), currentFrame: currentFrame, layerStartFrame: layerStartFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
-                .frame(height: 96)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-
             ScrollView {
                 VStack(spacing: 16) {
                     ForEach(effect.kind.parameterDefinitions) { parameter in
@@ -1731,12 +1698,6 @@ struct EffectsPanel: View {
             }
             .padding(.horizontal, 15).padding(.vertical, 14)
             .overlay(alignment: .bottom) { Rectangle().fill(AetherTheme.separator).frame(height: 1) }
-
-            EffectComparisonPreview(effects: [], packageEffects: [effect].filter(\.isEnabled),
-                installedPackages: installedPackages, packageRevision: packageRevision, currentFrame: currentFrame, layerStartFrame: layerStartFrame, sourceImage: effectPreviewImage, sourceIdentity: effectPreviewIdentity)
-                .frame(height: 96)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
 
             ScrollView {
                 VStack(spacing: 16) {
