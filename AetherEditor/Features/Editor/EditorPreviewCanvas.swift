@@ -92,7 +92,8 @@ struct EditorPreviewCanvas: View {
                         MetalCompositionPreviewSurface(
                             store: previewFrameStore,
                             identityKey: compositionPreviewIdentityKey,
-                            frameRate: frameRate
+                            frameRate: frameRate,
+                            jitterScenario: jitterScenario
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     case .isolatedSource:
@@ -371,18 +372,18 @@ struct EditorPreviewCanvas: View {
 private final class PreviewDisplayJitterRecorder {
     static let shared = PreviewDisplayJitterRecorder()
     private let lock = NSLock()
-    private var previousTimestamp: CFTimeInterval?
-    private struct Window { var previous: CFTimeInterval?; var intervals: [Double] = [] }
+    private struct Window { var previous: CFTimeInterval? = nil; var intervals: [Double] = [] }
     private var windows: [String: Window] = [:]
     private let log = OSLog(subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor", category: "PreviewPerformance")
 
     func record(_ timestamp: CFTimeInterval, scenario: String, phase: String) {
         lock.lock()
         defer { lock.unlock() }
-        var window = windows[scenario] ?? Window()
+        let windowKey = scenario + ":" + phase
+        var window = windows[windowKey] ?? Window()
         defer {
             window.previous = timestamp
-            windows[scenario] = window
+            windows[windowKey] = window
         }
         guard let previous = window.previous else { return }
         let interval = max((timestamp - previous) * 1_000, 0)
@@ -405,6 +406,7 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
     let store: CompositionPreviewFrameStore
     let identityKey: String
     let frameRate: Double
+    let jitterScenario: String
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -425,7 +427,7 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
 
     func updateUIView(_ view: MTKView, context: Context) {
         view.preferredFramesPerSecond = max(1, min(Int(frameRate.rounded()), 120))
-        context.coordinator.attach(store: store, identityKey: identityKey, to: view)
+        context.coordinator.attach(store: store, identityKey: identityKey, jitterScenario: jitterScenario, to: view)
     }
 
     static func dismantleUIView(_ view: MTKView, coordinator: Coordinator) {
@@ -444,7 +446,8 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
 
         func attach(store: CompositionPreviewFrameStore, identityKey: String, jitterScenario: String, to view: MTKView) {
             self.jitterScenario = jitterScenario
-            if self.store !== store || self.identityKey != identityKey {
+            let bindingChanged = self.store !== store || self.identityKey != identityKey
+            if bindingChanged {
                 detach()
                 self.store = store
                 self.identityKey = identityKey
@@ -454,7 +457,7 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
                 ciContext = CIContext(mtlDevice: device, options: [.cacheIntermediates: false])
                 commandQueue = device.makeCommandQueue()
             }
-            view.setNeedsDisplay()
+            if bindingChanged { view.setNeedsDisplay() }
         }
 
         func detach() {
@@ -466,13 +469,14 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
         func draw(in view: MTKView) {
-            PreviewDisplayJitterRecorder.shared.record(CACurrentMediaTime(), scenario: jitterScenario, phase: "draw-submission")
             guard let store,
                   let snapshot = store.frame,
                   snapshot.identityKey == identityKey,
                   let drawable = view.currentDrawable,
                   let commandBuffer = commandQueue?.makeCommandBuffer(),
                   let ciContext else { return }
+            let scenario = jitterScenario
+            PreviewDisplayJitterRecorder.shared.record(CACurrentMediaTime(), scenario: scenario, phase: "draw-submission")
 
             let image = CIImage(cvPixelBuffer: snapshot.pixelBuffer)
             let bounds = CGRect(origin: .zero, size: CGSize(width: drawable.texture.width, height: drawable.texture.height))
@@ -487,7 +491,7 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
             )
             commandBuffer.present(drawable)
             commandBuffer.addCompletedHandler { [log] _ in
-                PreviewDisplayJitterRecorder.shared.record(CACurrentMediaTime(), scenario: self.jitterScenario, phase: "gpu-completion")
+                PreviewDisplayJitterRecorder.shared.record(CACurrentMediaTime(), scenario: scenario, phase: "gpu-completion")
                 os_signpost(.end, log: log, name: "PreviewMetalDraw", signpostID: signpostID)
             }
             commandBuffer.commit()

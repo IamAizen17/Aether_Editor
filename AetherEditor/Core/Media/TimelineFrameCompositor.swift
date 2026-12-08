@@ -1702,7 +1702,7 @@ final class TimelineFrameCompositor {
         guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
         let decodeSignpostID = OSSignpostID(log: Self.performanceLog)
         os_signpost(.begin, log: Self.performanceLog, name: "PreviewVideoDecode", signpostID: decodeSignpostID,
-                    "frame=%d media=%{public}s", sourceFrame, mediaID.uuidString)
+                    "frame=%d media=%{public}@", sourceFrame, mediaID.uuidString as NSString)
         let decodedFrame = await videoFrameDecoder.image(
             at: url,
             frame: sourceFrame,
