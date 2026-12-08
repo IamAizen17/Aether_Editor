@@ -372,7 +372,7 @@ struct EditorPreviewCanvas: View {
 private final class PreviewDisplayJitterRecorder {
     static let shared = PreviewDisplayJitterRecorder()
     private let lock = NSLock()
-    private struct Window { var previous: CFTimeInterval? = nil; var intervals: [Double] = [] }
+    private struct Window { var previous: CFTimeInterval? = nil; var intervals: [Double] = []; var sampleCount = 0 }
     private var windows: [String: Window] = [:]
     private let log = OSLog(subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor", category: "PreviewPerformance")
 
@@ -387,10 +387,11 @@ private final class PreviewDisplayJitterRecorder {
         }
         guard let previous = window.previous else { return }
         let interval = max((timestamp - previous) * 1_000, 0)
-        guard interval.isFinite, interval < 1_000 else { return }
+        guard interval.isFinite, interval >= 0 else { return }
+        window.sampleCount += 1
         window.intervals.append(interval)
         if window.intervals.count > 240 { window.intervals.removeFirst(window.intervals.count - 240) }
-        guard window.intervals.count >= 60 else { return }
+        guard window.intervals.count >= 60, window.sampleCount.isMultiple(of: 60) else { return }
         let mean = window.intervals.reduce(0, +) / Double(window.intervals.count)
         let variance = window.intervals.reduce(0) { $0 + pow($1 - mean, 2) } / Double(window.intervals.count)
         let sorted = window.intervals.sorted()
