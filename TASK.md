@@ -979,3 +979,5 @@ Authoritative inputs:
 
 - [x] Add decode-stage signposts at the compositor's PreviewVideoFrameDecoder call site without modifying decoder session caps, ring-buffer behavior, or decode implementation.
 - [x] Split rolling jitter windows by sustained playback, backward scrubbing, and multi-layer static shape/text overlays; record both draw submission and GPU completion intervals with mean, variance, and p95.
+
+- [x] Flush excess pooled preview pixel buffers during the existing memory-pressure and resource-release paths.

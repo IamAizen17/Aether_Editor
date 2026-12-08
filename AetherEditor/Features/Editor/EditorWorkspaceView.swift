@@ -1711,7 +1711,6 @@ struct EditorWorkspaceView: View {
 
 
     private var activeCompositionPreviewJitterScenario: String {
-        if playbackDriver.isPlaying { return "sustained-playback" }
         if previewScrubDirection == "backward-scrub" { return "backward-scrub" }
         let hasStaticShapeOrText = activeComposition?.layers.contains(where: { layer in
             (layer.source == .shape || layer.source == .text)
@@ -1722,6 +1721,7 @@ struct EditorWorkspaceView: View {
         if (activeComposition?.layers.count ?? 0) > 1 && hasStaticShapeOrText {
             return "multi-layer-static-overlays"
         }
+        if playbackDriver.isPlaying { return "sustained-playback" }
         return previewScrubDirection
     }
 

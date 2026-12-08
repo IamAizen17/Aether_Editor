@@ -68,6 +68,12 @@ private final class CompositionPreviewPixelBufferPool {
     private var pool: CVPixelBufferPool?
     private var dimensions: (width: Int, height: Int)?
 
+    func flush() {
+        lock.lock()
+        defer { lock.unlock() }
+        if let pool { CVPixelBufferPoolFlush(pool, .excessBuffers) }
+    }
+
     func makeBuffer(width: Int, height: Int) -> CVPixelBuffer? {
         lock.lock()
         defer { lock.unlock() }
@@ -1160,6 +1166,7 @@ final class TimelineFrameCompositor {
     func reduceForMemoryPressure(metalPoolBytes: Int) {
         updateMemoryBudget(metalPoolBytes: metalPoolBytes)
         effectTemporalFrameCache.removeAll()
+        previewPixelBufferPool.flush()
         rasterLayerCache.removeAllObjects()
         textGlyphLayoutCache.removeAllObjects()
         context.clearCaches()
@@ -1182,6 +1189,7 @@ final class TimelineFrameCompositor {
 
     func releaseResources() {
         cancelActiveRender()
+        previewPixelBufferPool.flush()
         Task { await videoFrameDecoder.cancelAll() }
         generatorLock.lock()
         generators.removeAll()
