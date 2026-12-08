@@ -2,7 +2,6 @@ import CoreVideo
 import Foundation
 import os
 
-@MainActor
 final class CompositionPreviewFrameStore {
     struct Snapshot {
         let pixelBuffer: CVPixelBuffer
@@ -16,40 +15,71 @@ final class CompositionPreviewFrameStore {
         category: "PreviewPerformance"
     )
 
-    private(set) var frame: Snapshot?
-    private(set) var sequence: UInt64 = 0
+    private let lock = NSLock()
+    private var currentFrame: Snapshot?
+    private var currentSequence: UInt64 = 0
     private var observers: [UUID: () -> Void] = [:]
+
+    var frame: Snapshot? {
+        lock.lock()
+        defer { lock.unlock() }
+        return currentFrame
+    }
+
+    var sequence: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return currentSequence
+    }
 
     @discardableResult
     func observe(_ callback: @escaping () -> Void) -> UUID {
+        lock.lock()
+        defer { lock.unlock() }
         let id = UUID()
         observers[id] = callback
         return id
     }
 
     func removeObserver(_ id: UUID) {
+        lock.lock()
+        defer { lock.unlock() }
         observers.removeValue(forKey: id)
     }
 
     func publish(_ pixelBuffer: CVPixelBuffer, frameIndex: Int, identityKey: String, sequence: UInt64) {
-        // Preserve the original monotonic sequence rejection contract.
-        guard sequence >= self.sequence else { return }
-        let signpostID = OSSignpostID(log: Self.performanceLog)
-        os_signpost(.event, log: Self.performanceLog, name: "PreviewPixelBufferPublished", signpostID: signpostID,
-                    "frame=%d width=%d height=%d", frameIndex,
-                    CVPixelBufferGetWidth(pixelBuffer), CVPixelBufferGetHeight(pixelBuffer))
-        self.sequence = sequence
-        frame = Snapshot(
+        lock.lock()
+        // Keep the original monotonic sequence rejection semantics.
+        guard sequence >= currentSequence else {
+            lock.unlock()
+            return
+        }
+        currentSequence = sequence
+        currentFrame = Snapshot(
             pixelBuffer: pixelBuffer,
             frameIndex: max(frameIndex, 0),
             identityKey: identityKey,
             sequence: sequence
         )
-        Array(observers.values).forEach { $0() }
+        let callbacks = Array(observers.values)
+        lock.unlock()
+
+        let signpostID = OSSignpostID(log: Self.performanceLog)
+        os_signpost(.event, log: Self.performanceLog, name: "PreviewPixelBufferPublished", signpostID: signpostID,
+                    "frame=%d width=%d height=%d", frameIndex,
+                    CVPixelBufferGetWidth(pixelBuffer), CVPixelBufferGetHeight(pixelBuffer))
+        DispatchQueue.main.async {
+            callbacks.forEach { $0() }
+        }
     }
 
     func clear() {
-        frame = nil
-        Array(observers.values).forEach { $0() }
+        lock.lock()
+        currentFrame = nil
+        let callbacks = Array(observers.values)
+        lock.unlock()
+        DispatchQueue.main.async {
+            callbacks.forEach { $0() }
+        }
     }
 }

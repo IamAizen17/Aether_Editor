@@ -490,16 +490,16 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
                 bounds: bounds,
                 colorSpace: CGColorSpaceCreateDeviceRGB()
             )
+            drawable.addPresentedHandler { presentedDrawable in
+                let presentedTime = presentedDrawable.presentedTime
+                if presentedTime > 0 {
+                    PreviewDisplayJitterRecorder.shared.record(presentedTime, scenario: scenario, phase: "presented")
+                }
+            }
             commandBuffer.present(drawable)
             commandBuffer.addCompletedHandler { [log] _ in
                 PreviewDisplayJitterRecorder.shared.record(CACurrentMediaTime(), scenario: scenario, phase: "gpu-completion")
                 os_signpost(.end, log: log, name: "PreviewMetalDraw", signpostID: signpostID)
-            }
-            commandBuffer.addPresentedHandler { drawable in
-                let presentedTime = drawable.presentedTime
-                if presentedTime > 0 {
-                    PreviewDisplayJitterRecorder.shared.record(presentedTime, scenario: scenario, phase: "presented")
-                }
             }
             commandBuffer.commit()
         }
