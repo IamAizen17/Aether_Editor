@@ -996,3 +996,51 @@ Authoritative inputs:
 - [x] Wrap the IOSurface-backed CVPixelBuffer in an explicit unchecked-Sendable transfer type across the detached CI render task, eliminating Swift 6 concurrency warnings without changing the stored snapshot type.
 - [ ] Capture physical-device presentation jitter for sustained playback, reverse scrubbing, and a static multi-layer title/shape composition; report variance and p95 before declaring preview performance complete.
 - [ ] Resolve the two unrelated existing TimelineGraphEngineTests failures after confirming their source and tests are unchanged by this preview work.
+
+
+## Full timeline redesign (2026-12-08)
+
+The prior incremental timeline UI is now a foundation only. Rebuild around a single shared playhead and viewport geometry, then implement layer switches, persistent solo/shy state, keyframe navigation/interpolation, graph view integration, and live transform controls. Preserve non-conflicting compact/expanded/full-screen modes, dark theme tokens, and the bottom contextual dock in `docs/design.md`.
+
+### Phase 0: stabilize and establish shared time/geometry
+- [x] Diagnose CI exit 65: simulator compilation succeeds; two graph evaluator assertions fail in `testSpatialBezierPathAndTemporalProgressAreIndependent`.
+- [x] Decouple temporal progress from spatial path tangent magnitude in the shared spatial evaluator.
+- [x] Add backwards-compatible persisted per-layer solo and shy flags.
+- [x] Add serialization regression coverage for solo/shy and legacy layer decoding.
+- [ ] Run Simulator workflow on this commit and confirm all tests pass.
+- [ ] Establish one immutable per-frame timeline viewport (frame, FPS, zoom, lane width, content offset) shared by ruler, lanes, cache strip and graph time axis.
+- [ ] Route scrub input through the existing interactive PreviewVideoFrameDecoder session/ring-buffer path; coalesce drag updates and test reverse scrubbing.
+
+### Phase 1: timeline composition and layer rows
+- [ ] Replace layout with docked preview, ruler, incremental cache strip, primary/root row, visual rows and grouped audio rows.
+- [ ] Implement compact type icons, truncated names, duration bars, trim handles and frame-positioned keyframe diamonds.
+- [ ] Add settings-backed cache strip visibility.
+- [ ] Add mobile-collapsed Video/Solo, Lock and Shy switches plus per-row/global Switches/Modes toggles.
+- [ ] Implement switch-column drag painting without stealing vertical scrolling.
+- [ ] Apply solo, lock, shy and visibility semantics without allowing Shy to affect rendering.
+
+### Phase 2: keyframe navigation and interpolation
+- [ ] Add exact-keyframe indicator and previous/next navigation per property in compact and dedicated transform workspaces.
+- [ ] Add per-keyframe Hold interpolation and mixed-interpolation evaluator tests.
+- [ ] Add Rove Across Time controls and fixed-anchor reflow regression coverage.
+- [ ] Add persisted AE-style keyframe label colors.
+
+### Phase 3: integrated graph editor
+- [ ] Switch the same timeline workspace between layer-bar and graph modes.
+- [ ] Default Position to Speed Graph and Opacity/effect parameters to Value Graph.
+- [ ] Support simultaneous selected-property curves with labels and stable colors.
+- [ ] Implement live Bezier handles using the existing speed/influence evaluator.
+- [ ] Add visible snap guides for keyframe times/values, playhead, clips, markers and composition/work-area bounds.
+- [ ] Add Easy Ease and graph interaction tests.
+
+### Phase 4: transform workspace
+- [ ] Replace modal Apply-based editing with continuous live mutations.
+- [ ] Add on-canvas bounds, corner, rotation and anchor handles using compositor transform mapping.
+- [ ] Add expanded 2D trackpad and per-property keyframe navigation.
+
+### Verification gates
+- [ ] Pixel-align ruler, lanes, cache strip and graph time axis at minimum/maximum zoom and after scrolling.
+- [ ] Verify incremental cache updates without full timeline redraws.
+- [ ] Verify mixed Linear/Bezier/Hold interpolation and Rove Across Time.
+- [ ] Verify Position defaults to Speed Graph and Opacity defaults to Value Graph.
+- [ ] Run Simulator tests after each phase; physical-device checks remain distinct from Simulator checks.

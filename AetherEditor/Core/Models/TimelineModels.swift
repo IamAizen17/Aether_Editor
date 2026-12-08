@@ -1170,6 +1170,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     var durationFrames: Int
     var isVisible: Bool
     var isLocked: Bool
+    var isSolo: Bool?
+    var isShy: Bool?
     var parentLayerID: UUID?
     var matteSourceLayerID: UUID?
     var matteMode: TimelineMatteMode?
@@ -1200,6 +1202,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         durationFrames: Int = 900,
         isVisible: Bool = true,
         isLocked: Bool = false,
+        isSolo: Bool = false,
+        isShy: Bool = false,
         parentLayerID: UUID? = nil,
         matteSourceLayerID: UUID? = nil,
         matteMode: TimelineMatteMode? = nil,
@@ -1229,6 +1233,8 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         self.durationFrames = max(durationFrames, 1)
         self.isVisible = isVisible
         self.isLocked = isLocked
+        self.isSolo = isSolo ? true : nil
+        self.isShy = isShy ? true : nil
         self.parentLayerID = parentLayerID
         self.matteSourceLayerID = matteSourceLayerID
         self.matteMode = matteMode
@@ -2185,8 +2191,10 @@ enum TimelineGraphEngine {
         let scale = totalInfluence > 1 ? 1 / totalInfluence : 1
         let outgoingTime = span * outgoingInfluence * scale
         let incomingTime = span * incomingInfluence * scale
-        let outgoingProgress = min(max(outgoingSpeed * outgoingTime / max(outgoingPathDerivative, 0.000000001), -8), 8)
-        let incomingProgress = min(max(incomingSpeed * incomingTime / max(incomingPathDerivative, 0.000000001), -8), 8)
+        // Temporal progress must not depend on the spatial curve's tangent magnitude.
+        // Normalize endpoint speed by the segment's value distance, not its cubic derivative.
+        let outgoingProgress = min(max(outgoingSpeed * outgoingTime / max(pathDistance, 0.000000001), -8), 8)
+        let incomingProgress = min(max(incomingSpeed * incomingTime / max(pathDistance, 0.000000001), -8), 8)
         return BezierSegment(
             start: (Double(start.frame), 0),
             control1: (Double(start.frame) + outgoingTime, outgoingProgress),

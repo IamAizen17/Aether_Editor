@@ -52,6 +52,22 @@ final class TimelineGraphEngineTests: XCTestCase {
     }
 
 
+    func testLayerSoloAndShySwitchesPersistAndLegacyLayersDecode() throws {
+        let layer = TimelineLayer(name: "Persisted switches", trackIndex: 0, source: .shape, isSolo: true, isShy: true)
+        let decoded = try JSONDecoder().decode(TimelineLayer.self, from: JSONEncoder().encode(layer))
+        XCTAssertEqual(decoded.isSolo, true)
+        XCTAssertEqual(decoded.isShy, true)
+
+        var legacyObject = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(
+            TimelineLayer(name: "Legacy", trackIndex: 0, source: .shape)
+        )) as? [String: Any])
+        legacyObject.removeValue(forKey: "isSolo")
+        legacyObject.removeValue(forKey: "isShy")
+        let legacy = try JSONDecoder().decode(TimelineLayer.self, from: JSONSerialization.data(withJSONObject: legacyObject))
+        XCTAssertNil(legacy.isSolo)
+        XCTAssertNil(legacy.isShy)
+    }
+
     func testSpatialBezierPathAndTemporalProgressAreIndependent() {
         let start = TimelineKeyframe(
             frame: 0,

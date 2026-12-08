@@ -348,3 +348,46 @@ The graph workspace has two distinct modes in addition to the Value Graph:
 - Curve overshoot is an explicit mode. Y control points may leave 0–1 only while enabled; time control points remain ordered and monotonic so frame-to-progress evaluation remains deterministic.
 - Curve copy/paste targets the selected interval. Paste to All applies to outgoing intervals of the selected property only and never mutates another property or layer.
 - Keep Aether's dark surfaces, compact typography, restrained accent, accessible hit targets, and adaptive phone/tablet layout. Do not reproduce reference-app logos or proprietary artwork.
+
+
+## 18. Full timeline redesign
+
+The timeline is one synchronized editing workspace, not independently positioned subviews. Compact, expanded and full-screen modes remain supported. The preview stays docked above the timeline and the bottom contextual dock remains the primary mobile tool switcher.
+
+### Shared time and viewport contract
+- The playhead frame is the sole time source. Playback state owns it while playing; paused editor state owns it otherwise. Every timeline view consumes the same resolved frame.
+- Each rendered frame constructs one immutable viewport containing lane width, points-per-second, zoom, frame rate, playhead frame and content offset. Ruler, lanes, cache strip, markers, keyframes and graph time axis receive that viewport.
+- Horizontal panning preserves the center-locked playhead/content-scrolls model. Zoom changes only the shared viewport scale.
+- Scrubbing coalesces touch updates and uses the existing interactive decoder session/ring buffer; it must not construct a decoder or issue an expensive seek for each drag delta.
+
+### Timeline hierarchy and rows
+- The composition/root track is visually distinguished at the top. Visual layers follow in render-order-consistent rows; audio tracks are grouped below visual layers.
+- Rows show a compact source icon, truncated name, colored duration bar, in/out trim handles and keyframe diamonds positioned through the shared viewport.
+- Green denotes memory-resident frames and blue denotes disk-resident frames. The cache strip is optional in settings and updates only affected ranges.
+
+### Switches and modes
+- A mobile-collapsed switches column exposes Video/Solo, Lock and Shy. Shy hides a layer from the timeline list only and never suppresses rendering.
+- A visible tap control toggles Switches/Modes globally or per row. Modes exposes blend mode and track matte.
+- Switch painting begins only on a switch control and must yield to vertical scrolling.
+- Solo and Shy are persisted per TimelineLayer. Existing visibility and lock state remain backward-compatible and persisted.
+
+### Keyframe navigator and interpolation
+- Each animatable property shows a filled diamond at an exact keyframe, an empty state between keys, and previous/next navigation.
+- Hold is a true outgoing interpolation mode: the value remains constant until the next keyframe.
+- Rove Across Time redistributes roving keys between fixed endpoints using spatial arc length for spatial tracks and value distance for scalar tracks.
+- Keyframe labels use a persisted named color palette; color is not the sole selection indicator.
+
+### Graph workspace
+- Graph mode replaces layer bars in the same timeline workspace, not a detached modal sheet.
+- Position defaults to Speed Graph; Opacity and effect parameters default to Value Graph. Explicit user selection overrides defaults.
+- Multiple selected properties display simultaneously with stable distinct colors and labels.
+- Bezier handles use the existing per-keyframe speed/influence evaluator. Snapping covers keyframe times/values, playhead, clip boundaries, markers and composition/work-area bounds with visible guides.
+- Easy Ease applies a documented default temporal ease to selected keys without discarding unrelated metadata.
+
+### Transform workspace and mobile adaptations
+- Transform controls mutate project state continuously during gestures; drag end groups history rather than applying a staged draft.
+- Composition-space bounds, corner, rotation and anchor handles use compositor transform mapping.
+- Expanded Transform includes a 2D precision trackpad and per-property keyframe navigation.
+- There are no required keyboard shortcuts. Switches/Modes, Position and Parent visibility have explicit tappable controls.
+- Switch-state drag begins on the switch icon only, preventing conflict with vertical scrolling.
+- Desktop AE keyboard shortcuts and hover-only affordances are intentionally replaced by explicit mobile controls and touch targets.
