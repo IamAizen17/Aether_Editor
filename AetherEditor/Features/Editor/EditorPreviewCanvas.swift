@@ -527,10 +527,20 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
 
             let image = CIImage(cvPixelBuffer: snapshot.pixelBuffer)
             let bounds = CGRect(origin: .zero, size: CGSize(width: drawable.texture.width, height: drawable.texture.height))
+            let sourceExtent = image.extent
+            let scale = min(bounds.width / sourceExtent.width, bounds.height / sourceExtent.height)
+            let scaledImage = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            let scaledExtent = scaledImage.extent
+            let centeredImage = scaledImage.transformed(by: CGAffineTransform(
+                translationX: (bounds.width - scaledExtent.width) * 0.5 - scaledExtent.minX,
+                y: (bounds.height - scaledExtent.height) * 0.5 - scaledExtent.minY
+            )).cropped(to: bounds)
+            let clearBackground = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0)).cropped(to: bounds)
+            let outputImage = centeredImage.composited(over: clearBackground)
             let signpostID = OSSignpostID(log: log)
             os_signpost(.begin, log: log, name: "PreviewMetalDraw", signpostID: signpostID, "frame=%d", snapshot.frameIndex)
             ciContext.render(
-                image,
+                outputImage,
                 to: drawable.texture,
                 commandBuffer: commandBuffer,
                 bounds: bounds,
