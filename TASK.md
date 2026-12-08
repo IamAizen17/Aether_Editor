@@ -2,6 +2,14 @@
 
 ## Preview-Patch work (2026-12-07)
 
+### Metal composition preview and performance instrumentation
+- [x] Present composed CIImage frames through an MTKView/Metal drawable using IOSurface-backed pooled CVPixelBuffers; retain the established UIImage renderer for export and still-cache consumers.
+- [x] Add project/revision-scoped shape raster and text glyph-layout caches and keep live composite frames out of UIImage conversion.
+- [x] Match the preview surface and playback CADisplayLink preferred cadence to the composition frame rate, bounded to the supported 1–120 FPS range.
+- [x] Add signposts for compositor rendering, pixel-buffer publication, Metal draw submission, GPU completion and display-refresh presentation sampling; calculate rolling mean, variance and p95 intervals for playback, reverse scrub and static multi-layer scenarios.
+- [ ] Capture and evaluate actual presentation jitter, dropped frames and thermal behavior on iPhone 11. Current CADisplayLink targetTimestamp sampling is a display-refresh proxy after GPU completion, not a direct CAMetalDrawable presented-time measurement.
+- [ ] Complete the Simulator build/test gate on the latest branch head. The prior run compiled and executed 277 tests but failed two assertions in the spatial Bézier path test; incoming-handle orientation was corrected and a new run is queued.
+
 ### Playback and cache follow-up
 - [x] Correct both cache-variant builders so 1/16 output dimensions use the 67.5-pixel quality target and cannot collide with 540p cache identities.
 - [x] Make persistent disk-cache enablement a real shared setting: disable disk reads/writes while preserving in-memory frames; re-enable reuse of previously persisted frames.
