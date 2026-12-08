@@ -1840,7 +1840,7 @@ struct EditorWorkspaceView: View {
         if let exact = exactCachedFrame,
            let cachedImage = CIImage(image: exact) ?? exact.cgImage.map({ CIImage(cgImage: $0) }),
            let cachedPixelBuffer = await frameCompositor.previewPixelBuffer(from: cachedImage) {
-            result = (frameToLoad, cachedPixelBuffer)
+            result = (frameToLoad, cachedPixelBuffer.pixelBuffer)
         } else {
             // Foreground requests are independently scheduled. Do not cancel the
             // sequential look-ahead task on every playback tick or it can never fill
@@ -1881,7 +1881,7 @@ struct EditorWorkspaceView: View {
                     )
                 }
                 if let pixelBuffer = await frameCompositor.previewPixelBuffer(from: rendered) {
-                    result = (frameToLoad, pixelBuffer)
+                    result = (frameToLoad, pixelBuffer.pixelBuffer)
                 }
             }
         }

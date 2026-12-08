@@ -2,6 +2,12 @@ import CoreVideo
 import Foundation
 import os
 
+// CoreVideo buffers are IOSurface-backed and intentionally transferred between the
+// compositor task and the presentation/store queues.
+struct SendablePreviewPixelBuffer: @unchecked Sendable {
+    let pixelBuffer: CVPixelBuffer
+}
+
 final class CompositionPreviewFrameStore {
     struct Snapshot {
         let pixelBuffer: CVPixelBuffer

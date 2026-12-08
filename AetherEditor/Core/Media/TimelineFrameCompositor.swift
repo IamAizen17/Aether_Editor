@@ -739,7 +739,7 @@ final class TimelineFrameCompositor {
         return composite.cropped(to: bounds)
     }
 
-    func previewPixelBuffer(from image: CIImage) async -> CVPixelBuffer? {
+    func previewPixelBuffer(from image: CIImage) async -> SendablePreviewPixelBuffer? {
         let extent = image.extent.integral
         guard !extent.isEmpty,
               extent.width.isFinite, extent.height.isFinite,
@@ -753,9 +753,9 @@ final class TimelineFrameCompositor {
         os_signpost(.begin, log: Self.performanceLog, name: "PreviewPixelBufferRender", signpostID: signpostID,
                     "width=%d height=%d", width, height)
         let result = await Task.detached(priority: .userInitiated) {
-            guard let pixelBuffer = pool.makeBuffer(width: width, height: height) else { return nil as CVPixelBuffer? }
+            guard let pixelBuffer = pool.makeBuffer(width: width, height: height) else { return nil as SendablePreviewPixelBuffer? }
             Self.previewPixelBufferContext.render(image, to: pixelBuffer, bounds: extent, colorSpace: Self.previewPixelBufferColorSpace)
-            return pixelBuffer
+            return SendablePreviewPixelBuffer(pixelBuffer: pixelBuffer)
         }.value
         os_signpost(.end, log: Self.performanceLog, name: "PreviewPixelBufferRender", signpostID: signpostID)
         return result

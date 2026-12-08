@@ -992,3 +992,7 @@ Authoritative inputs:
 - [x] Sample CADisplayLink refresh timestamps only after each new frame's GPU command buffer completes, separately from draw-submission and GPU-completion intervals.
 
 - [x] Set the playback CADisplayLink preferred range from the composition's actual frame rate (1–120 fps) instead of clamping the playback scheduler to 24–60 fps; device capability still determines the achievable physical refresh.
+
+- [x] Wrap the IOSurface-backed CVPixelBuffer in an explicit unchecked-Sendable transfer type across the detached CI render task, eliminating Swift 6 concurrency warnings without changing the stored snapshot type.
+- [ ] Capture physical-device presentation jitter for sustained playback, reverse scrubbing, and a static multi-layer title/shape composition; report variance and p95 before declaring preview performance complete.
+- [ ] Resolve the two unrelated existing TimelineGraphEngineTests failures after confirming their source and tests are unchanged by this preview work.
