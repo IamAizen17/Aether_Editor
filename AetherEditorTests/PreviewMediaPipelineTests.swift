@@ -120,11 +120,19 @@ final class PreviewMediaPipelineTests: XCTestCase {
     }
 
     @MainActor
-    func testCompositionPreviewFrameStoreRejectsOutOfOrderFrames() {
+    func testCompositionPreviewFrameStoreRejectsOutOfOrderFrames() throws {
         let store = CompositionPreviewFrameStore()
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4))
-        let first = renderer.image { UIColor.red.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
-        let second = renderer.image { UIColor.blue.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+        var first: CVPixelBuffer?
+        var second: CVPixelBuffer?
+        let attributes: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 4,
+            kCVPixelBufferHeightKey as String: 4,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:]
+        ]
+        XCTAssertEqual(CVPixelBufferCreate(kCFAllocatorDefault, 4, 4, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &first), kCVReturnSuccess)
+        XCTAssertEqual(CVPixelBufferCreate(kCFAllocatorDefault, 4, 4, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &second), kCVReturnSuccess)
+        guard let first, let second else { throw NSError(domain: "PreviewMediaPipelineTests", code: 1) }
 
         store.publish(second, frameIndex: 2, identityKey: "composition-a", sequence: 2)
         store.publish(first, frameIndex: 1, identityKey: "composition-a", sequence: 1)
