@@ -422,13 +422,13 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
         view.backgroundColor = .clear
         view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         view.preferredFramesPerSecond = max(1, min(frameRate, 120))
-        context.coordinator.attach(store: store, identityKey: identityKey, jitterScenario: jitterScenario, to: view)
+        context.coordinator.attach(store: store, identityKey: identityKey, jitterScenario: jitterScenario, frameRate: frameRate, to: view)
         return view
     }
 
     func updateUIView(_ view: MTKView, context: Context) {
         view.preferredFramesPerSecond = max(1, min(frameRate, 120))
-        context.coordinator.attach(store: store, identityKey: identityKey, jitterScenario: jitterScenario, to: view)
+        context.coordinator.attach(store: store, identityKey: identityKey, jitterScenario: jitterScenario, frameRate: frameRate, to: view)
     }
 
     static func dismantleUIView(_ view: MTKView, coordinator: Coordinator) {
@@ -443,9 +443,16 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
         private var jitterScenario = "preview"
         private var ciContext: CIContext?
         private var commandQueue: MTLCommandQueue?
+        private var displayLink: CADisplayLink?
+        private let presentationLock = NSLock()
+        private var hasCompletedFrame = false
+        private var completedSequence: UInt64 = 0
+        private var completedFrameIndex = 0
+        private var completedScenario = "preview"
+        private var lastPresentedSequence: UInt64?
         private let log = OSLog(subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor", category: "PreviewPerformance")
 
-        func attach(store: CompositionPreviewFrameStore, identityKey: String, jitterScenario: String, to view: MTKView) {
+        func attach(store: CompositionPreviewFrameStore, identityKey: String, jitterScenario: String, frameRate: Int, to view: MTKView) {
             self.jitterScenario = jitterScenario
             let bindingChanged = self.store !== store || self.identityKey != identityKey
             if bindingChanged {
@@ -458,6 +465,16 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
                 ciContext = CIContext(mtlDevice: device, options: [.cacheIntermediates: false])
                 commandQueue = device.makeCommandQueue()
             }
+            let preferredFPS = Float(min(max(frameRate, 1), 120))
+            let range = CAFrameRateRange(minimum: 1, maximum: 120, preferred: preferredFPS)
+            if let displayLink {
+                displayLink.preferredFrameRateRange = range
+            } else {
+                let link = CADisplayLink(target: self, selector: #selector(displayLinkTick(_:)))
+                link.preferredFrameRateRange = range
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            }
             if bindingChanged { view.setNeedsDisplay() }
         }
 
@@ -465,6 +482,35 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
             if let observerID { store?.removeObserver(observerID) }
             observerID = nil
             store = nil
+            displayLink?.invalidate()
+            displayLink = nil
+            presentationLock.lock()
+            hasCompletedFrame = false
+            lastPresentedSequence = nil
+            presentationLock.unlock()
+        }
+
+        @objc private func displayLinkTick(_ link: CADisplayLink) {
+            presentationLock.lock()
+            let shouldRecord = hasCompletedFrame && completedSequence != lastPresentedSequence
+            let sequence = completedSequence
+            let frameIndex = completedFrameIndex
+            let scenario = completedScenario
+            if shouldRecord { lastPresentedSequence = sequence }
+            presentationLock.unlock()
+            guard shouldRecord else { return }
+            PreviewDisplayJitterRecorder.shared.record(link.timestamp, scenario: scenario, phase: "presented")
+            os_signpost(.event, log: log, name: "PreviewFramePresented",
+                        "frame=%d sequence=%llu", frameIndex, sequence)
+        }
+
+        private func markFrameCompleted(_ snapshot: CompositionPreviewFrameStore.Snapshot, scenario: String) {
+            presentationLock.lock()
+            completedSequence = snapshot.sequence
+            completedFrameIndex = snapshot.frameIndex
+            completedScenario = scenario
+            hasCompletedFrame = true
+            presentationLock.unlock()
         }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -491,12 +537,9 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
                 colorSpace: CGColorSpaceCreateDeviceRGB()
             )
             commandBuffer.present(drawable)
-            commandBuffer.addCompletedHandler { [log] _ in
+            commandBuffer.addCompletedHandler { [weak self, log] _ in
                 PreviewDisplayJitterRecorder.shared.record(CACurrentMediaTime(), scenario: scenario, phase: "gpu-completion")
-                let presentedTime = drawable.presentedTime
-                if presentedTime > 0 {
-                    PreviewDisplayJitterRecorder.shared.record(presentedTime, scenario: scenario, phase: "presented")
-                }
+                self?.markFrameCompleted(snapshot, scenario: scenario)
                 os_signpost(.end, log: log, name: "PreviewMetalDraw", signpostID: signpostID)
             }
             commandBuffer.commit()
