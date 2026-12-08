@@ -2127,10 +2127,12 @@ enum TimelineGraphEngine {
                 : (start.spatialOutTangent?.indices.contains(dimension) == true
                     ? start.spatialOutTangent?[dimension] ?? linearHandle
                     : linearHandle)
+            // Incoming spatial tangents point from the control handle toward the keyframe.
+            // Convert that direction into the control-point offset used by the cubic curve.
             let incomingHandle = end.spatialBezierMode == .linear
                 ? -linearHandle
                 : (end.spatialInTangent?.indices.contains(dimension) == true
-                    ? end.spatialInTangent?[dimension] ?? -linearHandle
+                    ? -(end.spatialInTangent?[dimension] ?? linearHandle)
                     : -linearHandle)
             outgoing.append(outgoingHandle)
             incoming.append(incomingHandle)
