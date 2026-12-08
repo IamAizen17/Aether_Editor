@@ -990,3 +990,5 @@ Authoritative inputs:
 - [x] Keep the isolated-source label/border tied to the explicit isolated-source mode rather than a frame-store update, avoiding a SwiftUI observation dependency.
 
 - [x] Record actual CAMetalDrawable presentation timestamps separately from draw-submission and GPU-completion intervals, enabling true presentation-jitter variance analysis.
+
+- [x] Set the playback CADisplayLink preferred range from the composition's actual frame rate (1–120 fps) instead of clamping the playback scheduler to 24–60 fps; device capability still determines the achievable physical refresh.
