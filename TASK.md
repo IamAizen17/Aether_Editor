@@ -976,3 +976,6 @@ Authoritative inputs:
 - [ ] Run Simulator build/tests on the final commit and resolve all compile/test failures.
 - [ ] Measure sustained playback, reverse scrubbing, and static title/shape multi-layer presentation jitter on physical hardware; record mean, variance and p95. Do not mark this phase verified until measurements demonstrate low jitter.
 - [ ] Profile main-thread time and verify pixel-buffer publication does not introduce a main-thread render stall.
+
+- [x] Add decode-stage signposts at the compositor's PreviewVideoFrameDecoder call site without modifying decoder session caps, ring-buffer behavior, or decode implementation.
+- [x] Split rolling jitter windows by sustained playback, backward scrubbing, and multi-layer static shape/text overlays; record both draw submission and GPU completion intervals with mean, variance, and p95.

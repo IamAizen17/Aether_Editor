@@ -157,6 +157,8 @@ struct EditorWorkspaceView: View {
     @State private var compositionScale = 1.0
     @State private var timelineExpanded = false
     @State private var previewQuality = "Auto"
+    @State private var previousPreviewScrubFrame: Int?
+    @State private var previewScrubDirection = "forward-scrub"
     @State private var compositionPrefetchTask: Task<Void, Never>?
     @State private var compositionPrefetchGeneration = UUID()
     @State private var pendingCompositionPrefetchFrame: Int?
@@ -1165,6 +1167,7 @@ struct EditorWorkspaceView: View {
                     previewFrameStore: previewFrameStore,
                     compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey,
                     frameRate: activeComposition?.frameRate ?? project.frameRate,
+                    jitterScenario: activeCompositionPreviewJitterScenario,
                     cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
                     textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
                     isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
@@ -1707,6 +1710,21 @@ struct EditorWorkspaceView: View {
     }
 
 
+    private var activeCompositionPreviewJitterScenario: String {
+        if playbackDriver.isPlaying { return "sustained-playback" }
+        if previewScrubDirection == "backward-scrub" { return "backward-scrub" }
+        let hasStaticShapeOrText = activeComposition?.layers.contains(where: { layer in
+            (layer.source == .shape || layer.source == .text)
+                && layer.keyframes.isEmpty
+                && (layer.textAnimators?.isEmpty ?? true)
+                && (layer.shape?.operators?.allSatisfy { $0.keyframes?.isEmpty != false } ?? true)
+        }) == true
+        if (activeComposition?.layers.count ?? 0) > 1 && hasStaticShapeOrText {
+            return "multi-layer-static-overlays"
+        }
+        return previewScrubDirection
+    }
+
     private var activeCompositionPreviewRequestKey: String {
         guard activeComposition != nil else { return "none" }
         return "\(activeCompositionPreviewIdentityKey):\(currentFrame):\(project.previewSettings.quality)"
@@ -1937,7 +1955,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, jitterScenario: activeCompositionPreviewJitterScenario, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -2636,6 +2654,12 @@ struct EditorWorkspaceView: View {
         let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
         let maxFrame = max(TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate) - 1, 0)
         let boundedFrame = min(max(frame, 0), maxFrame)
+        if let previousPreviewScrubFrame {
+            previewScrubDirection = boundedFrame < previousPreviewScrubFrame ? "backward-scrub" : "forward-scrub"
+        } else {
+            previewScrubDirection = "forward-scrub"
+        }
+        previousPreviewScrubFrame = boundedFrame
         currentTime = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
         playbackDriver.seek(to: boundedFrame)
         audioMixPlayer?.seek(to: CMTime(seconds: currentTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -2643,6 +2667,8 @@ struct EditorWorkspaceView: View {
     }
 
     private func seekTimeline(to seconds: Double) {
+        previousPreviewScrubFrame = nil
+        previewScrubDirection = "forward-scrub"
         compositionPreviewPump.cancelAll()
         frameCompositor.cancelActiveRender()
         playbackDriver.pause()
