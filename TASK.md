@@ -983,3 +983,5 @@ Authoritative inputs:
 - [x] Flush excess pooled preview pixel buffers during the existing memory-pressure and resource-release paths.
 
 - [x] Skip UIImage still-cache materialization while a scrub gesture is active; backward/forward scrub frames stay on the CIImage-to-pooled-pixel-buffer path.
+
+- [x] Make Preview-Patch CI runs replace superseded pending runs so an obsolete queued test run cannot block verification of the latest head.
