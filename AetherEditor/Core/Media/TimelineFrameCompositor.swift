@@ -62,6 +62,40 @@ private final class EffectLayerRenderSession {
     var renderedLayers: [String: CIImage] = [:]
 }
 
+
+private final class CompositionPreviewPixelBufferPool {
+    private let lock = NSLock()
+    private var pool: CVPixelBufferPool?
+    private var dimensions: (width: Int, height: Int)?
+
+    func makeBuffer(width: Int, height: Int) -> CVPixelBuffer? {
+        lock.lock()
+        defer { lock.unlock() }
+        if dimensions?.width != width || dimensions?.height != height || pool == nil {
+            let attributes: [String: Any] = [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: width,
+                kCVPixelBufferHeightKey as String: height,
+                kCVPixelBufferCGImageCompatibilityKey as String: true,
+                kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+                kCVPixelBufferIOSurfacePropertiesKey as String: [:]
+            ]
+            var newPool: CVPixelBufferPool?
+            guard CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &newPool) == kCVReturnSuccess else {
+                return nil
+            }
+            pool = newPool
+            dimensions = (width, height)
+        }
+        var pixelBuffer: CVPixelBuffer?
+        guard let pool,
+              CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixelBuffer) == kCVReturnSuccess else {
+            return nil
+        }
+        return pixelBuffer
+    }
+}
+
 final class TimelineFrameCompositor {
     static let previewProxyMaximumLongEdge: CGFloat = 960
 
@@ -84,6 +118,9 @@ final class TimelineFrameCompositor {
     private var generatorAccessOrder: [String] = []
     private let maximumGeneratorCount = 6
     private let effectRenderer = MetalEffectRenderer()
+    private let previewPixelBufferPool = CompositionPreviewPixelBufferPool()
+    private static let previewPixelBufferContext = CIContext(options: [.cacheIntermediates: false])
+    private static let previewPixelBufferColorSpace = CGColorSpaceCreateDeviceRGB()
     private let videoFrameDecoder = PreviewVideoFrameDecoder()
     private let previewQualityController = PreviewQualityController()
     private let previewScaleLock = NSLock()
@@ -692,6 +729,28 @@ final class TimelineFrameCompositor {
             rememberPreviewScale(nextScale, for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
         }
         return composite.cropped(to: bounds)
+    }
+
+    func previewPixelBuffer(from image: CIImage) async -> CVPixelBuffer? {
+        let extent = image.extent.integral
+        guard !extent.isEmpty,
+              extent.width.isFinite, extent.height.isFinite,
+              extent.width > 0, extent.height > 0,
+              extent.width <= CGFloat(Int32.max),
+              extent.height <= CGFloat(Int32.max) else { return nil }
+        let width = Int(extent.width)
+        let height = Int(extent.height)
+        let pool = previewPixelBufferPool
+        let signpostID = OSSignpostID(log: Self.performanceLog)
+        os_signpost(.begin, log: Self.performanceLog, name: "PreviewPixelBufferRender", signpostID: signpostID,
+                    "width=%d height=%d", width, height)
+        let result = await Task.detached(priority: .userInitiated) {
+            guard let pixelBuffer = pool.makeBuffer(width: width, height: height) else { return nil as CVPixelBuffer? }
+            Self.previewPixelBufferContext.render(image, to: pixelBuffer, bounds: extent, colorSpace: Self.previewPixelBufferColorSpace)
+            return pixelBuffer
+        }.value
+        os_signpost(.end, log: Self.performanceLog, name: "PreviewPixelBufferRender", signpostID: signpostID)
+        return result
     }
 
     func previewCacheImage(from image: CIImage) -> UIImage? {

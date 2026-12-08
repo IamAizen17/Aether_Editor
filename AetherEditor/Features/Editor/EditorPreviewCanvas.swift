@@ -1,6 +1,5 @@
 import AVKit
 import CoreImage
-import CoreImage
 import CoreVideo
 import MetalKit
 import QuartzCore

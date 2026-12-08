@@ -968,6 +968,7 @@ Authoritative inputs:
 
 - [x] Add a CIImage-returning compositor path for live composition preview while retaining the existing UIImage renderer for still-frame cache/export consumers.
 - [x] Publish CVPixelBuffer snapshots from CompositionPreviewFrameStore and preserve monotonic sequence-number stale-frame rejection.
+- [x] Render CIImage into pooled CVPixelBuffers on a detached user-initiated task so pixel-buffer allocation/rendering is not performed on the SwiftUI main actor.
 - [x] Replace the composite SwiftUI Image surface with an MTKView/UIViewRepresentable that renders CIImage-backed pixel buffers directly into the drawable.
 - [x] Set MTKView preferred frame cadence from the active composition frame rate and trigger draws only when a new snapshot is published.
 - [x] Include shape/text raster-cache identity in composition ID and revision so edits invalidate prior raster results.
