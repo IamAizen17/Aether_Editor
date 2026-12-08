@@ -46,10 +46,10 @@ struct EditorPreviewCanvas: View {
     let player: AVPlayer?
     let previewFrameStore: CompositionPreviewFrameStore
     var compositionPreviewIdentityKey: String
+    var frameRate: Int = 30
+    var jitterScenario: String = "preview"
     var cachedFrame: CVPixelBuffer? = nil
     var cachedImage: UIImage? = nil
-    var frameRate: Double = 30
-    var jitterScenario: String = "preview"
     var textStyle: TimelineTextStyle? = nil
     var isIsolatedLayerMode: Bool = false
     var isolatedLayerName: String? = nil
@@ -406,7 +406,7 @@ private final class PreviewDisplayJitterRecorder {
 private struct MetalCompositionPreviewSurface: UIViewRepresentable {
     let store: CompositionPreviewFrameStore
     let identityKey: String
-    let frameRate: Double
+    let frameRate: Int
     let jitterScenario: String
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -421,13 +421,13 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
         view.isOpaque = false
         view.backgroundColor = .clear
         view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        view.preferredFramesPerSecond = max(1, min(Int(frameRate.rounded()), 120))
+        view.preferredFramesPerSecond = max(1, min(frameRate, 120))
         context.coordinator.attach(store: store, identityKey: identityKey, jitterScenario: jitterScenario, to: view)
         return view
     }
 
     func updateUIView(_ view: MTKView, context: Context) {
-        view.preferredFramesPerSecond = max(1, min(Int(frameRate.rounded()), 120))
+        view.preferredFramesPerSecond = max(1, min(frameRate, 120))
         context.coordinator.attach(store: store, identityKey: identityKey, jitterScenario: jitterScenario, to: view)
     }
 
@@ -490,15 +490,13 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
                 bounds: bounds,
                 colorSpace: CGColorSpaceCreateDeviceRGB()
             )
-            drawable.addPresentedHandler { presentedDrawable in
-                let presentedTime = presentedDrawable.presentedTime
-                if presentedTime > 0 {
-                    PreviewDisplayJitterRecorder.shared.record(presentedTime, scenario: scenario, phase: "presented")
-                }
-            }
             commandBuffer.present(drawable)
             commandBuffer.addCompletedHandler { [log] _ in
                 PreviewDisplayJitterRecorder.shared.record(CACurrentMediaTime(), scenario: scenario, phase: "gpu-completion")
+                let presentedTime = drawable.presentedTime
+                if presentedTime > 0 {
+                    PreviewDisplayJitterRecorder.shared.record(presentedTime, scenario: scenario, phase: "presented")
+                }
                 os_signpost(.end, log: log, name: "PreviewMetalDraw", signpostID: signpostID)
             }
             commandBuffer.commit()

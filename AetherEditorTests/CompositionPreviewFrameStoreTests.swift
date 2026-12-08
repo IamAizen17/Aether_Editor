@@ -44,15 +44,20 @@ final class CompositionPreviewFrameStoreTests: XCTestCase {
         XCTAssertEqual(store.sequence, 8)
     }
 
-    func testPublishNotifiesSurfaceObservers() throws {
+    func testPublishNotifiesSurfaceObservers() async throws {
         let store = CompositionPreviewFrameStore()
+        let notification = expectation(description: "Published and cleared snapshots notify the Metal surface")
+        notification.expectedFulfillmentCount = 2
         var notifications = 0
-        let token = store.observe { notifications += 1 }
+        let token = store.observe {
+            notifications += 1
+            notification.fulfill()
+        }
         defer { store.removeObserver(token) }
         let pixelBuffer = try makePixelBuffer(width: 8, height: 8)
         store.publish(pixelBuffer, frameIndex: 1, identityKey: "composition", sequence: 1)
-        XCTAssertEqual(notifications, 1)
         store.clear()
+        await fulfillment(of: [notification], timeout: 1)
         XCTAssertEqual(notifications, 2)
     }
 }
