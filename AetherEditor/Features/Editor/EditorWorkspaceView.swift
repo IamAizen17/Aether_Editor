@@ -1,3 +1,4 @@
+import CoreImage
 import AVFoundation
 import AVKit
 import SwiftUI
@@ -1163,6 +1164,7 @@ struct EditorWorkspaceView: View {
                     player: player,
                     previewFrameStore: previewFrameStore,
                     compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey,
+                    frameRate: activeComposition?.frameRate ?? project.frameRate,
                     cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
                     textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
                     isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
@@ -1715,9 +1717,8 @@ struct EditorWorkspaceView: View {
         return "\(project.id.uuidString):\(composition.id.uuidString):\(composition.revision):\(soloLayerID?.uuidString ?? "all"):\(hiddenLayerID?.uuidString ?? "none"):\(project.previewSettings.quality)"
     }
 
-    private var activeCompositionFrame: UIImage? {
-        guard previewFrameStore.frame?.identityKey == activeCompositionPreviewIdentityKey else { return nil }
-        return previewFrameStore.frame?.image
+    private var hasActiveCompositionFrame: Bool {
+        previewFrameStore.frame?.identityKey == activeCompositionPreviewIdentityKey
     }
 
     private func scheduleActiveCompositionPreviewFrameLoad() {
@@ -1733,7 +1734,7 @@ struct EditorWorkspaceView: View {
             ? (previewFrameStore.frame?.frameIndex ?? -1)
             : -1
         let isolatedSourceVisible = soloLayerID != nil
-            && activeCompositionFrame == nil
+            && !hasActiveCompositionFrame
             && selectedAsset != nil
             && selectedURL != nil
         os_signpost(
@@ -1799,7 +1800,7 @@ struct EditorWorkspaceView: View {
             soloLayerID: solo,
             hiddenLayerID: hidden
         )
-        var result: (frame: Int, image: UIImage)?
+        var result: (frame: Int, image: CIImage)?
         let exactCachedFrame: UIImage?
         if playbackDriver.isPlaying {
             exactCachedFrame = previewCache.cachedPrecompositionFrame(
@@ -1818,8 +1819,9 @@ struct EditorWorkspaceView: View {
                 cacheVariant: cacheVariant
             )
         }
-        if let exact = exactCachedFrame {
-            result = (frameToLoad, exact)
+        if let exact = exactCachedFrame,
+           let cachedImage = CIImage(image: exact) ?? exact.cgImage.map({ CIImage(cgImage: $0) }) {
+            result = (frameToLoad, cachedImage)
         } else {
             // Foreground requests are independently scheduled. Do not cancel the
             // sequential look-ahead task on every playback tick or it can never fill
@@ -1830,7 +1832,7 @@ struct EditorWorkspaceView: View {
                 soloLayerID: solo,
                 hiddenLayerID: hidden
             )
-            let rendered = await frameCompositor.render(
+            let rendered = await frameCompositor.renderPreviewCIImage(
                 composition: snapshot,
                 project: projectSnapshot,
                 repository: repository,
@@ -1847,15 +1849,19 @@ struct EditorWorkspaceView: View {
                 isRealTimePlayback: playbackDriver.isPlaying
             )
             if let rendered, compositionPreviewPump.isCurrent(generation), !Task.isCancelled {
-                await previewCache.cachePrecompositionFrame(
-                    rendered,
-                    projectID: projectID,
-                    compositionID: compositionID,
-                    revision: revision,
-                    frame: frameToLoad,
-                    cacheVariant: cacheVariant,
-                    persistToDisk: !playbackDriver.isPlaying
-                )
+                // Still-frame cache entries remain UIImage-backed; live presentation stays CIImage/GPU-resident.
+                if !playbackDriver.isPlaying,
+                   let cachedStill = frameCompositor.previewCacheImage(from: rendered) {
+                    await previewCache.cachePrecompositionFrame(
+                        cachedStill,
+                        projectID: projectID,
+                        compositionID: compositionID,
+                        revision: revision,
+                        frame: frameToLoad,
+                        cacheVariant: cacheVariant,
+                        persistToDisk: true
+                    )
+                }
                 result = (frameToLoad, rendered)
             }
         }
@@ -1929,7 +1935,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)

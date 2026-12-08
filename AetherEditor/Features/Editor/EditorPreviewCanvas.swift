@@ -1,6 +1,10 @@
 import AVKit
 import CoreImage
+import CoreImage
 import CoreVideo
+import MetalKit
+import QuartzCore
+import os
 import SwiftUI
 import UIKit
 
@@ -41,11 +45,11 @@ struct EditorPreviewCanvas: View {
     let selectedAsset: MediaAsset?
     let mediaURL: URL?
     let player: AVPlayer?
-    @ObservedObject var previewFrameStore: CompositionPreviewFrameStore
+    let previewFrameStore: CompositionPreviewFrameStore
     var compositionPreviewIdentityKey: String
     var cachedFrame: CVPixelBuffer? = nil
     var cachedImage: UIImage? = nil
-    var compositionFrame: UIImage? = nil
+    var frameRate: Double = 30
     var textStyle: TimelineTextStyle? = nil
     var isIsolatedLayerMode: Bool = false
     var isolatedLayerName: String? = nil
@@ -62,14 +66,9 @@ struct EditorPreviewCanvas: View {
     @State private var selectedMotionPathPointID: UUID?
     @State private var pinchStartScale: Double?
 
-    private var displayedCompositionFrame: UIImage? {
-        guard previewFrameStore.frame?.identityKey == compositionPreviewIdentityKey else { return compositionFrame }
-        return previewFrameStore.frame?.image
-    }
-
     private var contentMode: EditorPreviewContentMode {
         EditorPreviewContentMode.resolve(
-            hasComposite: displayedCompositionFrame != nil,
+            hasComposite: isCompositionRendering || previewFrameStore.frame?.identityKey == compositionPreviewIdentityKey,
             isIsolatedLayerMode: isIsolatedLayerMode,
             hasIsolatedSource: selectedAsset != nil && (mediaURL != nil || cachedImage != nil),
             isCompositionRendering: isCompositionRendering
@@ -90,10 +89,12 @@ struct EditorPreviewCanvas: View {
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.13), lineWidth: 1))
                     switch contentMode {
                     case .composite:
-                        if let compositionFrame = displayedCompositionFrame {
-                            Image(uiImage: compositionFrame).resizable().scaledToFit()
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
+                        MetalCompositionPreviewSurface(
+                            store: previewFrameStore,
+                            identityKey: compositionPreviewIdentityKey,
+                            frameRate: frameRate
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     case .isolatedSource:
                         if let asset = selectedAsset, let mediaURL {
                             mediaContent(for: asset, at: mediaURL, cachedFrame: cachedFrame)
@@ -112,7 +113,7 @@ struct EditorPreviewCanvas: View {
                         motionPathOverlay
                     }
                     if showGrid { CompositionGridOverlay() }
-                    if isIsolatedLayerMode && displayedCompositionFrame == nil {
+                    if isIsolatedLayerMode && previewFrameStore.frame?.identityKey != compositionPreviewIdentityKey {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .stroke(Color.orange.opacity(0.95), lineWidth: 1.5)
                             .allowsHitTesting(false)
@@ -365,6 +366,126 @@ struct EditorPreviewCanvas: View {
     }
 }
 
+
+
+private final class PreviewDisplayJitterRecorder {
+    static let shared = PreviewDisplayJitterRecorder()
+    private let lock = NSLock()
+    private var previousTimestamp: CFTimeInterval?
+    private var intervals: [Double] = []
+    private let log = OSLog(subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor", category: "PreviewPerformance")
+
+    func record(_ timestamp: CFTimeInterval) {
+        lock.lock()
+        defer { lock.unlock() }
+        defer { previousTimestamp = timestamp }
+        guard let previousTimestamp else { return }
+        let interval = max((timestamp - previousTimestamp) * 1_000, 0)
+        guard interval.isFinite, interval < 1_000 else { return }
+        intervals.append(interval)
+        if intervals.count > 240 { intervals.removeFirst(intervals.count - 240) }
+        guard intervals.count >= 60 else { return }
+        let mean = intervals.reduce(0, +) / Double(intervals.count)
+        let variance = intervals.reduce(0) { $0 + pow($1 - mean, 2) } / Double(intervals.count)
+        let sorted = intervals.sorted()
+        let p95 = sorted[min(Int(Double(sorted.count - 1) * 0.95), sorted.count - 1)]
+        let signpostID = OSSignpostID(log: log)
+        os_signpost(.event, log: log, name: "PreviewPresentationJitter", signpostID: signpostID,
+                    "samples=%d mean_ms=%.3f variance_ms2=%.3f p95_ms=%.3f",
+                    intervals.count, mean, variance, p95)
+    }
+}
+
+private struct MetalCompositionPreviewSurface: UIViewRepresentable {
+    let store: CompositionPreviewFrameStore
+    let identityKey: String
+    let frameRate: Double
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> MTKView {
+        let view = MTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
+        view.delegate = context.coordinator
+        view.colorPixelFormat = .bgra8Unorm
+        view.framebufferOnly = false
+        view.isPaused = true
+        view.enableSetNeedsDisplay = true
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        view.preferredFramesPerSecond = max(1, min(Int(frameRate.rounded()), 120))
+        context.coordinator.attach(store: store, identityKey: identityKey, to: view)
+        return view
+    }
+
+    func updateUIView(_ view: MTKView, context: Context) {
+        view.preferredFramesPerSecond = max(1, min(Int(frameRate.rounded()), 120))
+        context.coordinator.attach(store: store, identityKey: identityKey, to: view)
+    }
+
+    static func dismantleUIView(_ view: MTKView, coordinator: Coordinator) {
+        coordinator.detach()
+        view.delegate = nil
+    }
+
+    final class Coordinator: NSObject, MTKViewDelegate {
+        private var store: CompositionPreviewFrameStore?
+        private var observerID: UUID?
+        private var identityKey = ""
+        private var ciContext: CIContext?
+        private var commandQueue: MTLCommandQueue?
+        private let log = OSLog(subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor", category: "PreviewPerformance")
+
+        func attach(store: CompositionPreviewFrameStore, identityKey: String, to view: MTKView) {
+            if self.store !== store || self.identityKey != identityKey {
+                detach()
+                self.store = store
+                self.identityKey = identityKey
+                observerID = store.observe { [weak view] in view?.setNeedsDisplay() }
+            }
+            if ciContext == nil, let device = view.device {
+                ciContext = CIContext(mtlDevice: device, options: [.cacheIntermediates: false])
+                commandQueue = device.makeCommandQueue()
+            }
+            view.setNeedsDisplay()
+        }
+
+        func detach() {
+            if let observerID { store?.removeObserver(observerID) }
+            observerID = nil
+            store = nil
+        }
+
+        func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+        func draw(in view: MTKView) {
+            guard let store,
+                  let snapshot = store.frame,
+                  snapshot.identityKey == identityKey,
+                  let drawable = view.currentDrawable,
+                  let commandBuffer = commandQueue?.makeCommandBuffer(),
+                  let ciContext else { return }
+
+            let image = CIImage(cvPixelBuffer: snapshot.pixelBuffer)
+            let bounds = CGRect(origin: .zero, size: CGSize(width: drawable.texture.width, height: drawable.texture.height))
+            let signpostID = OSSignpostID(log: log)
+            os_signpost(.begin, log: log, name: "PreviewMetalDraw", signpostID: signpostID, "frame=%d", snapshot.frameIndex)
+            ciContext.render(
+                image,
+                to: drawable.texture,
+                commandBuffer: commandBuffer,
+                bounds: bounds,
+                colorSpace: CGColorSpaceCreateDeviceRGB()
+            )
+            commandBuffer.present(drawable)
+            commandBuffer.addCompletedHandler { [log] _ in
+                PreviewDisplayJitterRecorder.shared.record(CACurrentMediaTime())
+                os_signpost(.end, log: log, name: "PreviewMetalDraw", signpostID: signpostID)
+            }
+            commandBuffer.commit()
+        }
+    }
+}
 
 struct TimelineShapePreview: View {
     let shape: TimelineShape

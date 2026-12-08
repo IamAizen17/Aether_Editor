@@ -962,3 +962,16 @@ Authoritative inputs:
 - [x] Add signed negative-velocity regression coverage.
 - [x] Correct split/precompose TimelineLayer fixture argument order.
 - [ ] Run the full simulator test suite against the latest branch head and resolve any remaining failures.
+
+
+## GPU-backed composition preview surface (2026-12-08)
+
+- [x] Add a CIImage-returning compositor path for live composition preview while retaining the existing UIImage renderer for still-frame cache/export consumers.
+- [x] Publish CVPixelBuffer snapshots from CompositionPreviewFrameStore and preserve monotonic sequence-number stale-frame rejection.
+- [x] Replace the composite SwiftUI Image surface with an MTKView/UIViewRepresentable that renders CIImage-backed pixel buffers directly into the drawable.
+- [x] Set MTKView preferred frame cadence from the active composition frame rate and trigger draws only when a new snapshot is published.
+- [x] Include shape/text raster-cache identity in composition ID and revision so edits invalidate prior raster results.
+- [x] Add signposts for CI composite, pixel-buffer publication, Metal draw completion, and rolling frame-interval variance/p95.
+- [ ] Run Simulator build/tests on the final commit and resolve all compile/test failures.
+- [ ] Measure sustained playback, reverse scrubbing, and static title/shape multi-layer presentation jitter on physical hardware; record mean, variance and p95. Do not mark this phase verified until measurements demonstrate low jitter.
+- [ ] Profile main-thread time and verify pixel-buffer publication does not introduce a main-thread render stall.
