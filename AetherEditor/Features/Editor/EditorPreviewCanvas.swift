@@ -495,6 +495,12 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
                 PreviewDisplayJitterRecorder.shared.record(CACurrentMediaTime(), scenario: scenario, phase: "gpu-completion")
                 os_signpost(.end, log: log, name: "PreviewMetalDraw", signpostID: signpostID)
             }
+            commandBuffer.addPresentedHandler { drawable in
+                let presentedTime = drawable.presentedTime
+                if presentedTime > 0 {
+                    PreviewDisplayJitterRecorder.shared.record(presentedTime, scenario: scenario, phase: "presented")
+                }
+            }
             commandBuffer.commit()
         }
     }

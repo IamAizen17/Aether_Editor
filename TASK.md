@@ -988,3 +988,5 @@ Authoritative inputs:
 
 - [x] Remove the stale UIImage-backed effect-panel comparison preview and its frame-store observation, preserving the requested compact parameter-only effect panel.
 - [x] Keep the isolated-source label/border tied to the explicit isolated-source mode rather than a frame-store update, avoiding a SwiftUI observation dependency.
+
+- [x] Record actual CAMetalDrawable presentation timestamps separately from draw-submission and GPU-completion intervals, enabling true presentation-jitter variance analysis.
