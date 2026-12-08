@@ -159,6 +159,7 @@ struct EditorWorkspaceView: View {
     @State private var previewQuality = "Auto"
     @State private var previousPreviewScrubFrame: Int?
     @State private var previewScrubDirection = "forward-scrub"
+    @State private var isScrubbingPreview = false
     @State private var compositionPrefetchTask: Task<Void, Never>?
     @State private var compositionPrefetchGeneration = UUID()
     @State private var pendingCompositionPrefetchFrame: Int?
@@ -1868,7 +1869,7 @@ struct EditorWorkspaceView: View {
                 isRealTimePlayback: playbackDriver.isPlaying
             )
             if let rendered, compositionPreviewPump.isCurrent(generation), !Task.isCancelled {
-                if !playbackDriver.isPlaying,
+                if !playbackDriver.isPlaying, !isScrubbingPreview,
                    let cachedStill = frameCompositor.previewCacheImage(from: rendered) {
                     await previewCache.cachePrecompositionFrame(
                         cachedStill,
@@ -2645,6 +2646,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func scrubTimeline(to seconds: Double) {
+        isScrubbingPreview = true
         compositionPreviewPump.cancelAll()
         frameCompositor.cancelActiveRender()
         playbackDriver.pause()
@@ -2667,6 +2669,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func seekTimeline(to seconds: Double) {
+        isScrubbingPreview = false
         previousPreviewScrubFrame = nil
         previewScrubDirection = "forward-scrub"
         compositionPreviewPump.cancelAll()

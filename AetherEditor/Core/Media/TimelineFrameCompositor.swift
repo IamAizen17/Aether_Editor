@@ -524,6 +524,8 @@ final class TimelineFrameCompositor {
         return UIImage(cgImage: cgImage)
     }
 
+    // Parallel CIImage output keeps the established UIImage renderer intact for still-cache and export consumers.
+    // Both paths share the same layer ordering, transforms, effects, mattes, and source evaluation.
     func renderPreviewCIImage(
         composition: TimelineComposition,
         project: EditorProject,

@@ -981,3 +981,5 @@ Authoritative inputs:
 - [x] Split rolling jitter windows by sustained playback, backward scrubbing, and multi-layer static shape/text overlays; record both draw submission and GPU completion intervals with mean, variance, and p95.
 
 - [x] Flush excess pooled preview pixel buffers during the existing memory-pressure and resource-release paths.
+
+- [x] Skip UIImage still-cache materialization while a scrub gesture is active; backward/forward scrub frames stay on the CIImage-to-pooled-pixel-buffer path.
