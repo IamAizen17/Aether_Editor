@@ -499,7 +499,7 @@ private struct MetalCompositionPreviewSurface: UIViewRepresentable {
             if shouldRecord { lastPresentedSequence = sequence }
             presentationLock.unlock()
             guard shouldRecord else { return }
-            PreviewDisplayJitterRecorder.shared.record(link.timestamp, scenario: scenario, phase: "presented")
+            PreviewDisplayJitterRecorder.shared.record(link.targetTimestamp, scenario: scenario, phase: "presented")
             os_signpost(.event, log: log, name: "PreviewFramePresented",
                         "frame=%d sequence=%llu", frameIndex, sequence)
         }
